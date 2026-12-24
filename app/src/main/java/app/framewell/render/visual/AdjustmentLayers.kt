@@ -6,6 +6,7 @@ import app.framewell.model.Track
 import app.framewell.render.RenderContext
 import app.framewell.render.timeline.ClipSegment
 import app.framewell.render.timeline.GapSegment
+import app.framewell.render.timeline.GeneratorSegment
 import app.framewell.render.timeline.Segment
 import app.framewell.render.timeline.TitleSegment
 import app.framewell.render.timeline.TrackSegmenter
@@ -42,7 +43,7 @@ internal class AdjustmentLayers private constructor(
             }
 
         private fun occupies(segment: Segment): Boolean = when (segment) {
-            is ClipSegment, is TitleSegment -> true
+            is ClipSegment, is TitleSegment, is GeneratorSegment -> true
             is GapSegment -> segment.black
         }
     }

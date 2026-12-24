@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.NearMe
 import androidx.compose.material.icons.filled.OpenWith
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.Straighten
@@ -64,9 +65,10 @@ fun TimelineToolbar(
     actions: TimelineActions,
     modifier: Modifier = Modifier,
 ) {
+    var choosingGenerator by remember { mutableStateOf(false) }
     val items = editItems(actions) +
         toolItems(ts) +
-        insertItems(actions) +
+        insertItems(actions) { choosingGenerator = true } +
         zoomItems(state.view, ts) +
         toggleItems(ts) +
         listOf(markerColorItem(ts)) +
@@ -74,6 +76,15 @@ fun TimelineToolbar(
     Column(modifier.padding(horizontal = 4.dp)) {
         AdaptiveToolbar(items)
         if (ts.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+    }
+    if (choosingGenerator) {
+        GeneratorPickerDialog(
+            onPick = { choice ->
+                choosingGenerator = false
+                actions.insertGenerator(choice)
+            },
+            onDismiss = { choosingGenerator = false },
+        )
     }
 }
 
@@ -113,12 +124,13 @@ private fun EditTool.labelRes(): Int = when (this) {
 }
 
 @Composable
-private fun insertItems(actions: TimelineActions): List<ToolbarItem> = listOf(
+private fun insertItems(actions: TimelineActions, onGenerator: () -> Unit): List<ToolbarItem> = listOf(
     ToolbarItem(Icons.Filled.Title, stringResource(R.string.timeline_insert_title), actions::insertTitle),
     actionItem(Icons.Filled.Flag, R.string.timeline_add_marker, actions, TimelineAction.AddMarker),
     ToolbarItem(Icons.Filled.Movie, stringResource(R.string.timeline_add_video_track), { actions.addTrack(TrackKind.video) }),
     ToolbarItem(Icons.Filled.MusicNote, stringResource(R.string.timeline_add_audio_track), { actions.addTrack(TrackKind.audio) }),
     ToolbarItem(Icons.Filled.Tune, stringResource(R.string.timeline_insert_adjustment), actions::insertAdjustment),
+    ToolbarItem(Icons.Filled.Palette, stringResource(R.string.generator_insert), onGenerator),
 )
 
 @Composable

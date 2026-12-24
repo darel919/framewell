@@ -136,11 +136,15 @@ pub fn validate_clip(media: &[Media], track: &Track, clip: &Clip) -> Result<(), 
         return Err(EditError::Invalid("clip source-in must not be negative"));
     }
     ensure_speed(clip.speed)?;
+    if clip.generator.is_some() && clip.kind != ClipKind::Generator {
+        return Err(EditError::Invalid("only generator clips carry a generator"));
+    }
     match clip.kind {
         ClipKind::Media => validate_media_clip(media, track, clip),
         ClipKind::Title | ClipKind::Adjustment | ClipKind::Caption => {
             validate_visual_clip(track, clip)
         }
+        ClipKind::Generator => validate_generator_clip(track, clip),
     }
 }
 
@@ -157,13 +161,31 @@ fn validate_media_clip(media: &[Media], track: &Track, clip: &Clip) -> Result<()
 }
 
 fn validate_visual_clip(track: &Track, clip: &Clip) -> Result<(), EditError> {
+    ensure_no_media(clip)?;
+    ensure_video_track(
+        track,
+        "title, adjustment and caption clips need a video track",
+    )
+}
+
+fn validate_generator_clip(track: &Track, clip: &Clip) -> Result<(), EditError> {
+    ensure_no_media(clip)?;
+    if clip.generator.is_none() {
+        return Err(EditError::Invalid("generator clips need a generator"));
+    }
+    ensure_video_track(track, "generator clips need a video track")
+}
+
+fn ensure_no_media(clip: &Clip) -> Result<(), EditError> {
     if clip.media_id.is_some() {
         return Err(EditError::Invalid("only media clips reference media"));
     }
+    Ok(())
+}
+
+fn ensure_video_track(track: &Track, reason: &'static str) -> Result<(), EditError> {
     if track.kind != TrackKind::Video {
-        return Err(EditError::Invalid(
-            "title, adjustment and caption clips need a video track",
-        ));
+        return Err(EditError::Invalid(reason));
     }
     Ok(())
 }

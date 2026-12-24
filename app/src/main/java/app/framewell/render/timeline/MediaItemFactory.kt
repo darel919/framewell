@@ -26,13 +26,17 @@ internal class MediaItemFactory(private val context: RenderContext) {
             .setEffects(Effects(processors, emptyList<Effect>()))
             .build()
 
-    fun transparentItem(durationUs: Long, effects: List<Effect>): EditedMediaItem {
-        val uri = context.gapFiles.transparent(context.output.width, context.output.height)
-        return imageBuilder(uri, durationUs, MimeTypes.IMAGE_PNG)
+    fun transparentItem(durationUs: Long, effects: List<Effect>): EditedMediaItem =
+        stillItem(context.gapFiles.transparent(context.output.width, context.output.height), durationUs, effects)
+
+    fun generatorItem(segment: GeneratorSegment, effects: List<Effect>): EditedMediaItem =
+        stillItem(context.gapFiles.generator(segment.generator, context.output.width, context.output.height), segment.durationUs, effects)
+
+    private fun stillItem(uri: Uri, durationUs: Long, effects: List<Effect>): EditedMediaItem =
+        imageBuilder(uri, durationUs, MimeTypes.IMAGE_PNG)
             .setRemoveAudio(true)
             .setEffects(Effects(emptyList<AudioProcessor>(), effects))
             .build()
-    }
 
     private fun sourceBuilder(segment: ClipSegment): EditedMediaItem.Builder {
         val uri = SourceSelection.uri(segment.media, context.options.useProxies)

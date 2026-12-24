@@ -60,8 +60,8 @@ impl Session {
     pub fn dispatch(&mut self, request: &str) -> Result<Value, String> {
         match serde_json::from_str(request).map_err(|e| e.to_string())? {
             Request::Command { command } => self.run(*command)?,
-            Request::Undo => self.step(History::undo)?,
-            Request::Redo => self.step(History::redo)?,
+            Request::Undo => self.step(History::peek_undo, History::undo)?,
+            Request::Redo => self.step(History::peek_redo, History::redo)?,
             Request::State => {}
             Request::Export { format } => return Ok(Value::String(self.export(format))),
         }
@@ -83,16 +83,17 @@ impl Session {
         Ok(())
     }
 
-    fn step(&mut self, step: fn(&mut History, &mut Project) -> bool) -> Result<(), String> {
+    fn step(
+        &mut self,
+        peek: fn(&History) -> Option<&Project>,
+        move_step: fn(&mut History, &mut Project) -> bool,
+    ) -> Result<(), String> {
         self.ensure_writable()?;
-        let mut history = self.history.clone();
-        let mut project = self.project.clone();
-        if !step(&mut history, &mut project) {
+        let Some(next) = peek(&self.history) else {
             return Ok(());
-        }
-        self.store.save(&project).map_err(|e| e.to_string())?;
-        self.history = history;
-        self.project = project;
+        };
+        self.store.save(next).map_err(|e| e.to_string())?;
+        move_step(&mut self.history, &mut self.project);
         Ok(())
     }
 

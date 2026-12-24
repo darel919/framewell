@@ -124,6 +124,7 @@ private fun clipColor(clip: Clip, track: Track, media: Media?): Color {
         media?.offline == true -> colors.errorContainer
         clip.kind == ClipKind.title -> colors.secondaryContainer
         clip.kind == ClipKind.adjustment -> colors.surfaceVariant
+        clip.kind == ClipKind.generator -> colors.surfaceContainerHighest
         track.kind == TrackKind.audio -> colors.tertiaryContainer
         else -> colors.primaryContainer
     }

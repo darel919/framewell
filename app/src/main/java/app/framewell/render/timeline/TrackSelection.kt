@@ -14,9 +14,11 @@ internal object TrackSelection {
 
     fun pictureTracks(project: Project): List<Track> {
         val visible = visibleVideo(project)
-        val topPicture = visible.indexOfLast { track -> track.clips.any { it.kind == ClipKind.media } }
+        val topPicture = visible.indexOfLast { track -> track.clips.any { carriesPicture(it) } }
         return visible.take(topPicture + 1)
     }
+
+    private fun carriesPicture(clip: Clip): Boolean = clip.kind == ClipKind.media || clip.kind == ClipKind.generator
 
     fun textTracks(project: Project): List<Track> = visibleVideo(project).drop(pictureTracks(project).size)
 

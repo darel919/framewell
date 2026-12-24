@@ -3,6 +3,7 @@ package app.framewell.playback
 import app.framewell.render.RenderContext
 import app.framewell.render.timeline.ClipSegment
 import app.framewell.render.timeline.GapSegment
+import app.framewell.render.timeline.GeneratorSegment
 import app.framewell.render.timeline.Segment
 import app.framewell.render.timeline.TitleSegment
 import app.framewell.render.timeline.TrackSegmenter
@@ -25,6 +26,7 @@ internal object FallbackTimeline {
         return when (covering) {
             is ClipSegment -> covering.copy(startUs = fromUs, endUs = toUs)
             is TitleSegment -> covering.copy(startUs = fromUs, endUs = toUs)
+            is GeneratorSegment -> covering.copy(startUs = fromUs, endUs = toUs)
             else -> GapSegment(fromUs, toUs, black = true)
         }
     }

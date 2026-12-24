@@ -1,5 +1,6 @@
 package app.framewell.playback
 
+import android.net.Uri
 import android.webkit.MimeTypeMap
 import androidx.media3.common.Effect
 import androidx.media3.common.MediaItem
@@ -10,6 +11,7 @@ import app.framewell.model.MediaKind
 import app.framewell.render.RenderContext
 import app.framewell.render.timeline.ClipSegment
 import app.framewell.render.timeline.GapSegment
+import app.framewell.render.timeline.GeneratorSegment
 import app.framewell.render.timeline.Segment
 import app.framewell.render.timeline.SourceSelection
 import app.framewell.render.timeline.TitleSegment
@@ -43,6 +45,11 @@ internal class FallbackPlaylist private constructor(
         private fun toEntry(context: RenderContext, segment: Segment): PlaylistEntry = when (segment) {
             is ClipSegment -> clipEntry(context, segment)
             is TitleSegment -> titleEntry(context, segment)
+            is GeneratorSegment -> stillEntry(
+                context.gapFiles.generator(segment.generator, context.output.width, context.output.height),
+                segment.startUs,
+                segment.durationUs,
+            )
             is GapSegment -> blackEntry(context, segment.startUs, segment.durationUs)
         }
 
@@ -88,9 +95,16 @@ internal class FallbackPlaylist private constructor(
             startUs: Long,
             durationUs: Long,
             effects: List<Effect> = emptyList(),
+        ): PlaylistEntry = stillEntry(context.gapFiles.black(), startUs, durationUs, effects)
+
+        private fun stillEntry(
+            uri: Uri,
+            startUs: Long,
+            durationUs: Long,
+            effects: List<Effect> = emptyList(),
         ): PlaylistEntry {
             val item = MediaItem.Builder()
-                .setUri(context.gapFiles.black())
+                .setUri(uri)
                 .setMimeType(MimeTypes.IMAGE_PNG)
                 .setImageDurationMs(durationMs(durationUs))
                 .build()

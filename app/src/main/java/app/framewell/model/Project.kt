@@ -15,7 +15,7 @@ enum class TrackKind { video, audio }
 enum class TrackRole { none, narration, dialogue, music, effects }
 
 @Serializable
-enum class ClipKind { media, title, adjustment, caption }
+enum class ClipKind { media, title, adjustment, caption, generator }
 
 @Serializable
 enum class BlendMode { normal, add, multiply, screen, overlay }
@@ -50,7 +50,9 @@ data class Project(
     fun showing(id: String): Project? {
         if (id == sequenceId) return this
         val sequence = sequences.firstOrNull { it.id == id } ?: return null
+        val active = Sequence(sequenceId, sequenceName, fpsNum, fpsDen, width, height, tracks, markers)
         return copy(
+            sequences = sequences.filterNot { it.id == id } + active,
             fpsNum = sequence.fpsNum,
             fpsDen = sequence.fpsDen,
             width = sequence.width,
@@ -150,6 +152,7 @@ data class Clip(
     val blendMode: BlendMode = BlendMode.normal,
     val transitionIn: Transition? = null,
     val text: TextStyle? = null,
+    val generator: Generator? = null,
     val audioEffects: List<AudioEffect> = emptyList(),
     val keyframes: Map<String, List<Keyframe>> = emptyMap(),
 ) {

@@ -9,6 +9,7 @@ pub enum StoreError {
     TooLarge,
     Corrupt(&'static str),
     NotFound,
+    MissingBackup,
     ReadOnly,
     AlreadyExists,
 }
@@ -35,6 +36,7 @@ impl fmt::Display for StoreError {
             Self::TooLarge => f.write_str("project file is larger than 64 MiB"),
             Self::Corrupt(reason) => write!(f, "project file is corrupt: {reason}"),
             Self::NotFound => f.write_str("no project found"),
+            Self::MissingBackup => f.write_str("the selected backup is missing or damaged"),
             Self::ReadOnly => f.write_str("project was saved by a newer version and is read-only"),
             Self::AlreadyExists => f.write_str("a project already exists in this directory"),
         }

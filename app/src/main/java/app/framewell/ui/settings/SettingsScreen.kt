@@ -18,6 +18,7 @@ import app.framewell.R
 import app.framewell.editor.EditorViewModel
 import app.framewell.ui.controls.IconActionButton
 import app.framewell.ui.diagnostics.DiagnosticsSection
+import app.framewell.ui.recovery.RecoverySection
 
 @Composable
 fun SettingsScreen(editor: EditorViewModel, onBack: () -> Unit, modifier: Modifier = Modifier) {
@@ -45,6 +46,7 @@ fun SettingsScreen(editor: EditorViewModel, onBack: () -> Unit, modifier: Modifi
             item { ThemeSection() }
             item { BenchmarkSection(editor) }
             item { StorageSection(editor) }
+            item { RecoverySection(editor) }
             item { UpdateSection(editor) }
             item { DiagnosticsSection(editor) }
         }

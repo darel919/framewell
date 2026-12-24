@@ -23,6 +23,7 @@ import java.util.UUID
 import kotlinx.coroutines.CancellationException
 
 private const val OVERLAY_DURATION_US = 3_000_000L
+private const val GENERATOR_DURATION_US = 5_000_000L
 private const val MIN_BEAT_SPEED = 0.01
 
 class TimelineActions(
@@ -130,6 +131,18 @@ class TimelineActions(
     }
 
     fun insertAdjustment() = insertOverlay(ClipKind.adjustment, context.getString(R.string.timeline_adjustment_default), null)
+
+    internal fun insertGenerator(choice: GeneratorChoice) {
+        editor.insertOverlay(
+            Clip(
+                kind = ClipKind.generator,
+                name = context.getString(choice.label),
+                startUs = playheadUs,
+                durationUs = GENERATOR_DURATION_US,
+                generator = choice.generator,
+            ),
+        )
+    }
 
     fun addTrack(kind: TrackKind) {
         val number = project.tracks.count { it.kind == kind } + 1

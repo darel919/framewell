@@ -14,6 +14,7 @@ internal object SegmentClassifier {
             ClipKind.media -> mediaSegment(track.kind, clip, project.mediaById(clip.mediaId), startUs, endUs)
             ClipKind.title, ClipKind.caption -> textSegment(track.kind, clip, startUs, endUs)
             ClipKind.adjustment -> GapSegment(startUs, endUs, black = false)
+            ClipKind.generator -> generatorSegment(track.kind, clip, startUs, endUs)
         }
 
     private fun mediaSegment(kind: TrackKind, clip: Clip, media: Media?, startUs: Long, endUs: Long): Segment {
@@ -36,6 +37,15 @@ internal object SegmentClassifier {
         val style = clip.text
         return if (kind == TrackKind.video && style != null) {
             TitleSegment(startUs, endUs, clip, style)
+        } else {
+            GapSegment(startUs, endUs, black = false)
+        }
+    }
+
+    private fun generatorSegment(kind: TrackKind, clip: Clip, startUs: Long, endUs: Long): Segment {
+        val generator = clip.generator
+        return if (kind == TrackKind.video && generator != null) {
+            GeneratorSegment(startUs, endUs, clip, generator)
         } else {
             GapSegment(startUs, endUs, black = false)
         }

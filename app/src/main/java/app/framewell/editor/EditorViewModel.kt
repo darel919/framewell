@@ -76,6 +76,17 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
 
     fun openProject(directory: File) = guarded(R.string.editor_open_failed) { openDirectory(directory) }
 
+    fun reopenAfter(directory: File, @StringRes title: Int, change: suspend () -> Unit) = guarded(title) {
+        openLock.withLock {
+            closeSession()
+            try {
+                change()
+            } finally {
+                openSession(directory)
+            }
+        }
+    }
+
     fun closeProject() {
         closeSession()
         library.lastOpen = null
@@ -217,6 +228,10 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
 
     private suspend fun openDirectory(directory: File, name: String = localized(R.string.default_project_name)) = openLock.withLock {
         closeSession()
+        openSession(directory, name)
+    }
+
+    private suspend fun openSession(directory: File, name: String = localized(R.string.default_project_name)) {
         removePartialFiles(directory)
         val opened = ProjectSession.open(directory, name)
         session = opened

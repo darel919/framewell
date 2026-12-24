@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="recovery_title">Recovery</string>
+    <string name="recovery_detail">Restore an earlier saved state of this project. The current state is backed up before anything changes.</string>
+    <string name="recovery_loading">Loading backups…</string>
+    <string name="recovery_empty">No valid backups yet.</string>
+    <string name="recovery_restoring">Restoring…</string>
+    <string name="recovery_restore_action">Restore</string>
+    <string name="recovery_restore_named">Restore backup from %1$s</string>
+    <string name="recovery_restore_title">Restore this backup?</string>
+    <string name="recovery_restore_detail">The project will be replaced with the backup from %1$s. The current state is saved as a new backup first.</string>
+    <string name="recovery_restore_confirm">Restore</string>
+    <string name="recovery_restored">Backup restored.</string>
+    <string name="recovery_list_failed">Backups could not be loaded</string>
+    <string name="recovery_restore_failed">Backup could not be restored</string>
+</resources>

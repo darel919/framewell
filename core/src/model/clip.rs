@@ -10,6 +10,7 @@ pub enum ClipKind {
     Title,
     Adjustment,
     Caption,
+    Generator,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -40,6 +41,7 @@ pub struct Clip {
     pub blend_mode: BlendMode,
     pub transition_in: Option<Transition>,
     pub text: Option<TextStyle>,
+    pub generator: Option<Generator>,
     pub audio_effects: Vec<AudioEffect>,
     pub keyframes: BTreeMap<String, Vec<Keyframe>>,
 }
@@ -90,6 +92,7 @@ impl Default for Clip {
             blend_mode: BlendMode::Normal,
             transition_in: None,
             text: None,
+            generator: None,
             audio_effects: Vec::new(),
             keyframes: BTreeMap::new(),
         }
@@ -227,6 +230,33 @@ impl Default for TextStyle {
             bold: false,
             x: 0.0,
             y: 0.0,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub enum GeneratorPattern {
+    #[default]
+    ColorBars75,
+    ColorBars100,
+    GrayRamp,
+    Pluge,
+    Solid,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Generator {
+    pub pattern: GeneratorPattern,
+    pub color_argb: u32,
+}
+
+impl Default for Generator {
+    fn default() -> Self {
+        Self {
+            pattern: GeneratorPattern::default(),
+            color_argb: 0xFF80_8080,
         }
     }
 }

@@ -46,6 +46,7 @@ internal class VideoSequenceBuilder(
         when (segment) {
             is ClipSegment -> builder.addItem(items.videoItem(segment, visuals.effectsFor(track, segment), processors(segment)))
             is TitleSegment -> builder.addItem(items.transparentItem(segment.durationUs, visuals.effectsFor(track, segment)))
+            is GeneratorSegment -> builder.addItem(items.generatorItem(segment, visuals.effectsFor(track, segment)))
             is GapSegment -> addGap(builder, segment)
         }
     }

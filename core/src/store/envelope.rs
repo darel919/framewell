@@ -1,5 +1,6 @@
 use std::path::Path;
 
+use serde::Deserialize;
 use serde_json::Value;
 
 use crate::model::{FORMAT_VERSION, Project};
@@ -30,6 +31,17 @@ pub fn encode(project: &Project) -> Result<Vec<u8>, StoreError> {
     bytes.extend_from_slice(&body);
     bytes.push(b'}');
     Ok(bytes)
+}
+
+pub fn saved_by_newer(bytes: &[u8]) -> bool {
+    serde_json::from_slice::<Header>(bytes)
+        .is_ok_and(|header| header.format_version > FORMAT_VERSION)
+}
+
+#[derive(Deserialize)]
+struct Header {
+    #[serde(rename = "formatVersion")]
+    format_version: u32,
 }
 
 fn decode(bytes: Vec<u8>) -> Result<Envelope, StoreError> {

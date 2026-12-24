@@ -1,7 +1,8 @@
 mod audio;
 mod boundary;
+mod recovery;
 mod registry;
-mod session;
+pub mod session;
 mod stateless;
 mod subtitle;
 

@@ -11,6 +11,7 @@ use std::time::Duration;
 
 use crate::model::{FORMAT_VERSION, Project};
 
+pub use backup::BackupInfo;
 use envelope::Envelope;
 pub use error::StoreError;
 
@@ -33,6 +34,20 @@ pub struct ProjectStore {
 
 pub fn exists(dir: &Path) -> bool {
     project_path(dir).is_file() || backup::has_any(dir)
+}
+
+pub fn list_backups(dir: &Path) -> Result<Vec<BackupInfo>, StoreError> {
+    backup::list_valid(dir)
+}
+
+pub fn restore_backup(dir: &Path, id: u64) -> Result<(), StoreError> {
+    let source = backup::load(dir, id)?;
+    let staged = match read_current(dir)? {
+        Some(current) if envelope::saved_by_newer(&current) => return Err(StoreError::ReadOnly),
+        Some(current) => Some(backup::stage(dir, &current)?),
+        None => None,
+    };
+    replace_primary(dir, &source.bytes, staged)
 }
 
 impl ProjectStore {
@@ -62,10 +77,12 @@ impl ProjectStore {
             return Err(StoreError::ReadOnly);
         }
         let bytes = envelope::encode(project)?;
-        if backup::is_due(&self.dir, self.backup_interval)? {
-            backup::write(&self.dir, &bytes)?;
-        }
-        file::write_atomic(&project_path(&self.dir), &bytes)
+        let staged = if backup::is_due(&self.dir, self.backup_interval)? {
+            Some(backup::stage(&self.dir, &bytes)?)
+        } else {
+            None
+        };
+        replace_primary(&self.dir, &bytes, staged)
     }
 
     fn at(dir: &Path, read_only: bool) -> Self {
@@ -87,6 +104,27 @@ impl ProjectStore {
             read_only,
         };
         (Self::at(dir, read_only), envelope.project, report)
+    }
+}
+
+fn replace_primary(dir: &Path, bytes: &[u8], staged: Option<PathBuf>) -> Result<(), StoreError> {
+    if let Err(error) = file::write_atomic(&project_path(dir), bytes) {
+        if let Some(path) = staged {
+            let _ = fs::remove_file(path);
+        }
+        return Err(error);
+    }
+    if staged.is_some() {
+        backup::prune(dir)?;
+    }
+    Ok(())
+}
+
+fn read_current(dir: &Path) -> Result<Option<Vec<u8>>, StoreError> {
+    match file::read_capped(&project_path(dir)) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(StoreError::NotFound) => Ok(None),
+        Err(error) => Err(error),
     }
 }
 

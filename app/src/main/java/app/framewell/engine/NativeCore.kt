@@ -9,6 +9,8 @@ object NativeCore {
     external fun dispatch(session: Long, requestJson: String): String
     external fun closeSession(session: Long)
     external fun call(requestJson: String): String
+    external fun listBackups(directory: String): String
+    external fun restoreBackup(directory: String, id: Long): String
     external fun createAudioChain(effectsJson: String, sampleRate: Int): Long
     external fun processAudio(chain: Long, samples: FloatArray, length: Int)
     external fun destroyAudioChain(chain: Long)
