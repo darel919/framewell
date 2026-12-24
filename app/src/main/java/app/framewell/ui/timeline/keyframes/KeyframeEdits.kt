@@ -11,7 +11,9 @@ private const val LINEAR_HANDLE = 1f / 3f
 data class EaseHandles(val outX: Float, val outY: Float, val inX: Float, val inY: Float) {
     companion object {
         val Linear = EaseHandles(LINEAR_HANDLE, LINEAR_HANDLE, 1f - LINEAR_HANDLE, 1f - LINEAR_HANDLE)
-        val Smooth = EaseHandles(0.42f, 0f, 0.58f, 1f)
+        val EaseIn = EaseHandles(0.42f, 0f, 1f, 1f)
+        val EaseOut = EaseHandles(0f, 0f, 0.58f, 1f)
+        val EaseInOut = EaseHandles(0.42f, 0f, 0.58f, 1f)
     }
 }
 

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="media_screen_title">Media</string>
+    <string name="media_back_name">Back to editor</string>
+    <string name="media_back_detail">Return to the editor</string>
+    <string name="bin_rename_name">Rename bin</string>
+    <string name="bin_rename_detail">Rename the selected bin</string>
+    <string name="bin_rename_title">Rename bin</string>
+    <string name="source_previous_frame">Previous frame</string>
+    <string name="source_next_frame">Next frame</string>
+    <string name="source_play_range">Play in to out</string>
+    <string name="source_insert_timeline">Insert to timeline</string>
+    <string name="source_duration">Duration %1$s</string>
+    <string name="source_range_lane">Marked range. Drag the in or out handle.</string>
+</resources>

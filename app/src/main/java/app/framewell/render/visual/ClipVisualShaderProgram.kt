@@ -35,7 +35,7 @@ internal class ClipVisualShaderProgram(private val settings: VisualSettings) : B
         program.bindGeometry(motion, inputWidth, inputHeight, settings.output)
         program.bindChromaKey(settings.chromaKey)
         program.bindGrade(settings.grade)
-        program.bindGrain(settings.grain, presentationTimeUs, settings.output)
+        program.bindGrain(settings.grain, settings.timing.timelineTimeUs(presentationTimeUs), settings.output)
         program.bindTransition(settings.transition, clipTimeUs)
         program.setFloatUniform("uActive", settings.timing.activeFactor(presentationTimeUs))
         program.setFloatUniform("uOverlay", if (settings.adjustment) 1f else 0f)

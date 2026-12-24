@@ -1,0 +1,109 @@
+package app.framewell.ui.viewer
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.framewell.editor.EditorViewModel
+import app.framewell.model.Project
+import app.framewell.ui.theme.FramewellDark
+import kotlinx.coroutines.delay
+
+private const val CONTROLS_HIDE_MS = 3_000L
+
+@Composable
+fun TheatreMode(
+    editor: EditorViewModel,
+    preview: PreviewViewModel,
+    onExit: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val state by editor.state.collectAsStateWithLifecycle()
+    BackHandler(onBack = onExit)
+    ImmersiveSystemBars()
+    MaterialTheme(colorScheme = FramewellDark) {
+        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
+            TheatreScreen(state.view, preview, onExit, modifier)
+        }
+    }
+}
+
+@Composable
+private fun TheatreScreen(
+    project: Project,
+    preview: PreviewViewModel,
+    onExit: () -> Unit,
+    modifier: Modifier,
+) {
+    val player by preview.activePlayer.collectAsStateWithLifecycle()
+    val playing by preview.playing.collectAsStateWithLifecycle()
+    val playhead by preview.positionUs.collectAsStateWithLifecycle()
+    val scrubSource = remember { MutableInteractionSource() }
+    val scrubbing by scrubSource.collectIsDraggedAsState()
+    var wakeCount by remember { mutableIntStateOf(0) }
+    val controlsShown = rememberControlsShown(wakeCount, scrubbing)
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .pointerInput(Unit) { observePresses { wakeCount++ } },
+    ) {
+        PlayerSurface(
+            player = player,
+            modifier = Modifier.align(Alignment.Center).aspectRatio(pictureAspectRatio(project.width, project.height)),
+        )
+        if (controlsShown) {
+            TheatreControls(
+                timecode = formatTimecode(playhead, project.frameRate),
+                playing = playing,
+                playheadUs = playhead,
+                durationUs = project.durationUs,
+                scrubSource = scrubSource,
+                onToggle = preview::togglePlayback,
+                onSeek = preview::seekTo,
+                onExit = onExit,
+            )
+        }
+    }
+}
+
+@Composable
+private fun rememberControlsShown(wakeCount: Int, scrubbing: Boolean): Boolean {
+    var shown by remember { mutableStateOf(true) }
+    LaunchedEffect(wakeCount, scrubbing) {
+        shown = true
+        if (!scrubbing) {
+            delay(CONTROLS_HIDE_MS)
+            shown = false
+        }
+    }
+    return shown
+}
+
+private suspend fun PointerInputScope.observePresses(onPress: () -> Unit) {
+    awaitPointerEventScope {
+        while (true) {
+            if (awaitPointerEvent(PointerEventPass.Initial).type == PointerEventType.Press) onPress()
+        }
+    }
+}

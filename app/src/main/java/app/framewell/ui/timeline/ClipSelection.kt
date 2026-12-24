@@ -17,3 +17,10 @@ fun expandLinked(project: Project, clipIds: Set<String>, linked: Boolean): Set<S
 
 fun forwardOnTrack(track: Track, clip: Clip): Set<String> =
     track.clips.filter { it.startUs >= clip.startUs }.mapTo(HashSet()) { it.id }
+
+fun unlockedClips(project: Project, clipIds: Set<String>): List<Clip> = editableClips(project).filter { it.id in clipIds }
+
+fun unlockedLinkedClips(project: Project, linkIds: Set<String>): List<Clip> =
+    editableClips(project).filter { clip -> clip.linkId?.let { it in linkIds } == true }
+
+private fun editableClips(project: Project): List<Clip> = project.tracks.filter { !it.locked }.flatMap { it.clips }

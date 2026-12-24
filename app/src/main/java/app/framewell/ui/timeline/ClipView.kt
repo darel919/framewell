@@ -79,6 +79,7 @@ fun ClipView(
     val colors = MaterialTheme.colorScheme
     Box(
         modifier = Modifier
+            .dimWhenInactive(project, track)
             .clipPlacement(ts, frame, lift, track.displayHeight(), widthDp)
             .clip(shape)
             .background(clipColor(clip, track, media))

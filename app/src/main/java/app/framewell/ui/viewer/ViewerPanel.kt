@@ -1,5 +1,6 @@
 package app.framewell.ui.viewer
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
@@ -29,8 +30,15 @@ import app.framewell.R
 import app.framewell.editor.EditorViewModel
 import app.framewell.ui.viewer.overlay.TitleOverlay
 
+private val PictureBorderWidth = 1.dp
+
 @Composable
-fun ViewerPanel(editor: EditorViewModel, preview: PreviewViewModel, modifier: Modifier = Modifier) {
+fun ViewerPanel(
+    editor: EditorViewModel,
+    preview: PreviewViewModel,
+    onTheatre: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val state by editor.state.collectAsStateWithLifecycle()
     val playhead by preview.positionUs.collectAsStateWithLifecycle()
     val dropping by preview.droppingFrames.collectAsStateWithLifecycle()
@@ -38,22 +46,30 @@ fun ViewerPanel(editor: EditorViewModel, preview: PreviewViewModel, modifier: Mo
     val player by preview.activePlayer.collectAsStateWithLifecycle()
     LaunchedEffect(editor) { preview.bind(editor) }
     val project = state.view
+    val pictureRatio = pictureAspectRatio(project.width, project.height)
     Column(modifier = modifier.fillMaxSize()) {
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             PlayerSurface(
                 player = player,
-                modifier = Modifier.align(Alignment.Center).aspectRatio(aspectRatioOf(project.width, project.height)),
+                modifier = Modifier.align(Alignment.Center).aspectRatio(pictureRatio),
             )
+            PictureFrame(Modifier.align(Alignment.Center).aspectRatio(pictureRatio))
             TitleOverlay(editor = editor, preview = preview, modifier = Modifier.fillMaxSize())
             if (simplified) SimplifiedNotice(Modifier.align(Alignment.TopStart).padding(8.dp))
             if (dropping) DroppingFramesDot(Modifier.align(Alignment.TopEnd).padding(12.dp))
         }
-        ViewerTransport(preview = preview, timecode = formatTimecode(playhead, project.frameRate))
+        ViewerTransport(
+            preview = preview,
+            timecode = formatTimecode(playhead, project.frameRate),
+            onTheatre = onTheatre,
+        )
     }
 }
 
-private fun aspectRatioOf(width: Int, height: Int): Float =
-    width.coerceAtLeast(1).toFloat() / height.coerceAtLeast(1)
+@Composable
+private fun PictureFrame(modifier: Modifier) {
+    Box(modifier.border(PictureBorderWidth, MaterialTheme.colorScheme.outline))
+}
 
 @Composable
 private fun SimplifiedNotice(modifier: Modifier) {

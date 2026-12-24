@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="keyframes_group_motion">Motion</string>
+    <string name="keyframes_group_appearance">Appearance</string>
+    <string name="keyframes_group_crop">Crop</string>
+    <string name="keyframes_playhead">Playhead %1$s</string>
+    <string name="keyframes_animate">Animate this property</string>
+    <string name="keyframes_stop_animating">Stop animating</string>
+    <string name="keyframes_expand">Show graph and easing</string>
+    <string name="keyframes_collapse">Hide graph and easing</string>
+    <string name="keyframes_remove_at_playhead">Remove keyframe at playhead</string>
+    <string name="keyframes_previous">Previous keyframe</string>
+    <string name="keyframes_next">Next keyframe</string>
+    <string name="keyframes_lane">Keyframes for %1$s</string>
+    <string name="keyframes_selected">Keyframe at %1$s</string>
+    <string name="keyframes_select_hint">Tap a keyframe to edit its easing or delete it.</string>
+    <string name="keyframes_graph">Value graph for %1$s</string>
+    <string name="keyframes_graph_empty">Animate this property to see its value graph.</string>
+    <string name="keyframes_ease_in">Ease in</string>
+    <string name="keyframes_ease_out">Ease out</string>
+    <string name="keyframes_ease_in_out">Ease in-out</string>
+    <string name="transitions_title">Transitions</string>
+    <string name="transitions_fade_in">Fade in</string>
+    <string name="transitions_fade_out">Fade out</string>
+    <string name="transitions_fade_off">Off</string>
+    <string name="transitions_fade_seconds">%1$s s</string>
+</resources>

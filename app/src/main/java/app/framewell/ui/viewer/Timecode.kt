@@ -14,6 +14,11 @@ fun formatTimecode(timeUs: Long, fps: Float): String {
         .joinToString(":") { padTwo(it) }
 }
 
+fun snapToFrameUs(timeUs: Long, fps: Float): Long {
+    val rate = fps.toDouble().coerceAtLeast(1.0)
+    return ((timeUs * rate / MICROS_PER_SECOND).roundToLong() * MICROS_PER_SECOND / rate).roundToLong()
+}
+
 fun formatClock(timeUs: Long): String {
     val tenths = (timeUs.coerceAtLeast(0L) + 50_000L) / 100_000L
     return "${tenths / 600}:${padTwo(tenths / 10 % 60)}.${tenths % 10}"

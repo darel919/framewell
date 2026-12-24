@@ -22,7 +22,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
-class PreviewController(context: Context) {
+class PreviewController(context: Context, private val onFailure: (Throwable) -> Unit) {
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val metrics = PlaybackMetrics()
@@ -88,7 +88,7 @@ class PreviewController(context: Context) {
     private fun useFallbackEngine(layered: Boolean) {
         fallbackState.value = true
         failedLayered = layered
-        replaceEngine(FallbackPreviewEngine(appContext, metrics))
+        replaceEngine(FallbackPreviewEngine(appContext, metrics, onFailure))
     }
 
     fun seekTo(timeUs: Long) {
@@ -117,11 +117,14 @@ class PreviewController(context: Context) {
         val current = content ?: return
         try {
             engine.load(current.project, current.options, positionUs)
+            player.playWhenReady = resume
         } catch (error: RuntimeException) {
-            if (fallbackState.value) throw error
-            switchToFallback(error)
+            if (fallbackState.value) {
+                onFailure(error)
+            } else {
+                switchToFallback(error)
+            }
         }
-        player.playWhenReady = resume
     }
 
     private fun compositionEngine(layered: Boolean): PreviewEngine =
@@ -136,8 +139,7 @@ class PreviewController(context: Context) {
         val resumeAt = engine.positionUs()
         val resume = player.playWhenReady
         useFallbackEngine(content?.let { CompositionPreviewEngine.needsLayering(it.project) } ?: false)
-        content?.let { engine.load(it.project, it.options, resumeAt) }
-        player.playWhenReady = resume
+        reload(resumeAt, resume)
     }
 
     private fun replaceEngine(next: PreviewEngine) {

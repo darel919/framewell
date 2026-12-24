@@ -26,7 +26,7 @@ class ClipDragController(
 
     fun beginTrim(clip: Clip, track: Track, edge: Edge, rowIndex: Int, geometry: TrackGeometry) {
         val project = editor.state.value.view
-        val group = expandLinked(project, setOf(clip.id), ts.linkedSelection).filterUnlocked(project)
+        val group = expandLinked(project, setOf(clip.id).filterUnlocked(project), ts.linkedSelection)
         val kind = if (edge == Edge.start) Kind.TrimStart else Kind.TrimEnd
         begin(Session(kind, clip, group, track, rowIndex, geometry, snapPoints(project, group, preview.positionUs.value)))
     }
@@ -48,7 +48,7 @@ class ClipDragController(
         session = null
         ts.drag = null
         if (drag == null) return
-        commandsFor(drag, editor.state.value.view, ts.tool.trimMode()).forEach { editor.apply(it) }
+        editor.applyAll(commandsFor(drag, editor.state.value.view, ts.tool.trimMode()))
     }
 
     fun cancel() {
@@ -63,7 +63,7 @@ class ClipDragController(
 
     private fun dragGroup(project: Project, clipId: String): Set<String> {
         val base = if (clipId in ts.selectedIds) ts.selectedIds else setOf(clipId)
-        return expandLinked(project, base, ts.linkedSelection).filterUnlocked(project)
+        return expandLinked(project, base.filterUnlocked(project), ts.linkedSelection)
     }
 
     private fun moveDrag(current: Session): ClipDrag.Move {

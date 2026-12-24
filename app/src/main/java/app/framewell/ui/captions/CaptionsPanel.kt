@@ -10,7 +10,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
@@ -35,23 +34,28 @@ import app.framewell.model.Clip
 import app.framewell.model.ClipKind
 import app.framewell.model.TextStyle
 import app.framewell.model.TrackKind
-import app.framewell.ui.controls.IconActionButton
 import app.framewell.ui.time.formatUs
+import app.framewell.ui.viewer.PreviewViewModel
+import app.framewell.ui.viewer.snapToFrameUs
 
 private const val DEFAULT_CAPTION_US = 2_000_000L
 
 private data class CaptionEntry(val clip: Clip)
 
 @Composable
-fun CaptionsPanel(editor: EditorViewModel, modifier: Modifier = Modifier) {
+fun CaptionsPanel(editor: EditorViewModel, preview: PreviewViewModel, modifier: Modifier = Modifier) {
     val state by editor.state.collectAsStateWithLifecycle()
     val captions = remember(state) { captionEntries(state) }
+    val defaultText = stringResource(R.string.caption_default_text)
     var draft by remember { mutableStateOf<Clip?>(null) }
     Column(modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        CaptionsHeader { draft = newCaption(captions) }
+        CaptionsHeader {
+            editor.insertOverlay(newCaption(snapToFrameUs(preview.positionUs.value, state.view.frameRate), defaultText))
+        }
         CaptionList(
             captions = captions,
             modifier = Modifier.weight(1f),
+            onSelect = { editor.selectClip(it.clip.id) },
             onEdit = { draft = it.clip },
             onDelete = { editor.apply(Command.RemoveClip(it.clip.id, ripple = false)) },
         )
@@ -60,7 +64,7 @@ fun CaptionsPanel(editor: EditorViewModel, modifier: Modifier = Modifier) {
         CaptionEditorDialog(
             initial = current,
             onSave = { clip ->
-                saveCaption(editor, clip)
+                editor.apply(Command.UpdateClip(clip))
                 draft = null
             },
             onDismiss = { draft = null },
@@ -87,21 +91,27 @@ private fun CaptionsHeader(onAdd: () -> Unit) {
 private fun CaptionList(
     captions: List<CaptionEntry>,
     modifier: Modifier,
+    onSelect: (CaptionEntry) -> Unit,
     onEdit: (CaptionEntry) -> Unit,
     onDelete: (CaptionEntry) -> Unit,
 ) {
     LazyColumn(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         items(captions, key = { it.clip.id }) { entry ->
-            CaptionRow(entry, onEdit = { onEdit(entry) }, onDelete = { onDelete(entry) })
+            CaptionRow(
+                entry = entry,
+                onSelect = { onSelect(entry) },
+                onEdit = { onEdit(entry) },
+                onDelete = { onDelete(entry) },
+            )
         }
     }
 }
 
 @Composable
-private fun CaptionRow(entry: CaptionEntry, onEdit: () -> Unit, onDelete: () -> Unit) {
+private fun CaptionRow(entry: CaptionEntry, onSelect: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit) {
     val emptyLabel = stringResource(R.string.caption_empty_text)
     val content = entry.clip.text?.content.orEmpty().ifBlank { emptyLabel }
-    Card(onClick = onEdit, modifier = Modifier.fillMaxWidth()) {
+    Card(onClick = onSelect, modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(
@@ -111,12 +121,7 @@ private fun CaptionRow(entry: CaptionEntry, onEdit: () -> Unit, onDelete: () -> 
                 )
                 Text(content, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
-            IconActionButton(
-                icon = Icons.Filled.Delete,
-                name = stringResource(R.string.caption_delete_name),
-                detail = stringResource(R.string.caption_delete_detail),
-                onClick = onDelete,
-            )
+            CaptionMenu(onEdit = onEdit, onDelete = onDelete)
         }
     }
 }
@@ -127,15 +132,5 @@ private fun captionEntries(state: EditorState): List<CaptionEntry> =
         .flatMap { track -> track.clips.filter { it.kind == ClipKind.caption }.map(::CaptionEntry) }
         .sortedBy { it.clip.startUs }
 
-private fun newCaption(captions: List<CaptionEntry>): Clip {
-    val start = captions.maxOfOrNull { it.clip.endUs } ?: 0L
-    return Clip(kind = ClipKind.caption, startUs = start, durationUs = DEFAULT_CAPTION_US, text = TextStyle())
-}
-
-private fun saveCaption(editor: EditorViewModel, clip: Clip) {
-    if (clip.id.isEmpty()) {
-        editor.insertOverlay(clip)
-    } else {
-        editor.apply(Command.UpdateClip(clip))
-    }
-}
+private fun newCaption(startUs: Long, text: String): Clip =
+    Clip(kind = ClipKind.caption, startUs = startUs, durationUs = DEFAULT_CAPTION_US, text = TextStyle(content = text))

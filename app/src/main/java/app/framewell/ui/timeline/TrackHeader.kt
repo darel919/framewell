@@ -13,7 +13,10 @@ import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.VolumeOff
+import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -32,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import app.framewell.R
 import app.framewell.model.Project
 import app.framewell.model.Track
+import app.framewell.model.TrackKind
 import app.framewell.model.TrackRole
 import app.framewell.ui.viewer.MeterBar
 import app.framewell.ui.viewer.TipIconButton
@@ -47,6 +51,7 @@ fun TrackHeader(track: Track, project: Project, playheadUs: Long, selected: Bool
     val background = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer
     Column(
         modifier = Modifier
+            .dimWhenInactive(project, track)
             .width(HEADER_WIDTH)
             .height(track.displayHeight())
             .background(background)
@@ -64,20 +69,34 @@ fun TrackHeader(track: Track, project: Project, playheadUs: Long, selected: Bool
                 onClick = { actions.updateTrack(track.copy(locked = !track.locked)) },
                 selected = track.locked,
             )
-            TipIconButton(
-                icon = Icons.Filled.Headphones,
-                label = stringResource(R.string.timeline_track_solo),
-                onClick = { actions.updateTrack(track.copy(solo = !track.solo)) },
-                selected = track.solo,
-            )
-            TipIconButton(
-                icon = Icons.Filled.VolumeOff,
-                label = stringResource(R.string.timeline_track_mute),
-                onClick = { actions.updateTrack(track.copy(mute = !track.mute)) },
-                selected = track.mute,
-            )
-            MeterBar(levelDb = level, modifier = Modifier.weight(1f).height(METER_HEIGHT))
+            TrackSwitches(track, actions)
+            if (track.kind == TrackKind.audio) MeterBar(levelDb = level, modifier = Modifier.weight(1f).height(METER_HEIGHT))
         }
+    }
+}
+
+@Composable
+private fun TrackSwitches(track: Track, actions: TimelineActions) {
+    if (track.kind == TrackKind.video) {
+        TipIconButton(
+            icon = if (track.mute) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+            label = stringResource(if (track.mute) R.string.timeline_track_show else R.string.timeline_track_hide),
+            onClick = { actions.updateTrack(track.copy(mute = !track.mute)) },
+            selected = track.mute,
+        )
+    } else {
+        TipIconButton(
+            icon = Icons.Filled.Headphones,
+            label = stringResource(R.string.timeline_track_solo),
+            onClick = { actions.updateTrack(track.copy(solo = !track.solo)) },
+            selected = track.solo,
+        )
+        TipIconButton(
+            icon = if (track.mute) Icons.Filled.VolumeOff else Icons.Filled.VolumeUp,
+            label = stringResource(if (track.mute) R.string.timeline_track_enable else R.string.timeline_track_disable),
+            onClick = { actions.updateTrack(track.copy(mute = !track.mute)) },
+            selected = track.mute,
+        )
     }
 }
 

@@ -26,6 +26,7 @@ fun MediaPoolPanel(
     selectedMediaId: String?,
     onSelectMedia: (String) -> Unit,
     modifier: Modifier = Modifier,
+    onOpenMedia: () -> Unit = rememberImportAction(editor),
 ) {
     val state by editor.state.collectAsStateWithLifecycle()
     val filter = remember { MediaFilter() }
@@ -36,12 +37,13 @@ fun MediaPoolPanel(
     }
     val callbacks = mediaCallbacks(editor, dialogs, onSelectMedia, rememberRelinkAction(editor))
     Column(modifier.fillMaxSize()) {
-        MediaPoolToolbar(filter, state.busy, rememberImportAction(editor))
+        MediaPoolToolbar(filter, state.busy, onOpenMedia)
         MediaBinRow(
             bins = state.view.bins,
             selected = selectedBin,
             onSelect = { filter.binId = it?.id },
             onNewBin = { dialogs.newBinSmart = it },
+            onRenameBin = { dialogs.renamingBin = it },
             onDeleteBin = { bin ->
                 editor.apply(Command.RemoveBin(bin.id))
                 filter.binId = null

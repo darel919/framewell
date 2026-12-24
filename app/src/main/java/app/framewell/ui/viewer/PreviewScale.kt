@@ -13,19 +13,11 @@ enum class PreviewScale(val fraction: Float?, @StringRes val labelRes: Int) {
     Full(1f, R.string.viewer_scale_full),
 }
 
-enum class PreviewRate(val fps: Int?, @StringRes val labelRes: Int) {
-    Timeline(null, R.string.viewer_rate_timeline),
-    Fps30(30, R.string.viewer_rate_30),
-    Fps24(24, R.string.viewer_rate_24),
-    Fps15(15, R.string.viewer_rate_15),
-}
-
 data class PreviewSettings(
     val scale: PreviewScale = PreviewScale.Auto,
     val volume: Float = 1f,
     val dimmed: Boolean = false,
     val effectsDisabled: Boolean = false,
-    val rate: PreviewRate = PreviewRate.Timeline,
 )
 
 internal const val DIM_GAIN = 0.1f

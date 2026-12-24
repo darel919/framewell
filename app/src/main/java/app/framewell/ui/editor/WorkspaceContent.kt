@@ -96,7 +96,7 @@ private fun SidePaneBody(
         Workspace.Edit -> EditBody(chrome, editor, preview, fill)
         Workspace.Color -> ColorPanel(editor, preview, fill)
         Workspace.Audio -> AudioPanel(editor, preview, fill)
-        Workspace.Captions -> CaptionsPanel(editor, fill)
+        Workspace.Captions -> CaptionsPanel(editor, preview, fill)
         Workspace.Effects -> EffectsPanel(editor, fill)
     }
 }
@@ -109,7 +109,13 @@ private fun EditBody(
     modifier: Modifier,
 ) {
     when (chrome.editTab) {
-        EditTab.Media -> MediaPoolPanel(editor, chrome.selectedMediaId, chrome::selectMedia, modifier)
+        EditTab.Media -> MediaPoolPanel(
+            editor,
+            chrome.selectedMediaId,
+            chrome::selectMedia,
+            modifier,
+            onOpenMedia = { chrome.importing = true },
+        )
         EditTab.Inspector -> InspectorPanel(editor, modifier)
         EditTab.Keyframes -> KeyframePanel(editor, preview, modifier)
     }

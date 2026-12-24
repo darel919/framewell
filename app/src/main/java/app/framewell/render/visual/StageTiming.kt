@@ -9,7 +9,9 @@ internal class StageTiming(
     private val clipStartUs: Long,
     private val activeSpan: TimeSpan?,
 ) {
-    fun clipTimeUs(ptsUs: Long): Long = ptsUs + originUs - clipStartUs
+    fun timelineTimeUs(ptsUs: Long): Long = ptsUs + originUs
+
+    fun clipTimeUs(ptsUs: Long): Long = timelineTimeUs(ptsUs) - clipStartUs
 
     fun activeFactor(ptsUs: Long): Float {
         val span = activeSpan ?: return 1f

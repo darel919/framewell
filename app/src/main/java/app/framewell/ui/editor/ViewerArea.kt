@@ -30,7 +30,7 @@ fun ViewerArea(
         if (chrome.viewerMode == ViewerMode.Source) {
             SourceViewer(editor, chrome.selectedMediaId, Modifier.weight(1f))
         } else {
-            ViewerPanel(editor, preview, Modifier.weight(1f))
+            ViewerPanel(editor, preview, onTheatre = { chrome.theatre = true }, modifier = Modifier.weight(1f))
         }
     }
 }

@@ -4,7 +4,6 @@
     <string name="viewer_dim">Dim preview</string>
     <string name="viewer_disable_effects">Disable effects</string>
     <string name="viewer_dropping_frames">Dropping frames</string>
-    <string name="viewer_insert">Insert</string>
     <string name="viewer_invalid_range">The out point must come after the in point.</string>
     <string name="viewer_mark_in">Mark in</string>
     <string name="viewer_mark_out">Mark out</string>
@@ -13,7 +12,6 @@
     <string name="viewer_pause">Pause</string>
     <string name="viewer_play">Play</string>
     <string name="viewer_realtime_fps">Realtime %1$s fps</string>
-    <string name="viewer_resolution">Resolution %1$s</string>
     <string name="viewer_scale_auto">Auto</string>
     <string name="viewer_scale_full">Full</string>
     <string name="viewer_scale_half">1/2</string>
@@ -21,11 +19,6 @@
     <string name="viewer_scale_three_quarters">3/4</string>
     <string name="viewer_source_offline">Source is offline. Relink it to preview.</string>
     <string name="viewer_simplified_preview">Simplified preview: upper layers and the full mix show in export</string>
-    <string name="viewer_frame_rate">Frame rate %1$s</string>
-    <string name="viewer_rate_timeline">Timeline</string>
-    <string name="viewer_rate_30">30 fps</string>
-    <string name="viewer_rate_24">24 fps</string>
-    <string name="viewer_rate_15">15 fps</string>
     <string name="viewer_timeline_fps">Timeline %1$s fps</string>
     <string name="viewer_volume">Volume</string>
 
@@ -60,7 +53,6 @@
     <string name="timeline_track_video">V%1$d</string>
     <string name="timeline_track_lock">Lock track</string>
     <string name="timeline_track_menu">Track options</string>
-    <string name="timeline_track_mute">Mute track</string>
     <string name="timeline_track_remove">Remove track</string>
     <string name="timeline_track_shorter">Shorter track</string>
     <string name="timeline_track_solo">Solo track</string>

@@ -10,7 +10,7 @@ import app.framewell.model.TrackKind
 
 internal object TrackSelection {
     fun visibleVideo(project: Project): List<Track> =
-        audible(project.tracks.filter { it.kind == TrackKind.video }).filter { it.clips.isNotEmpty() }
+        project.tracks.filter { it.kind == TrackKind.video && !it.mute && it.clips.isNotEmpty() }
 
     fun pictureTracks(project: Project): List<Track> {
         val visible = visibleVideo(project)
@@ -21,22 +21,24 @@ internal object TrackSelection {
     fun textTracks(project: Project): List<Track> = visibleVideo(project).drop(pictureTracks(project).size)
 
     fun audibleAudio(project: Project): List<Track> =
-        audible(project.tracks.filter { it.kind == TrackKind.audio }).filter { hasSound(project, it) }
+        project.tracks.filter { it.kind == TrackKind.audio && !isInactive(project, it) && hasSound(project, it) }
 
     fun soundingVideo(project: Project): List<Track> = visibleVideo(project).filter { hasSound(project, it) }
 
     fun hasSound(project: Project, track: Track): Boolean =
         track.clips.any { playsSound(it, project.mediaById(it.mediaId)) }
 
+    fun isInactive(project: Project, track: Track): Boolean = when (track.kind) {
+        TrackKind.video -> track.mute
+        TrackKind.audio -> track.mute || isSilenced(project, track)
+    }
+
     fun isSilenced(project: Project, track: Track): Boolean =
-        project.tracks.any { it.kind == TrackKind.audio && it.solo } && !track.solo
+        audioSoloActive(project) && !(track.kind == TrackKind.audio && track.solo)
 
     fun playsSound(clip: Clip, media: Media?): Boolean = !clip.detachedAudio && carriesSound(media)
 
-    private fun carriesSound(media: Media?): Boolean = media != null && (media.kind == MediaKind.audio || media.hasAudio)
+    private fun audioSoloActive(project: Project): Boolean = project.tracks.any { it.kind == TrackKind.audio && it.solo }
 
-    private fun audible(tracks: List<Track>): List<Track> {
-        val anySolo = tracks.any { it.solo }
-        return tracks.filter { !it.mute && (!anySolo || it.solo) }
-    }
+    private fun carriesSound(media: Media?): Boolean = media != null && (media.kind == MediaKind.audio || media.hasAudio)
 }

@@ -57,6 +57,7 @@ class ExportService : Service() {
         if (run?.isActive == true) return
         timedOut = false
         ExportStatus.busy = true
+        publish(ExportState.Idle)
         run = scope.launch { execute() }
     }
 

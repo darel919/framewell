@@ -31,9 +31,10 @@ internal class PreviewWindow {
     }
 
     fun release() {
-        eglSurface?.let { GlUtil.destroyEglSurface(EGL14.eglGetCurrentDisplay(), it) }
+        val current = eglSurface
         eglSurface = null
         surface = null
+        current?.let { GlUtil.destroyEglSurface(EGL14.eglGetCurrentDisplay(), it) }
     }
 
     private fun drawTo(display: EGLDisplay, context: EGLContext, target: PreviewTarget, draw: () -> Unit) {
@@ -41,7 +42,9 @@ internal class PreviewWindow {
         GlUtil.focusEglSurface(display, context, window, target.width, target.height)
         EGL14.eglSwapInterval(display, 0)
         draw()
-        EGL14.eglSwapBuffers(display, window)
+        if (!EGL14.eglSwapBuffers(display, window)) {
+            throw GlUtil.GlException("Preview swap failed: ${EGL14.eglGetError()}")
+        }
     }
 
     private fun surfaceFor(display: EGLDisplay, requested: Surface): EGLSurface {

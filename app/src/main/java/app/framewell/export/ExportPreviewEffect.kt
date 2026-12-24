@@ -21,7 +21,7 @@ private class ExportPreviewProgram(private val useHdr: Boolean) : BaseGlShaderPr
     private val program = createProgram()
     private var frame = Size(1, 1)
     private var lastPresentedMs = 0L
-    private var previewFailed = false
+    private var failures = 0
 
     override fun configure(inputWidth: Int, inputHeight: Int): Size {
         frame = Size(inputWidth, inputHeight)
@@ -49,14 +49,24 @@ private class ExportPreviewProgram(private val useHdr: Boolean) : BaseGlShaderPr
 
     private fun showPreview(inputTexId: Int) {
         val now = SystemClock.elapsedRealtime()
-        if (previewFailed || now - lastPresentedMs < PREVIEW_INTERVAL_MS) return
+        if (failures >= MAX_PREVIEW_FAILURES || now - lastPresentedMs < PREVIEW_INTERVAL_MS) return
         val target = ExportPreview.current() ?: return
         lastPresentedMs = now
         try {
             window.present(target) { drawFitted(inputTexId, target) }
+            failures = 0
         } catch (error: GlUtil.GlException) {
-            previewFailed = true
-            Log.w("ExportPreview", "Live preview stopped", error)
+            failures++
+            Log.w("ExportPreview", "Live preview frame failed", error)
+            discardWindow()
+        }
+    }
+
+    private fun discardWindow() {
+        try {
+            window.release()
+        } catch (error: GlUtil.GlException) {
+            Log.w("ExportPreview", "Could not release the preview surface", error)
         }
     }
 
@@ -93,6 +103,7 @@ private class ExportPreviewProgram(private val useHdr: Boolean) : BaseGlShaderPr
     private companion object {
         const val PREVIEW_INTERVAL_MS = 33L
         const val QUAD_VERTICES = 4
+        const val MAX_PREVIEW_FAILURES = 5
         const val VERTEX_SHADER = """
             attribute vec4 aPosition;
             varying vec2 vTexCoord;

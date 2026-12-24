@@ -12,9 +12,6 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonClassDiscriminator
 
 @Serializable
-data class ClipPlacement(val trackId: String, val clip: Clip)
-
-@Serializable
 data class ClipMove(val clipId: String, val trackId: String, val startUs: Long)
 
 @Serializable
@@ -34,12 +31,13 @@ sealed interface Command {
     @Serializable @SerialName("updateMedia") data class UpdateMedia(val media: Media) : Command
     @Serializable @SerialName("removeMedia") data class RemoveMedia(val mediaId: String) : Command
     @Serializable @SerialName("addBin") data class AddBin(val bin: Bin) : Command
+    @Serializable @SerialName("updateBin") data class UpdateBin(val bin: Bin) : Command
     @Serializable @SerialName("removeBin") data class RemoveBin(val binId: String) : Command
     @Serializable @SerialName("addTrack") data class AddTrack(val kind: TrackKind, val name: String) : Command
     @Serializable @SerialName("updateTrack") data class UpdateTrack(val track: Track) : Command
     @Serializable @SerialName("removeTrack") data class RemoveTrack(val trackId: String) : Command
     @Serializable @SerialName("addClip") data class AddClip(val trackId: String, val clip: Clip) : Command
-    @Serializable @SerialName("addClips") data class AddClips(val placements: List<ClipPlacement>) : Command
+    @Serializable @SerialName("batch") data class Batch(val commands: List<Command>) : Command
     @Serializable @SerialName("updateClip") data class UpdateClip(val clip: Clip) : Command
     @Serializable @SerialName("removeClip") data class RemoveClip(val clipId: String, val ripple: Boolean) : Command
     @Serializable @SerialName("moveClips") data class MoveClips(val moves: List<ClipMove>) : Command

@@ -8,13 +8,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.Hd
 import androidx.compose.material.icons.filled.Hearing
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Speed
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -40,7 +38,7 @@ import app.framewell.ui.controls.ToolbarItem
 private val FullTransportWidth = 720.dp
 
 @Composable
-fun ViewerTransport(preview: PreviewViewModel, timecode: String, modifier: Modifier = Modifier) {
+fun ViewerTransport(preview: PreviewViewModel, timecode: String, onTheatre: () -> Unit, modifier: Modifier = Modifier) {
     val playing by preview.playing.collectAsStateWithLifecycle()
     val settings by preview.settings.collectAsStateWithLifecycle()
     BoxWithConstraints(modifier.fillMaxWidth()) {
@@ -60,13 +58,13 @@ fun ViewerTransport(preview: PreviewViewModel, timecode: String, modifier: Modif
                 modifier = Modifier.padding(horizontal = 8.dp),
             )
             Spacer(Modifier.weight(1f))
-            if (full) FullControls(preview, settings) else OverflowMenu(compactItems(preview, settings))
+            if (full) FullControls(preview, settings, onTheatre) else OverflowMenu(compactItems(preview, settings, onTheatre))
         }
     }
 }
 
 @Composable
-private fun FullControls(preview: PreviewViewModel, settings: PreviewSettings) {
+private fun FullControls(preview: PreviewViewModel, settings: PreviewSettings, onTheatre: () -> Unit) {
     VolumeControl(volume = settings.volume, onChange = preview::setVolume)
     TipIconButton(
         icon = Icons.Filled.Hearing,
@@ -75,17 +73,15 @@ private fun FullControls(preview: PreviewViewModel, settings: PreviewSettings) {
         selected = settings.dimmed,
     )
     TipIconButton(
-        icon = if (settings.effectsDisabled) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-        label = stringResource(R.string.viewer_disable_effects),
-        onClick = { preview.setEffectsDisabled(!settings.effectsDisabled) },
-        selected = settings.effectsDisabled,
+        icon = Icons.Filled.Fullscreen,
+        label = stringResource(R.string.monitor_theatre),
+        onClick = onTheatre,
     )
     ScaleMenu(scale = settings.scale, onSelect = preview::setScale)
-    RateMenu(rate = settings.rate, onSelect = preview::setRate)
 }
 
 @Composable
-private fun compactItems(preview: PreviewViewModel, settings: PreviewSettings): List<ToolbarItem> {
+private fun compactItems(preview: PreviewViewModel, settings: PreviewSettings, onTheatre: () -> Unit): List<ToolbarItem> {
     val controls = listOf(
         ToolbarItem(
             Icons.Filled.VolumeUp,
@@ -94,30 +90,17 @@ private fun compactItems(preview: PreviewViewModel, settings: PreviewSettings): 
             selected = settings.volume == 0f,
         ),
         ToolbarItem(Icons.Filled.Hearing, stringResource(R.string.viewer_dim), preview::toggleDim, selected = settings.dimmed),
-        ToolbarItem(
-            Icons.Filled.Visibility,
-            stringResource(R.string.viewer_disable_effects),
-            { preview.setEffectsDisabled(!settings.effectsDisabled) },
-            selected = settings.effectsDisabled,
-        ),
+        ToolbarItem(Icons.Filled.Fullscreen, stringResource(R.string.monitor_theatre), onTheatre),
     )
     val scales = PreviewScale.entries.map { option ->
         ToolbarItem(
             Icons.Filled.Hd,
-            stringResource(R.string.viewer_resolution, stringResource(option.labelRes)),
+            stringResource(R.string.monitor_playback_resolution, stringResource(option.labelRes)),
             { preview.setScale(option) },
             selected = option == settings.scale,
         )
     }
-    val rates = PreviewRate.entries.map { option ->
-        ToolbarItem(
-            Icons.Filled.Speed,
-            stringResource(R.string.viewer_frame_rate, stringResource(option.labelRes)),
-            { preview.setRate(option) },
-            selected = option == settings.rate,
-        )
-    }
-    return controls + scales + rates
+    return controls + scales
 }
 
 @Composable
@@ -142,31 +125,10 @@ private fun ScaleMenu(scale: PreviewScale, onSelect: (PreviewScale) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     Box {
         TextButton(onClick = { expanded = true }) {
-            Text(stringResource(R.string.viewer_resolution, stringResource(scale.labelRes)))
+            Text(stringResource(R.string.monitor_playback_resolution, stringResource(scale.labelRes)))
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             PreviewScale.entries.forEach { option ->
-                DropdownMenuItem(
-                    text = { Text(stringResource(option.labelRes)) },
-                    onClick = {
-                        onSelect(option)
-                        expanded = false
-                    },
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun RateMenu(rate: PreviewRate, onSelect: (PreviewRate) -> Unit) {
-    var expanded by remember { mutableStateOf(false) }
-    Box {
-        TextButton(onClick = { expanded = true }) {
-            Text(stringResource(R.string.viewer_frame_rate, stringResource(rate.labelRes)))
-        }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            PreviewRate.entries.forEach { option ->
                 DropdownMenuItem(
                     text = { Text(stringResource(option.labelRes)) },
                     onClick = {

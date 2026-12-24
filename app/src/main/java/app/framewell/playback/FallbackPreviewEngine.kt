@@ -3,6 +3,7 @@ package app.framewell.playback
 import android.content.Context
 import androidx.media3.common.Effect
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.SeekParameters
@@ -11,7 +12,11 @@ import app.framewell.render.RenderContext
 import app.framewell.render.RenderOptions
 import app.framewell.render.timeline.GapImageFiles
 
-internal class FallbackPreviewEngine(context: Context, metrics: PlaybackMetrics) : PreviewEngine {
+internal class FallbackPreviewEngine(
+    context: Context,
+    metrics: PlaybackMetrics,
+    private val onFailure: (Throwable) -> Unit,
+) : PreviewEngine {
     private val gapFiles = GapImageFiles(context)
     private val exoPlayer = ExoPlayer.Builder(context).setSeekParameters(SeekParameters.EXACT).build()
     private var playlist: FallbackPlaylist? = null
@@ -24,6 +29,8 @@ internal class FallbackPreviewEngine(context: Context, metrics: PlaybackMetrics)
         exoPlayer.addAnalyticsListener(metrics.analyticsListener)
         exoPlayer.addListener(object : Player.Listener {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = applyCurrentItem()
+
+            override fun onPlayerError(error: PlaybackException) = onFailure(error)
         })
     }
 

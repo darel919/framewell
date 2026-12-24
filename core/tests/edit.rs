@@ -1,6 +1,6 @@
 use framewell_core::edit::{ClipMove, Command, Edge, EditError, History, TrimMode, apply};
 use framewell_core::model::{
-    Clip, ClipKind, Keyframe, Marker, Media, MediaKind, Project, Track, TrackKind,
+    Bin, Clip, ClipKind, Keyframe, Marker, Media, MediaKind, Project, Track, TrackKind,
 };
 use std::collections::BTreeMap;
 
@@ -227,6 +227,54 @@ fn history_keeps_only_the_newest_snapshots() {
 }
 
 #[test]
+fn renaming_a_bin_keeps_its_media_assignment() {
+    let bin = Bin {
+        id: "b1".into(),
+        name: "Old".into(),
+        ..Bin::default()
+    };
+    let mut project = Project {
+        bins: vec![bin.clone()],
+        media: vec![Media {
+            bin_id: Some("b1".into()),
+            ..video_media()
+        }],
+        ..Project::default()
+    };
+
+    apply(
+        &mut project,
+        Command::UpdateBin {
+            bin: Bin {
+                name: "New".into(),
+                ..bin
+            },
+        },
+    )
+    .unwrap();
+
+    assert_eq!(project.bins[0].name, "New");
+    assert_eq!(project.media[0].bin_id.as_deref(), Some("b1"));
+}
+
+#[test]
+fn updating_an_unknown_bin_is_rejected() {
+    let mut project = Project::default();
+    let bin = Bin {
+        id: "missing".into(),
+        ..Bin::default()
+    };
+
+    assert_eq!(
+        apply(&mut project, Command::UpdateBin { bin }),
+        Err(EditError::NotFound {
+            entity: "bin",
+            id: "missing".into()
+        })
+    );
+}
+
+#[test]
 fn moving_adjacent_clips_together_validates_only_the_final_layout() {
     let mut project = two_clips();
     let moves = ["a", "b"]
@@ -275,4 +323,29 @@ fn splitting_linked_clips_keeps_each_side_linked_to_its_own_partner() {
     };
     assert_eq!(links(0), links(1));
     assert_ne!(links(0)[0], links(0)[1]);
+}
+
+#[test]
+fn batch_is_all_or_nothing_when_one_clip_is_on_a_locked_track() {
+    let mut project = project_with(vec![video_clip("v", 0, 4_000_000, 0)]);
+    let mut locked = project.tracks[0].clone();
+    locked.id = "locked".into();
+    locked.locked = true;
+    locked.clips = vec![video_clip("a", 0, 4_000_000, 0)];
+    project.tracks.push(locked);
+    let before = project.clone();
+
+    let split = |clip_id: &str| Command::Split {
+        clip_id: clip_id.into(),
+        at_us: 1_000_000,
+    };
+    let result = apply(
+        &mut project,
+        Command::Batch {
+            commands: vec![split("v"), split("a")],
+        },
+    );
+
+    assert!(result.is_err());
+    assert_eq!(project, before);
 }

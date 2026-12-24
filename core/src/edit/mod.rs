@@ -7,7 +7,7 @@ mod trim;
 
 use std::fmt;
 
-pub use command::{ClipMove, ClipPlacement, Command, Edge, TrimMode};
+pub use command::{ClipMove, Command, Edge, TrimMode};
 pub use history::History;
 pub use ops::apply;
 

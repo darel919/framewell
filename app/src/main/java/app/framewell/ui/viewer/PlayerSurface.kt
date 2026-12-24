@@ -17,6 +17,9 @@ fun PlayerSurface(player: Player?, modifier: Modifier = Modifier) {
     )
 }
 
+internal fun pictureAspectRatio(width: Int, height: Int): Float =
+    width.coerceAtLeast(1).toFloat() / height.coerceAtLeast(1)
+
 private fun createPlayerView(context: Context): PlayerView = PlayerView(context).apply {
     useController = false
     resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT

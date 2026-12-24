@@ -15,6 +15,7 @@ import app.framewell.model.Clip
 import app.framewell.model.Project
 import app.framewell.model.Track
 import app.framewell.model.TrackKind
+import app.framewell.render.timeline.TrackSelection
 
 @Composable
 fun TrackRow(
@@ -32,7 +33,7 @@ fun TrackRow(
         modifier = Modifier
             .fillMaxWidth()
             .height(track.displayHeight())
-            .background(laneColor(track, selected))
+            .background(laneColor(track, selected, project))
             .pointerInput(Unit) { detectTapGestures(onTap = { actions.tapBackground() }) },
     ) {
         track.clips.forEach { clip ->
@@ -49,11 +50,12 @@ private fun Clip.overlapsViewport(ts: TimelineState): Boolean =
     ts.usToPx(endUs) >= ts.visibleStartPx() && ts.usToPx(startUs) <= ts.visibleEndPx()
 
 @Composable
-private fun laneColor(track: Track, selected: Boolean): Color {
+private fun laneColor(track: Track, selected: Boolean, project: Project): Color {
     val colors = MaterialTheme.colorScheme
-    return when {
+    val lane = when {
         selected -> colors.surfaceContainerHighest
         track.kind == TrackKind.audio -> colors.surfaceContainerLow
         else -> colors.surfaceContainer
     }
+    return if (TrackSelection.isInactive(project, track)) lane.copy(alpha = INACTIVE_TRACK_ALPHA) else lane
 }

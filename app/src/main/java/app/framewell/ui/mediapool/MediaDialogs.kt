@@ -22,6 +22,7 @@ class MediaDialogs {
     var keywordsFor by mutableStateOf<Media?>(null)
     var removing by mutableStateOf<Media?>(null)
     var newBinSmart by mutableStateOf<Boolean?>(null)
+    var renamingBin by mutableStateOf<Bin?>(null)
 }
 
 @Composable
@@ -56,6 +57,16 @@ fun MediaPoolDialogs(editor: EditorViewModel, dialogs: MediaDialogs) {
                 dialogs.newBinSmart = null
             },
             onDismiss = { dialogs.newBinSmart = null },
+        )
+    }
+    dialogs.renamingBin?.let { bin ->
+        RenameBinDialog(
+            bin = bin,
+            onConfirm = { name ->
+                editor.apply(Command.UpdateBin(bin.copy(name = name)))
+                dialogs.renamingBin = null
+            },
+            onDismiss = { dialogs.renamingBin = null },
         )
     }
 }
@@ -95,12 +106,7 @@ private fun NewBinDialog(smart: Boolean, onConfirm: (String, String?) -> Unit, o
         title = { Text(stringResource(if (smart) R.string.bin_new_smart_name else R.string.bin_new_name)) },
         text = {
             Column {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    singleLine = true,
-                    label = { Text(stringResource(R.string.bin_name_label)) },
-                )
+                BinNameField(name) { name = it }
                 if (smart) {
                     OutlinedTextField(
                         value = query,
@@ -119,5 +125,31 @@ private fun NewBinDialog(smart: Boolean, onConfirm: (String, String?) -> Unit, o
             ) { Text(stringResource(R.string.action_create)) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
+    )
+}
+
+@Composable
+private fun RenameBinDialog(bin: Bin, onConfirm: (String) -> Unit, onDismiss: () -> Unit) {
+    var name by rememberSaveable { mutableStateOf(bin.name) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.bin_rename_title)) },
+        text = { BinNameField(name) { name = it } },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(name.trim()) }, enabled = name.isNotBlank()) {
+                Text(stringResource(R.string.action_save))
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
+    )
+}
+
+@Composable
+private fun BinNameField(name: String, onChange: (String) -> Unit) {
+    OutlinedTextField(
+        value = name,
+        onValueChange = onChange,
+        singleLine = true,
+        label = { Text(stringResource(R.string.bin_name_label)) },
     )
 }

@@ -18,8 +18,8 @@ enum class EditTab(@StringRes val labelRes: Int) {
 }
 
 enum class ViewerMode(@StringRes val labelRes: Int) {
-    Program(R.string.tab_viewer),
-    Source(R.string.tab_source),
+    Program(R.string.monitor_program),
+    Source(R.string.monitor_source),
 }
 
 class EditorChrome(
@@ -28,12 +28,16 @@ class EditorChrome(
     initialViewerMode: ViewerMode = ViewerMode.Program,
     initialExporting: Boolean = false,
     initialMediaId: String? = null,
+    initialTheatre: Boolean = false,
+    initialImporting: Boolean = false,
 ) {
     var workspace by mutableStateOf(initialWorkspace)
     var editTab by mutableStateOf(initialEditTab)
     var viewerMode by mutableStateOf(initialViewerMode)
     var exporting by mutableStateOf(initialExporting)
     var selectedMediaId by mutableStateOf(initialMediaId)
+    var theatre by mutableStateOf(initialTheatre)
+    var importing by mutableStateOf(initialImporting)
 
     fun open(target: Workspace) {
         workspace = target
@@ -65,6 +69,8 @@ private val EditorChromeSaver: Saver<EditorChrome, Any> = mapSaver(
             "viewerMode" to chrome.viewerMode.name,
             "exporting" to chrome.exporting,
             "selectedMediaId" to chrome.selectedMediaId,
+            "theatre" to chrome.theatre,
+            "importing" to chrome.importing,
         )
     },
     restore = { saved ->
@@ -74,6 +80,8 @@ private val EditorChromeSaver: Saver<EditorChrome, Any> = mapSaver(
             initialViewerMode = ViewerMode.valueOf(saved["viewerMode"] as String),
             initialExporting = saved["exporting"] as Boolean,
             initialMediaId = saved["selectedMediaId"] as String?,
+            initialTheatre = saved["theatre"] as Boolean,
+            initialImporting = saved["importing"] as Boolean,
         )
     },
 )

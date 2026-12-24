@@ -8,7 +8,6 @@ import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import app.framewell.engine.ClipPlacement
 import app.framewell.engine.Command
 import app.framewell.engine.Interchange
 import app.framewell.engine.ProjectSession
@@ -99,6 +98,10 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
 
     fun apply(command: Command) = guarded("Edit not applied") { session?.apply(command) }
 
+    fun applyAll(commands: List<Command>) {
+        if (commands.isNotEmpty()) apply(commands.singleOrNull() ?: Command.Batch(commands))
+    }
+
     fun undo() = guarded("Undo failed") { session?.undo() }
 
     fun redo() = guarded("Redo failed") { session?.redo() }
@@ -159,7 +162,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         val linkId = UUID.randomUUID().toString()
         val picture = clip.copy(linkId = linkId, detachedAudio = true)
         val sound = clip.copy(linkId = linkId)
-        session?.apply(Command.AddClips(listOf(ClipPlacement(videoTrack.id, picture), ClipPlacement(audioTrack.id, sound))))
+        session?.apply(Command.Batch(listOf(Command.AddClip(videoTrack.id, picture), Command.AddClip(audioTrack.id, sound))))
     }
 
     private fun freeAudioTrack(clip: Clip): Track? = state.value.view.tracks.firstOrNull { track ->

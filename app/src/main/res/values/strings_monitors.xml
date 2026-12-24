@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="monitor_program">Program Monitor</string>
+    <string name="monitor_source">Source Monitor</string>
+    <string name="monitor_playback_resolution">Playback resolution %1$s</string>
+    <string name="monitor_theatre">Theatre mode</string>
+    <string name="monitor_theatre_exit">Exit theatre mode</string>
+    <string name="monitor_scrub">Playhead position</string>
+    <string name="feedback_acknowledge">Got it</string>
+    <string name="failure_detail">%1$s\n\n%2$s</string>
+    <string name="failure_next_step_retry">Try again. If it keeps failing, restart Framewell.</string>
+    <string name="playback_failed_title">Playback stopped</string>
+    <string name="playback_failed_next_step">Make an edit to restart the preview. If it stops again, restart Framewell.</string>
+    <string name="export_failed_next_step">Export again. If it keeps failing, choose a lower quality preset or free up storage.</string>
+</resources>

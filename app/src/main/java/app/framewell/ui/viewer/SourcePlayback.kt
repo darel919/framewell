@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.SeekParameters
 import app.framewell.model.Media
 import java.io.File
 import kotlinx.coroutines.delay
@@ -27,6 +28,7 @@ class SourcePlayback(val player: Player) {
         private set
     var durationUs by mutableLongStateOf(0L)
         private set
+    private var rangeEndUs: Long? = null
 
     private val listener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -43,6 +45,7 @@ class SourcePlayback(val player: Player) {
     fun detach() = player.removeListener(listener)
 
     fun load(uri: String?) {
+        rangeEndUs = null
         positionUs = 0L
         durationUs = 0L
         if (uri == null) {
@@ -53,9 +56,25 @@ class SourcePlayback(val player: Player) {
         player.prepare()
     }
 
-    fun togglePlayback() = if (player.isPlaying) player.pause() else player.play()
+    fun togglePlayback() {
+        rangeEndUs = null
+        if (player.isPlaying) player.pause() else player.play()
+    }
+
+    fun playRange(inUs: Long, outUs: Long) {
+        seekTo(inUs)
+        rangeEndUs = outUs
+        player.play()
+    }
+
+    fun stepFrame(direction: Int, frameUs: Long) {
+        player.pause()
+        syncPosition()
+        seekTo(clampToDuration(positionUs + direction * frameUs))
+    }
 
     fun seekTo(timeUs: Long) {
+        rangeEndUs = null
         player.seekTo(timeUs / MICROS_PER_MILLI)
         positionUs = timeUs
     }
@@ -63,13 +82,27 @@ class SourcePlayback(val player: Player) {
     fun syncPosition() {
         positionUs = player.currentPosition * MICROS_PER_MILLI
         durationUs = player.duration.takeIf { it > 0L }?.times(MICROS_PER_MILLI) ?: 0L
+        val end = rangeEndUs ?: return
+        if (positionUs >= end) stopAt(end)
+    }
+
+    private fun stopAt(timeUs: Long) {
+        player.pause()
+        seekTo(timeUs)
+    }
+
+    private fun clampToDuration(timeUs: Long): Long {
+        val floored = timeUs.coerceAtLeast(0L)
+        return if (durationUs > 0L) floored.coerceAtMost(durationUs) else floored
     }
 }
 
 @Composable
 fun rememberSourcePlayback(uri: String?): SourcePlayback {
     val context = LocalContext.current
-    val player = remember { ExoPlayer.Builder(context).build() }
+    val player = remember {
+        ExoPlayer.Builder(context).setSeekParameters(SeekParameters.EXACT).build()
+    }
     val playback = remember(player) { SourcePlayback(player) }
     DisposableEffect(playback) {
         playback.attach()

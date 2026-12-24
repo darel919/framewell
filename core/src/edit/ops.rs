@@ -26,14 +26,15 @@ fn dispatch(project: &mut Project, command: Command) -> Result<(), EditError> {
         Command::UpdateMedia { media } => update_media(project, media),
         Command::RemoveMedia { media_id } => remove_media(project, &media_id),
         Command::AddBin { bin } => add_bin(project, bin),
+        Command::UpdateBin { bin } => update_bin(project, bin),
         Command::RemoveBin { bin_id } => remove_bin(project, &bin_id),
         Command::AddTrack { kind, name } => add_track(project, kind, name),
         Command::UpdateTrack { track } => update_track(project, track),
         Command::RemoveTrack { track_id } => remove_track(project, &track_id),
         Command::AddClip { track_id, clip } => clip::add(project, &track_id, clip),
-        Command::AddClips { placements } => placements
+        Command::Batch { commands } => commands
             .into_iter()
-            .try_for_each(|placed| clip::add(project, &placed.track_id, placed.clip)),
+            .try_for_each(|command| dispatch(project, command)),
         Command::UpdateClip { clip } => clip::update(project, clip),
         Command::RemoveClip { clip_id, ripple } => clip::remove(project, &clip_id, ripple),
         Command::MoveClip {
@@ -140,6 +141,32 @@ fn add_bin(project: &mut Project, mut bin: Bin) -> Result<(), EditError> {
         p.bins.iter().any(|b| b.id == candidate)
     })?;
     project.bins.push(bin);
+    Ok(())
+}
+
+fn update_bin(project: &mut Project, bin: Bin) -> Result<(), EditError> {
+    let slot = position_of(&project.bins, "bin", &bin.id, |b| b.id.as_str())?;
+    ensure_bin_exists(project, bin.parent_id.as_deref())?;
+    ensure_not_nested_in_itself(project, &bin)?;
+    project.bins[slot] = bin;
+    Ok(())
+}
+
+fn ensure_not_nested_in_itself(project: &Project, bin: &Bin) -> Result<(), EditError> {
+    let mut ancestor = bin.parent_id.as_deref();
+    for _ in 0..project.bins.len() {
+        let Some(id) = ancestor else {
+            return Ok(());
+        };
+        if id == bin.id {
+            return Err(EditError::Invalid("a bin cannot be nested inside itself"));
+        }
+        ancestor = project
+            .bins
+            .iter()
+            .find(|b| b.id == id)
+            .and_then(|b| b.parent_id.as_deref());
+    }
     Ok(())
 }
 

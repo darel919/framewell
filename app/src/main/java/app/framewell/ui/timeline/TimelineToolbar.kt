@@ -161,7 +161,26 @@ private fun contextItems(state: EditorState, ts: TimelineState, actions: Timelin
             enabled = !ts.busy,
         )
     }
-    return listOfNotNull(relink, beats)
+    return listOfNotNull(relink, beats) + linkItems(state.view, ts, actions)
+}
+
+@Composable
+private fun linkItems(project: Project, ts: TimelineState, actions: TimelineActions): List<ToolbarItem> {
+    val selected = unlockedClips(project, ts.selectedIds)
+    return listOf(
+        ToolbarItem(
+            Icons.Filled.Link,
+            stringResource(R.string.timeline_link_selected),
+            actions::linkSelection,
+            enabled = selected.size > 1,
+        ),
+        ToolbarItem(
+            Icons.Filled.LinkOff,
+            stringResource(R.string.timeline_unlink_clips),
+            actions::unlinkSelection,
+            enabled = selected.any { it.linkId != null },
+        ),
+    )
 }
 
 @Composable

@@ -10,6 +10,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.SavedSearch
 import androidx.compose.material3.FilterChip
@@ -30,6 +31,7 @@ fun MediaBinRow(
     selected: Bin?,
     onSelect: (Bin?) -> Unit,
     onNewBin: (Boolean) -> Unit,
+    onRenameBin: (Bin) -> Unit,
     onDeleteBin: (Bin) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -49,12 +51,17 @@ fun MediaBinRow(
         bins.forEach { bin ->
             BinChip(bin, selected = selected?.id == bin.id, onSelect = { onSelect(bin) })
         }
-        BinActions(selected, onNewBin, onDeleteBin)
+        BinActions(selected, onNewBin, onRenameBin, onDeleteBin)
     }
 }
 
 @Composable
-private fun BinActions(selected: Bin?, onNewBin: (Boolean) -> Unit, onDeleteBin: (Bin) -> Unit) {
+private fun BinActions(
+    selected: Bin?,
+    onNewBin: (Boolean) -> Unit,
+    onRenameBin: (Bin) -> Unit,
+    onDeleteBin: (Bin) -> Unit,
+) {
     IconActionButton(
         icon = Icons.Filled.CreateNewFolder,
         name = stringResource(R.string.bin_new_name),
@@ -68,6 +75,12 @@ private fun BinActions(selected: Bin?, onNewBin: (Boolean) -> Unit, onDeleteBin:
         onClick = { onNewBin(true) },
     )
     selected?.let { bin ->
+        IconActionButton(
+            icon = Icons.Filled.Edit,
+            name = stringResource(R.string.bin_rename_name),
+            detail = stringResource(R.string.bin_rename_detail),
+            onClick = { onRenameBin(bin) },
+        )
         IconActionButton(
             icon = Icons.Filled.Delete,
             name = stringResource(R.string.bin_delete_name),

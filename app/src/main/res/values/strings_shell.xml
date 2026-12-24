@@ -33,8 +33,6 @@
         <item quantity="other">%1$d clips use media that is offline. Relink it from the media pool.</item>
     </plurals>
     <string name="tab_media">Media</string>
-    <string name="tab_source">Source</string>
-    <string name="tab_viewer">Viewer</string>
     <string name="tab_inspector">Inspector</string>
     <string name="tab_keyframes">Keyframes</string>
     <string name="inspector_empty">Select a clip to edit it.</string>
@@ -150,7 +148,6 @@
     <string name="caption_empty_text">Empty caption</string>
     <string name="caption_timing">%1$s – %2$s</string>
     <string name="caption_delete_name">Delete caption</string>
-    <string name="caption_delete_detail">Delete this caption</string>
     <string name="caption_editor_title">Caption</string>
     <string name="caption_text_label">Caption text</string>
     <string name="caption_start_label">Start (s)</string>

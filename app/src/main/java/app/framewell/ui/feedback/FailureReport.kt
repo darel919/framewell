@@ -11,10 +11,18 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
-fun reportFailure(context: Context, editor: EditorViewModel, @StringRes title: Int, error: Throwable) {
+fun reportFailure(
+    context: Context,
+    editor: EditorViewModel,
+    @StringRes title: Int,
+    error: Throwable,
+    @StringRes nextStep: Int = R.string.failure_next_step_retry,
+) {
     val key = context.resources.getResourceEntryName(title)
     (context.applicationContext as FramewellApp).logs.record("ui", "$key: $error")
-    editor.post(UserMessage.Blocker(context.getString(title), error.message ?: context.getString(R.string.error_unexpected)))
+    val cause = error.message ?: context.getString(R.string.error_unexpected)
+    val detail = context.getString(R.string.failure_detail, cause, context.getString(nextStep))
+    editor.post(UserMessage.Blocker(context.getString(title), detail))
 }
 
 fun CoroutineScope.launchReporting(

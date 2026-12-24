@@ -18,6 +18,7 @@ import app.framewell.model.TrackKind
 import app.framewell.ui.viewer.PreviewViewModel
 import app.framewell.ui.viewer.covers
 import app.framewell.ui.viewer.logFailure
+import java.util.UUID
 import kotlinx.coroutines.CancellationException
 
 private const val OVERLAY_DURATION_US = 3_000_000L
@@ -50,11 +51,8 @@ class TimelineActions(
 
     fun tapClip(clip: Clip) {
         val track = project.trackOfClip(clip.id)
-        ts.selectedIds = if (track != null && ts.selectForward) {
-            forwardOnTrack(track, clip)
-        } else {
-            expandLinked(project, setOf(clip.id), ts.linkedSelection)
-        }
+        val reached = if (track != null && ts.selectForward) forwardOnTrack(track, clip) else setOf(clip.id)
+        ts.selectedIds = expandLinked(project, reached, ts.linkedSelection)
         editor.selectClip(clip.id)
     }
 
@@ -95,6 +93,16 @@ class TimelineActions(
             colorArgb = MARKER_PALETTE[ts.markerColorIndex],
         )
         editor.apply(Command.AddMarker(marker))
+    }
+
+    fun linkSelection() {
+        val clips = unlockedClips(project, ts.selectedIds)
+        if (clips.size > 1) dispatch(setLinkCommands(clips, UUID.randomUUID().toString()))
+    }
+
+    fun unlinkSelection() {
+        val linkIds = unlockedClips(project, ts.selectedIds).mapNotNullTo(HashSet()) { it.linkId }
+        dispatch(setLinkCommands(unlockedLinkedClips(project, linkIds), null))
     }
 
     fun removeMarker(markerId: String) = editor.apply(Command.RemoveMarker(markerId))
@@ -149,16 +157,17 @@ class TimelineActions(
     }
 
     private fun targetClips(atUs: Long): List<Clip> = selectedUnlockedClips().ifEmpty {
-        project.tracks.filter { !it.locked }.mapNotNull { track -> track.clips.firstOrNull { it.covers(atUs) } }
+        linkedPartners(project.tracks.filter { !it.locked }.mapNotNull { track -> track.clips.firstOrNull { it.covers(atUs) } })
     }
 
-    private fun selectedUnlockedClips(): List<Clip> = project.tracks
-        .filter { !it.locked }
-        .flatMap { it.clips }
-        .filter { it.id in ts.selectedIds }
+    private fun selectedUnlockedClips(): List<Clip> =
+        linkedPartners(unlockedClips(project, ts.selectedIds))
+
+    private fun linkedPartners(clips: List<Clip>): List<Clip> =
+        expandLinked(project, clips.mapTo(HashSet()) { it.id }, ts.linkedSelection).mapNotNull { project.clipById(it) }
 
     private fun dispatch(commands: List<Command>) {
-        commands.forEach { editor.apply(it) }
+        editor.applyAll(commands)
     }
 
     private fun Long.scaledBy(factor: Float): Long = (this * factor).toLong()

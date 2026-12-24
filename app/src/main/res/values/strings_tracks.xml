@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="timeline_track_show">Show track</string>
+    <string name="timeline_track_hide">Hide track</string>
+    <string name="timeline_track_enable">Enable track</string>
+    <string name="timeline_track_disable">Disable track</string>
+    <string name="timeline_link_selected">Link selected clips</string>
+    <string name="timeline_unlink_clips">Unlink clips</string>
+    <string name="caption_default_text">Caption</string>
+    <string name="caption_edit">Edit caption</string>
+    <string name="caption_options">Caption options</string>
+</resources>

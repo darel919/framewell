@@ -38,6 +38,10 @@ fun TimelinePanel(editor: EditorViewModel, preview: PreviewViewModel, modifier: 
     LaunchedEffect(preview, ts) {
         preview.positionUs.collect { timeUs -> if (preview.playing.value) ts.keepVisible(timeUs) }
     }
+    LaunchedEffect(state.selectedClipId) {
+        val clipId = state.selectedClipId ?: return@LaunchedEffect
+        if (clipId !in ts.selectedIds) ts.selectedIds = expandLinked(state.view, setOf(clipId), ts.linkedSelection)
+    }
     Column(
         modifier = modifier
             .focusRequester(focus)

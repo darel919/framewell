@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.media3.common.C
 import androidx.media3.common.Effect
 import androidx.media3.common.audio.AudioProcessor
-import androidx.media3.effect.FrameDropEffect
 import androidx.media3.effect.Presentation
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.Effects
@@ -39,13 +38,8 @@ class CompositionFactory(context: Context) {
         if (composited) builder.setVideoCompositorSettings(OutputSizeSettings(context.output))
         val sizing = if (composited || !options.includeVideo) emptyList() else listOf(sizeEffect(context.output))
         return builder
-            .setEffects(Effects(emptyList<AudioProcessor>(), frameDrop(project, options) + sizing + visuals.compositionEffects(textTracks)))
+            .setEffects(Effects(emptyList<AudioProcessor>(), sizing + visuals.compositionEffects(textTracks)))
             .build()
-    }
-
-    private fun frameDrop(project: Project, options: RenderOptions): List<Effect> {
-        val target = options.previewFps?.takeIf { it < project.frameRate } ?: return emptyList()
-        return listOf(FrameDropEffect.createDefaultFrameDropEffect(target.toFloat()))
     }
 
     private fun sizeEffect(output: OutputFormat): Effect =

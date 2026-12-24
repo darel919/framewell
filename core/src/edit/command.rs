@@ -25,13 +25,6 @@ pub struct ClipMove {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ClipPlacement {
-    pub track_id: String,
-    pub clip: Clip,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Command {
     SetProjectSettings {
@@ -51,6 +44,9 @@ pub enum Command {
         media_id: String,
     },
     AddBin {
+        bin: Bin,
+    },
+    UpdateBin {
         bin: Bin,
     },
     RemoveBin {
@@ -76,8 +72,8 @@ pub enum Command {
         track_id: String,
         clip: Clip,
     },
-    AddClips {
-        placements: Vec<ClipPlacement>,
+    Batch {
+        commands: Vec<Command>,
     },
     UpdateClip {
         clip: Clip,

@@ -20,7 +20,6 @@ import app.framewell.ui.viewer.formatFps
 fun FrameRateReadout(timelineFps: Float, preview: PreviewViewModel, modifier: Modifier = Modifier) {
     val playing by preview.playing.collectAsStateWithLifecycle()
     val realtime by preview.realtimeFps.collectAsStateWithLifecycle()
-    val settings by preview.settings.collectAsStateWithLifecycle()
     Row(
         modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -33,7 +32,7 @@ fun FrameRateReadout(timelineFps: Float, preview: PreviewViewModel, modifier: Mo
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        if (playing) RealtimeText(minOf(timelineFps, settings.rate.fps?.toFloat() ?: timelineFps), realtime)
+        if (playing) RealtimeText(timelineFps, realtime)
     }
 }
 

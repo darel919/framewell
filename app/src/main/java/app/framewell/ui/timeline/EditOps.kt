@@ -7,6 +7,9 @@ import app.framewell.engine.TrimMode
 import app.framewell.model.Clip
 import app.framewell.model.Project
 
+fun setLinkCommands(clips: List<Clip>, linkId: String?): List<Command> =
+    clips.map { Command.UpdateClip(it.copy(linkId = linkId)) }
+
 fun splitCommands(clips: List<Clip>, atUs: Long): List<Command> =
     clips.filter { atUs > it.startUs && atUs < it.endUs }.map { Command.Split(it.id, atUs) }
 

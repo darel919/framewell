@@ -23,7 +23,9 @@ import app.framewell.editor.EditorState
 import app.framewell.editor.EditorViewModel
 import app.framewell.ui.export.ExportScreen
 import app.framewell.ui.export.rememberExportStarter
+import app.framewell.ui.media.MediaScreen
 import app.framewell.ui.viewer.PreviewViewModel
+import app.framewell.ui.viewer.TheatreMode
 import java.io.File
 
 @Composable
@@ -37,16 +39,28 @@ fun EditorScreen(
     val preview: PreviewViewModel = viewModel()
     val starter = rememberExportStarter(editor, projectDir, state.view.name)
     val chrome = rememberEditorChrome()
-    if (chrome.exporting) {
-        BackHandler { chrome.exporting = false }
-        ExportScreen(
+    when {
+        chrome.exporting -> {
+            BackHandler { chrome.exporting = false }
+            ExportScreen(
+                editor = editor,
+                starter = starter,
+                onClose = { chrome.exporting = false },
+                modifier = modifier.fillMaxSize(),
+            )
+        }
+        chrome.importing -> MediaScreen(
             editor = editor,
-            starter = starter,
-            onClose = { chrome.exporting = false },
+            onClose = { chrome.importing = false },
             modifier = modifier.fillMaxSize(),
         )
-    } else {
-        EditorChromeScaffold(state, editor, preview, chrome, onOpenSettings, modifier)
+        chrome.theatre -> TheatreMode(
+            editor = editor,
+            preview = preview,
+            onExit = { chrome.theatre = false },
+            modifier = modifier.fillMaxSize(),
+        )
+        else -> EditorChromeScaffold(state, editor, preview, chrome, onOpenSettings, modifier)
     }
 }
 

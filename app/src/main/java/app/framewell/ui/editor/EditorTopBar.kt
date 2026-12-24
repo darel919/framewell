@@ -49,6 +49,7 @@ fun EditorTopBar(
             )
         },
         actions = {
+            EffectsToggleButton(preview)
             HistoryButtons(state, onUndo, onRedo)
             ExportButton(onExport)
             IconActionButton(

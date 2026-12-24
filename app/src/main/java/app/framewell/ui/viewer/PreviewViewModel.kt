@@ -5,6 +5,7 @@ import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.Player
+import app.framewell.R
 import app.framewell.device.DeviceBenchmark
 import app.framewell.device.DeviceProfile
 import app.framewell.device.Pressure
@@ -13,6 +14,7 @@ import app.framewell.editor.EditorViewModel
 import app.framewell.model.Project
 import app.framewell.playback.PreviewController
 import app.framewell.render.RenderOptions
+import app.framewell.ui.feedback.reportFailure
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,7 +27,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 class PreviewViewModel(application: Application) : AndroidViewModel(application) {
-    private val controller = PreviewController(application)
+    private val controller = PreviewController(application, ::reportPlaybackFailure)
     private val sampler = PressureSampler(application)
     private val benchmark = DeviceBenchmark(application)
     private val mutableSettings = MutableStateFlow(PreviewSettings())
@@ -82,8 +84,6 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
 
     fun seekTo(timeUs: Long) = controller.seekTo(timeUs)
 
-    fun setRate(rate: PreviewRate) = mutableSettings.update { it.copy(rate = rate) }
-
     fun setScale(scale: PreviewScale) = mutableSettings.update { it.copy(scale = scale) }
 
     fun setVolume(volume: Float) = mutableSettings.update { it.copy(volume = volume.coerceIn(0f, 1f)) }
@@ -91,6 +91,12 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     fun toggleDim() = mutableSettings.update { it.copy(dimmed = !it.dimmed) }
 
     fun setEffectsDisabled(disabled: Boolean) = mutableSettings.update { it.copy(effectsDisabled = disabled) }
+
+    private fun reportPlaybackFailure(error: Throwable) {
+        boundEditor?.let { editor ->
+            reportFailure(getApplication(), editor, R.string.playback_failed_title, error, R.string.playback_failed_next_step)
+        }
+    }
 
     override fun onCleared() {
         binding?.cancel()
@@ -110,7 +116,6 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
             useProxies = isPlaying,
             heightLimit = previewHeightLimit(settings.scale, project.height, pressure.previewScale, profile?.maxPreviewHeight),
             disableEffects = settings.effectsDisabled,
-            previewFps = settings.rate.fps,
             awaitDucking = false,
         ),
     )
