@@ -28,7 +28,7 @@ The timeline stays on screen in both orientations. A project shows two panes at 
 
 The viewer has a Program Monitor for the timeline and a Source Monitor for media, with In and Out marks. Theatre mode shows the Program Monitor full screen. Video tracks can be locked or hidden; audio tracks can be locked, soloed or disabled. A video file with sound lands as linked video and audio clips that can be unlinked. Keyframes have one row per property with a stopwatch, a draggable lane and an easing graph. Clips on video tracks take fade in and fade out transitions.
 
-Themes: follow system, light and OLED dark. The screen stays on while Framewell is open.
+Themes: follow system, light and OLED dark. The screen stays on during playback and export, and for 10 minutes after the last touch; then the system timeout applies.
 
 ## Export
 

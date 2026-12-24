@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudOff
-import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -27,7 +26,6 @@ import app.framewell.media.ThumbnailCache
 import app.framewell.model.Bin
 import app.framewell.model.Media
 import app.framewell.model.MediaKind
-import app.framewell.ui.controls.IconActionButton
 import app.framewell.ui.time.formatElapsed
 
 class MediaCallbacks(
@@ -60,7 +58,7 @@ fun MediaTile(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 MediaTitle(media, Modifier.weight(1f))
-                MediaItemActions(media, bins, callbacks)
+                MediaItemMenu(media, bins, callbacks)
             }
             MediaStatus(media, callbacks, Modifier.padding(start = 12.dp, end = 12.dp, bottom = 8.dp))
         }
@@ -87,7 +85,7 @@ fun MediaRow(
                 MediaTitle(media, Modifier)
                 MediaStatus(media, callbacks)
             }
-            MediaItemActions(media, bins, callbacks)
+            MediaItemMenu(media, bins, callbacks)
         }
     }
 }
@@ -144,15 +142,4 @@ private fun OfflineBadge(media: Media, callbacks: MediaCallbacks) {
             Text(stringResource(R.string.media_relink))
         }
     }
-}
-
-@Composable
-private fun MediaItemActions(media: Media, bins: List<Bin>, callbacks: MediaCallbacks) {
-    IconActionButton(
-        icon = Icons.Filled.PlaylistAdd,
-        name = stringResource(R.string.media_add_name),
-        detail = stringResource(R.string.media_add_detail),
-        onClick = { callbacks.onAdd(media) },
-    )
-    MediaItemMenu(media, bins, callbacks)
 }

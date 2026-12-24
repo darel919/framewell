@@ -106,7 +106,6 @@
     <string name="media_offline">Offline</string>
     <string name="media_relink">Relink</string>
     <string name="media_add_name">Add to timeline</string>
-    <string name="media_add_detail">Insert this media into the timeline</string>
     <string name="media_more_name">More actions</string>
     <string name="media_more_detail">Open media options</string>
     <string name="media_remove_from_bin">Remove from bin</string>

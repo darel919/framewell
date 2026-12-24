@@ -28,6 +28,13 @@ fun MediaItemMenu(media: Media, bins: List<Bin>, callbacks: MediaCallbacks) {
             onClick = { expanded = true },
         )
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.media_add_name)) },
+                onClick = {
+                    expanded = false
+                    callbacks.onAdd(media)
+                },
+            )
             if (media.binId != null) {
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.media_remove_from_bin)) },

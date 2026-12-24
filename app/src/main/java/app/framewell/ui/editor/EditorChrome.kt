@@ -18,8 +18,8 @@ enum class EditTab(@StringRes val labelRes: Int) {
 }
 
 enum class ViewerMode(@StringRes val labelRes: Int) {
-    Program(R.string.monitor_program),
     Source(R.string.monitor_source),
+    Program(R.string.monitor_program),
 }
 
 class EditorChrome(
