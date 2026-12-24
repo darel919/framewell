@@ -26,11 +26,17 @@ Track order is bottom to top: the first video track is the lowest layer.
 
 The timeline stays on screen in both orientations. A project shows two panes at most: the editor and one side panel for Media, Inspector, Keyframes, Color, Audio, Captions or Effects. Below 600 dp wide, the panel replaces the viewer and the timeline stays. There is no bottom bar. Hold the round button at the bottom right, drag sideways to Edit, Color, Audio, Captions or Effects, and release.
 
+The viewer has a Program Monitor for the timeline and a Source Monitor for media, with In and Out marks. Theatre mode shows the Program Monitor full screen. Video tracks can be locked or hidden; audio tracks can be locked, soloed or disabled. A video file with sound lands as linked video and audio clips that can be unlinked. Keyframes have one row per property with a stopwatch, a draggable lane and an easing graph. Clips on video tracks take fade in and fade out transitions.
+
 Themes: follow system, light and OLED dark. The screen stays on while Framewell is open.
 
 ## Export
 
 Every export counts the frames in the finished video and saves nothing if one is missing. You can set the video bitrate and watch the frames as they render.
+
+## Slow motion
+
+Clips slowed down with smoothing on get motion-compensated in-between frames, estimated on the GPU by block matching. This runs during export only, because it cannot keep up with playback; the preview shows source frames. Expect artifacts where one object covers or uncovers another, and on fine repeating patterns.
 
 ## Film grain
 
@@ -43,13 +49,14 @@ On a Huawei MatePad Mini (MLR-W09, Android 12, 2560x1600), with a debug build:
 - Import, insert, split, moving a clip between tracks, preview at 30 fps, both themes, portrait and landscape.
 - Frame-exact H.264 1080p exports at 30 and 60 fps, including layered timelines. Burnt-in frame numbers matched the source.
 - Film grain, LUT and LUT intensity, adjustment layer opacity, keyframed opacity, caption drag and corner resize.
+- Motion-compensated slow motion, fades, linked audio and video, audio solo, bins, source In and Out marks, relinking and theatre mode.
 - Audio-only export, EDL, OTIO and FCPXML export, and the device benchmark.
 
 On an Android 12 arm64 emulator, before the layout redesign: proxies, damaged-file and moved-source handling, audio effects, recovery after a force stop, and the minified release build.
 
 ## Not tested
 
-- The release build on the MatePad.
+- The release build on the MatePad (it builds, but was not installed there).
 - A two hour session, 4K or HDR export, USB card readers and microphone recording.
 - Curve grading and ducking on a device.
 - Opening the exported timeline files in other editors.
@@ -59,7 +66,9 @@ On an Android 12 arm64 emulator, before the layout redesign: proxies, damaged-fi
 - On HiSilicon devices, preview of two or more video layers shows only the top layer at each moment. The viewer says so. Export composites every layer.
 - A clip imported from a file whose audio is longer than its video holds the last frame for the difference.
 - Blend modes have no effect.
-- Slow motion blends frames. It does not do motion-compensated interpolation (PRD TL-7).
+- No model-based frame interpolation (PRD TL-8).
+- Keyframes have no hold easing, and the keyframe lanes do not zoom.
+- Fade transitions on a clip with sound fade its audio too. There are no other transition types.
 - No automatic captions, background removal, tracking or stabilisation.
 - Scopes and waveforms read the ungraded source frame.
 - A blocked export does not resume by itself.

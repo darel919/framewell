@@ -75,9 +75,6 @@
     <string name="keyframe_ease_curve">Easing curve</string>
     <string name="keyframe_ease_linear">Linear</string>
     <string name="keyframe_ease_needs_next">Add another keyframe after this one to edit easing.</string>
-    <string name="keyframe_ease_smooth">Smooth</string>
-    <string name="keyframe_empty">No keyframes for this property yet.</string>
-    <string name="keyframe_move_to_playhead">Move keyframe to playhead</string>
     <string name="keyframe_no_clip">Select a clip to edit keyframes.</string>
     <string name="keyframe_prop_crop_bottom">Crop bottom</string>
     <string name="keyframe_prop_crop_left">Crop left</string>
@@ -88,7 +85,6 @@
     <string name="keyframe_prop_scale">Scale</string>
     <string name="keyframe_prop_x">Position X</string>
     <string name="keyframe_prop_y">Position Y</string>
-    <string name="keyframe_value_at_playhead">Value at playhead: %1$s</string>
 
     <string name="grade_curve">Curve</string>
     <string name="grade_gain">Gain</string>
