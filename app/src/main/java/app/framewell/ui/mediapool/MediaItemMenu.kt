@@ -28,14 +28,16 @@ fun MediaItemMenu(media: Media, bins: List<Bin>, callbacks: MediaCallbacks) {
             onClick = { expanded = true },
         )
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.media_remove_from_bin)) },
-                onClick = {
-                    expanded = false
-                    callbacks.onMove(media, null)
-                },
-            )
-            MoveToBinItems(bins.filter { it.smartQuery == null }) { binId ->
+            if (media.binId != null) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.media_remove_from_bin)) },
+                    onClick = {
+                        expanded = false
+                        callbacks.onMove(media, null)
+                    },
+                )
+            }
+            MoveToBinItems(bins.filter { it.smartQuery == null && it.id != media.binId }) { binId ->
                 expanded = false
                 callbacks.onMove(media, binId)
             }
