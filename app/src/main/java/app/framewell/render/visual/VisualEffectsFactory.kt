@@ -10,7 +10,7 @@ import app.framewell.render.timeline.Segment
 import app.framewell.render.timeline.SourceSelection
 import app.framewell.render.timeline.TitleSegment
 import app.framewell.render.timeline.TrackSegmenter
-import app.framewell.render.visual.retime.FrameBlendEffect
+import app.framewell.render.visual.retime.MotionRetimeEffect
 
 internal class VisualEffectsFactory(private val context: RenderContext, visibleVideo: List<Track>) {
     private val stages = StageSettings(context, GradeAssets())
@@ -41,7 +41,7 @@ internal class VisualEffectsFactory(private val context: RenderContext, visibleV
 
     private fun retimeEffect(segment: ClipSegment): Effect? {
         if (!segment.clip.smoothRetime || SourceSelection.playbackSpeed(segment.clip) >= 1f) return null
-        return FrameBlendEffect(
+        return MotionRetimeEffect(
             frameRate = context.output.frameRate,
             startUs = segment.startUs - context.window.startUs,
             endUs = segment.endUs - context.window.startUs,

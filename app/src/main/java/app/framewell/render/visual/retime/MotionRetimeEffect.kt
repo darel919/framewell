@@ -4,11 +4,11 @@ import android.content.Context
 import androidx.media3.effect.GlEffect
 import androidx.media3.effect.GlShaderProgram
 
-internal class FrameBlendEffect(
+internal class MotionRetimeEffect(
     private val frameRate: Int,
     private val startUs: Long,
     private val endUs: Long,
 ) : GlEffect {
     override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram =
-        FrameBlendShaderProgram(frameRate, startUs, endUs)
+        MotionRetimeShaderProgram(frameRate, startUs, endUs)
 }

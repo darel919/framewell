@@ -6,13 +6,13 @@ import androidx.media3.common.VideoFrameProcessingException
 import androidx.media3.effect.GlShaderProgram
 import java.util.concurrent.Executor
 
-internal class FrameBlendShaderProgram(
+internal class MotionRetimeShaderProgram(
     frameRate: Int,
     private val startUs: Long,
     private val endUs: Long,
 ) : GlShaderProgram {
     private val ticks = FrameTicks(frameRate)
-    private val pass = BlendPass()
+    private val pass = MotionInterpolator()
     private var nextTick = ticks.indexAtOrAfter(startUs)
     private var previous: Frame? = null
     private var inFlight = 0
@@ -25,6 +25,7 @@ internal class FrameBlendShaderProgram(
 
     override fun setInputListener(listener: GlShaderProgram.InputListener) {
         inputListener = listener
+        listener.onReadyToAcceptInputFrame()
     }
 
     override fun setOutputListener(listener: GlShaderProgram.OutputListener) {
@@ -45,7 +46,9 @@ internal class FrameBlendShaderProgram(
         try {
             val current = Frame(pass.copy(inputTexture), presentationTimeUs)
             checkNotNull(inputListener) { "Input listener is not set" }.onInputFrameProcessed(inputTexture)
-            emitUntil(presentationTimeUs, previous ?: current, current)
+            val from = previous ?: current
+            if (hasTicksBefore(presentationTimeUs)) pass.estimate(from.texture, current.texture)
+            emitUntil(presentationTimeUs, from, current)
             previous?.let { pass.recycle(it.texture) }
             previous = current
         } catch (error: Exception) {
@@ -64,6 +67,7 @@ internal class FrameBlendShaderProgram(
 
     override fun signalEndOfCurrentInputStream() {
         previous?.let { last ->
+            if (hasTicksBefore(endUs)) pass.estimate(last.texture, last.texture)
             emitUntil(endUs, last, last)
             pass.recycle(last.texture)
         }
@@ -85,6 +89,8 @@ internal class FrameBlendShaderProgram(
         previous = null
     }
 
+    private fun hasTicksBefore(untilUs: Long): Boolean = ticks.timeUs(nextTick) < minOf(untilUs, endUs)
+
     private fun emitUntil(untilUs: Long, from: Frame, to: Frame) {
         val limitUs = minOf(untilUs, endUs)
         while (ticks.timeUs(nextTick) < limitUs) {
@@ -95,8 +101,7 @@ internal class FrameBlendShaderProgram(
     }
 
     private fun emit(from: Frame, to: Frame, timeUs: Long) {
-        val target = pass.acquire(from.texture.width, from.texture.height)
-        pass.blend(from.texture, to.texture, mixAt(from, to, timeUs), target)
+        val target = pass.interpolate(from.texture, to.texture, mixAt(from, to, timeUs))
         inFlight++
         checkNotNull(outputListener) { "Output listener is not set" }.onOutputFrameAvailable(target, timeUs)
     }
