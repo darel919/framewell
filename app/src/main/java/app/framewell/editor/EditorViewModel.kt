@@ -16,7 +16,6 @@ import app.framewell.engine.ProjectReadOnlyException
 import app.framewell.engine.ProjectSession
 import app.framewell.engine.SessionState
 import app.framewell.library.ProjectLibrary
-import app.framewell.library.ProjectSummary
 import app.framewell.media.MediaImporter
 import app.framewell.media.ProjectMediaCopier
 import app.framewell.media.ProxyService
@@ -28,7 +27,6 @@ import app.framewell.media.Relinker
 import app.framewell.model.Clip
 import app.framewell.model.Media
 import app.framewell.model.MediaKind
-import app.framewell.model.Project
 import app.framewell.model.TrackKind
 import java.io.File
 import java.util.UUID
@@ -44,25 +42,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-
-data class EditorState(
-    val directory: File? = null,
-    val session: SessionState = SessionState(),
-    val view: Project = Project(),
-    val offlineIds: Set<String> = emptySet(),
-    val selectedClipId: String? = null,
-    val selectedTrackId: String? = null,
-    val busy: Boolean = false,
-    val projects: List<ProjectSummary> = emptyList(),
-) {
-    val isOpen: Boolean get() = directory != null
-    val selectedClip: Clip? get() = view.clipById(selectedClipId)
-}
-
-sealed interface UserMessage {
-    data class Toast(val text: String) : UserMessage
-    data class Blocker(val title: String, val detail: String) : UserMessage
-}
 
 class EditorViewModel(application: Application) : AndroidViewModel(application) {
     private val library = ProjectLibrary(application)
@@ -250,11 +229,13 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun publish(snapshot: SessionState, offline: Set<String>) = mutableState.update {
         val view = overlay.apply(snapshot.project, offline)
+        val switched = view.sequenceId != it.view.sequenceId
         it.copy(
             session = snapshot,
             view = view,
             offlineIds = offline,
-            selectedClipId = it.selectedClipId?.takeIf { id -> view.clipById(id) != null },
+            selectedClipId = it.selectedClipId?.takeIf { id -> !switched && view.clipById(id) != null },
+            selectedTrackId = it.selectedTrackId.takeUnless { switched },
         )
     }
 

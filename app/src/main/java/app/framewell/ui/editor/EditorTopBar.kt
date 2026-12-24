@@ -1,6 +1,8 @@
 package app.framewell.ui.editor
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -18,6 +20,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
@@ -25,13 +28,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.framewell.R
 import app.framewell.editor.EditorState
+import app.framewell.editor.EditorViewModel
 import app.framewell.ui.controls.IconActionButton
+import app.framewell.ui.sequences.SequenceControl
 import app.framewell.ui.viewer.PreviewViewModel
 
 @Composable
 fun EditorTopBar(
     state: EditorState,
+    editor: EditorViewModel,
     preview: PreviewViewModel,
+    compact: Boolean,
     onClose: () -> Unit,
     onUndo: () -> Unit,
     onRedo: () -> Unit,
@@ -39,7 +46,7 @@ fun EditorTopBar(
     onOpenSettings: () -> Unit,
 ) {
     TopAppBar(
-        title = { ProjectTitle(state.view.name, state.view.frameRate, preview) },
+        title = { ProjectTitle(state, editor, preview, showSequence = !compact) },
         navigationIcon = {
             IconActionButton(
                 icon = Icons.AutoMirrored.Filled.ArrowBack,
@@ -81,10 +88,13 @@ private fun HistoryButtons(state: EditorState, onUndo: () -> Unit, onRedo: () ->
 }
 
 @Composable
-private fun ProjectTitle(name: String, frameRate: Float, preview: PreviewViewModel) {
+private fun ProjectTitle(state: EditorState, editor: EditorViewModel, preview: PreviewViewModel, showSequence: Boolean) {
     Column {
-        Text(name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        FrameRateReadout(timelineFps = frameRate, preview = preview)
+        Text(state.view.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (showSequence) SequenceControl(state, editor)
+            FrameRateReadout(timelineFps = state.view.frameRate, preview = preview)
+        }
     }
 }
 

@@ -32,6 +32,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     private val benchmark = DeviceBenchmark(application)
     private val mutableSettings = MutableStateFlow(PreviewSettings())
     private val deviceProfile = MutableStateFlow<DeviceProfile?>(null)
+    private val playheads = SequencePlayheads()
     private var boundEditor: EditorViewModel? = null
     private var binding: Job? = null
 
@@ -126,8 +127,9 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     )
 
     private fun apply(composition: Composition) {
+        val resumeAt = playheads.resumeAt(composition.project, positionUs.value)
         controller.update(composition.project, composition.options)
-        controller.seekTo(positionUs.value)
+        controller.seekTo(resumeAt)
         if (composition.options.useProxies) controller.play()
     }
 

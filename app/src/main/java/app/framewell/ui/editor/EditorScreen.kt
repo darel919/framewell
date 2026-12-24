@@ -27,6 +27,7 @@ import app.framewell.editor.EditorViewModel
 import app.framewell.ui.export.ExportScreen
 import app.framewell.ui.export.rememberExportStarter
 import app.framewell.ui.media.MediaScreen
+import app.framewell.ui.sequences.SequenceControl
 import app.framewell.ui.viewer.PreviewViewModel
 import app.framewell.ui.viewer.TheatreMode
 import java.io.File
@@ -108,15 +109,20 @@ private fun EditorColumn(
     Scaffold(
         modifier = modifier.fillMaxHeight(),
         topBar = {
-            EditorTopBar(
-                state = state,
-                preview = preview,
-                onClose = { editor.closeProject() },
-                onUndo = { editor.undo() },
-                onRedo = { editor.redo() },
-                onExport = { chrome.exporting = true },
-                onOpenSettings = onOpenSettings,
-            )
+            Column {
+                EditorTopBar(
+                    state = state,
+                    editor = editor,
+                    preview = preview,
+                    compact = compact,
+                    onClose = { editor.closeProject() },
+                    onUndo = { editor.undo() },
+                    onRedo = { editor.redo() },
+                    onExport = { chrome.exporting = true },
+                    onOpenSettings = onOpenSettings,
+                )
+                if (compact) SequenceControl(state, editor, Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+            }
         },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
