@@ -59,6 +59,8 @@ pub enum Command {
         markers: Vec<Marker>,
     },
     AddTrack {
+        #[serde(default)]
+        id: String,
         kind: TrackKind,
         name: String,
     },

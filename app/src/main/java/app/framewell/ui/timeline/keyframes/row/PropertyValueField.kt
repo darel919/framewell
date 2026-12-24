@@ -155,7 +155,7 @@ private fun ValueTextEntry(
                 if (state.isFocused) {
                     focused = true
                 } else if (focused) {
-                    currentFinish(text.replace(',', '.').toFloatOrNull()?.coerceIn(range))
+                    currentFinish(text.replace(',', '.').toFloatOrNull()?.takeIf { it.isFinite() }?.coerceIn(range))
                 }
             },
     )

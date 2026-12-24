@@ -15,6 +15,9 @@ fun expandLinked(project: Project, clipIds: Set<String>, linked: Boolean): Set<S
     return clipIds + peers
 }
 
+fun expandEditable(project: Project, clipIds: Set<String>, linked: Boolean): Set<String> =
+    unlockedClips(project, expandLinked(project, clipIds, linked)).mapTo(HashSet()) { it.id }
+
 fun forwardOnTrack(track: Track, clip: Clip): Set<String> =
     track.clips.filter { it.startUs >= clip.startUs }.mapTo(HashSet()) { it.id }
 

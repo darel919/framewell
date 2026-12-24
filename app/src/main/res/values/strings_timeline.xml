@@ -38,7 +38,6 @@
     <string name="timeline_marker_color">Marker color</string>
     <string name="timeline_marker_name">Marker %1$d</string>
     <string name="timeline_no_beats">No beats found in this clip.</string>
-    <string name="timeline_redo">Redo</string>
     <string name="timeline_relink">Relink media</string>
     <string name="timeline_ripple_delete">Ripple delete</string>
     <string name="timeline_select_forward">Select forward on track</string>
@@ -59,7 +58,6 @@
     <string name="timeline_track_taller">Taller track</string>
     <string name="timeline_trim_end">Trim end to playhead</string>
     <string name="timeline_trim_start">Trim start to playhead</string>
-    <string name="timeline_undo">Undo</string>
     <string name="timeline_zoom_fit">Fit timeline</string>
     <string name="timeline_zoom_in">Zoom in</string>
     <string name="timeline_zoom_out">Zoom out</string>

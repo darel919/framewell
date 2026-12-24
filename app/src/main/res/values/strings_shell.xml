@@ -2,7 +2,6 @@
 <resources>
     <string name="action_cancel">Cancel</string>
     <string name="action_create">Create</string>
-    <string name="action_ok">OK</string>
     <string name="action_remove">Remove</string>
     <string name="action_save">Save</string>
     <string name="error_unexpected">Something went wrong. Try again.</string>
@@ -55,6 +54,7 @@
     <string name="crop_right">Crop right</string>
     <string name="crop_bottom">Crop bottom</string>
     <string name="speed_label">Speed</string>
+    <string name="audio_own_sound">Play this clip\'s own sound</string>
     <string name="speed_smooth_retime">Smooth retime</string>
     <string name="audio_gain_label">Gain (dB)</string>
     <string name="audio_pan_label">Pan</string>

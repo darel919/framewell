@@ -1,8 +1,6 @@
 use super::EditError;
 use super::command::ClipMove;
-use super::rules::{
-    check_media_fit, ensure_unlocked, fresh_id, position_of, resolve_id, validate_clip,
-};
+use super::rules::{check_media_fit, ensure_unlocked, position_of, resolve_id, validate_clip};
 use super::{Command, clip, trim};
 use crate::model::{Bin, Marker, Media, Project, Track, TrackKind};
 
@@ -28,7 +26,7 @@ fn dispatch(project: &mut Project, command: Command) -> Result<(), EditError> {
         Command::AddBin { bin } => add_bin(project, bin),
         Command::UpdateBin { bin } => update_bin(project, bin),
         Command::RemoveBin { bin_id } => remove_bin(project, &bin_id),
-        Command::AddTrack { kind, name } => add_track(project, kind, name),
+        Command::AddTrack { id, kind, name } => add_track(project, id, kind, name),
         Command::UpdateTrack { track } => update_track(project, track),
         Command::RemoveTrack { track_id } => remove_track(project, &track_id),
         Command::AddClip { track_id, clip } => clip::add(project, &track_id, clip),
@@ -193,10 +191,15 @@ fn ensure_bin_exists(project: &Project, bin_id: Option<&str>) -> Result<(), Edit
     }
 }
 
-fn add_track(project: &mut Project, kind: TrackKind, name: String) -> Result<(), EditError> {
-    let id = fresh_id(project, "track", |p, candidate| {
+fn add_track(
+    project: &mut Project,
+    id: String,
+    kind: TrackKind,
+    name: String,
+) -> Result<(), EditError> {
+    let id = resolve_id(project, id, "track", |p, candidate| {
         p.tracks.iter().any(|t| t.id == candidate)
-    });
+    })?;
     project.tracks.push(Track {
         id,
         name,

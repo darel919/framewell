@@ -4,14 +4,20 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import app.framewell.R
 import app.framewell.model.Clip
+import app.framewell.ui.controls.SwitchRow
 import app.framewell.ui.controls.ValueSlider
 import app.framewell.ui.time.secondsToUs
 import app.framewell.ui.time.usToSeconds
 
 @Composable
-fun AudioSection(clip: Clip, edit: ClipEdit) {
+fun AudioSection(clip: Clip, hasEmbeddedSound: Boolean, edit: ClipEdit) {
     val maxFadeSeconds = usToSeconds(clip.durationUs).coerceAtLeast(0.1f)
     InspectorSection(R.string.inspector_audio) {
+        if (hasEmbeddedSound) {
+            SwitchRow(stringResource(R.string.audio_own_sound), !clip.detachedAudio) { on ->
+                edit { it.copy(detachedAudio = !on) }
+            }
+        }
         ValueSlider(stringResource(R.string.audio_gain_label), clip.gainDb, -60f..12f) { v ->
             edit { it.copy(gainDb = v) }
         }

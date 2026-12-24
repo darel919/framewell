@@ -26,7 +26,7 @@ class ClipDragController(
 
     fun beginTrim(clip: Clip, track: Track, edge: Edge, rowIndex: Int, geometry: TrackGeometry) {
         val project = editor.state.value.view
-        val group = expandLinked(project, setOf(clip.id).filterUnlocked(project), ts.linkedSelection)
+        val group = expandEditable(project, setOf(clip.id), ts.linkedSelection)
         val kind = if (edge == Edge.start) Kind.TrimStart else Kind.TrimEnd
         begin(Session(kind, clip, group, track, rowIndex, geometry, snapPoints(project, group, preview.positionUs.value)))
     }
@@ -63,7 +63,7 @@ class ClipDragController(
 
     private fun dragGroup(project: Project, clipId: String): Set<String> {
         val base = if (clipId in ts.selectedIds) ts.selectedIds else setOf(clipId)
-        return expandLinked(project, base.filterUnlocked(project), ts.linkedSelection)
+        return expandEditable(project, base, ts.linkedSelection)
     }
 
     private fun moveDrag(current: Session): ClipDrag.Move {
@@ -111,10 +111,6 @@ class ClipDragController(
         is ClipDrag.Trim -> if (drag.deltaUs == 0L) emptyList() else trimCommands(drag.group, drag.edge, drag.deltaUs, mode)
         is ClipDrag.Slip -> if (drag.deltaUs == 0L) emptyList() else slipCommands(drag.group, drag.deltaUs)
     }
-
-    private fun Set<String>.filterUnlocked(project: Project): Set<String> =
-        filterTo(HashSet()) { id -> project.trackOfClip(id)?.locked == false }
-
     private enum class Kind { Move, Slip, TrimStart, TrimEnd }
 
     private class Session(

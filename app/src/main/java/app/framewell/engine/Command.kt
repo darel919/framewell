@@ -33,7 +33,7 @@ sealed interface Command {
     @Serializable @SerialName("addBin") data class AddBin(val bin: Bin) : Command
     @Serializable @SerialName("updateBin") data class UpdateBin(val bin: Bin) : Command
     @Serializable @SerialName("removeBin") data class RemoveBin(val binId: String) : Command
-    @Serializable @SerialName("addTrack") data class AddTrack(val kind: TrackKind, val name: String) : Command
+    @Serializable @SerialName("addTrack") data class AddTrack(val kind: TrackKind, val name: String, val id: String = "") : Command
     @Serializable @SerialName("updateTrack") data class UpdateTrack(val track: Track) : Command
     @Serializable @SerialName("removeTrack") data class RemoveTrack(val trackId: String) : Command
     @Serializable @SerialName("addClip") data class AddClip(val trackId: String, val clip: Clip) : Command

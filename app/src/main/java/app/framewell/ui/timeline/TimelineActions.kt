@@ -164,7 +164,7 @@ class TimelineActions(
         linkedPartners(unlockedClips(project, ts.selectedIds))
 
     private fun linkedPartners(clips: List<Clip>): List<Clip> =
-        expandLinked(project, clips.mapTo(HashSet()) { it.id }, ts.linkedSelection).mapNotNull { project.clipById(it) }
+        unlockedClips(project, expandLinked(project, clips.mapTo(HashSet()) { it.id }, ts.linkedSelection))
 
     private fun dispatch(commands: List<Command>) {
         editor.applyAll(commands)

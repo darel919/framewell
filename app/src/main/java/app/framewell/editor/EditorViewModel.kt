@@ -132,13 +132,15 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private suspend fun addTrack(kind: TrackKind, nameRes: Int): Track {
-        val existing = state.value.view.tracks.filter { it.kind == kind }
-        val name = getApplication<Application>().getString(nameRes, existing.size + 1)
-        session?.apply(Command.AddTrack(kind, name))
-        val knownIds = existing.mapTo(HashSet()) { it.id }
-        return state
-            .mapNotNull { next -> next.view.tracks.firstOrNull { it.kind == kind && it.id !in knownIds } }
-            .first()
+        val command = newTrackCommand(kind, nameRes)
+        session?.apply(command)
+        return state.mapNotNull { next -> next.view.tracks.firstOrNull { it.id == command.id } }.first()
+    }
+
+    private fun newTrackCommand(kind: TrackKind, nameRes: Int): Command.AddTrack {
+        val number = state.value.view.tracks.count { it.kind == kind } + 1
+        val name = getApplication<Application>().getString(nameRes, number)
+        return Command.AddTrack(kind, name, UUID.randomUUID().toString())
     }
 
     fun insertIntoTimeline(mediaId: String, sourceInUs: Long = 0, durationUs: Long? = null) = guarded("Could not add the clip") {
@@ -158,11 +160,14 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private suspend fun addLinked(videoTrack: Track, clip: Clip) {
-        val audioTrack = freeAudioTrack(clip) ?: addTrack(TrackKind.audio, R.string.timeline_track_audio)
+        val free = freeAudioTrack(clip)
+        val newTrack = if (free == null) newTrackCommand(TrackKind.audio, R.string.timeline_track_audio) else null
+        val audioTrackId = free?.id ?: requireNotNull(newTrack).id
         val linkId = UUID.randomUUID().toString()
         val picture = clip.copy(linkId = linkId, detachedAudio = true)
         val sound = clip.copy(linkId = linkId)
-        session?.apply(Command.Batch(listOf(Command.AddClip(videoTrack.id, picture), Command.AddClip(audioTrack.id, sound))))
+        val clips = listOf(Command.AddClip(videoTrack.id, picture), Command.AddClip(audioTrackId, sound))
+        session?.apply(Command.Batch(listOfNotNull(newTrack) + clips))
     }
 
     private fun freeAudioTrack(clip: Clip): Track? = state.value.view.tracks.firstOrNull { track ->

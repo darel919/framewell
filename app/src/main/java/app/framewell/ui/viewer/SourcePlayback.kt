@@ -33,10 +33,11 @@ class SourcePlayback(val player: Player) {
     private val listener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             playing = isPlaying
+            if (!isPlaying && player.playbackState == Player.STATE_READY && rangeEndUs == null) syncPosition()
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
-            if (playbackState == Player.STATE_READY) syncPosition()
+            if (playbackState == Player.STATE_READY) syncDuration()
         }
     }
 
@@ -68,22 +69,27 @@ class SourcePlayback(val player: Player) {
     }
 
     fun stepFrame(direction: Int, frameUs: Long) {
+        if (player.isPlaying) syncPosition()
         player.pause()
-        syncPosition()
-        seekTo(clampToDuration(positionUs + direction * frameUs))
+        val frame = (positionUs + MICROS_PER_MILLI) / frameUs
+        seekTo(clampToDuration((frame + direction) * frameUs))
     }
 
     fun seekTo(timeUs: Long) {
         rangeEndUs = null
-        player.seekTo(timeUs / MICROS_PER_MILLI)
+        player.seekTo((timeUs + MICROS_PER_MILLI - 1) / MICROS_PER_MILLI)
         positionUs = timeUs
     }
 
     fun syncPosition() {
         positionUs = player.currentPosition * MICROS_PER_MILLI
-        durationUs = player.duration.takeIf { it > 0L }?.times(MICROS_PER_MILLI) ?: 0L
+        syncDuration()
         val end = rangeEndUs ?: return
         if (positionUs >= end) stopAt(end)
+    }
+
+    private fun syncDuration() {
+        durationUs = player.duration.takeIf { it > 0L }?.times(MICROS_PER_MILLI) ?: 0L
     }
 
     private fun stopAt(timeUs: Long) {

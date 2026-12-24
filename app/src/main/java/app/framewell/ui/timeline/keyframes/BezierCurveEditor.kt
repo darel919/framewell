@@ -70,7 +70,10 @@ fun BezierCurveEditor(handles: EaseHandles, onCommit: (EaseHandles) -> Unit, mod
                         if (active != null) commit(draft)
                         active = null
                     },
-                    onDragCancel = { active = null },
+                    onDragCancel = {
+                        active = null
+                        draft = handles
+                    },
                 )
             },
     ) {
