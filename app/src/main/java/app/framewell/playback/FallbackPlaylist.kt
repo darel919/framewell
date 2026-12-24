@@ -4,6 +4,7 @@ import android.webkit.MimeTypeMap
 import androidx.media3.common.Effect
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
+import androidx.media3.common.PlaybackParameters
 import app.framewell.model.Media
 import app.framewell.model.MediaKind
 import app.framewell.render.RenderContext
@@ -20,48 +21,26 @@ private const val MICROS_PER_MILLI = 1_000L
 
 internal class FallbackPlaylist private constructor(
     val items: List<MediaItem>,
-    private val startsUs: LongArray,
-    private val speeds: FloatArray,
+    val timeline: PlaybackTimeline,
     private val effects: List<List<Effect>>,
     private val silent: BooleanArray,
 ) {
-    fun indexAt(timeUs: Long): Int {
-        var low = 0
-        var high = startsUs.lastIndex
-        while (low < high) {
-            val middle = (low + high + 1) / 2
-            if (startsUs[middle] <= timeUs) low = middle else high = middle - 1
-        }
-        return low
-    }
-
-    fun offsetMs(index: Int, timeUs: Long): Long {
-        val elapsedUs = (timeUs - startsUs[index]).coerceAtLeast(0L)
-        return (elapsedUs * speeds[index].toDouble() / MICROS_PER_MILLI).toLong()
-    }
-
-    fun projectUs(index: Int, positionMs: Long): Long =
-        startsUs[index] + (positionMs * MICROS_PER_MILLI / speeds[index].toDouble()).toLong()
-
-    fun speedAt(index: Int): Float = speeds[index]
-
     fun effectsAt(index: Int): List<Effect> = effects[index]
 
     fun isSilentAt(index: Int): Boolean = silent[index]
 
     companion object {
-        fun build(context: RenderContext): FallbackPlaylist {
-            val items = FallbackTimeline.segments(context).map { toItem(context, it) }
+        fun build(context: RenderContext, generation: Int): FallbackPlaylist {
+            val entries = FallbackTimeline.segments(context).map { toEntry(context, it) }
             return FallbackPlaylist(
-                items = items.map { it.item },
-                startsUs = LongArray(items.size) { items[it].startUs },
-                speeds = FloatArray(items.size) { items[it].speed },
-                effects = items.map { it.effects },
-                silent = BooleanArray(items.size) { items[it].silent },
+                items = entries.map { it.item.buildUpon().setTag(generation).build() },
+                timeline = PlaybackTimeline(LongArray(entries.size) { entries[it].startUs }, entries.map { it.rate }),
+                effects = entries.map { it.effects },
+                silent = BooleanArray(entries.size) { entries[it].silent },
             )
         }
 
-        private fun toItem(context: RenderContext, segment: Segment): PlaylistEntry = when (segment) {
+        private fun toEntry(context: RenderContext, segment: Segment): PlaylistEntry = when (segment) {
             is ClipSegment -> clipEntry(context, segment)
             is TitleSegment -> titleEntry(context, segment)
             is GapSegment -> blackEntry(context, segment.startUs, segment.durationUs)
@@ -80,7 +59,7 @@ internal class FallbackPlaylist private constructor(
             return PlaylistEntry(
                 item = item,
                 startUs = segment.startUs,
-                speed = SourceSelection.playbackSpeed(segment.clip),
+                rate = playbackRate(segment.clip),
                 silent = segment.clip.detachedAudio,
             )
         }
@@ -94,7 +73,7 @@ internal class FallbackPlaylist private constructor(
                 .setMimeType(mimeType)
                 .setImageDurationMs(durationMs(segment.durationUs))
                 .build()
-            return PlaylistEntry(item, segment.startUs, speed = 1f)
+            return PlaylistEntry(item, segment.startUs, rate = PlaybackParameters.DEFAULT)
         }
 
         private fun titleEntry(context: RenderContext, segment: TitleSegment): PlaylistEntry = blackEntry(
@@ -115,7 +94,7 @@ internal class FallbackPlaylist private constructor(
                 .setMimeType(MimeTypes.IMAGE_PNG)
                 .setImageDurationMs(durationMs(durationUs))
                 .build()
-            return PlaylistEntry(item, startUs, speed = 1f, effects = effects)
+            return PlaylistEntry(item, startUs, rate = PlaybackParameters.DEFAULT, effects = effects)
         }
 
         private fun imageMimeType(media: Media): String? {
@@ -129,7 +108,7 @@ internal class FallbackPlaylist private constructor(
     private class PlaylistEntry(
         val item: MediaItem,
         val startUs: Long,
-        val speed: Float,
+        val rate: PlaybackParameters,
         val effects: List<Effect> = emptyList(),
         val silent: Boolean = false,
     )
