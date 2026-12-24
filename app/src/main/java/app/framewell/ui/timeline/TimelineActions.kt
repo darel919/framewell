@@ -18,6 +18,7 @@ import app.framewell.model.TrackKind
 import app.framewell.ui.viewer.PreviewViewModel
 import app.framewell.ui.viewer.covers
 import app.framewell.ui.viewer.logFailure
+import app.framewell.ui.viewer.sourceTimeAt
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 
@@ -44,6 +45,7 @@ class TimelineActions(
             TimelineAction.TrimStart -> trimToPlayhead(Edge.start)
             TimelineAction.TrimEnd -> trimToPlayhead(Edge.end)
             TimelineAction.AddMarker -> addMarker()
+            TimelineAction.MatchFrame -> editor.state.value.selectedClip?.let { matchFrame(it) }
         }
     }
 
@@ -93,6 +95,16 @@ class TimelineActions(
             colorArgb = MARKER_PALETTE[ts.markerColorIndex],
         )
         editor.apply(Command.AddMarker(marker))
+    }
+
+    fun matchFrame(clip: Clip) {
+        val mediaId = clip.mediaId
+        val at = playheadUs
+        when {
+            mediaId == null -> editor.post(UserMessage.Toast(context.getString(R.string.editing_match_no_source)))
+            !clip.covers(at) -> editor.post(UserMessage.Toast(context.getString(R.string.editing_match_outside_clip)))
+            else -> editor.matchSource(mediaId, clip.sourceTimeAt(at))
+        }
     }
 
     fun linkSelection() {

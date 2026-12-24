@@ -1,0 +1,49 @@
+package app.framewell.ui.grade
+
+import android.util.Log
+import app.framewell.media.ThumbnailCache
+import app.framewell.render.scopes.ScopeAnalyzer
+import app.framewell.render.visual.GradeAssets
+import app.framewell.render.visual.GradeScopePass
+import app.framewell.render.visual.GradeSettings
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+internal class ScopeAnalysis(private val thumbnails: ThumbnailCache, private val pass: GradeScopePass) {
+    private val assets = GradeAssets()
+
+    suspend fun outcomeFor(request: ScopeRequest): ScopeOutcome {
+        if (request.playing) return ScopeOutcome.Pending
+        return try {
+            frameFor(request)?.let { ScopeOutcome.Ready(it) } ?: ScopeOutcome.NoFrame
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            Log.w(TAG, "Scope analysis failed", error)
+            ScopeOutcome.Failed
+        }
+    }
+
+    fun close() = pass.close()
+
+    private suspend fun frameFor(request: ScopeRequest): ScopeFrame? {
+        val media = request.media ?: return null
+        val source = thumbnails.thumbnail(media, request.sourceUs) ?: return null
+        val measured = request.look?.let { pass.render(source, gradeSettings(it)) } ?: source
+        return withContext(Dispatchers.Default) { ScopeAnalyzer.analyze(measured).toFrame() }
+    }
+
+    private suspend fun gradeSettings(look: GradeLook): GradeSettings = withContext(Dispatchers.IO) {
+        GradeSettings.from(
+            color = look.color,
+            lut = assets.lut(look.lutPath),
+            lutIntensity = look.lutIntensity,
+            curve = assets.curve(look.color.curve),
+        )
+    }
+
+    private companion object {
+        const val TAG = "ScopeAnalysis"
+    }
+}

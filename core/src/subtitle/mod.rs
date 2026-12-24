@@ -4,11 +4,15 @@ mod cue;
 mod decode;
 mod error;
 mod markup;
+pub mod placement;
 mod srt;
 mod time;
 mod ttml;
 mod webvtt;
+pub mod write;
 mod xml;
+
+use serde::Deserialize;
 
 pub use cue::{Cue, Malformed, Parsed, Reason, Report};
 pub use error::SubtitleError;
@@ -16,7 +20,8 @@ pub use error::SubtitleError;
 const MAX_BYTES: usize = 8 * 1024 * 1024;
 const MAX_CUES: usize = 50_000;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum Format {
     Srt,
     WebVtt,

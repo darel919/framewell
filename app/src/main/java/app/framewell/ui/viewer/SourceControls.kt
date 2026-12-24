@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.FirstPage
+import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.LastPage
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -19,6 +20,7 @@ import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material.icons.filled.VerticalSplit
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -84,6 +86,7 @@ internal fun SourceControls(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             TimeText(formatTimecode(playback.positionUs, frameRate))
+            PlaceAtPlayheadButtons(edits)
             InsertButton(edits::insert)
         }
     }
@@ -131,6 +134,22 @@ private fun SourceMarkButtons(marks: SourceMarks, edits: SourceMonitorEdits) {
             selected = marks.outUs != null,
         )
         TipIconButton(Icons.Filled.Clear, stringResource(R.string.viewer_clear_marks), edits::clear)
+    }
+}
+
+@Composable
+private fun PlaceAtPlayheadButtons(edits: SourceMonitorEdits) {
+    Row {
+        TipIconButton(
+            icon = Icons.Filled.VerticalSplit,
+            label = stringResource(R.string.source_insert_at_playhead),
+            onClick = edits::insertAtPlayhead,
+        )
+        TipIconButton(
+            icon = Icons.Filled.Layers,
+            label = stringResource(R.string.source_overwrite_at_playhead),
+            onClick = edits::overwriteAtPlayhead,
+        )
     }
 }
 

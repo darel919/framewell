@@ -17,10 +17,14 @@ class ClipDragController(
 ) {
     private var session: Session? = null
 
-    fun beginMove(clip: Clip, track: Track, rowIndex: Int, geometry: TrackGeometry, slip: Boolean) {
+    fun beginMove(clip: Clip, track: Track, rowIndex: Int, geometry: TrackGeometry, tool: EditTool) {
         val project = editor.state.value.view
-        val group = dragGroup(project, clip.id)
-        val kind = if (slip) Kind.Slip else Kind.Move
+        val group = if (tool == EditTool.Slide) slideSpan(project, clip.id).group else dragGroup(project, clip.id)
+        val kind = when (tool) {
+            EditTool.Slip -> Kind.Slip
+            EditTool.Slide -> Kind.Slide
+            else -> Kind.Move
+        }
         begin(Session(kind, clip, group, track, rowIndex, geometry, snapPoints(project, group, preview.positionUs.value)))
     }
 
@@ -38,6 +42,7 @@ class ClipDragController(
         ts.drag = when (current.kind) {
             Kind.Move -> moveDrag(current)
             Kind.Slip -> ClipDrag.Slip(current.clip.id, current.group, ts.pxToUs(current.dxPx))
+            Kind.Slide -> slideDrag(current)
             Kind.TrimStart -> trimDrag(current, Edge.start)
             Kind.TrimEnd -> trimDrag(current, Edge.end)
         }
@@ -86,6 +91,15 @@ class ClipDragController(
         return ClipDrag.Trim(clip.id, current.group, edge, clampTrim(clip, edge, delta))
     }
 
+    private fun slideDrag(current: Session): ClipDrag.Slide {
+        val project = editor.state.value.view
+        val clip = current.clip
+        val span = slideSpan(project, clip.id)
+        val raw = ts.pxToUs(current.dxPx)
+        val delta = snapped(longArrayOf(clip.startUs + raw, clip.endUs + raw), raw, current)
+        return ClipDrag.Slide(clip.id, span.group, span.clamp(delta), span.leftIds, span.rightIds)
+    }
+
     private fun clampTrim(clip: Clip, edge: Edge, delta: Long): Long = when (edge) {
         Edge.start -> delta.coerceAtLeast(-clip.startUs).coerceAtMost(clip.durationUs - MIN_CLIP_US)
         Edge.end -> delta.coerceAtLeast(MIN_CLIP_US - clip.durationUs)
@@ -110,8 +124,10 @@ class ClipDragController(
         }
         is ClipDrag.Trim -> if (drag.deltaUs == 0L) emptyList() else trimCommands(drag.group, drag.edge, drag.deltaUs, mode)
         is ClipDrag.Slip -> if (drag.deltaUs == 0L) emptyList() else slipCommands(drag.group, drag.deltaUs)
+        is ClipDrag.Slide -> if (drag.deltaUs == 0L) emptyList() else listOf(Command.Slide(drag.clipId, drag.deltaUs))
     }
-    private enum class Kind { Move, Slip, TrimStart, TrimEnd }
+
+    private enum class Kind { Move, Slip, Slide, TrimStart, TrimEnd }
 
     private class Session(
         val kind: Kind,

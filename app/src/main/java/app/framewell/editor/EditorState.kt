@@ -15,10 +15,13 @@ data class EditorState(
     val selectedTrackId: String? = null,
     val busy: Boolean = false,
     val projects: List<ProjectSummary> = emptyList(),
+    val sourceMatch: SourceMatch? = null,
 ) {
     val isOpen: Boolean get() = directory != null
     val selectedClip: Clip? get() = view.clipById(selectedClipId)
 }
+
+data class SourceMatch(val mediaId: String, val positionUs: Long, val requestId: Long)
 
 sealed interface UserMessage {
     data class Toast(val text: String) : UserMessage

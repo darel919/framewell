@@ -93,6 +93,16 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
 
     fun redo() = guarded(R.string.editor_redo_failed) { session?.redo() }
 
+    fun placeSource(edit: SourceEdit) = guarded(R.string.editor_add_clip_failed) {
+        applyAll(sourceEditCommands(getApplication(), state.value.view, state.value.selectedTrackId, edit))
+    }
+
+    fun matchSource(mediaId: String, positionUs: Long) = mutableState.update {
+        it.copy(sourceMatch = SourceMatch(mediaId, positionUs, System.nanoTime()))
+    }
+
+    fun consumeSourceMatch() = mutableState.update { it.copy(sourceMatch = null) }
+
     fun selectClip(clipId: String?) = mutableState.update {
         it.copy(selectedClipId = clipId, selectedTrackId = clipId?.let { id -> it.view.trackOfClip(id)?.id } ?: it.selectedTrackId)
     }
@@ -272,10 +282,6 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     private fun localized(@StringRes id: Int, vararg args: Any): String = getApplication<Application>().getString(id, *args)
 
     override fun onCleared() = closeSession()
-
-    private companion object {
-        const val STILL_DURATION_US = 5_000_000L
-    }
 }
 
 @StringRes

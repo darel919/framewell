@@ -28,12 +28,21 @@ sealed interface ClipDrag {
         override val group: Set<String>,
         val deltaUs: Long,
     ) : ClipDrag
+
+    data class Slide(
+        override val clipId: String,
+        override val group: Set<String>,
+        val deltaUs: Long,
+        val leftIds: Set<String>,
+        val rightIds: Set<String>,
+    ) : ClipDrag
 }
 
 data class ClipFrame(val trackId: String, val startUs: Long, val durationUs: Long, val sourceInUs: Long)
 
 fun clipFrame(clip: Clip, trackId: String, drag: ClipDrag?): ClipFrame {
     val base = ClipFrame(trackId, clip.startUs, clip.durationUs, clip.sourceInUs)
+    if (drag is ClipDrag.Slide && clip.id !in drag.group) return neighbourFrame(clip, base, drag)
     if (drag == null || clip.id !in drag.group) return base
     return when (drag) {
         is ClipDrag.Move -> base.copy(
@@ -42,6 +51,7 @@ fun clipFrame(clip: Clip, trackId: String, drag: ClipDrag?): ClipFrame {
         )
         is ClipDrag.Trim -> trimFrame(clip, base, drag)
         is ClipDrag.Slip -> base.copy(sourceInUs = slippedSource(clip, drag.deltaUs))
+        is ClipDrag.Slide -> base.copy(startUs = clip.startUs + drag.deltaUs)
     }
 }
 
@@ -55,6 +65,16 @@ private fun trimFrame(clip: Clip, base: ClipFrame, drag: ClipDrag.Trim): ClipFra
         )
     }
     Edge.end -> base.copy(durationUs = (clip.durationUs + drag.deltaUs).coerceAtLeast(MIN_CLIP_US))
+}
+
+private fun neighbourFrame(clip: Clip, base: ClipFrame, drag: ClipDrag.Slide): ClipFrame = when (clip.id) {
+    in drag.leftIds -> base.copy(durationUs = clip.durationUs + drag.deltaUs)
+    in drag.rightIds -> base.copy(
+        startUs = clip.startUs + drag.deltaUs,
+        durationUs = clip.durationUs - drag.deltaUs,
+        sourceInUs = slippedSource(clip, drag.deltaUs),
+    )
+    else -> base
 }
 
 private fun slippedSource(clip: Clip, deltaUs: Long): Long =

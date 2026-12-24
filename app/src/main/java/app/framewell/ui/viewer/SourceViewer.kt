@@ -45,7 +45,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.framewell.R
 import app.framewell.editor.EditorViewModel
-import app.framewell.editor.UserMessage
+import app.framewell.editor.SourceMatch
 import app.framewell.model.Media
 
 private val RANGE_LANE_HEIGHT = 48.dp
@@ -73,17 +73,19 @@ fun SourceViewer(
     onPlay: () -> Unit = {},
 ) {
     val state by editor.state.collectAsStateWithLifecycle()
-    val media = state.view.mediaById(mediaId)
+    val match = rememberSourceMatch(editor, mediaId, state.sourceMatch)
+    val media = state.view.mediaById(match?.mediaId ?: mediaId)
     val playback = rememberSourcePlayback(playbackUri(media))
     LaunchedEffect(programPlaying) { if (programPlaying) playback.player.pause() }
     LaunchedEffect(playback.playing) { if (playback.playing) onPlay() }
     val marksStore = viewModel<SourceMarksViewModel>()
+    val timeline: PreviewViewModel = viewModel()
     if (media == null) {
         Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text(stringResource(R.string.viewer_no_source))
         }
     } else {
-        SourceMonitor(editor, media, state.view.frameRate, playback, marksStore, modifier)
+        SourceMonitor(editor, media, state.view.frameRate, playback, marksStore, timeline, match, modifier)
     }
 }
 
@@ -94,13 +96,18 @@ private fun SourceMonitor(
     frameRate: Float,
     playback: SourcePlayback,
     marksStore: SourceMarksViewModel,
+    timeline: PreviewViewModel,
+    match: SourceMatch?,
     modifier: Modifier,
 ) {
     val frameUs = frameDurationUs(frameRate)
     val durationUs = media.durationUs.takeIf { it > 0L } ?: playback.durationUs
     val marks = marksStore.marksFor(media.id)
     val invalidRange = stringResource(R.string.viewer_invalid_range)
-    val edits = SourceMonitorEdits(editor, playback, media, marks, frameUs, durationUs, marksStore, invalidRange)
+    val edits = SourceMonitorEdits(editor, playback, timeline, media, marks, frameUs, durationUs, marksStore, invalidRange)
+    LaunchedEffect(match?.requestId) {
+        match?.let { playback.seekTo(snapToFrame(it.positionUs, frameUs).coerceAtLeast(0L)) }
+    }
     Column(modifier.fillMaxSize().focusable().onKeyEvent { handleSourceKey(it, edits) }) {
         SourceHeader(media.name, marks, durationUs, frameRate)
         SourceSurface(playback, media, Modifier.weight(1f).fillMaxWidth())
@@ -205,57 +212,14 @@ private fun DrawScope.drawRangeLane(
     )
 }
 
-internal class SourceMonitorEdits(
-    private val editor: EditorViewModel,
-    private val playback: SourcePlayback,
-    private val media: Media,
-    private val marks: SourceMarks,
-    private val frameUs: Long,
-    private val durationUs: Long,
-    private val marksStore: SourceMarksViewModel,
-    private val invalidRange: String,
-) {
-    fun togglePlay() = playback.togglePlayback()
-
-    fun stepFrame(direction: Int) = playback.stepFrame(direction, frameUs)
-
-    fun setMarks(next: SourceMarks) = marksStore.set(media.id, next)
-
-    fun markIn() = setMarks(marks.withIn(playheadUs()))
-
-    fun markOut() = setMarks(marks.withOut(playheadUs()))
-
-    fun clear() = setMarks(SourceMarks())
-
-    fun playRange() {
-        if (hasValidRange()) playback.playRange(marks.inOr(), marks.outOr(durationUs)) else rejectRange()
-    }
-
-    fun insert() {
-        when {
-            durationUs <= 0L -> editor.insertIntoTimeline(media.id)
-            hasValidRange() -> editor.insertIntoTimeline(
-                media.id,
-                sourceInUs = marks.inOr(),
-                durationUs = marks.lengthUs(durationUs),
-            )
-            else -> rejectRange()
-        }
-    }
-
-    private fun hasValidRange(): Boolean = marks.lengthUs(durationUs) > 0L
-
-    private fun rejectRange() = editor.post(UserMessage.Toast(invalidRange))
-
-    private fun playheadUs(): Long = snapToFrame(playback.positionUs, frameUs).coerceIn(0L, durationUs)
-}
-
 private fun handleSourceKey(event: KeyEvent, edits: SourceMonitorEdits): Boolean {
     if (event.type != KeyEventType.KeyDown) return false
     when (event.key) {
         Key.Spacebar -> edits.togglePlay()
         Key.I -> edits.markIn()
         Key.O -> edits.markOut()
+        Key.Comma -> edits.insertAtPlayhead()
+        Key.Period -> edits.overwriteAtPlayhead()
         Key.DirectionLeft -> edits.stepFrame(-1)
         Key.DirectionRight -> edits.stepFrame(1)
         else -> return false

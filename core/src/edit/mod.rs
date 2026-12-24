@@ -1,14 +1,20 @@
 mod clip;
 mod command;
 mod history;
+mod insert;
+mod library;
+mod linked;
 mod ops;
+mod overwrite;
+mod placement;
 mod rules;
 mod sequence;
+mod slide;
 mod trim;
 
 use std::fmt;
 
-pub use command::{ClipMove, Command, Edge, TrimMode};
+pub use command::{ClipMove, ClipPlacement, Command, Edge, TrimMode};
 pub use history::History;
 pub use ops::apply;
 
@@ -20,6 +26,7 @@ pub enum EditError {
     Overlap { track_id: String, clip_id: String },
     MediaInUse { media_id: String },
     SourceOutOfRange { clip_id: String },
+    InsufficientHandles { clip_id: String },
     Invalid(&'static str),
 }
 
@@ -35,6 +42,9 @@ impl fmt::Display for EditError {
             Self::MediaInUse { media_id } => write!(f, "media '{media_id}' is used by a clip"),
             Self::SourceOutOfRange { clip_id } => {
                 write!(f, "clip '{clip_id}' reads past the end of its media")
+            }
+            Self::InsufficientHandles { clip_id } => {
+                write!(f, "clip '{clip_id}' has no source left to cover this edit")
             }
             Self::Invalid(reason) => f.write_str(reason),
         }

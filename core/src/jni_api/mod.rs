@@ -3,6 +3,7 @@ mod boundary;
 mod registry;
 mod session;
 mod stateless;
+mod subtitle;
 
 use boundary::{envelope, guarded, read_string};
 use jni::JNIEnv;

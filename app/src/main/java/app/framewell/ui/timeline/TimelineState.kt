@@ -14,12 +14,12 @@ import app.framewell.engine.TrimMode
 import kotlin.math.max
 import kotlin.math.roundToInt
 
-enum class EditTool { Select, Ripple, Roll, Slip }
+enum class EditTool { Select, Ripple, Roll, Slip, Slide }
 
 fun EditTool.trimMode(): TrimMode = when (this) {
     EditTool.Ripple -> TrimMode.ripple
     EditTool.Roll -> TrimMode.roll
-    EditTool.Select, EditTool.Slip -> TrimMode.normal
+    EditTool.Select, EditTool.Slip, EditTool.Slide -> TrimMode.normal
 }
 
 private const val MICROS_PER_SECOND = 1_000_000f

@@ -15,6 +15,9 @@ import kotlinx.serialization.json.JsonClassDiscriminator
 data class ClipMove(val clipId: String, val trackId: String, val startUs: Long)
 
 @Serializable
+data class ClipPlacement(val trackId: String, val clip: Clip)
+
+@Serializable
 enum class Edge { start, end }
 
 @Serializable
@@ -42,6 +45,9 @@ sealed interface Command {
     @Serializable @SerialName("removeClip") data class RemoveClip(val clipId: String, val ripple: Boolean) : Command
     @Serializable @SerialName("moveClips") data class MoveClips(val moves: List<ClipMove>) : Command
     @Serializable @SerialName("split") data class Split(val clipId: String, val atUs: Long) : Command
+    @Serializable @SerialName("insertClips") data class InsertClips(val atUs: Long, val placements: List<ClipPlacement>) : Command
+    @Serializable @SerialName("overwriteClips") data class OverwriteClips(val atUs: Long, val placements: List<ClipPlacement>) : Command
+    @Serializable @SerialName("slide") data class Slide(val clipId: String, val deltaUs: Long) : Command
     @Serializable @SerialName("trim") data class Trim(val clipId: String, val edge: Edge, val deltaUs: Long, val mode: TrimMode) : Command
     @Serializable @SerialName("slip") data class Slip(val clipId: String, val deltaUs: Long) : Command
     @Serializable @SerialName("setSpeed") data class SetSpeed(val clipId: String, val speed: Float) : Command

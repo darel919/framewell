@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="grade_scope_source">Sumber</string>
+    <string name="grade_scope_graded">Hasil grade</string>
+    <string name="grade_scope_source_note">Thumbnail sumber tanpa grade, tinggi 240 px, di playhead.</string>
+    <string name="grade_scope_graded_note">Grade, kurva, dan LUT klip diterapkan, butir film nonaktif. Diambil dari thumbnail sumber tinggi 240 px, bukan komposit penuh.</string>
+    <string name="grade_scope_signal">R′G′B′ ter-gamma, rentang penuh 0–255 (bukan 16–235 legal). Luma dan kroma memakai bobot BT.601. Tanpa manajemen warna.</string>
+    <string name="grade_scope_parade">Parade RGB</string>
+    <string name="grade_scope_failed">Skop tidak dapat dihitung di perangkat ini.</string>
+</resources>

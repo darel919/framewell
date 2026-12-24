@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowRightAlt
+import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.Circle
 import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.Delete
@@ -21,6 +22,7 @@ import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.NearMe
+import androidx.compose.material.icons.filled.OpenWith
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.Straighten
@@ -45,6 +47,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.framewell.R
 import app.framewell.editor.EditorState
+import app.framewell.model.Clip
 import app.framewell.model.Media
 import app.framewell.model.Project
 import app.framewell.model.TrackKind
@@ -97,6 +100,7 @@ private fun EditTool.icon(): ImageVector = when (this) {
     EditTool.Ripple -> Icons.AutoMirrored.Filled.ArrowRightAlt
     EditTool.Roll -> Icons.Filled.SwapHoriz
     EditTool.Slip -> Icons.Filled.SyncAlt
+    EditTool.Slide -> Icons.Filled.OpenWith
 }
 
 @StringRes
@@ -105,6 +109,7 @@ private fun EditTool.labelRes(): Int = when (this) {
     EditTool.Ripple -> R.string.timeline_tool_ripple
     EditTool.Roll -> R.string.timeline_tool_roll
     EditTool.Slip -> R.string.timeline_tool_slip
+    EditTool.Slide -> R.string.timeline_tool_slide
 }
 
 @Composable
@@ -152,6 +157,7 @@ private fun markerColorItem(ts: TimelineState) = ToolbarItem(
 private fun contextItems(state: EditorState, ts: TimelineState, actions: TimelineActions): List<ToolbarItem> {
     val scope = rememberCoroutineScope()
     val clip = state.selectedClip
+    val match = clip?.let { matchFrameItem(it, actions) }
     val relink = relinkItem(clip?.let { state.view.mediaById(it.mediaId) }, actions)
     val beats = clip?.let { selected ->
         ToolbarItem(
@@ -161,8 +167,16 @@ private fun contextItems(state: EditorState, ts: TimelineState, actions: Timelin
             enabled = !ts.busy,
         )
     }
-    return listOfNotNull(relink, beats) + linkItems(state.view, ts, actions)
+    return listOfNotNull(match, relink, beats) + linkItems(state.view, ts, actions)
 }
+
+@Composable
+private fun matchFrameItem(clip: Clip, actions: TimelineActions) = ToolbarItem(
+    Icons.Filled.CenterFocusStrong,
+    stringResource(R.string.timeline_match_frame),
+    { actions.matchFrame(clip) },
+    enabled = clip.mediaId != null,
+)
 
 @Composable
 private fun linkItems(project: Project, ts: TimelineState, actions: TimelineActions): List<ToolbarItem> {

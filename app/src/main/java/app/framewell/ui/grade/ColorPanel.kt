@@ -80,7 +80,7 @@ private fun GradeEditor(
     Text(stringResource(R.string.grade_curve), style = MaterialTheme.typography.labelLarge)
     ColorCurveEditor(curve = grade.curve, onCommit = { points -> edit { it.copy(curve = points) } })
     LutSection(clip = clip, directory = directory, editor = editor)
-    ScopesSection(media = media, sourceUs = sourceUs, playing = playing)
+    ScopesSection(clip = clip, media = media, sourceUs = sourceUs, playing = playing)
     TextButton(onClick = { edit { ColorGrade() } }) {
         Text(stringResource(R.string.grade_reset_all))
     }

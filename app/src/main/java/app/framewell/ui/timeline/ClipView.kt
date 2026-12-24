@@ -87,7 +87,7 @@ fun ClipView(
             .clipBodyGestures(
                 enabled = editable,
                 onTap = { actions.tapClip(clip) },
-                onBegin = { drags.beginMove(clip, track, rowIndex, geometry, slip = ts.tool == EditTool.Slip) },
+                onBegin = { drags.beginMove(clip, track, rowIndex, geometry, ts.tool) },
                 onDelta = { drags.drag(it.x, it.y) },
                 onEnd = drags::finish,
                 onCancel = drags::cancel,
