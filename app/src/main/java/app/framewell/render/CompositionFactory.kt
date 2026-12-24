@@ -29,12 +29,12 @@ class CompositionFactory(context: Context) {
         val videoTracks = if (options.includeVideo) TrackSelection.pictureTracks(project) else emptyList()
         val textTracks = if (options.includeVideo) TrackSelection.textTracks(project) else emptyList()
         val audioTracks = if (options.includeAudio) audioSources(project, options) else emptyList()
-        val visuals = VisualEffectsFactory(context, videoTracks + textTracks)
         val clocked = options.includeVideo && (videoTracks.isEmpty() || options.exportFrameRate != null)
         val clock = if (clocked) listOf(blankSequence(context)) else emptyList()
+        val composited = videoTracks.size + clock.size > 1
+        val visuals = VisualEffectsFactory(context, videoTracks + textTracks, opaque = !composited)
         val sequences = clock + sequencesFor(context, videoTracks, audioTracks, visuals)
         val builder = Composition.Builder(sequences.ifEmpty { listOf(blankSequence(context)) })
-        val composited = videoTracks.size + clock.size > 1
         if (composited) builder.setVideoCompositorSettings(OutputSizeSettings(context.output))
         val sizing = if (composited || !options.includeVideo) emptyList() else listOf(sizeEffect(context.output))
         return builder

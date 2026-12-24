@@ -17,7 +17,12 @@ internal class TexturePool {
     }
 
     fun recycle(texture: GlTextureInfo) {
-        idle.addLast(texture)
+        if (texture !in idle) idle.addLast(texture)
+    }
+
+    fun recycleAll() {
+        idle.clear()
+        idle.addAll(owned)
     }
 
     fun release() {

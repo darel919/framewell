@@ -46,6 +46,11 @@ internal class MotionInterpolator {
         textures.recycle(texture)
     }
 
+    fun reset() {
+        textures.recycleAll()
+        motion = null
+    }
+
     fun release() {
         quad.release()
         textures.release()

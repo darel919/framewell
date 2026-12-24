@@ -6,7 +6,11 @@ import app.framewell.model.Transform
 import app.framewell.render.RenderContext
 import app.framewell.render.fadeGainAt
 
-internal class StageSettings(private val context: RenderContext, private val assets: GradeAssets) {
+internal class StageSettings(
+    private val context: RenderContext,
+    private val assets: GradeAssets,
+    private val opaque: Boolean,
+) {
     fun clip(clip: Clip): VisualSettings {
         val disabled = context.options.disableEffects
         return VisualSettings(
@@ -19,6 +23,7 @@ internal class StageSettings(private val context: RenderContext, private val ass
             output = context.output,
             adjustment = false,
             fade = clip::fadeGainAt,
+            opaque = opaque,
         )
     }
 
@@ -32,6 +37,7 @@ internal class StageSettings(private val context: RenderContext, private val ass
         output = context.output,
         adjustment = true,
         fade = clip::fadeGainAt,
+        opaque = opaque,
     )
 
     private fun opacityMotion(clip: Clip): Motion = Motion(

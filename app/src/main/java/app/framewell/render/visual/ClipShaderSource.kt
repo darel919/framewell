@@ -38,6 +38,7 @@ uniform float uLutSize;
 uniform float uTransitionMode;
 uniform float uTransitionProgress;
 uniform float uActive;
+uniform float uOpaque;
 varying vec2 vTexSamplingCoord;
 
 vec2 chromaOf(vec3 c) {
@@ -145,7 +146,8 @@ void main() {
 
     vec4 processed = vec4(c, alpha);
     vec4 original = vec4(source, texel.a);
-    gl_FragColor = mix(original, processed, uActive);
+    vec4 result = mix(original, processed, uActive);
+    gl_FragColor = mix(result, vec4(result.rgb * result.a, 1.0), uOpaque);
 }
 """
 }

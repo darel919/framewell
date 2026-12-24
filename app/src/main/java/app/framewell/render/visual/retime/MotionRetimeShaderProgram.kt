@@ -13,7 +13,7 @@ internal class MotionRetimeShaderProgram(
 ) : GlShaderProgram {
     private val ticks = FrameTicks(frameRate)
     private val pass = MotionInterpolator()
-    private var nextTick = ticks.indexAtOrAfter(startUs)
+    private var nextTick = 0L
     private var previous: Frame? = null
     private var inFlight = 0
     private var busy = false
@@ -46,6 +46,7 @@ internal class MotionRetimeShaderProgram(
         try {
             val current = Frame(pass.copy(inputTexture), presentationTimeUs)
             checkNotNull(inputListener) { "Input listener is not set" }.onInputFrameProcessed(inputTexture)
+            if (previous == null) nextTick = ticks.indexAtOrAfter(startUs)
             val from = previous ?: current
             if (hasTicksBefore(presentationTimeUs)) pass.estimate(from.texture, current.texture)
             emitUntil(presentationTimeUs, from, current)
@@ -61,7 +62,7 @@ internal class MotionRetimeShaderProgram(
 
     override fun releaseOutputFrame(outputTexture: GlTextureInfo) {
         pass.recycle(outputTexture)
-        inFlight--
+        inFlight = (inFlight - 1).coerceAtLeast(0)
         if (!busy && awaitingRelease && inFlight == 0) signalReady()
     }
 
@@ -72,14 +73,13 @@ internal class MotionRetimeShaderProgram(
             pass.recycle(last.texture)
         }
         previous = null
-        nextTick = ticks.indexAtOrAfter(startUs)
         checkNotNull(outputListener) { "Output listener is not set" }.onCurrentOutputStreamEnded()
     }
 
     override fun flush() {
-        previous?.let { pass.recycle(it.texture) }
         previous = null
-        nextTick = ticks.indexAtOrAfter(startUs)
+        inFlight = 0
+        pass.reset()
         inputListener?.onFlush()
         signalReady()
     }
