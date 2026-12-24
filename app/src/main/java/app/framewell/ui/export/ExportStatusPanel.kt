@@ -1,6 +1,7 @@
 package app.framewell.ui.export
 
 import android.net.Uri
+import android.provider.MediaStore
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -12,6 +13,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -40,6 +42,7 @@ fun ExportStatusPanel(
     state: ExportState,
     onCancel: () -> Unit,
     onOpen: (Uri) -> Unit,
+    onShare: (Uri) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     when (state) {
@@ -48,7 +51,7 @@ fun ExportStatusPanel(
         is ExportState.Paused -> PausedStatus(state.reason, onCancel, modifier)
         is ExportState.Blocked -> BlockedStatus(state.missing, onCancel, modifier)
         is ExportState.Failed -> FailedStatus(state.message, modifier)
-        is ExportState.Done -> DoneStatus(state.uri, onOpen, modifier)
+        is ExportState.Done -> DoneStatus(state.uri, onOpen, onShare, modifier)
     }
 }
 
@@ -111,12 +114,17 @@ private fun FailedStatus(message: String, modifier: Modifier) {
 }
 
 @Composable
-private fun DoneStatus(uri: Uri, onOpen: (Uri) -> Unit, modifier: Modifier) {
+private fun DoneStatus(uri: Uri, onOpen: (Uri) -> Unit, onShare: (Uri) -> Unit, modifier: Modifier) {
     StatusSurface(modifier) {
         StatusTitle(stringResource(R.string.export_done_title))
-        Button(onClick = { onOpen(uri) }) { Text(stringResource(R.string.export_open)) }
+        Button(onClick = { onOpen(uri) }) { Text(openLabel(uri)) }
+        OutlinedButton(onClick = { onShare(uri) }) { Text(stringResource(R.string.publish_share)) }
     }
 }
+
+@Composable
+private fun openLabel(uri: Uri): String =
+    stringResource(if (uri.authority == MediaStore.AUTHORITY) R.string.publish_open_gallery else R.string.export_open)
 
 @Composable
 private fun progressLine(state: ExportState.Running): String {

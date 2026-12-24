@@ -102,17 +102,25 @@ class ExportService : Service() {
     }
 
     private suspend fun discardDestination() = withContext(Dispatchers.IO) {
-        pendingStore.load()?.let { job -> removeDestination(job.destination) }
+        pendingStore.load()?.let { job -> discardOutput(job) }
     }
 
-    private fun removeDestination(destination: String) {
-        runCatching { DestinationCopier(contentResolver).discard(Uri.parse(destination)) }
-            .onFailure { Log.w(TAG, "Could not remove the destination", it) }
+    private fun discardOutput(job: PendingExport) {
+        runCatching {
+            val folder = job.destination
+            if (folder == null) {
+                GalleryPublisher(this).discardPending(job.mediaUri?.let(Uri::parse))
+            } else {
+                DestinationCopier(contentResolver).discard(Uri.parse(folder))
+            }
+        }.onFailure { Log.w(TAG, "Could not remove the unpublished output", it) }
     }
 
     private fun discardPending() {
-        pendingStore.load()?.let { removeDestination(it.destination) }
-        pendingStore.load()?.workspaceKey?.let { key -> ExportWorkspace(workspaceRoot(this), key).delete() }
+        pendingStore.load()?.let { job ->
+            discardOutput(job)
+            job.workspaceKey?.let { key -> ExportWorkspace(workspaceRoot(this), key).delete() }
+        }
         pendingStore.clear()
     }
 
@@ -137,16 +145,17 @@ class ExportService : Service() {
             context: Context,
             projectDir: File,
             preset: ExportPreset,
-            destination: Uri,
+            destination: Uri?,
             audioOnly: Boolean = false,
             videoBitrate: Int = preset.videoBitrate,
         ) {
             check(!ExportStatus.busy) { "An export is already running." }
-            keepWriteAccess(context, destination)
+            require(destination != null || !audioOnly) { "Audio-only exports need a folder." }
+            destination?.let { keepWriteAccess(context, it) }
             val job = PendingExport(
                 projectDir = projectDir.path,
                 presetId = preset.id,
-                destination = destination.toString(),
+                destination = destination?.toString(),
                 audioOnly = audioOnly,
                 videoBitrate = videoBitrate,
             )

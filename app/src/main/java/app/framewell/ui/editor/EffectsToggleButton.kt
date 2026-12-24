@@ -19,7 +19,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.framewell.R
 import app.framewell.ui.viewer.PreviewViewModel
 
-private const val EFFECTS_EMOJI = "\u2B50"
 private const val DISABLED_ALPHA = 0.3f
 private val EMOJI_SIZE = 22.sp
 
@@ -29,6 +28,7 @@ fun EffectsToggleButton(preview: PreviewViewModel, modifier: Modifier = Modifier
     val settings by preview.settings.collectAsStateWithLifecycle()
     val disabled = settings.effectsDisabled
     val label = stringResource(R.string.viewer_disable_effects)
+    val glyph = stringResource(R.string.viewer_effects_glyph)
     TooltipBox(
         positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
         tooltip = { PlainTooltip { Text(label) } },
@@ -40,7 +40,7 @@ fun EffectsToggleButton(preview: PreviewViewModel, modifier: Modifier = Modifier
             modifier = modifier,
         ) {
             Text(
-                text = EFFECTS_EMOJI,
+                text = glyph,
                 fontSize = EMOJI_SIZE,
                 modifier = Modifier
                     .alpha(if (disabled) DISABLED_ALPHA else 1f)

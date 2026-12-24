@@ -50,19 +50,27 @@ fun rememberExportStarter(editor: EditorViewModel, projectDir: File, projectName
         pending = null
         if (uri != null && request != null) dispatch(context, editor, projectDir, request, uri)
     }
+    val route: (ExportRequest) -> Unit = { request ->
+        if (request.opensGallery()) {
+            dispatch(context, editor, projectDir, request, null)
+        } else {
+            pending = request
+            saveLauncher.launch(SaveRequest(request.documentName(projectName), request.mimeType()))
+        }
+    }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-        pending?.let { saveLauncher.launch(SaveRequest(it.documentName(projectName), it.mimeType())) }
+        val request = pending
+        pending = null
+        request?.let(route)
     }
     val start: (ExportRequest) -> Unit = { request ->
         if (request is ExportRequest.Render && isRenderBusy()) {
             editor.post(UserMessage.Blocker(busyTitle, busyDetail))
-        } else {
+        } else if (needsNotificationPermission(context)) {
             pending = request
-            if (needsNotificationPermission(context)) {
-                permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-            } else {
-                saveLauncher.launch(SaveRequest(request.documentName(projectName), request.mimeType()))
-            }
+            permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            route(request)
         }
     }
     return ExportStarter(presets = presets, defaultPreset = presets.orEmpty().defaultPreset(), start = start)
@@ -81,7 +89,13 @@ private fun needsNotificationPermission(context: Context): Boolean =
     Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
         context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
 
-private fun dispatch(context: Context, editor: EditorViewModel, projectDir: File, request: ExportRequest, destination: Uri) {
+private fun dispatch(
+    context: Context,
+    editor: EditorViewModel,
+    projectDir: File,
+    request: ExportRequest,
+    destination: Uri?,
+) {
     when (request) {
         is ExportRequest.Render -> ExportService.start(
             context,
@@ -91,7 +105,7 @@ private fun dispatch(context: Context, editor: EditorViewModel, projectDir: File
             request.audioOnly,
             request.videoBitrate,
         )
-        is ExportRequest.Timeline -> editor.exportInterchange(request.format, destination)
+        is ExportRequest.Timeline -> editor.exportInterchange(request.format, requireNotNull(destination))
     }
 }
 

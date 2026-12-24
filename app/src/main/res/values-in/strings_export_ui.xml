@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="export_title">Ekspor</string>
+    <string name="export_back_name">Kembali</string>
+    <string name="export_back_detail">Kembali ke editor</string>
+    <string name="export_preview_description">Pratinjau langsung bingkai yang sedang diekspor</string>
+    <string name="export_preview_idle">Bingkai muncul di sini saat ekspor berjalan.</string>
+    <string name="export_timecode">%1$s / %2$s</string>
+    <string name="export_audio_only">Hanya audio</string>
+    <string name="export_start">Ekspor</string>
+    <string name="export_presets_title">Preset video</string>
+    <string name="export_no_presets">Tidak ada enkoder video di perangkat ini.</string>
+    <string name="export_bitrate_title">Bitrate video</string>
+    <string name="export_bitrate_value">%1$.1f Mbps</string>
+    <string name="export_estimated_size">Perkiraan ukuran: sekitar %1$d MB</string>
+    <string name="export_timeline_title">Pertukaran timeline</string>
+    <string name="export_format_edl">EDL</string>
+    <string name="export_format_otio">OTIO</string>
+    <string name="export_format_fcpxml">FCPXML</string>
+    <string name="export_cancel">Batalkan ekspor</string>
+    <string name="export_open">Buka file</string>
+    <string name="export_running_title">Mengekspor</string>
+    <string name="export_progress_percent">%1$d%%</string>
+    <string name="export_progress_eta">%1$s · tersisa %2$s</string>
+    <string name="export_paused_title">Ekspor dijeda</string>
+    <string name="export_blocked_title">Ekspor terhalang</string>
+    <string name="export_failed_title">Ekspor gagal</string>
+    <string name="export_done_title">Ekspor tersimpan</string>
+    <string name="export_busy_title">Ekspor sedang berjalan</string>
+    <string name="export_busy_detail">Tunggu ekspor yang berjalan selesai, atau batalkan dulu sebelum memulai yang lain.</string>
+    <plurals name="export_missing_files">
+        <item quantity="other">%1$d file hilang</item>
+    </plurals>
+</resources>

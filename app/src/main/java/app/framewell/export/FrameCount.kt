@@ -1,7 +1,6 @@
 package app.framewell.export
 
 import android.media.MediaExtractor
-import android.media.MediaFormat
 import java.io.File
 
 private const val MICROS_PER_SECOND = 1_000_000L
@@ -21,9 +20,7 @@ private fun countVideoFrames(video: File): Long {
     val extractor = MediaExtractor()
     try {
         extractor.setDataSource(video.path)
-        val track = (0 until extractor.trackCount).first { index ->
-            extractor.getTrackFormat(index).getString(MediaFormat.KEY_MIME)?.startsWith(VIDEO_MIME_PREFIX) == true
-        }
+        val track = checkNotNull(extractor.trackOfMime(VIDEO_MIME_PREFIX)) { "The rendered part has no video track." }
         extractor.selectTrack(track)
         var frames = 0L
         while (extractor.sampleTime >= 0) {

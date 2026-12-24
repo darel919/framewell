@@ -4,18 +4,21 @@ import android.content.Context
 import app.framewell.engine.CoreJson
 import app.framewell.media.writeAtomically
 import java.io.File
+import java.util.UUID
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.Serializable
 
 @Serializable
 internal data class PendingExport(
+    val jobId: String = UUID.randomUUID().toString(),
     val projectDir: String,
     val presetId: String,
-    val destination: String,
+    val destination: String? = null,
     val audioOnly: Boolean,
     val workspaceKey: String? = null,
     val videoBitrate: Int? = null,
     val copyStarted: Boolean = false,
+    val mediaUri: String? = null,
     val waiting: List<PendingSource> = emptyList(),
 )
 

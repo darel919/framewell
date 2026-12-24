@@ -56,9 +56,7 @@ internal class SegmentedTrack(private val segments: List<MediaSegment>, private 
         }
     }
 
-    private fun trackOf(extractor: MediaExtractor): Int? = (0 until extractor.trackCount).firstOrNull { index ->
-        extractor.getTrackFormat(index).getString(MediaFormat.KEY_MIME)?.startsWith(mimePrefix) == true
-    }
+    private fun trackOf(extractor: MediaExtractor): Int? = extractor.trackOfMime(mimePrefix)
 }
 
 internal class SampleCursor(

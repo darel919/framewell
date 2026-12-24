@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="publish_share">Share</string>
+    <string name="publish_open_gallery">Open in Gallery</string>
+    <string name="publish_folder_switch">Save to a folder instead of Movies/Framewell</string>
+    <string name="publish_failed">Could not publish the video: %1$s Your rendered video is kept. Export again to publish it without rendering again.</string>
+    <string name="check_retry">Nothing was published. Export again to re-render the parts.</string>
+    <string name="check_frame_count">Export check failed: the video has %1$d frames, expected %2$d.</string>
+    <string name="check_repeated_frame">Export check failed: a frame repeats at %1$.2f s.</string>
+    <string name="check_off_grid">Export check failed: the frame at %1$.2f s is %2$.1f ms off its slot. Half a frame is %3$.1f ms.</string>
+    <string name="check_duration">Export check failed: the video is %1$.2f s long, but the timeline is %2$.2f s.</string>
+    <string name="check_audio_missing">Export check failed: the audio track is missing.</string>
+    <string name="check_av_mismatch">Export check failed: audio and video differ by %1$.0f ms. The limit is %2$.0f ms.</string>
+</resources>

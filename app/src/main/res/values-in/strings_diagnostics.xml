@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="diagnostics_title">Diagnostik</string>
+    <string name="diagnostics_detail">Log disimpan di perangkat ini hingga %1$d hari dan %2$d MB. File yang diekspor disunting dan hanya keluar dari perangkat saat Anda membagikannya.</string>
+    <string name="diagnostics_no_previous">Belum ada sesi sebelumnya yang tercatat.</string>
+    <string name="diagnostics_last_exit">Sesi sebelumnya %1$s. Keluar tercatat %2$s.</string>
+    <string name="diagnostics_last_exit_untimed">Sesi sebelumnya %1$s.</string>
+    <string name="diagnostics_cause_clean">berakhir normal</string>
+    <string name="diagnostics_cause_java_crash">crash karena pengecualian yang tidak tertangani</string>
+    <string name="diagnostics_cause_native_crash">crash di kode native</string>
+    <string name="diagnostics_cause_anr">berhenti merespons</string>
+    <string name="diagnostics_cause_low_memory">dihentikan untuk membebaskan memori</string>
+    <string name="diagnostics_cause_user_stopped">dihentikan oleh pengguna</string>
+    <string name="diagnostics_cause_unknown">berakhir karena alasan yang tidak diketahui</string>
+    <string name="diagnostics_export">Ekspor diagnostik</string>
+    <string name="diagnostics_exported">Diagnostik berhasil diekspor.</string>
+    <string name="diagnostics_export_failed">Diagnostik tidak dapat diekspor</string>
+    <string name="diagnostics_clear">Hapus log</string>
+    <string name="diagnostics_clear_title">Hapus log diagnostik?</string>
+    <string name="diagnostics_clear_detail">Log yang disimpan, penanda crash terakhir, dan jejak keluar akan dihapus. Proyek, media, dan file diagnostik yang sudah Anda ekspor tidak terpengaruh.</string>
+    <string name="diagnostics_clear_confirm">Hapus log</string>
+    <string name="diagnostics_cleared">Log dihapus.</string>
+    <string name="diagnostics_clear_failed">Log tidak dapat dihapus</string>
+    <string name="diagnostics_load_failed">Sesi sebelumnya tidak dapat dibaca</string>
+</resources>

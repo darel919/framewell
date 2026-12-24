@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="media_screen_title">Media</string>
+    <string name="media_back_name">Kembali ke editor</string>
+    <string name="media_back_detail">Kembali ke layar editor</string>
+    <string name="bin_rename_name">Ganti nama bin</string>
+    <string name="bin_rename_detail">Ganti nama bin yang dipilih</string>
+    <string name="bin_rename_title">Ganti nama bin</string>
+    <string name="source_previous_frame">Bingkai sebelumnya</string>
+    <string name="source_next_frame">Bingkai berikutnya</string>
+    <string name="source_play_range">Putar dari masuk ke keluar</string>
+    <string name="source_insert_timeline">Sisipkan ke linimasa</string>
+    <string name="source_duration">Durasi %1$s</string>
+    <string name="source_range_lane">Rentang yang ditandai. Seret gagang masuk atau keluar.</string>
+</resources>

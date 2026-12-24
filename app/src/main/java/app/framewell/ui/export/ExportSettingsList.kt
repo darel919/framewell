@@ -34,6 +34,7 @@ import app.framewell.ui.controls.SwitchRow
 internal fun ExportSettingsList(starter: ExportStarter, durationUs: Long, modifier: Modifier = Modifier) {
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     var audioOnly by rememberSaveable { mutableStateOf(false) }
+    var saveToFolder by rememberSaveable { mutableStateOf(false) }
     val selected = starter.presets?.firstOrNull { it.id == selectedId } ?: starter.defaultPreset
     var bitrateOverride by rememberSaveable(selected?.id) { mutableStateOf<Int?>(null) }
     LazyColumn(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -41,7 +42,9 @@ internal fun ExportSettingsList(starter: ExportStarter, durationUs: Long, modifi
             canStart = selected != null,
             onStart = {
                 selected?.let { preset ->
-                    starter.start(ExportRequest.Render(preset, audioOnly, bitrateOverride ?: preset.videoBitrate))
+                    starter.start(
+                        ExportRequest.Render(preset, audioOnly, bitrateOverride ?: preset.videoBitrate, saveToFolder),
+                    )
                 }
             },
         )
@@ -55,6 +58,7 @@ internal fun ExportSettingsList(starter: ExportStarter, durationUs: Long, modifi
             )
         }
         audioOnlyItem(audioOnly = audioOnly, onAudioOnly = { audioOnly = it })
+        folderItem(saveToFolder = saveToFolder, onSaveToFolder = { saveToFolder = it })
         presetItems(
             presets = starter.presets,
             selectedId = selected?.id,
@@ -76,6 +80,12 @@ private fun LazyListScope.startItem(canStart: Boolean, onStart: () -> Unit) {
 private fun LazyListScope.audioOnlyItem(audioOnly: Boolean, onAudioOnly: (Boolean) -> Unit) {
     item(key = "audio-only") {
         SwitchRow(stringResource(R.string.export_audio_only), audioOnly) { onAudioOnly(it) }
+    }
+}
+
+private fun LazyListScope.folderItem(saveToFolder: Boolean, onSaveToFolder: (Boolean) -> Unit) {
+    item(key = "save-to-folder") {
+        SwitchRow(stringResource(R.string.publish_folder_switch), saveToFolder) { onSaveToFolder(it) }
     }
 }
 

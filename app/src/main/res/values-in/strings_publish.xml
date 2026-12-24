@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="publish_share">Bagikan</string>
+    <string name="publish_open_gallery">Buka di Galeri</string>
+    <string name="publish_folder_switch">Simpan ke folder, bukan Movies/Framewell</string>
+    <string name="publish_failed">Video tidak dapat diterbitkan: %1$s Video hasil render tetap disimpan. Ekspor lagi untuk menerbitkannya tanpa render ulang.</string>
+    <string name="check_retry">Tidak ada yang diterbitkan. Ekspor lagi untuk merender ulang bagian-bagiannya.</string>
+    <string name="check_frame_count">Pemeriksaan ekspor gagal: video berisi %1$d bingkai, seharusnya %2$d.</string>
+    <string name="check_repeated_frame">Pemeriksaan ekspor gagal: ada bingkai berulang pada %1$.2f dtk.</string>
+    <string name="check_off_grid">Pemeriksaan ekspor gagal: bingkai pada %1$.2f dtk meleset %2$.1f ms dari slotnya. Setengah bingkai adalah %3$.1f ms.</string>
+    <string name="check_duration">Pemeriksaan ekspor gagal: panjang video %1$.2f dtk, tetapi timeline %2$.2f dtk.</string>
+    <string name="check_audio_missing">Pemeriksaan ekspor gagal: trek audio tidak ada.</string>
+    <string name="check_av_mismatch">Pemeriksaan ekspor gagal: audio dan video berbeda %1$.0f ms. Batasnya %2$.0f ms.</string>
+</resources>

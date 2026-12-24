@@ -1,7 +1,5 @@
 package app.framewell.ui.export
 
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
@@ -55,7 +53,8 @@ fun ExportScreen(
                     ExportStatusPanel(
                         state = exportState,
                         onCancel = { ExportService.cancel(context) },
-                        onOpen = { uri -> openExternal(context, editor, viewIntent(uri)) },
+                        onOpen = { uri -> openExternal(context, editor, viewIntent(context, uri)) },
+                        onShare = { uri -> openExternal(context, editor, shareIntent(context, uri)) },
                     )
                 },
                 settings = { settingsModifier ->
@@ -66,7 +65,3 @@ fun ExportScreen(
         }
     }
 }
-
-private fun viewIntent(uri: Uri): Intent = Intent(Intent.ACTION_VIEW)
-    .setData(uri)
-    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)

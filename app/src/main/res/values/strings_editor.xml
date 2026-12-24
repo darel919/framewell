@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="editor_reopen_failed">Could not reopen the project</string>
+    <string name="editor_create_failed">Could not create the project</string>
+    <string name="editor_open_failed">Could not open the project</string>
+    <string name="editor_edit_failed">Edit not applied</string>
+    <string name="editor_undo_failed">Undo failed</string>
+    <string name="editor_redo_failed">Redo failed</string>
+    <string name="editor_import_failed">Import failed</string>
+    <string name="editor_add_media_failed">Could not add the media</string>
+    <string name="editor_add_clip_failed">Could not add the clip</string>
+    <string name="editor_relink_failed">Could not relink</string>
+    <string name="editor_export_failed">Could not export the file</string>
+    <string name="editor_destination_unwritable">The destination cannot be written</string>
+    <string name="editor_saved">Saved</string>
+    <string name="editor_no_free_track_title">No free track</string>
+    <string name="editor_no_free_track_video">Add or unlock a video track, then try again.</string>
+    <string name="editor_no_free_track_audio">Add or unlock an audio track, then try again.</string>
+    <string name="editor_relink_wrong_type_title">Wrong file type</string>
+    <string name="editor_relink_wrong_type_video">Choose a video file to replace %1$s.</string>
+    <string name="editor_relink_wrong_type_audio">Choose an audio file to replace %1$s.</string>
+    <string name="editor_relink_wrong_type_image">Choose an image file to replace %1$s.</string>
+    <string name="editor_relink_different_file">Linked a different file to %1$s. Check the clips.</string>
+    <string name="editor_restored_title">Project restored</string>
+    <string name="editor_restored_detail">The project file was damaged, so the last good version was restored.</string>
+    <string name="editor_read_only_banner">Read-only. This project was saved by a newer version of Framewell.</string>
+    <string name="editor_read_only_refused">This change was not made. The project was saved by a newer version of Framewell and is read-only. Update Framewell to edit it.</string>
+    <string name="viewer_effects_glyph">⭐</string>
+</resources>

@@ -8,10 +8,13 @@ sealed interface ExportRequest {
         val preset: ExportPreset,
         val audioOnly: Boolean,
         val videoBitrate: Int = preset.videoBitrate,
+        val saveToFolder: Boolean = false,
     ) : ExportRequest
 
     data class Timeline(val format: Interchange) : ExportRequest
 }
+
+internal fun ExportRequest.opensGallery(): Boolean = this is ExportRequest.Render && !audioOnly && !saveToFolder
 
 internal fun ExportRequest.documentName(projectName: String): String = "$projectName.${extension()}"
 

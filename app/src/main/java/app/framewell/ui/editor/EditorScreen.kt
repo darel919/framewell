@@ -1,8 +1,10 @@
 package app.framewell.ui.editor
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -17,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.framewell.editor.EditorState
@@ -118,7 +121,19 @@ private fun EditorColumn(
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
             EditLayout(compact = compact, chrome = chrome, editor = editor, preview = preview)
-            OfflineBanner(state, Modifier.align(Alignment.TopCenter))
+            StatusBanners(state, Modifier.align(Alignment.TopCenter))
         }
+    }
+}
+
+@Composable
+private fun StatusBanners(state: EditorState, modifier: Modifier) {
+    Column(
+        modifier = modifier.padding(12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (state.session.readOnly) ReadOnlyBanner()
+        OfflineBanner(state)
     }
 }

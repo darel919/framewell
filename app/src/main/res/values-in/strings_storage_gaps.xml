@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="import_copy_failed">Framewell tidak dapat menyalin file ini dari drive ke proyek. Pastikan drive masih terhubung dan perangkat memiliki ruang kosong, lalu impor lagi.</string>
+    <string name="proxy_cache_over_limit_title">Cache proksi melebihi batasnya</string>
+    <plurals name="proxy_cache_over_limit_detail">
+        <item quantity="other">%1$d file proksi (%2$s) melebihi batas cache. Buka pengaturan Penyimpanan dan jalankan Bersihkan untuk meninjaunya. Tidak ada yang dihapus tanpa konfirmasi Anda.</item>
+    </plurals>
+</resources>

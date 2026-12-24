@@ -6,11 +6,13 @@ import app.framewell.model.Track
 import app.framewell.R
 import android.app.Application
 import android.net.Uri
+import androidx.annotation.StringRes
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.framewell.diagnostics.LogLevel
 import app.framewell.engine.Command
 import app.framewell.engine.Interchange
+import app.framewell.engine.ProjectReadOnlyException
 import app.framewell.engine.ProjectSession
 import app.framewell.engine.SessionState
 import app.framewell.library.ProjectLibrary
@@ -84,16 +86,16 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch { ProxyService.completed.collect { refreshView() } }
     }
 
-    private suspend fun reopen(directory: File) = runReporting("Could not reopen the project") {
+    private suspend fun reopen(directory: File) = runReporting(R.string.editor_reopen_failed) {
         library.lastOpen = null
         openDirectory(directory)
     }
 
-    fun createProject(name: String) = guarded("Could not create the project") {
+    fun createProject(name: String) = guarded(R.string.editor_create_failed) {
         openDirectory(library.newDirectory(), name)
     }
 
-    fun openProject(directory: File) = guarded("Could not open the project") { openDirectory(directory) }
+    fun openProject(directory: File) = guarded(R.string.editor_open_failed) { openDirectory(directory) }
 
     fun closeProject() {
         closeSession()
@@ -102,15 +104,15 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch { refreshProjects() }
     }
 
-    fun apply(command: Command) = guarded("Edit not applied") { session?.apply(command) }
+    fun apply(command: Command) = guarded(R.string.editor_edit_failed) { session?.apply(command) }
 
     fun applyAll(commands: List<Command>) {
         if (commands.isNotEmpty()) apply(commands.singleOrNull() ?: Command.Batch(commands))
     }
 
-    fun undo() = guarded("Undo failed") { session?.undo() }
+    fun undo() = guarded(R.string.editor_undo_failed) { session?.undo() }
 
-    fun redo() = guarded("Redo failed") { session?.redo() }
+    fun redo() = guarded(R.string.editor_redo_failed) { session?.redo() }
 
     fun selectClip(clipId: String?) = mutableState.update {
         it.copy(selectedClipId = clipId, selectedTrackId = clipId?.let { id -> it.view.trackOfClip(id)?.id } ?: it.selectedTrackId)
@@ -118,7 +120,8 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
 
     fun selectTrack(trackId: String?) = mutableState.update { it.copy(selectedTrackId = trackId) }
 
-    fun import(uris: List<Uri>) = guarded("Import failed") {
+    fun import(uris: List<Uri>) = guarded(R.string.editor_import_failed) {
+        session?.requireWritable()
         mutableState.update { it.copy(busy = true) }
         try {
             uris.forEach { importOne(it) }
@@ -127,9 +130,9 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun addMedia(media: Media) = guarded("Could not add the media") { register(media) }
+    fun addMedia(media: Media) = guarded(R.string.editor_add_media_failed) { register(media) }
 
-    fun insertOverlay(clip: Clip) = guarded("Could not add the clip") {
+    fun insertOverlay(clip: Clip) = guarded(R.string.editor_add_clip_failed) {
         val track = overlayTrack(state.value.view, clip, state.value.selectedTrackId) ?: addTrack(TrackKind.video, R.string.timeline_track_video)
         val identified = clip.copy(id = UUID.randomUUID().toString())
         session?.apply(Command.AddClip(track.id, identified))
@@ -149,14 +152,14 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         return Command.AddTrack(kind, name, UUID.randomUUID().toString())
     }
 
-    fun insertIntoTimeline(mediaId: String, sourceInUs: Long = 0, durationUs: Long? = null) = guarded("Could not add the clip") {
+    fun insertIntoTimeline(mediaId: String, sourceInUs: Long = 0, durationUs: Long? = null) = guarded(R.string.editor_add_clip_failed) {
         val project = state.value.view
         val media = project.mediaById(mediaId) ?: return@guarded
         val kind = if (media.kind == MediaKind.audio) TrackKind.audio else TrackKind.video
         val selected = project.tracks.firstOrNull { it.id == state.value.selectedTrackId && it.kind == kind && !it.locked }
         val track = selected ?: project.tracks.firstOrNull { it.kind == kind && !it.locked }
         if (track == null) {
-            post(UserMessage.Blocker("No free track", "Add or unlock a ${kind.name} track, then try again."))
+            post(UserMessage.Blocker(localized(R.string.editor_no_free_track_title), localized(kind.freeTrackHint())))
             return@guarded
         }
         val length = durationUs ?: media.durationUs.takeIf { it > 0 }?.minus(sourceInUs) ?: STILL_DURATION_US
@@ -180,27 +183,28 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         track.kind == TrackKind.audio && !track.locked && track.clips.none { it.startUs < clip.endUs && it.endUs > clip.startUs }
     }
 
-    fun relink(mediaId: String, uri: Uri) = guarded("Could not relink") {
+    fun relink(mediaId: String, uri: Uri) = guarded(R.string.editor_relink_failed) {
         val media = state.value.view.mediaById(mediaId) ?: return@guarded
         val directory = state.value.directory ?: return@guarded
+        session?.requireWritable()
         val replacement = importer.import(uri, directory)
         val exact = relinker.matches(media, uri)
         if (!exact && replacement.kind != media.kind) {
-            post(UserMessage.Blocker("Wrong file type", "Choose a ${media.kind.name} file to replace ${media.name}."))
+            post(UserMessage.Blocker(localized(R.string.editor_relink_wrong_type_title), localized(media.kind.replacementHint(), media.name)))
             return@guarded
         }
         session?.apply(Command.UpdateMedia(replacement.copy(id = media.id, binId = media.binId, keywords = media.keywords)))
-        if (!exact) post(UserMessage.Toast("Linked a different file to ${media.name}. Check the clips."))
+        if (!exact) post(UserMessage.Toast(localized(R.string.editor_relink_different_file, media.name)))
     }
 
-    fun exportInterchange(format: Interchange, destination: Uri) = guarded("Could not export the file") {
+    fun exportInterchange(format: Interchange, destination: Uri) = guarded(R.string.editor_export_failed) {
         val text = session?.export(format) ?: return@guarded
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             val stream = getApplication<Application>().contentResolver.openOutputStream(destination, "wt")
-                ?: throw java.io.IOException("The destination cannot be written")
+                ?: throw java.io.IOException(localized(R.string.editor_destination_unwritable))
             stream.use { it.write(text.toByteArray()) }
         }
-        post(UserMessage.Toast("Saved"))
+        post(UserMessage.Toast(localized(R.string.editor_saved)))
     }
 
     fun post(message: UserMessage) {
@@ -208,7 +212,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private suspend fun importOne(uri: Uri) {
-        runReporting("Import failed") {
+        runReporting(R.string.editor_import_failed) {
             val directory = state.value.directory ?: return@runReporting
             val media = importer.import(uri, directory)
             register(media)
@@ -222,7 +226,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         if (identified.kind == MediaKind.video) ProxyService.enqueue(getApplication(), directory, identified)
     }
 
-    private suspend fun openDirectory(directory: File, name: String = "Untitled") = openLock.withLock {
+    private suspend fun openDirectory(directory: File, name: String = localized(R.string.default_project_name)) = openLock.withLock {
         closeSession()
         removePartialFiles(directory)
         val opened = ProjectSession.open(directory, name)
@@ -236,7 +240,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
             viewModelScope.launch { overlay.watch { opened.state.value.project.media } },
         )
         if (opened.state.value.restoredFromBackup) {
-            post(UserMessage.Blocker("Project restored", "The project file was damaged, so the last good version was restored."))
+            post(UserMessage.Blocker(localized(R.string.editor_restored_title), localized(R.string.editor_restored_detail)))
         }
     }
 
@@ -268,22 +272,40 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         session = null
     }
 
-    private fun guarded(title: String, block: suspend () -> Unit): Job = viewModelScope.launch { runReporting(title, block) }
+    private fun guarded(@StringRes title: Int, block: suspend () -> Unit): Job = viewModelScope.launch { runReporting(title, block) }
 
-    private suspend fun runReporting(title: String, block: suspend () -> Unit) {
+    private suspend fun runReporting(@StringRes title: Int, block: suspend () -> Unit) {
         try {
             block()
         } catch (error: CancellationException) {
             throw error
+        } catch (error: ProjectReadOnlyException) {
+            post(UserMessage.Blocker(localized(title), localized(R.string.editor_read_only_refused)))
         } catch (error: Exception) {
-            (getApplication<Application>() as app.framewell.FramewellApp).diagnostics.record(LogLevel.ERROR, "editor", "$title: $error")
-            post(UserMessage.Blocker(title, error.message ?: "Something went wrong."))
+            val key = getApplication<Application>().resources.getResourceEntryName(title)
+            (getApplication<Application>() as app.framewell.FramewellApp).diagnostics.record(LogLevel.ERROR, "editor", "$key: $error")
+            post(UserMessage.Blocker(localized(title), error.message ?: localized(R.string.error_unexpected)))
         }
     }
+
+    private fun localized(@StringRes id: Int, vararg args: Any): String = getApplication<Application>().getString(id, *args)
 
     override fun onCleared() = closeSession()
 
     private companion object {
         const val STILL_DURATION_US = 5_000_000L
     }
+}
+
+@StringRes
+private fun TrackKind.freeTrackHint(): Int = when (this) {
+    TrackKind.video -> R.string.editor_no_free_track_video
+    TrackKind.audio -> R.string.editor_no_free_track_audio
+}
+
+@StringRes
+private fun MediaKind.replacementHint(): Int = when (this) {
+    MediaKind.video -> R.string.editor_relink_wrong_type_video
+    MediaKind.audio -> R.string.editor_relink_wrong_type_audio
+    MediaKind.image -> R.string.editor_relink_wrong_type_image
 }
