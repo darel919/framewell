@@ -44,6 +44,7 @@ class MediaImporter(private val context: Context) {
             edgeHash = EdgeHasher.hash(context, stored, source.sizeBytes),
             width = probed.width,
             height = probed.height,
+            frameRate = probed.frameRate,
             hasAudio = probed.hasAudio,
         )
     }

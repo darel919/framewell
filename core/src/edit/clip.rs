@@ -4,7 +4,7 @@ use super::rules::{
     clip_taken, ensure_clear, ensure_speed, ensure_unlocked, fit_fades, fresh_id, locate_clip,
     position_of, resolve_id, shift_clips_from, source_span, validate_clip,
 };
-use crate::model::{Clip, Keyframe, Project, Track, Us};
+use crate::model::{Clip, ConformMode, Keyframe, Project, Track, Us};
 use crate::render::split_keys;
 use std::collections::BTreeMap;
 
@@ -67,13 +67,26 @@ pub fn slip(project: &mut Project, clip_id: &str, delta_us: Us) -> Result<(), Ed
 }
 
 pub fn set_speed(project: &mut Project, clip_id: &str, speed: f32) -> Result<(), EditError> {
+    retime(project, clip_id, speed, ConformMode::RealTime)
+}
+
+pub fn retime(
+    project: &mut Project,
+    clip_id: &str,
+    speed: f32,
+    conform: ConformMode,
+) -> Result<(), EditError> {
     ensure_speed(speed)?;
     revise(project, clip_id, |clip| {
-        clip.duration_us =
-            (clip.duration_us as f64 * f64::from(clip.speed) / f64::from(speed)) as Us;
+        clip.duration_us = scaled_duration(clip.duration_us, clip.speed, speed);
         clip.speed = speed;
+        clip.conform_mode = conform;
         fit_fades(clip);
     })
+}
+
+fn scaled_duration(duration_us: Us, from_speed: f32, to_speed: f32) -> Us {
+    (duration_us as f64 * f64::from(from_speed) / f64::from(to_speed)).round() as Us
 }
 
 pub fn split(project: &mut Project, clip_id: &str, at_us: Us) -> Result<(), EditError> {

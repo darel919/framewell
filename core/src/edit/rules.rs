@@ -1,8 +1,10 @@
 use super::EditError;
-use crate::model::{Clip, ClipKind, Media, MediaKind, Project, Track, TrackKind, Us};
+use crate::model::{Clip, ClipKind, ConformMode, Media, MediaKind, Project, Track, TrackKind, Us};
 
 pub const MIN_SPEED: f32 = 0.1;
 pub const MAX_SPEED: f32 = 10.0;
+pub const INTERPRET_NEEDS_MEDIA: &str = "only media clips can interpret at the sequence rate";
+pub const INTERPRET_NEEDS_RATE: &str = "this media has no known frame rate to interpret";
 
 pub fn source_span(duration_us: Us, speed: f32) -> Us {
     (duration_us as f64 * f64::from(speed)).floor() as Us
@@ -136,6 +138,7 @@ pub fn validate_clip(media: &[Media], track: &Track, clip: &Clip) -> Result<(), 
         return Err(EditError::Invalid("clip source-in must not be negative"));
     }
     ensure_speed(clip.speed)?;
+    ensure_conform_kind(clip)?;
     if clip.generator.is_some() && clip.kind != ClipKind::Generator {
         return Err(EditError::Invalid("only generator clips carry a generator"));
     }
@@ -157,7 +160,22 @@ fn validate_media_clip(media: &[Media], track: &Track, clip: &Clip) -> Result<()
         .iter()
         .find(|m| m.id == media_id)
         .ok_or_else(|| not_found("media", media_id))?;
+    ensure_interpretable(clip, item)?;
     check_media_fit(track, clip, item)
+}
+
+fn ensure_conform_kind(clip: &Clip) -> Result<(), EditError> {
+    if clip.conform_mode == ConformMode::InterpretAtSequenceRate && clip.kind != ClipKind::Media {
+        return Err(EditError::Invalid(INTERPRET_NEEDS_MEDIA));
+    }
+    Ok(())
+}
+
+fn ensure_interpretable(clip: &Clip, media: &Media) -> Result<(), EditError> {
+    if clip.conform_mode == ConformMode::InterpretAtSequenceRate && media.frame_rate.is_none() {
+        return Err(EditError::Invalid(INTERPRET_NEEDS_RATE));
+    }
+    Ok(())
 }
 
 fn validate_visual_clip(track: &Track, clip: &Clip) -> Result<(), EditError> {

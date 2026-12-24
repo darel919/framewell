@@ -11,10 +11,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.framewell.R
 import app.framewell.ui.viewer.formatClock
 import kotlin.math.max
 
@@ -41,7 +45,14 @@ fun TimelineRuler(ts: TimelineState, actions: TimelineActions, width: Dp) {
     val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
     val tickColor = MaterialTheme.colorScheme.outline
     val minSpacingPx = with(density) { MIN_TICK_SPACING.toPx() }
-    Canvas(Modifier.width(width).height(RULER_HEIGHT).seekGestures(ts, actions)) {
+    val label = stringResource(R.string.a11y_timeline_ruler)
+    Canvas(
+        Modifier
+            .width(width)
+            .height(RULER_HEIGHT)
+            .semantics { contentDescription = label }
+            .seekGestures(ts, actions),
+    ) {
         val step = tickStepUs(ts.pxPerSecond, minSpacingPx)
         val end = ts.visibleEndPx() + TICK_MARGIN_PX
         var tick = max(0L, ts.pxToUs(ts.visibleStartPx() - TICK_MARGIN_PX) / step * step)

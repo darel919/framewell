@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="auto_colour_title">Auto colour</string>
+    <string name="auto_colour_note">Measures exposure, black and white point and white balance from sampled frames, then replaces lift, gamma and gain. Saturation, hue, lightness, curve and LUT are kept.</string>
+    <string name="auto_colour_strength">Strength</string>
+    <string name="auto_colour_action">Auto colour</string>
+    <string name="auto_colour_applied">Auto colour applied. Undo restores the previous grade.</string>
+    <string name="auto_colour_partial">Some frames could not be decoded; the rest were used.</string>
+    <string name="auto_colour_warning_low_light">Low light: correction limited.</string>
+    <string name="auto_colour_warning_clipping">Highlights are clipped and were not recovered.</string>
+    <string name="auto_colour_failed">Auto colour failed</string>
+    <string name="auto_colour_no_frames">No frames could be decoded from this clip. Nothing was changed.</string>
+    <string name="auto_colour_skipped">Auto colour skipped</string>
+    <string name="auto_colour_no_signal">The sampled frames are black. Nothing was changed.</string>
+</resources>

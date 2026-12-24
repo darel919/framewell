@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="conform_interpret">Tafsirkan pada laju sekuens</string>
+    <string name="conform_rates_differ">Sumber %1$s · Sekuens %2$s</string>
+    <string name="conform_real_time_note">Waktu nyata mengulang atau membuang bingkai saat laju berbeda. Tafsirkan pada laju sekuens memutar setiap bingkai sumber sekali dengan mengubah kecepatan.</string>
+    <string name="conform_source_unknown">Laju bingkai sumber tidak diketahui. Tafsirkan pada laju sekuens tidak tersedia.</string>
+    <string name="conform_rate_fraction">%1$d/%2$d fps</string>
+    <string name="conform_fps_23976">23,976 fps</string>
+    <string name="conform_fps_50">50 fps</string>
+    <string name="conform_fps_5994">59,94 fps</string>
+    <string name="sequence_change_rate">Ubah laju bingkai…</string>
+    <string name="sequence_rate_title">Laju bingkai sekuens</string>
+    <string name="sequence_rate_note">Tepi klip dan penanda pindah ke bingkai baru. Urungkan untuk membatalkan perubahan.</string>
+</resources>

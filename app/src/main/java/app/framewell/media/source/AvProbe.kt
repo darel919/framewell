@@ -6,8 +6,9 @@ import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import app.framewell.model.MediaKind
+import app.framewell.model.Rate
 
-private data class Tracks(val hasVideo: Boolean, val hasAudio: Boolean)
+private data class Tracks(val hasVideo: Boolean, val hasAudio: Boolean, val frameRate: Rate?)
 
 internal fun probeAudioVisual(context: Context, uri: Uri): ProbedMedia? {
     val tracks = readTracks(context, uri)?.takeIf { it.hasVideo || it.hasAudio } ?: return null
@@ -24,9 +25,11 @@ private fun readTracks(context: Context, uri: Uri): Tracks? {
         val mimes = (0 until extractor.trackCount).map {
             extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME).orEmpty()
         }
+        val videoTrack = mimes.indexOfFirst { it.startsWith("video/") }
         Tracks(
-            hasVideo = mimes.any { it.startsWith("video/") },
+            hasVideo = videoTrack >= 0,
             hasAudio = mimes.any { it.startsWith("audio/") },
+            frameRate = if (videoTrack >= 0) videoFrameRate(extractor, videoTrack) else null,
         )
     } catch (error: Exception) {
         null
@@ -46,5 +49,6 @@ private fun MediaMetadataRetriever.toProbedMedia(tracks: Tracks): ProbedMedia {
         width = if (quarterTurn) rawHeight else rawWidth,
         height = if (quarterTurn) rawWidth else rawHeight,
         hasAudio = tracks.hasAudio,
+        frameRate = tracks.frameRate,
     )
 }

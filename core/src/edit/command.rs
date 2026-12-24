@@ -1,4 +1,4 @@
-use crate::model::{Bin, Clip, Marker, Media, Track, TrackKind, Us};
+use crate::model::{Bin, Clip, ConformMode, Marker, Media, Track, TrackKind, Us};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
@@ -34,6 +34,10 @@ pub struct ClipPlacement {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Command {
+    SetSequenceRate {
+        fps_num: u32,
+        fps_den: u32,
+    },
     SetProjectSettings {
         name: String,
         fps_num: u32,
@@ -125,6 +129,10 @@ pub enum Command {
     SetSpeed {
         clip_id: String,
         speed: f32,
+    },
+    SetClipConform {
+        clip_id: String,
+        mode: ConformMode,
     },
     AddMarker {
         marker: Marker,

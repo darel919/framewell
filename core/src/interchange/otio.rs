@@ -2,8 +2,8 @@ use serde_json::{Value, json};
 
 use crate::model::{Project, TrackKind};
 
-use super::rate::Rate;
 use super::timeline::{ClipView, Timeline, TrackView};
+use crate::model::Rate;
 
 pub fn to_otio(project: &Project) -> String {
     let timeline = Timeline::new(project);

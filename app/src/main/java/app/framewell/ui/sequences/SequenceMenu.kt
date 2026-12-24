@@ -9,6 +9,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -22,7 +23,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.framewell.R
 
-enum class SequenceAction { Create, Duplicate, Rename, Delete }
+enum class SequenceAction { Create, Duplicate, Rename, ChangeRate, Delete }
 
 private val CheckSlot = 24.dp
 
@@ -49,6 +50,7 @@ fun SequenceMenu(
         ActionItem(Icons.Filled.Add, R.string.sequence_new) { onDismiss(); onAction(SequenceAction.Create) }
         ActionItem(Icons.Filled.ContentCopy, R.string.sequence_duplicate) { onDismiss(); onAction(SequenceAction.Duplicate) }
         ActionItem(Icons.Filled.Edit, R.string.sequence_rename) { onDismiss(); onAction(SequenceAction.Rename) }
+        ActionItem(Icons.Filled.Speed, R.string.sequence_change_rate) { onDismiss(); onAction(SequenceAction.ChangeRate) }
         if (entries.size > 1) {
             ActionItem(Icons.Filled.Delete, R.string.sequence_delete) { onDismiss(); onAction(SequenceAction.Delete) }
         }

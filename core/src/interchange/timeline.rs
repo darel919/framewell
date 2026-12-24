@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use crate::model::{Clip, Media, Project, Track};
 
-use super::rate::Rate;
+use crate::model::Rate;
 
 #[derive(Debug, Clone, Copy)]
 pub struct Source<'a> {

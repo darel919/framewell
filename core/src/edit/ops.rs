@@ -3,7 +3,7 @@ use super::command::ClipMove;
 use super::library::{add_bin, add_media, remove_bin, remove_media, update_bin, update_media};
 use super::rules::{ensure_frame_format, ensure_unlocked, position_of, resolve_id, validate_clip};
 use super::sequence::{self, SequenceFormat};
-use super::{Command, clip, insert, overwrite, slide, trim};
+use super::{Command, clip, conform, insert, overwrite, rate, slide, trim};
 use crate::model::{Marker, Project, Track, TrackKind};
 
 pub fn apply(project: &mut Project, command: Command) -> Result<(), EditError> {
@@ -15,6 +15,9 @@ pub fn apply(project: &mut Project, command: Command) -> Result<(), EditError> {
 
 fn dispatch(project: &mut Project, command: Command) -> Result<(), EditError> {
     match command {
+        Command::SetSequenceRate { fps_num, fps_den } => {
+            rate::set_sequence_rate(project, fps_num, fps_den)
+        }
         Command::SetProjectSettings {
             name,
             fps_num,
@@ -66,6 +69,9 @@ fn dispatch(project: &mut Project, command: Command) -> Result<(), EditError> {
         } => trim::trim(project, &clip_id, edge, delta_us, mode),
         Command::Slip { clip_id, delta_us } => clip::slip(project, &clip_id, delta_us),
         Command::SetSpeed { clip_id, speed } => clip::set_speed(project, &clip_id, speed),
+        Command::SetClipConform { clip_id, mode } => {
+            conform::set_clip_conform(project, &clip_id, mode)
+        }
         Command::AddMarker { marker } => add_marker(project, marker),
         Command::AddMarkers { markers } => markers
             .into_iter()
@@ -106,9 +112,8 @@ fn set_settings(
     height: u32,
 ) -> Result<(), EditError> {
     ensure_frame_format(fps_num, fps_den, width, height)?;
+    rate::set_sequence_rate(project, fps_num, fps_den)?;
     project.name = name;
-    project.fps_num = fps_num;
-    project.fps_den = fps_den;
     project.width = width;
     project.height = height;
     Ok(())

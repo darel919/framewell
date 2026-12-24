@@ -1,5 +1,6 @@
 mod clip;
 mod command;
+mod conform;
 mod history;
 mod insert;
 mod library;
@@ -7,6 +8,7 @@ mod linked;
 mod ops;
 mod overwrite;
 mod placement;
+mod rate;
 mod rules;
 mod sequence;
 mod slide;

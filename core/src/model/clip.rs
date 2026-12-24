@@ -13,6 +13,14 @@ pub enum ClipKind {
     Generator,
 }
 
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub enum ConformMode {
+    #[default]
+    RealTime,
+    InterpretAtSequenceRate,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Clip {
@@ -24,6 +32,7 @@ pub struct Clip {
     pub duration_us: Us,
     pub source_in_us: Us,
     pub speed: f32,
+    pub conform_mode: ConformMode,
     pub smooth_retime: bool,
     pub preserve_pitch: bool,
     pub gain_db: f32,
@@ -75,6 +84,7 @@ impl Default for Clip {
             duration_us: 0,
             source_in_us: 0,
             speed: 1.0,
+            conform_mode: ConformMode::RealTime,
             smooth_retime: false,
             preserve_pitch: true,
             gain_db: 0.0,

@@ -84,6 +84,7 @@ fun ClipView(
             .clip(shape)
             .background(clipColor(clip, track, media))
             .clipBorder(clip.id in ts.selectedIds, shape, colors)
+            .clipSemantics(clip, editable, actions)
             .clipBodyGestures(
                 enabled = editable,
                 onTap = { actions.tapClip(clip) },

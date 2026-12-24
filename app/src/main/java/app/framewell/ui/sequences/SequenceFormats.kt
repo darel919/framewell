@@ -2,6 +2,7 @@ package app.framewell.ui.sequences
 
 import androidx.annotation.StringRes
 import app.framewell.R
+import app.framewell.model.Rate
 
 enum class FrameSize(val width: Int, val height: Int, @StringRes val label: Int) {
     Landscape(1920, 1080, R.string.sequence_size_landscape),
@@ -11,11 +12,21 @@ enum class FrameSize(val width: Int, val height: Int, @StringRes val label: Int)
 }
 
 enum class FrameRate(val num: Int, val den: Int, @StringRes val label: Int) {
+    Fps23976(24000, 1001, R.string.conform_fps_23976),
     Fps24(24, 1, R.string.sequence_fps_24),
     Fps25(25, 1, R.string.sequence_fps_25),
+    Fps2997(30000, 1001, R.string.sequence_fps_ntsc),
     Fps30(30, 1, R.string.sequence_fps_30),
+    Fps50(50, 1, R.string.conform_fps_50),
+    Fps5994(60000, 1001, R.string.conform_fps_5994),
     Fps60(60, 1, R.string.sequence_fps_60),
-    Ntsc(30000, 1001, R.string.sequence_fps_ntsc),
+    ;
+
+    val rate: Rate get() = Rate(num, den)
+
+    companion object {
+        fun of(rate: Rate): FrameRate? = FrameRate.entries.firstOrNull { it.rate.sameAs(rate) }
+    }
 }
 
 const val MIN_SIDE = 16

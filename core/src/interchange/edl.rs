@@ -1,7 +1,7 @@
 use crate::model::{Project, TrackKind};
 
-use super::rate::Rate;
 use super::timeline::{ClipView, Source, Timeline};
+use crate::model::Rate;
 
 pub fn to_edl(project: &Project) -> String {
     let timeline = Timeline::new(project);

@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -95,7 +96,7 @@ private fun ValueScrubBox(
         modifier
             .clip(MaterialTheme.shapes.small)
             .background(colors.surfaceContainerHighest)
-            .semantics { contentDescription = readout }
+            .valueSemantics(readout) { currentEdit(draft ?: currentValue) }
             .pointerInput(Unit) {
                 detectTapGestures(onTap = { currentEdit(draft ?: currentValue) })
             }
@@ -121,6 +122,18 @@ private fun ValueScrubBox(
         contentAlignment = Alignment.Center,
     ) {
         Text(formatDecimal(shown), style = MaterialTheme.typography.labelLarge)
+    }
+}
+
+@Composable
+private fun Modifier.valueSemantics(readout: String, onEdit: () -> Unit): Modifier {
+    val editLabel = stringResource(R.string.a11y_value_edit)
+    return semantics {
+        contentDescription = readout
+        onClick(label = editLabel) {
+            onEdit()
+            true
+        }
     }
 }
 

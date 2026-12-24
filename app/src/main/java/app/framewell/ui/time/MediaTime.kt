@@ -15,6 +15,9 @@ fun formatUs(us: Long): String = formatElapsed(us / MICROS_PER_SECOND_LONG)
 
 fun usToSeconds(us: Long): Float = us / MICROS_PER_SECOND
 
+fun fractionOfDuration(us: Long, durationUs: Long): Float =
+    if (durationUs <= 0L) 0f else (us.toFloat() / durationUs).coerceIn(0f, 1f)
+
 fun secondsToUs(seconds: Float): Long = (seconds * MICROS_PER_SECOND).roundToLong()
 
 fun usToSecondsText(us: Long): String = BigDecimal.valueOf(us, 6).stripTrailingZeros().toPlainString()

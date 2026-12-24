@@ -28,6 +28,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -105,6 +107,11 @@ private fun compactItems(preview: PreviewViewModel, settings: PreviewSettings, o
 
 @Composable
 private fun VolumeControl(volume: Float, onChange: (Float) -> Unit) {
+    val readout = stringResource(
+        R.string.slider_readout,
+        stringResource(R.string.viewer_volume),
+        "%.0f%%".format(volume * 100f),
+    )
     Row(verticalAlignment = Alignment.CenterVertically) {
         TipIconButton(
             icon = Icons.Filled.VolumeUp,
@@ -115,7 +122,7 @@ private fun VolumeControl(volume: Float, onChange: (Float) -> Unit) {
             value = volume,
             onValueChange = onChange,
             valueRange = 0f..1f,
-            modifier = Modifier.width(120.dp),
+            modifier = Modifier.width(120.dp).semantics { contentDescription = readout },
         )
     }
 }

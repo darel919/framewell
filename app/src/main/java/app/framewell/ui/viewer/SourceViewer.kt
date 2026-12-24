@@ -37,8 +37,11 @@ import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -47,6 +50,7 @@ import app.framewell.R
 import app.framewell.editor.EditorViewModel
 import app.framewell.editor.SourceMatch
 import app.framewell.model.Media
+import app.framewell.ui.time.fractionOfDuration
 
 private val RANGE_LANE_HEIGHT = 48.dp
 private val RANGE_BAR_INSET = 14.dp
@@ -145,7 +149,7 @@ private fun SourceRangeLane(
             .fillMaxWidth()
             .height(RANGE_LANE_HEIGHT)
             .padding(horizontal = 12.dp)
-            .semantics { contentDescription = description }
+            .rangeLaneSemantics(description, positionUs, durationUs, frameUs, onSeek)
             .pointerInput(durationUs, frameUs) {
                 awaitEachGesture {
                     val down = awaitFirstDown()
@@ -160,6 +164,21 @@ private fun SourceRangeLane(
             },
     ) {
         drawRangeLane(marks, positionUs, durationUs, frameUs, colors)
+    }
+}
+
+private fun Modifier.rangeLaneSemantics(
+    description: String,
+    positionUs: Long,
+    durationUs: Long,
+    frameUs: Long,
+    onSeek: (Long) -> Unit,
+): Modifier = semantics {
+    contentDescription = description
+    progressBarRangeInfo = ProgressBarRangeInfo(fractionOfDuration(positionUs, durationUs), 0f..1f)
+    setProgress { fraction ->
+        onSeek(snapToFrame((fraction.coerceIn(0f, 1f) * durationUs).toLong(), frameUs))
+        true
     }
 }
 

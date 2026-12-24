@@ -23,6 +23,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
@@ -62,10 +65,13 @@ fun MarkerRow(project: Project, ts: TimelineState, actions: TimelineActions, wid
 private fun MarkerTag(marker: Marker, x: Float, actions: TimelineActions) {
     val color = Color(marker.colorArgb)
     var menuOpen by remember(marker.id) { mutableStateOf(false) }
+    val seekLabel = stringResource(R.string.a11y_marker_seek)
+    val optionsLabel = stringResource(R.string.a11y_marker_options)
     Box(Modifier.offset { IntOffset(x.roundToInt(), 0) }) {
         Row(
             modifier = Modifier
                 .height(MARKER_ROW_HEIGHT)
+                .markerActions(seekLabel, optionsLabel, { actions.seek(marker.timeUs) }, { menuOpen = true })
                 .pointerInput(marker.id) {
                     detectTapGestures(
                         onTap = { actions.seek(marker.timeUs) },
@@ -83,6 +89,22 @@ private fun MarkerTag(marker: Marker, x: Float, actions: TimelineActions) {
             )
         }
         MarkerMenu(marker, actions, expanded = menuOpen, onDone = { menuOpen = false })
+    }
+}
+
+private fun Modifier.markerActions(
+    seekLabel: String,
+    optionsLabel: String,
+    onSeek: () -> Unit,
+    onOptions: () -> Unit,
+): Modifier = semantics(mergeDescendants = true) {
+    onClick(label = seekLabel) {
+        onSeek()
+        true
+    }
+    onLongClick(label = optionsLabel) {
+        onOptions()
+        true
     }
 }
 

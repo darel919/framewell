@@ -1,9 +1,9 @@
 use crate::model::{Media, MediaKind, Project};
 
-use super::super::rate::Rate;
 use super::super::xml::escape;
 use super::time::seconds;
 use super::{FORMAT_ID, asset_id, push_line};
+use crate::model::Rate;
 
 pub fn push(out: &mut String, project: &Project) {
     push_line(out, 2, "<resources>");

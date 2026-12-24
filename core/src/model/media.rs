@@ -23,6 +23,7 @@ pub struct Media {
     pub edge_hash: String,
     pub width: u32,
     pub height: u32,
+    pub frame_rate: Option<Rate>,
     pub has_audio: bool,
     pub proxy_path: Option<String>,
     pub offline: bool,

@@ -20,6 +20,7 @@ import app.framewell.editor.EditorViewModel
 import app.framewell.model.Clip
 import app.framewell.model.ColorGrade
 import app.framewell.model.Media
+import app.framewell.ui.inspector.AutoColorSection
 import app.framewell.ui.inspector.LutSection
 import app.framewell.ui.inspector.editClip
 import app.framewell.ui.viewer.ParamSlider
@@ -75,6 +76,7 @@ private fun GradeEditor(
         editor.editClip(clip.id) { it.copy(color = change(it.color)) }
     }
     val grade = clip.color
+    AutoColorSection(clip = clip, media = media, editor = editor)
     ColorWheels(grade = grade, onEdit = edit)
     ToneControls(grade = grade, onEdit = edit)
     Text(stringResource(R.string.grade_curve), style = MaterialTheme.typography.labelLarge)

@@ -141,7 +141,7 @@ class VoiceoverViewModel(application: Application) : AndroidViewModel(applicatio
 
     private suspend fun <T : Any> EditorViewModel.awaitProject(pick: (Project) -> T?): T =
         withTimeoutOrNull(COMMIT_TIMEOUT_MS) { state.map { pick(it.view) }.filterNotNull().first() }
-            ?: error("Timed out waiting for the project to update")
+            ?: error(getApplication<Application>().getString(R.string.mix_voiceover_timeout))
 
     private fun voiceoverDurationUs(sizeBytes: Long): Long {
         val pcmBytes = (sizeBytes - WAV_HEADER_BYTES).coerceAtLeast(0L)

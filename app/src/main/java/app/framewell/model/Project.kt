@@ -24,6 +24,9 @@ enum class BlendMode { normal, add, multiply, screen, overlay }
 enum class TransitionKind { fadeFromBlack, crossDissolve, wipe }
 
 @Serializable
+enum class ConformMode { realTime, interpretAtSequenceRate }
+
+@Serializable
 data class Project(
     val formatVersion: Int = FORMAT_VERSION,
     val id: String = "",
@@ -43,6 +46,7 @@ data class Project(
 ) {
     val durationUs: Long get() = tracks.maxOfOrNull { track -> track.clips.maxOfOrNull { it.endUs } ?: 0L } ?: 0L
     val frameRate: Float get() = fpsNum.toFloat() / fpsDen.coerceAtLeast(1)
+    val rate: Rate get() = Rate(fpsNum, fpsDen)
     fun mediaById(id: String?): Media? = media.firstOrNull { it.id == id }
     fun clipById(id: String?): Clip? = tracks.firstNotNullOfOrNull { track -> track.clips.firstOrNull { it.id == id } }
     fun trackOfClip(clipId: String): Track? = tracks.firstOrNull { track -> track.clips.any { it.id == clipId } }
@@ -89,6 +93,7 @@ data class Media(
     val edgeHash: String = "",
     val width: Int = 0,
     val height: Int = 0,
+    val frameRate: Rate? = null,
     val hasAudio: Boolean = false,
     val proxyPath: String? = null,
     val offline: Boolean = false,
@@ -135,6 +140,7 @@ data class Clip(
     val durationUs: Long = 0,
     val sourceInUs: Long = 0,
     val speed: Float = 1f,
+    val conformMode: ConformMode = ConformMode.realTime,
     val smoothRetime: Boolean = false,
     val preservePitch: Boolean = true,
     val gainDb: Float = 0f,

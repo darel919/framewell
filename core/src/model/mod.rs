@@ -1,12 +1,14 @@
 mod audio;
 mod clip;
 mod media;
+mod rate;
 mod sequence;
 mod track;
 
 pub use audio::*;
 pub use clip::*;
 pub use media::*;
+pub use rate::*;
 pub use sequence::*;
 pub use track::*;
 

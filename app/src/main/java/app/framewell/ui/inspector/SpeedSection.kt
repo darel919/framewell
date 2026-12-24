@@ -21,5 +21,6 @@ fun SpeedSection(clip: Clip, editor: EditorViewModel, edit: ClipEdit) {
         SwitchRow(stringResource(R.string.speed_smooth_retime), clip.smoothRetime) { flag ->
             edit { it.copy(smoothRetime = flag) }
         }
+        ConformControls(clip, editor)
     }
 }

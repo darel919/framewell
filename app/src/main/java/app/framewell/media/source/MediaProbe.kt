@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import app.framewell.media.ImportException
 import app.framewell.model.MediaKind
+import app.framewell.model.Rate
 
 internal data class ProbedMedia(
     val kind: MediaKind,
@@ -11,6 +12,7 @@ internal data class ProbedMedia(
     val width: Int,
     val height: Int,
     val hasAudio: Boolean,
+    val frameRate: Rate? = null,
 )
 
 private const val UNSUPPORTED = "Framewell can't import this file. Use a video, audio, or image file."

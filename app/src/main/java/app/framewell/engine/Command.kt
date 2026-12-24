@@ -2,6 +2,7 @@ package app.framewell.engine
 
 import app.framewell.model.Bin
 import app.framewell.model.Clip
+import app.framewell.model.ConformMode
 import app.framewell.model.Marker
 import app.framewell.model.Media
 import app.framewell.model.Track
@@ -30,6 +31,8 @@ sealed interface Command {
     @Serializable @SerialName("setProjectSettings")
     data class SetProjectSettings(val name: String, val fpsNum: Int, val fpsDen: Int, val width: Int, val height: Int) : Command
 
+    @Serializable @SerialName("setSequenceRate") data class SetSequenceRate(val fpsNum: Int, val fpsDen: Int) : Command
+
     @Serializable @SerialName("addMedia") data class AddMedia(val media: Media) : Command
     @Serializable @SerialName("updateMedia") data class UpdateMedia(val media: Media) : Command
     @Serializable @SerialName("removeMedia") data class RemoveMedia(val mediaId: String) : Command
@@ -51,6 +54,7 @@ sealed interface Command {
     @Serializable @SerialName("trim") data class Trim(val clipId: String, val edge: Edge, val deltaUs: Long, val mode: TrimMode) : Command
     @Serializable @SerialName("slip") data class Slip(val clipId: String, val deltaUs: Long) : Command
     @Serializable @SerialName("setSpeed") data class SetSpeed(val clipId: String, val speed: Float) : Command
+    @Serializable @SerialName("setClipConform") data class SetClipConform(val clipId: String, val mode: ConformMode) : Command
     @Serializable @SerialName("addMarker") data class AddMarker(val marker: Marker) : Command
     @Serializable @SerialName("addMarkers") data class AddMarkers(val markers: List<Marker>) : Command
     @Serializable @SerialName("updateMarker") data class UpdateMarker(val marker: Marker) : Command
