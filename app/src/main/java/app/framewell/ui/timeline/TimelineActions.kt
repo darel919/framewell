@@ -105,6 +105,11 @@ class TimelineActions(
         dispatch(setLinkCommands(unlockedLinkedClips(project, linkIds), null))
     }
 
+    fun recolorMarker(marker: Marker) {
+        val next = MARKER_PALETTE[(MARKER_PALETTE.indexOf(marker.colorArgb) + 1) % MARKER_PALETTE.size]
+        editor.apply(Command.UpdateMarker(marker.copy(colorArgb = next)))
+    }
+
     fun removeMarker(markerId: String) = editor.apply(Command.RemoveMarker(markerId))
 
     fun insertTitle() {

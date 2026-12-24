@@ -369,3 +369,18 @@ fn a_video_with_sound_can_place_its_audio_on_an_audio_track() {
 
     assert!(placed.is_ok());
 }
+
+#[test]
+fn slip_moves_the_source_by_the_clip_speed() {
+    let mut clip = video_clip("a", 0, 1_000, 1_000);
+    clip.speed = 2.0;
+    let mut project = project_with(vec![clip]);
+
+    let slip = Command::Slip {
+        clip_id: "a".into(),
+        delta_us: 500,
+    };
+    apply(&mut project, slip).unwrap();
+
+    assert_eq!(project.tracks[0].clips[0].source_in_us, 2_000);
+}

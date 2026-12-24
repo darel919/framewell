@@ -10,6 +10,7 @@ import androidx.media3.transformer.DefaultEncoderFactory
 import androidx.media3.transformer.Effects
 import androidx.media3.transformer.Transformer
 import androidx.media3.transformer.VideoEncoderSettings
+import com.google.common.collect.ImmutableList
 
 internal fun buildTransformer(context: Context, preset: ExportPreset): Transformer = Transformer.Builder(context)
     .setVideoMimeType(preset.videoMime)
@@ -41,5 +42,8 @@ private fun encoderFactory(context: Context, preset: ExportPreset): DefaultEncod
         val profile = checkNotNull(EncoderCatalog.tenBitProfile(preset.videoMime)) { "No 10-bit profile for ${preset.videoMime}" }
         video.setEncodingProfileLevel(profile, VideoEncoderSettings.NO_VALUE)
     }
-    return DefaultEncoderFactory.Builder(context).setRequestedVideoEncoderSettings(video.build()).build()
+    return DefaultEncoderFactory.Builder(context)
+        .setVideoEncoderSelector { mime -> ImmutableList.copyOf(EncoderCatalog.hardwareEncodersFor(mime)) }
+        .setRequestedVideoEncoderSettings(video.build())
+        .build()
 }

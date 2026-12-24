@@ -17,6 +17,7 @@ import androidx.compose.ui.res.stringResource
 import app.framewell.R
 import app.framewell.device.Release
 import app.framewell.device.UpdateChecker
+import app.framewell.device.installedVersionName
 import app.framewell.editor.EditorViewModel
 import app.framewell.editor.UserMessage
 import app.framewell.ui.feedback.launchReporting

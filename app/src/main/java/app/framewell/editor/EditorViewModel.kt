@@ -8,6 +8,7 @@ import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import app.framewell.diagnostics.LogLevel
 import app.framewell.engine.Command
 import app.framewell.engine.Interchange
 import app.framewell.engine.ProjectSession
@@ -15,7 +16,12 @@ import app.framewell.engine.SessionState
 import app.framewell.library.ProjectLibrary
 import app.framewell.library.ProjectSummary
 import app.framewell.media.MediaImporter
+import app.framewell.media.ProjectMediaCopier
 import app.framewell.media.ProxyService
+import app.framewell.media.removePartials
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import app.framewell.ui.mix.VOICEOVER_DIR
 import app.framewell.media.Relinker
 import app.framewell.model.Clip
 import app.framewell.model.Media
@@ -176,7 +182,8 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
 
     fun relink(mediaId: String, uri: Uri) = guarded("Could not relink") {
         val media = state.value.view.mediaById(mediaId) ?: return@guarded
-        val replacement = importer.import(uri)
+        val directory = state.value.directory ?: return@guarded
+        val replacement = importer.import(uri, directory)
         val exact = relinker.matches(media, uri)
         if (!exact && replacement.kind != media.kind) {
             post(UserMessage.Blocker("Wrong file type", "Choose a ${media.kind.name} file to replace ${media.name}."))
@@ -202,7 +209,8 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
 
     private suspend fun importOne(uri: Uri) {
         runReporting("Import failed") {
-            val media = importer.import(uri)
+            val directory = state.value.directory ?: return@runReporting
+            val media = importer.import(uri, directory)
             register(media)
         }
     }
@@ -216,6 +224,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
 
     private suspend fun openDirectory(directory: File, name: String = "Untitled") = openLock.withLock {
         closeSession()
+        removePartialFiles(directory)
         val opened = ProjectSession.open(directory, name)
         session = opened
         library.lastOpen = directory
@@ -229,6 +238,10 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         if (opened.state.value.restoredFromBackup) {
             post(UserMessage.Blocker("Project restored", "The project file was damaged, so the last good version was restored."))
         }
+    }
+
+    private suspend fun removePartialFiles(directory: File) = withContext(Dispatchers.IO) {
+        listOf(ProjectMediaCopier.MEDIA_DIR, VOICEOVER_DIR).forEach { File(directory, it).removePartials() }
     }
 
     private fun publish(snapshot: SessionState, offline: Set<String>) = mutableState.update {
@@ -263,7 +276,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
-            (getApplication<Application>() as app.framewell.FramewellApp).logs.record(title, error.toString())
+            (getApplication<Application>() as app.framewell.FramewellApp).diagnostics.record(LogLevel.ERROR, "editor", "$title: $error")
             post(UserMessage.Blocker(title, error.message ?: "Something went wrong."))
         }
     }

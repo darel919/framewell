@@ -47,5 +47,6 @@ sealed interface Command {
     @Serializable @SerialName("setSpeed") data class SetSpeed(val clipId: String, val speed: Float) : Command
     @Serializable @SerialName("addMarker") data class AddMarker(val marker: Marker) : Command
     @Serializable @SerialName("addMarkers") data class AddMarkers(val markers: List<Marker>) : Command
+    @Serializable @SerialName("updateMarker") data class UpdateMarker(val marker: Marker) : Command
     @Serializable @SerialName("removeMarker") data class RemoveMarker(val markerId: String) : Command
 }

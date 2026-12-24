@@ -19,7 +19,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.isActive
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 class PreviewController(context: Context, private val onFailure: (Throwable) -> Unit) {
@@ -166,10 +166,21 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
     }
 
     private suspend fun samplePosition() {
-        while (scope.isActive) {
+        playingState.collectLatest { playing ->
+            if (playing) {
+                pollPosition()
+            } else {
+                bufferingSinceMs = null
+                positionState.value = engine.positionUs()
+            }
+        }
+    }
+
+    private suspend fun pollPosition() {
+        while (true) {
             positionState.value = engine.positionUs()
             checkForStall()
-            delay(if (playingState.value) PLAYING_INTERVAL_MS else IDLE_INTERVAL_MS)
+            delay(PLAYING_INTERVAL_MS)
         }
     }
 
@@ -187,7 +198,13 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
     }
 
     private suspend fun sampleMetrics() {
-        while (scope.isActive) {
+        playingState.collectLatest { playing ->
+            if (playing) pollMetrics() else metrics.sample()
+        }
+    }
+
+    private suspend fun pollMetrics() {
+        while (true) {
             delay(METRICS_INTERVAL_MS)
             metrics.sample()
         }
@@ -199,7 +216,6 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
         const val TAG = "PreviewController"
         const val END_TOLERANCE_MS = 50L
         const val PLAYING_INTERVAL_MS = 33L
-        const val IDLE_INTERVAL_MS = 250L
         const val METRICS_INTERVAL_MS = 1_000L
         const val STALL_LIMIT_MS = 6_000L
     }

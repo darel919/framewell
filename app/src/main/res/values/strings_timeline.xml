@@ -37,6 +37,8 @@
     <string name="timeline_linked_selection">Linked selection</string>
     <string name="timeline_marker_color">Marker color</string>
     <string name="timeline_marker_name">Marker %1$d</string>
+    <string name="timeline_marker_recolor">Change color</string>
+    <string name="timeline_marker_remove">Remove marker</string>
     <string name="timeline_no_beats">No beats found in this clip.</string>
     <string name="timeline_relink">Relink media</string>
     <string name="timeline_ripple_delete">Ripple delete</string>

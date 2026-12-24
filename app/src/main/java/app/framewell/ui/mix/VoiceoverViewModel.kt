@@ -32,7 +32,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 
-private const val VOICEOVER_DIR = "voiceover"
+internal const val VOICEOVER_DIR = "voiceover"
 private const val WAV_HEADER_BYTES = 44L
 private const val MICROS_PER_SECOND = 1_000_000L
 private const val COMMIT_TIMEOUT_MS = 5_000L

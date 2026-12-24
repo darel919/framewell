@@ -40,9 +40,10 @@ internal class ExportPipeline(
     }
 
     private suspend fun export(): ExportState {
+        if (job.copyStarted) withContext(Dispatchers.IO) { DestinationCopier(resolver).truncate(Uri.parse(job.destination)) }
         val project = loadProject().also { loaded = it }
         val missing = missingOriginals(project)
-        if (missing.isNotEmpty()) return ExportState.Blocked(missing)
+        if (missing.isNotEmpty()) return waitFor(missing)
         val preset = withContext(Dispatchers.IO) { ExportPresets.available() }.firstOrNull { it.id == job.presetId }
             ?.withVideoBitrate(job.videoBitrate)
             ?: return ExportState.Failed("This device can't encode ${job.presetId}.")
@@ -68,7 +69,10 @@ internal class ExportPipeline(
         progress.completeUnit()
         report(progress.snapshot("Saving to destination"))
         val destination = Uri.parse(job.destination)
-        withContext(Dispatchers.IO) { DestinationCopier(resolver).copy(finished, destination) }
+        withContext(Dispatchers.IO) {
+            persistWorkspace(plan.workspace, copyStarted = true)
+            DestinationCopier(resolver).copy(finished, destination)
+        }
         withContext(Dispatchers.IO) { plan.workspace.delete() }
         return ExportState.Done(destination)
     }
@@ -78,8 +82,17 @@ internal class ExportPipeline(
 
     private fun prepareWorkspace(workspace: ExportWorkspace): CheckpointStore {
         workspace.directory.mkdirs()
-        PendingExportStore(context).save(job.copy(workspaceKey = workspace.key))
+        persistWorkspace(workspace)
         return CheckpointStore(workspace)
+    }
+
+    private fun persistWorkspace(workspace: ExportWorkspace, copyStarted: Boolean = job.copyStarted) {
+        PendingExportStore(context).save(job.copy(workspaceKey = workspace.key, copyStarted = copyStarted, waiting = emptyList()))
+    }
+
+    private suspend fun waitFor(missing: List<PendingSource>): ExportState {
+        withContext(Dispatchers.IO) { PendingExportStore(context).save(job.copy(waiting = missing)) }
+        return ExportState.Blocked(missing.map { source -> source.name })
     }
 
     private suspend fun failureState(failure: Exception): ExportState {
@@ -90,7 +103,7 @@ internal class ExportPipeline(
     }
 
     private suspend fun sourcePaused(): ExportState {
-        val names = loaded?.let { project -> missingOriginals(project) }.orEmpty()
+        val names = loaded?.let { project -> missingOriginals(project) }.orEmpty().map { source -> source.name }
         val cause = if (names.isEmpty()) "A source file could not be read." else "Could not read ${names.joinToString()}."
         return ExportState.Paused("$cause Reconnect it and resume. Checkpoints are kept.")
     }
@@ -101,7 +114,7 @@ internal class ExportPipeline(
         ProjectSession.open(directory, Project().name).use { session -> session.state.value.project }
     }
 
-    private suspend fun missingOriginals(project: Project): List<String> =
+    private suspend fun missingOriginals(project: Project): List<PendingSource> =
         withContext(Dispatchers.IO) { OriginalsPreflight(resolver).missing(project) }
 
     private class Plan(

@@ -7,9 +7,12 @@ import android.app.NotificationManager
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
+import android.text.format.Formatter
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import app.framewell.R
+import app.framewell.device.ProxyCandidate
 
 internal class ProxyNotifier(private val context: Context) {
     private val manager = NotificationManagerCompat.from(context)
@@ -38,6 +41,24 @@ internal class ProxyNotifier(private val context: Context) {
         post(FAILED_NOTIFICATION_ID, notification)
     }
 
+    fun cacheOverLimit(candidates: List<ProxyCandidate>) {
+        val size = Formatter.formatShortFileSize(context, candidates.sumOf { it.bytes })
+        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.stat_sys_warning)
+            .setContentTitle(context.getString(R.string.proxy_cache_over_limit_title))
+            .setContentText(
+                context.resources.getQuantityString(
+                    R.plurals.proxy_cache_over_limit_detail,
+                    candidates.size,
+                    candidates.size,
+                    size,
+                ),
+            )
+            .setAutoCancel(true)
+            .build()
+        post(CACHE_LIMIT_NOTIFICATION_ID, notification)
+    }
+
     private fun post(id: Int, notification: Notification) {
         val permission = ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
         val granted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || permission == PackageManager.PERMISSION_GRANTED
@@ -57,6 +78,7 @@ internal class ProxyNotifier(private val context: Context) {
     companion object {
         const val NOTIFICATION_ID = 4101
         private const val FAILED_NOTIFICATION_ID = 4102
+        private const val CACHE_LIMIT_NOTIFICATION_ID = 4103
         private const val CHANNEL_ID = "proxy-generation"
         private const val CHANNEL_NAME = "Proxy generation"
         private const val PAUSED_TEXT = "Paused while the device is under pressure"

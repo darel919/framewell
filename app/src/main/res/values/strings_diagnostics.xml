@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="diagnostics_title">Diagnostics</string>
+    <string name="diagnostics_detail">Logs stay on this device for up to %1$d days and %2$d MB. Exported files are redacted and leave the device only when you share them.</string>
+    <string name="diagnostics_no_previous">No earlier session is recorded.</string>
+    <string name="diagnostics_last_exit">Previous session %1$s. Exit recorded %2$s.</string>
+    <string name="diagnostics_last_exit_untimed">Previous session %1$s.</string>
+    <string name="diagnostics_cause_clean">ended normally</string>
+    <string name="diagnostics_cause_java_crash">crashed with an uncaught exception</string>
+    <string name="diagnostics_cause_native_crash">crashed in native code</string>
+    <string name="diagnostics_cause_anr">stopped responding</string>
+    <string name="diagnostics_cause_low_memory">was stopped to free memory</string>
+    <string name="diagnostics_cause_user_stopped">was stopped by the user</string>
+    <string name="diagnostics_cause_unknown">ended for an unknown reason</string>
+    <string name="diagnostics_export">Export diagnostics</string>
+    <string name="diagnostics_exported">Diagnostics exported.</string>
+    <string name="diagnostics_export_failed">Diagnostics could not be exported</string>
+    <string name="diagnostics_clear">Clear logs</string>
+    <string name="diagnostics_clear_title">Clear diagnostic logs?</string>
+    <string name="diagnostics_clear_detail">Retained logs, the last crash marker and exit traces are deleted. Projects, media and diagnostic files you already exported are not affected.</string>
+    <string name="diagnostics_clear_confirm">Clear logs</string>
+    <string name="diagnostics_cleared">Logs cleared.</string>
+    <string name="diagnostics_clear_failed">Logs could not be cleared</string>
+    <string name="diagnostics_load_failed">The previous session could not be read</string>
+</resources>

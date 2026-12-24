@@ -12,6 +12,7 @@ internal class ProxyRunner(
     private val layout: ProxyLayout,
     private val encoder: JobEncoder,
     private val notifier: ProxyNotifier,
+    private val cacheLimit: ProxyCacheLimit,
     private val completions: MutableSharedFlow<Pair<String, String>>,
 ) {
     suspend fun drain() {
@@ -38,6 +39,7 @@ internal class ProxyRunner(
         queue.remove(job.mediaId)
         withContext(Dispatchers.IO) { layout.clear(job.mediaId) }
         completions.emit(job.mediaId to output.path)
+        cacheLimit.enforce()
     }
 
     private suspend fun fail(job: ProxyJob, error: Exception) {

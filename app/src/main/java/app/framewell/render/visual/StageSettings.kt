@@ -11,10 +11,12 @@ internal class StageSettings(
     private val assets: GradeAssets,
     private val opaque: Boolean,
 ) {
+    private val unfaded: (Long) -> Float = { 1f }
+
     fun clip(clip: Clip): VisualSettings {
         val disabled = context.options.disableEffects
         return VisualSettings(
-            motion = Motion(clip.transform, clip.keyframes),
+            motion = if (disabled) Motion(Transform(), emptyMap()) else Motion(clip.transform, clip.keyframes),
             timing = StageTiming(context.window.startUs, clip.startUs, activeSpan = null),
             chromaKey = if (disabled) null else checkedKey(clip.chromaKey),
             grade = if (disabled) GradeSettings.identity() else grade(clip),
@@ -22,7 +24,7 @@ internal class StageSettings(
             transition = if (disabled) null else clip.transitionIn,
             output = context.output,
             adjustment = false,
-            fade = clip::fadeGainAt,
+            fade = if (disabled) unfaded else clip::fadeGainAt,
             opaque = opaque,
         )
     }

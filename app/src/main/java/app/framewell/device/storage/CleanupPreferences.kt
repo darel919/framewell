@@ -1,4 +1,4 @@
-package app.framewell.ui.settings
+package app.framewell.device.storage
 
 import android.content.Context
 

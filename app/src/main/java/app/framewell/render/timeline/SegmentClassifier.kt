@@ -17,7 +17,7 @@ internal object SegmentClassifier {
         }
 
     private fun mediaSegment(kind: TrackKind, clip: Clip, media: Media?, startUs: Long, endUs: Long): Segment {
-        if (media == null || media.offline) {
+        if (media == null || (media.offline && media.proxyPath == null)) {
             return GapSegment(startUs, endUs, black = kind == TrackKind.video)
         }
         return if (carries(kind, media)) {

@@ -6,9 +6,14 @@ import android.media.MediaFormat
 
 internal object EncoderCatalog {
     fun filterEncodable(presets: List<ExportPreset>): List<ExportPreset> {
-        val encoders = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.filter { it.isEncoder }
+        val encoders = hardwareEncoders()
         return presets.filter { preset -> encoders.any { encoder -> encoder.canEncode(preset) } }
     }
+
+    fun hardwareEncodersFor(mime: String): List<MediaCodecInfo> = hardwareEncoders().filter { mime in it.supportedTypes }
+
+    private fun hardwareEncoders(): List<MediaCodecInfo> =
+        MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.filter { it.isEncoder && it.isHardwareAccelerated }
 
     fun tenBitProfile(mime: String): Int? = when (mime) {
         MediaFormat.MIMETYPE_VIDEO_HEVC -> MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10

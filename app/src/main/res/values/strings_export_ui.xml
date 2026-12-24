@@ -24,7 +24,6 @@
     <string name="export_progress_eta">%1$s · %2$s left</string>
     <string name="export_paused_title">Export paused</string>
     <string name="export_blocked_title">Export blocked</string>
-    <string name="export_blocked_hint">Relink the missing media in the media pool, then export again.</string>
     <plurals name="export_missing_files">
         <item quantity="one">%1$d file is missing</item>
         <item quantity="other">%1$d files are missing</item>

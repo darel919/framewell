@@ -1,13 +1,18 @@
 package app.framewell
 
 import android.app.Application
-import app.framewell.device.LogStore
+import app.framewell.diagnostics.Diagnostics
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 class FramewellApp : Application() {
-    val logs by lazy { LogStore(this) }
+    private val foregroundState = MutableStateFlow(false)
+    val foreground: StateFlow<Boolean> = foregroundState.asStateFlow()
+    val diagnostics by lazy { Diagnostics(this) { foregroundState.value = it } }
 
     override fun onCreate() {
         super.onCreate()
-        logs.installCrashReporter()
+        diagnostics.start()
     }
 }

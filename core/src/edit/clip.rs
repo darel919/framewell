@@ -61,7 +61,9 @@ pub fn move_all(project: &mut Project, moves: Vec<ClipMove>) -> Result<(), EditE
 }
 
 pub fn slip(project: &mut Project, clip_id: &str, delta_us: Us) -> Result<(), EditError> {
-    revise(project, clip_id, |clip| clip.source_in_us += delta_us)
+    revise(project, clip_id, |clip| {
+        clip.source_in_us += source_span(delta_us, clip.speed)
+    })
 }
 
 pub fn set_speed(project: &mut Project, clip_id: &str, speed: f32) -> Result<(), EditError> {

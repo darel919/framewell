@@ -4,16 +4,22 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import app.framewell.media.source.EdgeHasher
+import app.framewell.media.source.SourceInfo
+import app.framewell.media.source.isOnRemovableVolume
 import app.framewell.media.source.probeMedia
 import app.framewell.media.source.readSourceInfo
 import app.framewell.model.Media
+import app.framewell.model.MediaKind
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.File
 
 class MediaImporter(private val context: Context) {
-    suspend fun import(uri: Uri): Media = withContext(Dispatchers.IO) {
+    private val copier = ProjectMediaCopier(context)
+
+    suspend fun import(uri: Uri, projectDir: File): Media = withContext(Dispatchers.IO) {
         try {
-            buildMedia(uri)
+            buildMedia(uri, projectDir)
         } catch (error: ImportException) {
             throw error
         } catch (error: Exception) {
@@ -21,25 +27,33 @@ class MediaImporter(private val context: Context) {
         }
     }
 
-    private fun buildMedia(uri: Uri): Media {
+    private fun buildMedia(uri: Uri, projectDir: File): Media {
         val source = readSourceInfo(context, uri)
         if (source.virtual) throw ImportException(VIRTUAL)
         if (source.sizeBytes < 0L) throw ImportException(NO_SIZE)
         keepAccess(uri)
         val probed = probeMedia(context, uri)
+        val stored = storedUri(uri, source, probed.kind, projectDir)
         return Media(
-            uri = uri.toString(),
+            uri = stored.toString(),
             name = source.name,
             kind = probed.kind,
             durationUs = probed.durationUs,
             sizeBytes = source.sizeBytes,
             modifiedMs = source.modifiedMs,
-            edgeHash = EdgeHasher.hash(context, uri, source.sizeBytes),
+            edgeHash = EdgeHasher.hash(context, stored, source.sizeBytes),
             width = probed.width,
             height = probed.height,
             hasAudio = probed.hasAudio,
         )
     }
+
+    private fun storedUri(uri: Uri, source: SourceInfo, kind: MediaKind, projectDir: File): Uri =
+        if (kind != MediaKind.video && uri.isOnRemovableVolume(context)) {
+            copier.copy(uri, source.name, source.sizeBytes, projectDir)
+        } else {
+            uri
+        }
 
     private fun keepAccess(uri: Uri) {
         try {

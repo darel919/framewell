@@ -1,0 +1,73 @@
+package app.framewell.ui.diagnostics
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import app.framewell.R
+import app.framewell.diagnostics.DiagnosticsPolicy
+import app.framewell.editor.EditorViewModel
+import app.framewell.ui.documents.SaveDocument
+import app.framewell.ui.documents.SaveRequest
+import app.framewell.ui.feedback.ConfirmDialog
+import app.framewell.ui.settings.SettingsSection
+
+@Composable
+fun DiagnosticsSection(editor: EditorViewModel) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val model = remember(context, editor, scope) { DiagnosticsModel(context.applicationContext, editor, scope) }
+    var confirmClear by remember { mutableStateOf(false) }
+    LaunchedEffect(model) { model.load() }
+    val saveArchive = rememberLauncherForActivityResult(SaveDocument()) { uri -> uri?.let(model::export) }
+    SettingsSection(R.string.diagnostics_title) {
+        Text(
+            text = stringResource(
+                R.string.diagnostics_detail,
+                DiagnosticsPolicy.RETENTION_DAYS,
+                DiagnosticsPolicy.MAX_LOG_BYTES / BYTES_PER_MEGABYTE,
+            ),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        LastExitSummary(model.lastExit)
+        OutlinedButton(onClick = { saveArchive.launch(SaveRequest(ARCHIVE_NAME, MIME_ZIP)) }) {
+            Text(stringResource(R.string.diagnostics_export))
+        }
+        OutlinedButton(onClick = { confirmClear = true }) {
+            Text(stringResource(R.string.diagnostics_clear))
+        }
+    }
+    if (confirmClear) {
+        ClearLogsDialog(
+            onConfirm = {
+                confirmClear = false
+                model.clear()
+            },
+            onDismiss = { confirmClear = false },
+        )
+    }
+}
+
+@Composable
+private fun ClearLogsDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    ConfirmDialog(
+        title = stringResource(R.string.diagnostics_clear_title),
+        text = stringResource(R.string.diagnostics_clear_detail),
+        confirmLabel = stringResource(R.string.diagnostics_clear_confirm),
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
+    )
+}
+
+private const val BYTES_PER_MEGABYTE = 1024L * 1024
+private const val ARCHIVE_NAME = "framewell-diagnostics.zip"
+private const val MIME_ZIP = "application/zip"

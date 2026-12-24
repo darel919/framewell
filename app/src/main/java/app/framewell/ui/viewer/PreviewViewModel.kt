@@ -114,7 +114,12 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         project = project,
         options = RenderOptions(
             useProxies = isPlaying,
-            heightLimit = previewHeightLimit(settings.scale, project.height, pressure.previewScale, profile?.maxPreviewHeight),
+            heightLimit = previewHeightLimit(
+                scale = settings.scale,
+                projectHeight = project.height,
+                pressureScale = pressure.previewScale,
+                deviceCap = if (isPlaying) profile?.maxPreviewHeight else project.height,
+            ),
             disableEffects = settings.effectsDisabled,
             awaitDucking = false,
         ),

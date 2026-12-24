@@ -1,0 +1,48 @@
+package app.framewell.ui.diagnostics
+
+import android.content.Context
+import android.net.Uri
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import app.framewell.FramewellApp
+import app.framewell.R
+import app.framewell.diagnostics.Diagnostics
+import app.framewell.diagnostics.LastExit
+import app.framewell.editor.EditorViewModel
+import app.framewell.editor.UserMessage
+import app.framewell.ui.feedback.launchReporting
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+internal class DiagnosticsModel(
+    private val appContext: Context,
+    private val editor: EditorViewModel,
+    private val scope: CoroutineScope,
+) {
+    private val diagnostics: Diagnostics = (appContext as FramewellApp).diagnostics
+    var lastExit: LastExit? by mutableStateOf(null)
+        private set
+
+    fun load() {
+        scope.launchReporting(appContext, editor, R.string.diagnostics_load_failed) {
+            lastExit = withContext(Dispatchers.IO) { diagnostics.lastExit() }
+        }
+    }
+
+    fun export(destination: Uri) {
+        scope.launchReporting(appContext, editor, R.string.diagnostics_export_failed) {
+            withContext(Dispatchers.IO) { diagnostics.exportTo(destination) }
+            editor.post(UserMessage.Toast(appContext.getString(R.string.diagnostics_exported)))
+        }
+    }
+
+    fun clear() {
+        scope.launchReporting(appContext, editor, R.string.diagnostics_clear_failed) {
+            withContext(Dispatchers.IO) { diagnostics.clear() }
+            lastExit = null
+            editor.post(UserMessage.Toast(appContext.getString(R.string.diagnostics_cleared)))
+        }
+    }
+}

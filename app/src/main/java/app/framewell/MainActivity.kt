@@ -28,6 +28,7 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) {
             ExportService.resumePending(this)
             ProxyService.resume(this)
+            ProxyService.enforceCacheLimit(this)
         }
         setContent { FramewellRoot() }
     }

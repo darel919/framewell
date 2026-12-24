@@ -10,7 +10,7 @@ private const val MIN_SPEED = 0.01f
 internal object SourceSelection {
     fun uri(media: Media, useProxies: Boolean): Uri {
         val proxy = media.proxyPath
-        return if (useProxies && proxy != null) Uri.fromFile(File(proxy)) else Uri.parse(media.uri)
+        return if (proxy != null && (useProxies || media.offline)) Uri.fromFile(File(proxy)) else Uri.parse(media.uri)
     }
 
     fun playbackSpeed(clip: Clip): Float = clip.speed.coerceAtLeast(MIN_SPEED)

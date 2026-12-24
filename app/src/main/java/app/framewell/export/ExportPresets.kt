@@ -4,7 +4,8 @@ import android.media.MediaFormat
 import kotlin.math.roundToInt
 
 object ExportPresets {
-    private val frameRates = listOf(30, 60)
+    private val frameRates = listOf(24, 25, 30, 60)
+    private const val BASELINE_FPS = 30
 
     fun available(): List<ExportPreset> = EncoderCatalog.filterEncodable(candidates())
 
@@ -33,7 +34,7 @@ object ExportPresets {
     }
 
     private fun bitrate(resolution: Resolution, fps: Int, codec: Codec, hdr: Boolean): Int {
-        val frameRateFactor = if (fps > frameRates.first()) 1.5 else 1.0
+        val frameRateFactor = if (fps > BASELINE_FPS) 1.5 else 1.0
         val hdrFactor = if (hdr) 1.25 else 1.0
         return (resolution.baseBitrate * frameRateFactor * codec.efficiency * hdrFactor).roundToInt()
     }

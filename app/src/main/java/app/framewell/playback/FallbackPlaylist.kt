@@ -23,6 +23,7 @@ internal class FallbackPlaylist private constructor(
     private val startsUs: LongArray,
     private val speeds: FloatArray,
     private val effects: List<List<Effect>>,
+    private val silent: BooleanArray,
 ) {
     fun indexAt(timeUs: Long): Int {
         var low = 0
@@ -46,6 +47,8 @@ internal class FallbackPlaylist private constructor(
 
     fun effectsAt(index: Int): List<Effect> = effects[index]
 
+    fun isSilentAt(index: Int): Boolean = silent[index]
+
     companion object {
         fun build(context: RenderContext): FallbackPlaylist {
             val items = FallbackTimeline.segments(context).map { toItem(context, it) }
@@ -54,6 +57,7 @@ internal class FallbackPlaylist private constructor(
                 startsUs = LongArray(items.size) { items[it].startUs },
                 speeds = FloatArray(items.size) { items[it].speed },
                 effects = items.map { it.effects },
+                silent = BooleanArray(items.size) { items[it].silent },
             )
         }
 
@@ -73,7 +77,12 @@ internal class FallbackPlaylist private constructor(
                 .setUri(SourceSelection.uri(segment.media, context.options.useProxies))
                 .setClippingConfiguration(clipping)
                 .build()
-            return PlaylistEntry(item, segment.startUs, SourceSelection.playbackSpeed(segment.clip))
+            return PlaylistEntry(
+                item = item,
+                startUs = segment.startUs,
+                speed = SourceSelection.playbackSpeed(segment.clip),
+                silent = segment.clip.detachedAudio,
+            )
         }
 
         private fun imageEntry(context: RenderContext, segment: ClipSegment, media: Media): PlaylistEntry {
@@ -122,5 +131,6 @@ internal class FallbackPlaylist private constructor(
         val startUs: Long,
         val speed: Float,
         val effects: List<Effect> = emptyList(),
+        val silent: Boolean = false,
     )
 }

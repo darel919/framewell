@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import app.framewell.R
 import app.framewell.editor.EditorViewModel
 import app.framewell.ui.controls.IconActionButton
+import app.framewell.ui.diagnostics.DiagnosticsSection
 
 @Composable
 fun SettingsScreen(editor: EditorViewModel, onBack: () -> Unit, modifier: Modifier = Modifier) {
@@ -45,7 +46,7 @@ fun SettingsScreen(editor: EditorViewModel, onBack: () -> Unit, modifier: Modifi
             item { BenchmarkSection(editor) }
             item { StorageSection(editor) }
             item { UpdateSection(editor) }
-            item { LogsSection(editor) }
+            item { DiagnosticsSection(editor) }
         }
     }
 }

@@ -110,6 +110,9 @@ pub enum Command {
     AddMarker {
         marker: Marker,
     },
+    UpdateMarker {
+        marker: Marker,
+    },
     RemoveMarker {
         marker_id: String,
     },

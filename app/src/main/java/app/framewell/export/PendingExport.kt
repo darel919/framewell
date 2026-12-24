@@ -15,7 +15,12 @@ internal data class PendingExport(
     val audioOnly: Boolean,
     val workspaceKey: String? = null,
     val videoBitrate: Int? = null,
+    val copyStarted: Boolean = false,
+    val waiting: List<PendingSource> = emptyList(),
 )
+
+@Serializable
+internal data class PendingSource(val name: String, val uri: String)
 
 internal class PendingExportStore(context: Context) {
     private val file = File(context.filesDir, "export/pending.json")

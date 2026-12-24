@@ -74,7 +74,7 @@ private fun List<ExportPreset>.defaultPreset(): ExportPreset? =
 
 private fun isRenderBusy(): Boolean {
     val state = ExportService.state.value
-    return ExportStatus.busy || state is ExportState.Running || state is ExportState.Paused
+    return ExportStatus.busy || state is ExportState.Running || state is ExportState.Paused || state is ExportState.Blocked
 }
 
 private fun needsNotificationPermission(context: Context): Boolean =

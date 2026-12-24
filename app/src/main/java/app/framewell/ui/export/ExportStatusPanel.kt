@@ -16,7 +16,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -24,10 +26,14 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import app.framewell.R
+import app.framewell.export.ExportService
 import app.framewell.export.ExportState
 import app.framewell.ui.time.formatElapsed
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Composable
 fun ExportStatusPanel(
@@ -40,7 +46,7 @@ fun ExportStatusPanel(
         ExportState.Idle -> Unit
         is ExportState.Running -> RunningStatus(state, onCancel, modifier)
         is ExportState.Paused -> PausedStatus(state.reason, onCancel, modifier)
-        is ExportState.Blocked -> BlockedStatus(state.missing, modifier)
+        is ExportState.Blocked -> BlockedStatus(state.missing, onCancel, modifier)
         is ExportState.Failed -> FailedStatus(state.message, modifier)
         is ExportState.Done -> DoneStatus(state.uri, onOpen, modifier)
     }
@@ -68,14 +74,31 @@ private fun PausedStatus(reason: String, onCancel: () -> Unit, modifier: Modifie
 }
 
 @Composable
-private fun BlockedStatus(missing: List<String>, modifier: Modifier) {
+private fun BlockedStatus(missing: List<String>, onCancel: () -> Unit, modifier: Modifier) {
+    RetryBlockedWhileOpen()
     StatusSurface(modifier) {
         StatusTitle(stringResource(R.string.export_blocked_title))
         Text(pluralStringResource(R.plurals.export_missing_files, missing.size, missing.size))
-        Text(stringResource(R.string.export_blocked_hint))
+        Text(stringResource(R.string.export_blocked_resume_hint))
         Column(Modifier.heightIn(max = MISSING_LIST_MAX_HEIGHT).verticalScroll(rememberScrollState())) {
             missing.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
         }
+        CancelAction(onCancel)
+    }
+}
+
+@Composable
+private fun RetryBlockedWhileOpen() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    LifecycleResumeEffect(context) {
+        val retry = scope.launch {
+            while (true) {
+                ExportService.retryBlocked(context)
+                delay(RETRY_INTERVAL_MS)
+            }
+        }
+        onPauseOrDispose { retry.cancel() }
     }
 }
 
@@ -132,3 +155,4 @@ private fun StatusSurface(modifier: Modifier, content: @Composable ColumnScope.(
 
 private val MISSING_LIST_MAX_HEIGHT = 160.dp
 private const val PERCENT = 100
+private const val RETRY_INTERVAL_MS = 5_000L

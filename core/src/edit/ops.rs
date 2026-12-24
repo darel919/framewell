@@ -61,6 +61,7 @@ fn dispatch(project: &mut Project, command: Command) -> Result<(), EditError> {
         Command::AddMarkers { markers } => markers
             .into_iter()
             .try_for_each(|marker| add_marker(project, marker)),
+        Command::UpdateMarker { marker } => update_marker(project, marker),
         Command::RemoveMarker { marker_id } => remove_marker(project, &marker_id),
     }
 }
@@ -250,13 +251,25 @@ fn remove_track(project: &mut Project, track_id: &str) -> Result<(), EditError> 
 }
 
 fn add_marker(project: &mut Project, mut marker: Marker) -> Result<(), EditError> {
-    if marker.time_us < 0 {
-        return Err(EditError::Invalid("marker time must not be negative"));
-    }
+    ensure_marker_time_valid(&marker)?;
     marker.id = resolve_id(project, marker.id, "marker", |p, candidate| {
         p.markers.iter().any(|m| m.id == candidate)
     })?;
     project.markers.push(marker);
+    Ok(())
+}
+
+fn update_marker(project: &mut Project, marker: Marker) -> Result<(), EditError> {
+    ensure_marker_time_valid(&marker)?;
+    let slot = position_of(&project.markers, "marker", &marker.id, |m| m.id.as_str())?;
+    project.markers[slot] = marker;
+    Ok(())
+}
+
+fn ensure_marker_time_valid(marker: &Marker) -> Result<(), EditError> {
+    if marker.time_us < 0 {
+        return Err(EditError::Invalid("marker time must not be negative"));
+    }
     Ok(())
 }
 

@@ -79,10 +79,12 @@ class ExportService : Service() {
     }
 
     private suspend fun settle(outcome: ExportState) {
-        if (outcome is ExportState.Failed || outcome is ExportState.Blocked) discardEmptyDestination()
-        if (outcome !is ExportState.Paused) pendingStore.clear()
+        if (outcome is ExportState.Failed) discardDestination()
+        if (!outcome.keepsJob()) pendingStore.clear()
         publish(outcome)
     }
+
+    private fun ExportState.keepsJob(): Boolean = this is ExportState.Paused || this is ExportState.Blocked
 
     private fun publish(state: ExportState) {
         ExportStatus.publish(state)
@@ -99,17 +101,17 @@ class ExportService : Service() {
         }
     }
 
-    private suspend fun discardEmptyDestination() = withContext(Dispatchers.IO) {
-        pendingStore.load()?.let { job -> removeIfEmpty(job.destination) }
+    private suspend fun discardDestination() = withContext(Dispatchers.IO) {
+        pendingStore.load()?.let { job -> removeDestination(job.destination) }
     }
 
-    private fun removeIfEmpty(destination: String) {
-        runCatching { DestinationCopier(contentResolver).discardEmpty(Uri.parse(destination)) }
-            .onFailure { Log.w(TAG, "Could not remove the empty destination", it) }
+    private fun removeDestination(destination: String) {
+        runCatching { DestinationCopier(contentResolver).discard(Uri.parse(destination)) }
+            .onFailure { Log.w(TAG, "Could not remove the destination", it) }
     }
 
     private fun discardPending() {
-        pendingStore.load()?.let { removeIfEmpty(it.destination) }
+        pendingStore.load()?.let { removeDestination(it.destination) }
         pendingStore.load()?.workspaceKey?.let { key -> ExportWorkspace(workspaceRoot(this), key).delete() }
         pendingStore.clear()
     }
@@ -165,6 +167,13 @@ class ExportService : Service() {
         fun resumePending(context: Context) {
             if (ExportStatus.busy || PendingExportStore(context).load() == null) return
             startInForeground(context)
+        }
+
+        suspend fun retryBlocked(context: Context) {
+            if (ExportStatus.busy || ExportStatus.state.value !is ExportState.Blocked) return
+            val job = withContext(Dispatchers.IO) { PendingExportStore(context).load() } ?: return
+            val still = withContext(Dispatchers.IO) { OriginalsPreflight(context.contentResolver).stillMissing(job.waiting) }
+            if (still.isEmpty()) startInForeground(context) else ExportStatus.publish(ExportState.Blocked(still.map { it.name }))
         }
 
         internal fun cancelIntent(context: Context): Intent =

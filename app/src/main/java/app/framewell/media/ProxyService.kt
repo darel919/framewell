@@ -10,8 +10,12 @@ import android.os.Build
 import android.os.IBinder
 import android.util.Log
 import androidx.core.content.ContextCompat
+import app.framewell.device.DeviceBenchmark
 import app.framewell.device.PressureSampler
+import app.framewell.device.StorageHousekeeper
+import app.framewell.device.storage.CleanupPreferences
 import app.framewell.media.proxy.JobEncoder
+import app.framewell.media.proxy.ProxyCacheLimit
 import app.framewell.media.proxy.ProxyJob
 import app.framewell.media.proxy.ProxyLayout
 import app.framewell.media.proxy.ProxyNotifier
@@ -29,6 +33,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 class ProxyService : Service() {
@@ -68,16 +73,18 @@ class ProxyService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     private suspend fun drainUntilIdle() {
+        val height = withContext(Dispatchers.IO) { proxyHeight() }
         val runner = ProxyRunner(
             queue = ProxyQueue(layout.queueFile),
             layout = layout,
             encoder = JobEncoder(
-                transcoder = ProxyTranscoder(applicationContext, TARGET_HEIGHT),
+                transcoder = ProxyTranscoder(applicationContext, height),
                 layout = layout,
                 pressure = sampler.pressure,
                 report = notifier::update,
             ),
             notifier = notifier,
+            cacheLimit = ProxyCacheLimit(StorageHousekeeper(applicationContext), notifier, CleanupPreferences(applicationContext)),
             completions = completions,
         )
         do {
@@ -86,6 +93,8 @@ class ProxyService : Service() {
         } while (wakeRequested)
         stopSelf()
     }
+
+    private fun proxyHeight(): Int = DeviceBenchmark(applicationContext).profile()?.proxyHeight ?: FALLBACK_PROXY_HEIGHT
 
     private fun promote(notification: Notification) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
@@ -101,7 +110,7 @@ class ProxyService : Service() {
 
     companion object {
         private const val TAG = "ProxyService"
-        private const val TARGET_HEIGHT = 720
+        private const val FALLBACK_PROXY_HEIGHT = 720
         private const val COMPLETION_BUFFER = 16
 
         private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -131,6 +140,14 @@ class ProxyService : Service() {
             val app = context.applicationContext
             appScope.launch {
                 if (!queueFor(app).isEmpty()) start(app)
+            }
+        }
+
+        fun enforceCacheLimit(context: Context) {
+            val app = context.applicationContext
+            appScope.launch {
+                val notifier = ProxyNotifier(app).also { it.ensureChannel() }
+                ProxyCacheLimit(StorageHousekeeper(app), notifier, CleanupPreferences(app)).enforce()
             }
         }
 

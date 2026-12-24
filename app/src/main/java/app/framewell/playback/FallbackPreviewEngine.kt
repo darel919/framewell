@@ -1,6 +1,7 @@
 package app.framewell.playback
 
 import android.content.Context
+import androidx.media3.common.C
 import androidx.media3.common.Effect
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
@@ -62,10 +63,18 @@ internal class FallbackPreviewEngine(
         val plan = playlist ?: return
         val index = exoPlayer.currentMediaItemIndex
         exoPlayer.setPlaybackSpeed(plan.speedAt(index))
+        setSoundDisabled(plan.isSilentAt(index))
         val effects = plan.effectsAt(index)
         if (effects !== appliedEffects) {
             appliedEffects = effects
             exoPlayer.setVideoEffects(effects)
         }
+    }
+
+    private fun setSoundDisabled(disabled: Boolean) {
+        val parameters = exoPlayer.trackSelectionParameters
+        if (parameters.disabledTrackTypes.contains(C.TRACK_TYPE_AUDIO) == disabled) return
+        exoPlayer.trackSelectionParameters =
+            parameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, disabled).build()
     }
 }
