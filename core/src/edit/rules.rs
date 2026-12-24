@@ -173,10 +173,11 @@ pub fn check_media_fit(track: &Track, clip: &Clip, media: &Media) -> Result<(), 
         (MediaKind::Audio, TrackKind::Video) => {
             return Err(EditError::Invalid("audio media needs an audio track"));
         }
-        (MediaKind::Video | MediaKind::Image, TrackKind::Audio) => {
-            return Err(EditError::Invalid(
-                "video and image media need a video track",
-            ));
+        (MediaKind::Video, TrackKind::Audio) if !media.has_audio => {
+            return Err(EditError::Invalid("this video has no sound"));
+        }
+        (MediaKind::Image, TrackKind::Audio) => {
+            return Err(EditError::Invalid("images need a video track"));
         }
         _ => {}
     }

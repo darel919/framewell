@@ -349,3 +349,23 @@ fn batch_is_all_or_nothing_when_one_clip_is_on_a_locked_track() {
     assert!(result.is_err());
     assert_eq!(project, before);
 }
+
+#[test]
+fn a_video_with_sound_can_place_its_audio_on_an_audio_track() {
+    let mut project = project_with(vec![]);
+    project.media[0].has_audio = true;
+    let mut audio = project.tracks[0].clone();
+    audio.id = "a1".into();
+    audio.kind = TrackKind::Audio;
+    project.tracks.push(audio);
+
+    let placed = apply(
+        &mut project,
+        Command::AddClip {
+            track_id: "a1".into(),
+            clip: video_clip("sound", 0, 1_000_000, 0),
+        },
+    );
+
+    assert!(placed.is_ok());
+}
