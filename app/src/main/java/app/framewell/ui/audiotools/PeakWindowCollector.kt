@@ -16,6 +16,10 @@ internal class PeakWindowCollector(window: LongRange) {
     private val endFrame = (window.last + 1) * FRAMES_PER_PEAK
     private var position = 0L
 
+    fun startAt(originUs: Long) {
+        position = originUs * SAMPLE_RATE_HZ / 1_000_000L
+    }
+
     fun accept(stereo: FloatArray) {
         val frames = (stereo.size / CHANNELS).toLong()
         val from = (firstFrame - position).coerceIn(0L, frames)

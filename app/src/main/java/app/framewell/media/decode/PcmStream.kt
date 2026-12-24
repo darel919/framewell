@@ -15,8 +15,10 @@ internal class PcmStream(
     private lateinit var samples: PcmSamples
     private lateinit var resampler: StereoResampler
 
-    fun decode() {
+    fun decode(startUs: Long, onOrigin: (Long) -> Unit) {
         extractor.selectTrack(trackIndex)
+        if (startUs > 0L) extractor.seekTo(startUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+        onOrigin(extractor.sampleTime.coerceAtLeast(0L))
         val format = extractor.getTrackFormat(trackIndex)
         val codec = MediaCodec.createDecoderByType(checkNotNull(format.getString(MediaFormat.KEY_MIME)))
         try {

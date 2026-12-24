@@ -15,6 +15,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import app.framewell.R
 import app.framewell.audio.analysis.AudioEnvelope
+import app.framewell.audio.analysis.CutFollower
 import app.framewell.audio.analysis.CutPlan
 import app.framewell.audio.analysis.CutTarget
 import app.framewell.audio.analysis.SilenceSettings
@@ -56,7 +57,10 @@ internal fun RemoveSilencesDialog(
     }
     var settings by remember { mutableStateOf(SilenceSettings.DEFAULT) }
     val ranges = remember(load, settings) { (load as? EnvelopeLoad.Ready)?.let { detectSilences(it.envelope, settings) } }
-    val plan = remember(ranges, project, clip) { ranges?.let { planSilenceCuts(cutTargets(project, clip), it) } }
+    val plan = remember(ranges, project, clip) { ranges?.let {
+        val targets = cutTargets(project, clip)
+        planSilenceCuts(targets, it, cutFollowers(project, targets), project.markers)
+    } }
     val commands = (plan as? CutPlan.Ready)?.commands.orEmpty()
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -124,6 +128,20 @@ private fun cutTargets(project: Project, clip: Clip): List<CutTarget> {
     return (listOf(clip.id) + peers).mapNotNull { id ->
         val target = project.clipById(id) ?: return@mapNotNull null
         CutTarget(target, trackLocked = project.trackOfClip(id)?.locked == true)
+    }
+}
+
+private fun cutFollowers(project: Project, targets: List<CutTarget>): List<CutFollower> {
+    val cutTracks = targets.mapNotNull { project.trackOfClip(it.clip.id)?.id }.toSet()
+    val endUs = targets.first().clip.endUs
+    val later = project.tracks
+        .filter { it.id in cutTracks }
+        .flatMap { track -> track.clips.filter { it.startUs >= endUs }.map { it.id } }
+        .toSet()
+    return expandLinked(project, later, linked = true).mapNotNull { id ->
+        val track = project.trackOfClip(id)?.takeUnless { it.id in cutTracks } ?: return@mapNotNull null
+        val clip = project.clipById(id) ?: return@mapNotNull null
+        CutFollower(clip, track.id, track.locked)
     }
 }
 

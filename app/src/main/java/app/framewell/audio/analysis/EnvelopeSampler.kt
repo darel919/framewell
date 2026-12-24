@@ -2,6 +2,8 @@ package app.framewell.audio.analysis
 
 import app.framewell.model.Clip
 
+private const val DECODE_SHORTFALL_TOLERANCE_US = 100_000L
+
 fun sourcePeakRange(clip: Clip, peakHopUs: Long): LongRange {
     val sourceEndUs = clip.sourceInUs + (clip.durationUs * clip.speed.toDouble()).toLong()
     val first = clip.sourceInUs / peakHopUs
@@ -16,13 +18,19 @@ fun sampleTimelineEnvelope(
     clip: Clip,
     hopUs: Long,
 ): AudioEnvelope {
-    val frames = ((clip.durationUs + hopUs - 1) / hopUs).toInt()
+    val durationUs = coveredDurationUs(clip, peaksOriginUs + peaks.size * peakHopUs)
+    val frames = ((durationUs + hopUs - 1) / hopUs).toInt()
     val values = FloatArray(frames) { frame ->
         val fromUs = sourceUsAt(clip, frame * hopUs)
         val toUs = sourceUsAt(clip, (frame + 1) * hopUs)
         maxPeak(peaks, peaksOriginUs, peakHopUs, fromUs, toUs)
     }
-    return AudioEnvelope(clip.startUs, clip.durationUs, hopUs, values)
+    return AudioEnvelope(clip.startUs, durationUs, hopUs, values)
+}
+
+private fun coveredDurationUs(clip: Clip, decodedEndUs: Long): Long {
+    val covered = ((decodedEndUs - clip.sourceInUs) / clip.speed.toDouble()).toLong()
+    return if (covered >= clip.durationUs - DECODE_SHORTFALL_TOLERANCE_US) clip.durationUs else covered.coerceAtLeast(0L)
 }
 
 private fun sourceUsAt(clip: Clip, localUs: Long): Long =

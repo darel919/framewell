@@ -25,7 +25,13 @@ internal suspend fun loadClipEnvelope(context: Context, media: Media, clip: Clip
 private fun decodeWindow(context: Context, media: Media, window: LongRange, checkpoint: () -> Unit): FloatArray {
     val collector = PeakWindowCollector(window)
     try {
-        PcmDecoder.decode(context, Uri.parse(media.uri), SAMPLE_RATE_HZ) { stereo ->
+        PcmDecoder.decode(
+            context,
+            Uri.parse(media.uri),
+            SAMPLE_RATE_HZ,
+            startUs = window.first * PEAK_HOP_US,
+            onOrigin = collector::startAt,
+        ) { stereo ->
             checkpoint()
             collector.accept(stereo)
         }
