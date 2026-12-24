@@ -36,11 +36,14 @@ class RangeLane(
     fun xOf(timeUs: Long): Float =
         if (durationUs <= 0L) 0f else (timeUs.toDouble() / durationUs * widthPx).toFloat()
 
-    fun nearestHandle(x: Float): RangeHandle {
+    fun handleAt(x: Float, reachPx: Float): RangeHandle? {
         val toIn = abs(xOf(marks.inOr()) - x)
         val toOut = abs(xOf(marks.outOr(durationUs)) - x)
+        if (minOf(toIn, toOut) > reachPx) return null
         return if (toIn <= toOut) RangeHandle.In else RangeHandle.Out
     }
+
+    fun seekTimeAt(x: Float): Long = snapToFrame(timeAt(x), frameUs).coerceIn(0L, durationUs.coerceAtLeast(0L))
 
     fun dragTo(handle: RangeHandle, x: Float): SourceMarks {
         val timeUs = snapToFrame(timeAt(x), frameUs)

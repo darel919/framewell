@@ -4,11 +4,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -16,21 +13,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.FirstPage
-import androidx.compose.material.icons.filled.LastPage
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.PlaylistAdd
-import androidx.compose.material.icons.filled.PlaylistPlay
-import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material.icons.filled.SkipPrevious
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ColorScheme
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -54,7 +38,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -67,6 +50,7 @@ import app.framewell.model.Media
 private val RANGE_LANE_HEIGHT = 48.dp
 private val RANGE_BAR_INSET = 14.dp
 private val HANDLE_WIDTH = 6.dp
+private val HANDLE_REACH = 24.dp
 private val PLAYHEAD_WIDTH = 2.dp
 
 class SourceMarksViewModel : ViewModel() {
@@ -109,19 +93,10 @@ private fun SourceMonitor(
     val invalidRange = stringResource(R.string.viewer_invalid_range)
     val edits = SourceMonitorEdits(editor, playback, media, marks, frameUs, durationUs, marksStore, invalidRange)
     Column(modifier.fillMaxSize().focusable().onKeyEvent { handleSourceKey(it, edits) }) {
-        Text(
-            text = media.name,
-            style = MaterialTheme.typography.titleSmall,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-        )
+        SourceHeader(media.name, marks, durationUs, frameRate)
         SourceSurface(playback, media, Modifier.weight(1f).fillMaxWidth())
-        SourceScrubber(playback, durationUs)
-        SourceRangeLane(marks, playback.positionUs, durationUs, frameUs, edits::setMarks)
-        SourceReadout(marks, durationUs, frameRate)
-        SourceMarkControls(marks, edits)
-        SourceTransport(playback, frameRate, edits)
+        SourceRangeLane(marks, playback.positionUs, durationUs, frameUs, edits::setMarks, playback::seekTo)
+        SourceControls(playback, marks, frameRate, edits)
     }
 }
 
@@ -136,26 +111,17 @@ private fun SourceSurface(playback: SourcePlayback, media: Media, modifier: Modi
 }
 
 @Composable
-private fun SourceScrubber(playback: SourcePlayback, durationUs: Long) {
-    val max = durationUs.coerceAtLeast(1L).toFloat()
-    Slider(
-        value = playback.positionUs.toFloat().coerceIn(0f, max),
-        valueRange = 0f..max,
-        onValueChange = { playback.seekTo(it.toLong()) },
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-    )
-}
-
-@Composable
 private fun SourceRangeLane(
     marks: SourceMarks,
     positionUs: Long,
     durationUs: Long,
     frameUs: Long,
     onMarksChange: (SourceMarks) -> Unit,
+    onSeek: (Long) -> Unit,
 ) {
     val currentMarks by rememberUpdatedState(marks)
     val currentChange by rememberUpdatedState(onMarksChange)
+    val currentSeek by rememberUpdatedState(onSeek)
     val colors = MaterialTheme.colorScheme
     val description = stringResource(R.string.source_range_lane)
     Canvas(
@@ -168,9 +134,12 @@ private fun SourceRangeLane(
                 awaitEachGesture {
                     val down = awaitFirstDown()
                     val lane = RangeLane(size.width.toFloat(), durationUs, frameUs, currentMarks)
-                    val handle = lane.nearestHandle(down.position.x)
-                    currentChange(lane.dragTo(handle, down.position.x))
-                    trackPointer(down.id) { x -> currentChange(lane.dragTo(handle, x)) }
+                    val handle = lane.handleAt(down.position.x, HANDLE_REACH.toPx())
+                    val drag: (Float) -> Unit = { x ->
+                        if (handle == null) currentSeek(lane.seekTimeAt(x)) else currentChange(lane.dragTo(handle, x))
+                    }
+                    drag(down.position.x)
+                    trackPointer(down.id, drag)
                 }
             },
     ) {
@@ -227,103 +196,7 @@ private fun DrawScope.drawRangeLane(
     )
 }
 
-@Composable
-private fun SourceReadout(marks: SourceMarks, durationUs: Long, frameRate: Float) {
-    val inUs = marks.inOr()
-    val outUs = marks.outOr(durationUs)
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        val range = stringResource(
-            R.string.viewer_marks_range,
-            formatTimecode(inUs, frameRate),
-            formatTimecode(outUs, frameRate),
-        )
-        val length = formatTimecode(marks.lengthUs(durationUs).coerceAtLeast(0L), frameRate)
-        TimeText(range, Modifier.weight(1f))
-        TimeText(stringResource(R.string.source_duration, length))
-    }
-}
-
-@Composable
-private fun TimeText(text: String, modifier: Modifier = Modifier) {
-    Text(
-        text = text,
-        modifier = modifier,
-        style = MaterialTheme.typography.labelLarge,
-        maxLines = 1,
-        softWrap = false,
-        overflow = TextOverflow.Ellipsis,
-    )
-}
-
-@Composable
-private fun SourceMarkControls(marks: SourceMarks, edits: SourceMonitorEdits) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        TipIconButton(
-            icon = Icons.Filled.FirstPage,
-            label = stringResource(R.string.viewer_mark_in),
-            onClick = edits::markIn,
-            selected = marks.inUs != null,
-        )
-        TipIconButton(
-            icon = Icons.Filled.LastPage,
-            label = stringResource(R.string.viewer_mark_out),
-            onClick = edits::markOut,
-            selected = marks.outUs != null,
-        )
-        TipIconButton(Icons.Filled.Clear, stringResource(R.string.viewer_clear_marks), edits::clear)
-        Spacer(Modifier.weight(1f))
-        FilledTonalButton(onClick = edits::insert) {
-            Icon(
-                imageVector = Icons.Filled.PlaylistAdd,
-                contentDescription = null,
-                modifier = Modifier.size(ButtonDefaults.IconSize),
-            )
-            Spacer(Modifier.width(ButtonDefaults.IconSpacing))
-            Text(stringResource(R.string.source_insert_timeline), maxLines = 1, softWrap = false)
-        }
-    }
-}
-
-@Composable
-private fun SourceTransport(playback: SourcePlayback, frameRate: Float, edits: SourceMonitorEdits) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        TipIconButton(
-            icon = Icons.Filled.SkipPrevious,
-            label = stringResource(R.string.source_previous_frame),
-            onClick = { edits.stepFrame(-1) },
-        )
-        TipIconButton(
-            icon = if (playback.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-            label = stringResource(if (playback.playing) R.string.viewer_pause else R.string.viewer_play),
-            onClick = edits::togglePlay,
-        )
-        TipIconButton(
-            icon = Icons.Filled.SkipNext,
-            label = stringResource(R.string.source_next_frame),
-            onClick = { edits.stepFrame(1) },
-        )
-        TipIconButton(
-            icon = Icons.Filled.PlaylistPlay,
-            label = stringResource(R.string.source_play_range),
-            onClick = edits::playRange,
-        )
-        Spacer(Modifier.weight(1f))
-        TimeText(formatTimecode(playback.positionUs, frameRate))
-    }
-}
-
-private class SourceMonitorEdits(
+internal class SourceMonitorEdits(
     private val editor: EditorViewModel,
     private val playback: SourcePlayback,
     private val media: Media,
