@@ -1,0 +1,75 @@
+package app.framewell.render.timeline
+
+import android.net.Uri
+import androidx.media3.common.Effect
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.SpeedParameters
+import androidx.media3.common.audio.AudioProcessor
+import androidx.media3.common.audio.SpeedProvider
+import androidx.media3.transformer.Effects
+import androidx.media3.transformer.EditedMediaItem
+import app.framewell.model.Clip
+import app.framewell.model.MediaKind
+import app.framewell.render.RenderContext
+
+internal class MediaItemFactory(private val context: RenderContext) {
+    fun videoItem(segment: ClipSegment, effects: List<Effect>, processors: List<AudioProcessor>?): EditedMediaItem =
+        sourceBuilder(segment)
+            .setRemoveAudio(processors == null)
+            .setEffects(Effects(processors.orEmpty(), effects))
+            .build()
+
+    fun audioItem(segment: ClipSegment, processors: List<AudioProcessor>): EditedMediaItem =
+        sourceBuilder(segment)
+            .setRemoveVideo(true)
+            .setEffects(Effects(processors, emptyList<Effect>()))
+            .build()
+
+    fun transparentItem(durationUs: Long, effects: List<Effect>): EditedMediaItem {
+        val uri = context.gapFiles.transparent(context.output.width, context.output.height)
+        return imageBuilder(uri, durationUs, MimeTypes.IMAGE_PNG)
+            .setRemoveAudio(true)
+            .setEffects(Effects(emptyList<AudioProcessor>(), effects))
+            .build()
+    }
+
+    private fun sourceBuilder(segment: ClipSegment): EditedMediaItem.Builder {
+        val uri = SourceSelection.uri(segment.media, context.options.useProxies)
+        if (segment.media.kind == MediaKind.image) {
+            return imageBuilder(uri, segment.durationUs, mimeType = null)
+        }
+        val clipping = MediaItem.ClippingConfiguration.Builder()
+            .setStartPositionUs(segment.sourceStartUs())
+            .setEndPositionUs(segment.sourceEndUs())
+            .build()
+        val mediaItem = MediaItem.Builder().setUri(uri).setClippingConfiguration(clipping).build()
+        val builder = EditedMediaItem.Builder(mediaItem).setDurationUs(segment.media.durationUs)
+        return withSpeed(builder, segment.clip)
+    }
+
+    private fun imageBuilder(uri: Uri, durationUs: Long, mimeType: String?): EditedMediaItem.Builder {
+        val mediaItem = MediaItem.Builder()
+            .setUri(uri)
+            .setMimeType(mimeType)
+            .setImageDurationMs(millisecondsOf(durationUs))
+            .build()
+        return EditedMediaItem.Builder(mediaItem)
+            .setDurationUs(durationUs)
+            .setFrameRate(context.output.frameRate)
+    }
+
+    private fun withSpeed(builder: EditedMediaItem.Builder, clip: Clip): EditedMediaItem.Builder {
+        if (clip.speed == 1f) return builder
+        val parameters = SpeedParameters(ConstantSpeed(SourceSelection.playbackSpeed(clip)), clip.preservePitch)
+        return builder.setSpeed(parameters)
+    }
+
+    private fun millisecondsOf(durationUs: Long): Long = Math.round(durationUs / 1000.0).coerceAtLeast(1L)
+}
+
+private class ConstantSpeed(private val speed: Float) : SpeedProvider {
+    override fun getSpeed(timeUs: Long): Float = speed
+
+    override fun getNextSpeedChangeTimeUs(timeUs: Long): Long = androidx.media3.common.C.TIME_UNSET
+}

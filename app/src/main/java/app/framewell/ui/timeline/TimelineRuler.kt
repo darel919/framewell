@@ -1,0 +1,79 @@
+package app.framewell.ui.timeline
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import app.framewell.ui.viewer.formatClock
+import kotlin.math.max
+
+internal val RULER_HEIGHT: Dp = 28.dp
+private val MIN_TICK_SPACING: Dp = 72.dp
+private const val LABEL_INSET_PX = 4f
+private const val TICK_MARGIN_PX = 60f
+private const val TICK_HEIGHT_FRACTION = 0.6f
+private const val MICROS_PER_SECOND = 1_000_000f
+private val TICK_STEPS_US = longArrayOf(
+    100_000L, 250_000L, 500_000L,
+    1_000_000L, 2_000_000L, 5_000_000L, 10_000_000L, 15_000_000L, 30_000_000L,
+    60_000_000L, 120_000_000L, 300_000_000L, 600_000_000L, 1_800_000_000L, 3_600_000_000L,
+)
+
+internal fun tickStepUs(pxPerSecond: Float, minSpacingPx: Float): Long =
+    TICK_STEPS_US.firstOrNull { (it / MICROS_PER_SECOND) * pxPerSecond >= minSpacingPx } ?: TICK_STEPS_US.last()
+
+@Composable
+fun TimelineRuler(ts: TimelineState, actions: TimelineActions, width: Dp) {
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer()
+    val labelStyle = MaterialTheme.typography.labelSmall
+    val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val tickColor = MaterialTheme.colorScheme.outline
+    val minSpacingPx = with(density) { MIN_TICK_SPACING.toPx() }
+    Canvas(Modifier.width(width).height(RULER_HEIGHT).seekGestures(ts, actions)) {
+        val step = tickStepUs(ts.pxPerSecond, minSpacingPx)
+        val end = ts.visibleEndPx() + TICK_MARGIN_PX
+        var tick = max(0L, ts.pxToUs(ts.visibleStartPx() - TICK_MARGIN_PX) / step * step)
+        while (ts.usToPx(tick) <= end) {
+            val x = ts.usToPx(tick)
+            drawLine(
+                color = tickColor,
+                start = Offset(x, size.height * TICK_HEIGHT_FRACTION),
+                end = Offset(x, size.height),
+                strokeWidth = 1f,
+            )
+            drawText(
+                textMeasurer = measurer,
+                text = formatClock(tick),
+                topLeft = Offset(x + LABEL_INSET_PX, LABEL_INSET_PX),
+                style = labelStyle.copy(color = labelColor),
+            )
+            tick += step
+        }
+    }
+}
+
+private fun Modifier.seekGestures(ts: TimelineState, actions: TimelineActions): Modifier = this
+    .pointerInput(ts) {
+        detectTapGestures(onPress = { actions.seek(ts.pxToUs(it.x)) })
+    }
+    .pointerInput(ts) {
+        detectDragGestures(
+            onDragStart = { actions.seek(ts.pxToUs(it.x)) },
+            onDrag = { change, _ ->
+                change.consume()
+                actions.seek(ts.pxToUs(change.position.x))
+            },
+        )
+    }

@@ -1,0 +1,59 @@
+package app.framewell.media.proxy
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.withContext
+import java.io.File
+
+internal class ProxyRunner(
+    private val queue: ProxyQueue,
+    private val layout: ProxyLayout,
+    private val encoder: JobEncoder,
+    private val notifier: ProxyNotifier,
+    private val completions: MutableSharedFlow<Pair<String, String>>,
+) {
+    suspend fun drain() {
+        while (true) {
+            val job = queue.head() ?: return
+            runJob(job)
+        }
+    }
+
+    private suspend fun runJob(job: ProxyJob) {
+        try {
+            val segments = encoder.encodeSegments(job)
+            val output = layout.outputFile(job)
+            withContext(Dispatchers.IO) { ProxyConcatenator.concat(segments, output) }
+            finish(job, output)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            fail(job, error)
+        }
+    }
+
+    private suspend fun finish(job: ProxyJob, output: File) {
+        queue.remove(job.mediaId)
+        withContext(Dispatchers.IO) { layout.clear(job.mediaId) }
+        completions.emit(job.mediaId to output.path)
+    }
+
+    private suspend fun fail(job: ProxyJob, error: Exception) {
+        val attempts = job.attempts + 1
+        if (attempts < MAX_ATTEMPTS) {
+            queue.replace(job.copy(attempts = attempts))
+            delay(RETRY_DELAY_MS * attempts)
+            return
+        }
+        queue.remove(job.mediaId)
+        withContext(Dispatchers.IO) { layout.clear(job.mediaId) }
+        notifier.failed(job.name, error.message)
+    }
+
+    private companion object {
+        const val MAX_ATTEMPTS = 3
+        const val RETRY_DELAY_MS = 2_000L
+    }
+}

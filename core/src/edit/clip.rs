@@ -1,0 +1,150 @@
+use super::EditError;
+use super::command::ClipMove;
+use super::rules::{
+    clip_taken, ensure_clear, ensure_speed, ensure_unlocked, fit_fades, fresh_id, locate_clip,
+    position_of, resolve_id, shift_clips_from, source_span, validate_clip,
+};
+use crate::model::{Clip, Keyframe, Project, Track, Us};
+use crate::render::split_keys;
+use std::collections::BTreeMap;
+
+type Keyframes = BTreeMap<String, Vec<Keyframe>>;
+
+pub fn add(project: &mut Project, track_id: &str, mut clip: Clip) -> Result<(), EditError> {
+    let track = position_of(&project.tracks, "track", track_id, |t| t.id.as_str())?;
+    ensure_unlocked(&project.tracks[track])?;
+    clip.id = resolve_id(project, clip.id, "clip", clip_taken)?;
+    validate_clip(&project.media, &project.tracks[track], &clip)?;
+    insert(&mut project.tracks[track], clip)
+}
+
+pub fn update(project: &mut Project, clip: Clip) -> Result<(), EditError> {
+    let (track, index) = locate_clip(project, &clip.id)?;
+    ensure_unlocked(&project.tracks[track])?;
+    validate_clip(&project.media, &project.tracks[track], &clip)?;
+    project.tracks[track].clips.remove(index);
+    insert(&mut project.tracks[track], clip)
+}
+
+pub fn remove(project: &mut Project, clip_id: &str, ripple: bool) -> Result<(), EditError> {
+    let (track_index, index) = locate_clip(project, clip_id)?;
+    ensure_unlocked(&project.tracks[track_index])?;
+    let track = &mut project.tracks[track_index];
+    let removed = track.clips.remove(index);
+    if ripple {
+        shift_clips_from(track, removed.end_us(), -removed.duration_us);
+    }
+    Ok(())
+}
+
+pub fn move_all(project: &mut Project, moves: Vec<ClipMove>) -> Result<(), EditError> {
+    let mut lifted = Vec::with_capacity(moves.len());
+    for ClipMove {
+        clip_id,
+        track_id,
+        start_us,
+    } in moves
+    {
+        let (source, index) = locate_clip(project, &clip_id)?;
+        let target = position_of(&project.tracks, "track", &track_id, |t| t.id.as_str())?;
+        ensure_unlocked(&project.tracks[source])?;
+        ensure_unlocked(&project.tracks[target])?;
+        let mut clip = project.tracks[source].clips.remove(index);
+        clip.start_us = start_us;
+        lifted.push((target, clip));
+    }
+    for (target, clip) in lifted {
+        validate_clip(&project.media, &project.tracks[target], &clip)?;
+        insert(&mut project.tracks[target], clip)?;
+    }
+    Ok(())
+}
+
+pub fn slip(project: &mut Project, clip_id: &str, delta_us: Us) -> Result<(), EditError> {
+    revise(project, clip_id, |clip| clip.source_in_us += delta_us)
+}
+
+pub fn set_speed(project: &mut Project, clip_id: &str, speed: f32) -> Result<(), EditError> {
+    ensure_speed(speed)?;
+    revise(project, clip_id, |clip| {
+        clip.duration_us =
+            (clip.duration_us as f64 * f64::from(clip.speed) / f64::from(speed)) as Us;
+        clip.speed = speed;
+        fit_fades(clip);
+    })
+}
+
+pub fn split(project: &mut Project, clip_id: &str, at_us: Us) -> Result<(), EditError> {
+    let (track_index, index) = locate_clip(project, clip_id)?;
+    ensure_unlocked(&project.tracks[track_index])?;
+    let clip = &project.tracks[track_index].clips[index];
+    let offset = at_us - clip.start_us;
+    if offset <= 0 || offset >= clip.duration_us {
+        return Err(EditError::Invalid("split point must be inside the clip"));
+    }
+    let right_id = fresh_id(project, "clip", clip_taken);
+    let original = project.tracks[track_index].clips.remove(index);
+    let (left, right) = divide(original, offset, right_id);
+    validate_clip(&project.media, &project.tracks[track_index], &left)?;
+    validate_clip(&project.media, &project.tracks[track_index], &right)?;
+    let track = &mut project.tracks[track_index];
+    insert(track, left)?;
+    insert(track, right)
+}
+
+fn revise(
+    project: &mut Project,
+    clip_id: &str,
+    edit: impl FnOnce(&mut Clip),
+) -> Result<(), EditError> {
+    let (track_index, index) = locate_clip(project, clip_id)?;
+    ensure_unlocked(&project.tracks[track_index])?;
+    let mut clip = project.tracks[track_index].clips.remove(index);
+    edit(&mut clip);
+    validate_clip(&project.media, &project.tracks[track_index], &clip)?;
+    insert(&mut project.tracks[track_index], clip)
+}
+
+fn insert(track: &mut Track, clip: Clip) -> Result<(), EditError> {
+    track.clips.push(clip);
+    let index = track.clips.len() - 1;
+    ensure_clear(track, index)?;
+    track.clips.sort_by_key(|c| c.start_us);
+    Ok(())
+}
+
+fn divide(clip: Clip, offset: Us, right_id: String) -> (Clip, Clip) {
+    let (early_keys, late_keys) = split_keyframes(&clip.keyframes, offset);
+    let mut left = Clip {
+        duration_us: offset,
+        fade_out_us: 0,
+        keyframes: early_keys,
+        ..clip.clone()
+    };
+    let mut right = Clip {
+        id: right_id,
+        start_us: clip.start_us + offset,
+        duration_us: clip.duration_us - offset,
+        source_in_us: clip.source_in_us + source_span(offset, clip.speed),
+        fade_in_us: 0,
+        transition_in: None,
+        keyframes: late_keys,
+        ..clip
+    };
+    fit_fades(&mut left);
+    fit_fades(&mut right);
+    (left, right)
+}
+
+fn split_keyframes(keyframes: &Keyframes, offset: Us) -> (Keyframes, Keyframes) {
+    let mut early = Keyframes::new();
+    let mut late = Keyframes::new();
+    for (property, frames) in keyframes {
+        let (before, after) = split_keys(frames, offset);
+        if !before.is_empty() {
+            early.insert(property.clone(), before);
+            late.insert(property.clone(), after);
+        }
+    }
+    (early, late)
+}

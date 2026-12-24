@@ -1,0 +1,252 @@
+package app.framewell.editor
+
+import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.first
+import app.framewell.model.Track
+import app.framewell.R
+import android.app.Application
+import android.net.Uri
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import app.framewell.engine.Command
+import app.framewell.engine.Interchange
+import app.framewell.engine.ProjectSession
+import app.framewell.engine.SessionState
+import app.framewell.library.ProjectLibrary
+import app.framewell.library.ProjectSummary
+import app.framewell.media.MediaImporter
+import app.framewell.media.ProxyService
+import app.framewell.media.Relinker
+import app.framewell.model.Clip
+import app.framewell.model.Media
+import app.framewell.model.MediaKind
+import app.framewell.model.Project
+import app.framewell.model.TrackKind
+import java.io.File
+import java.util.UUID
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+data class EditorState(
+    val directory: File? = null,
+    val session: SessionState = SessionState(),
+    val view: Project = Project(),
+    val offlineIds: Set<String> = emptySet(),
+    val selectedClipId: String? = null,
+    val selectedTrackId: String? = null,
+    val busy: Boolean = false,
+    val projects: List<ProjectSummary> = emptyList(),
+) {
+    val isOpen: Boolean get() = directory != null
+    val selectedClip: Clip? get() = view.clipById(selectedClipId)
+}
+
+sealed interface UserMessage {
+    data class Toast(val text: String) : UserMessage
+    data class Blocker(val title: String, val detail: String) : UserMessage
+}
+
+class EditorViewModel(application: Application) : AndroidViewModel(application) {
+    private val library = ProjectLibrary(application)
+    private val importer = MediaImporter(application)
+    private val relinker = Relinker(application)
+    private val overlay = SourceOverlay(application)
+    private var session: ProjectSession? = null
+    private var sessionJobs: List<Job> = emptyList()
+    private val openLock = Mutex()
+    private val mutableState = MutableStateFlow(EditorState())
+    private val mutableMessages = Channel<UserMessage>(Channel.BUFFERED)
+
+    val state: StateFlow<EditorState> = mutableState.asStateFlow()
+    val messages = mutableMessages.receiveAsFlow()
+
+    init {
+        viewModelScope.launch {
+            refreshProjects()
+            library.lastOpen?.let { reopen(it) }
+        }
+        viewModelScope.launch { ProxyService.completed.collect { refreshView() } }
+    }
+
+    private suspend fun reopen(directory: File) = runReporting("Could not reopen the project") {
+        library.lastOpen = null
+        openDirectory(directory)
+    }
+
+    fun createProject(name: String) = guarded("Could not create the project") {
+        openDirectory(library.newDirectory(), name)
+    }
+
+    fun openProject(directory: File) = guarded("Could not open the project") { openDirectory(directory) }
+
+    fun closeProject() {
+        closeSession()
+        library.lastOpen = null
+        mutableState.value = EditorState()
+        viewModelScope.launch { refreshProjects() }
+    }
+
+    fun apply(command: Command) = guarded("Edit not applied") { session?.apply(command) }
+
+    fun undo() = guarded("Undo failed") { session?.undo() }
+
+    fun redo() = guarded("Redo failed") { session?.redo() }
+
+    fun selectClip(clipId: String?) = mutableState.update {
+        it.copy(selectedClipId = clipId, selectedTrackId = clipId?.let { id -> it.view.trackOfClip(id)?.id } ?: it.selectedTrackId)
+    }
+
+    fun selectTrack(trackId: String?) = mutableState.update { it.copy(selectedTrackId = trackId) }
+
+    fun import(uris: List<Uri>) = guarded("Import failed") {
+        mutableState.update { it.copy(busy = true) }
+        try {
+            uris.forEach { importOne(it) }
+        } finally {
+            mutableState.update { it.copy(busy = false) }
+        }
+    }
+
+    fun addMedia(media: Media) = guarded("Could not add the media") { register(media) }
+
+    fun insertOverlay(clip: Clip) = guarded("Could not add the clip") {
+        val track = overlayTrack(state.value.view, clip, state.value.selectedTrackId) ?: addVideoTrack()
+        session?.apply(Command.AddClip(track.id, clip))
+    }
+
+    private suspend fun addVideoTrack(): Track {
+        val existing = state.value.view.tracks.filter { it.kind == TrackKind.video }
+        val name = getApplication<Application>().getString(R.string.timeline_track_video, existing.size + 1)
+        session?.apply(Command.AddTrack(TrackKind.video, name))
+        val knownIds = existing.mapTo(HashSet()) { it.id }
+        return state
+            .mapNotNull { next -> next.view.tracks.firstOrNull { it.kind == TrackKind.video && it.id !in knownIds } }
+            .first()
+    }
+
+    fun insertIntoTimeline(mediaId: String, sourceInUs: Long = 0, durationUs: Long? = null) = guarded("Could not add the clip") {
+        val project = state.value.view
+        val media = project.mediaById(mediaId) ?: return@guarded
+        val kind = if (media.kind == MediaKind.audio) TrackKind.audio else TrackKind.video
+        val selected = project.tracks.firstOrNull { it.id == state.value.selectedTrackId && it.kind == kind && !it.locked }
+        val track = selected ?: project.tracks.firstOrNull { it.kind == kind && !it.locked }
+        if (track == null) {
+            post(UserMessage.Blocker("No free track", "Add or unlock a ${kind.name} track, then try again."))
+            return@guarded
+        }
+        val length = durationUs ?: media.durationUs.takeIf { it > 0 }?.minus(sourceInUs) ?: STILL_DURATION_US
+        val start = track.clips.maxOfOrNull { it.endUs } ?: 0L
+        val clip = Clip(mediaId = media.id, name = media.name, startUs = start, durationUs = length, sourceInUs = sourceInUs)
+        session?.apply(Command.AddClip(track.id, clip))
+    }
+
+    fun relink(mediaId: String, uri: Uri) = guarded("Could not relink") {
+        val media = state.value.view.mediaById(mediaId) ?: return@guarded
+        val replacement = importer.import(uri)
+        val exact = relinker.matches(media, uri)
+        if (!exact && replacement.kind != media.kind) {
+            post(UserMessage.Blocker("Wrong file type", "Choose a ${media.kind.name} file to replace ${media.name}."))
+            return@guarded
+        }
+        session?.apply(Command.UpdateMedia(replacement.copy(id = media.id, binId = media.binId, keywords = media.keywords)))
+        if (!exact) post(UserMessage.Toast("Linked a different file to ${media.name}. Check the clips."))
+    }
+
+    fun exportInterchange(format: Interchange, destination: Uri) = guarded("Could not export the file") {
+        val text = session?.export(format) ?: return@guarded
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val stream = getApplication<Application>().contentResolver.openOutputStream(destination, "wt")
+                ?: throw java.io.IOException("The destination cannot be written")
+            stream.use { it.write(text.toByteArray()) }
+        }
+        post(UserMessage.Toast("Saved"))
+    }
+
+    fun post(message: UserMessage) {
+        mutableMessages.trySend(message)
+    }
+
+    private suspend fun importOne(uri: Uri) {
+        runReporting("Import failed") {
+            val media = importer.import(uri)
+            register(media)
+        }
+    }
+
+    private suspend fun register(media: Media) {
+        val identified = media.copy(id = UUID.randomUUID().toString())
+        session?.apply(Command.AddMedia(identified))
+        val directory = state.value.directory ?: return
+        if (identified.kind == MediaKind.video) ProxyService.enqueue(getApplication(), directory, identified)
+    }
+
+    private suspend fun openDirectory(directory: File, name: String = "Untitled") = openLock.withLock {
+        closeSession()
+        val opened = ProjectSession.open(directory, name)
+        session = opened
+        library.lastOpen = directory
+        mutableState.value = EditorState(directory = directory, projects = state.value.projects)
+        sessionJobs = listOf(
+            viewModelScope.launch {
+                combine(opened.state, overlay.offline, ::Pair).collect { (snapshot, offline) -> publish(snapshot, offline) }
+            },
+            viewModelScope.launch { overlay.watch { opened.state.value.project.media } },
+        )
+        if (opened.state.value.restoredFromBackup) {
+            post(UserMessage.Blocker("Project restored", "The project file was damaged, so the last good version was restored."))
+        }
+    }
+
+    private fun publish(snapshot: SessionState, offline: Set<String>) = mutableState.update {
+        val view = overlay.apply(snapshot.project, offline)
+        it.copy(
+            session = snapshot,
+            view = view,
+            offlineIds = offline,
+            selectedClipId = it.selectedClipId?.takeIf { id -> view.clipById(id) != null },
+        )
+    }
+
+    private fun refreshView() = publish(state.value.session, state.value.offlineIds)
+
+    private suspend fun refreshProjects() {
+        val projects = library.list()
+        mutableState.update { it.copy(projects = projects) }
+    }
+
+    private fun closeSession() {
+        sessionJobs.forEach(Job::cancel)
+        sessionJobs = emptyList()
+        session?.close()
+        session = null
+    }
+
+    private fun guarded(title: String, block: suspend () -> Unit): Job = viewModelScope.launch { runReporting(title, block) }
+
+    private suspend fun runReporting(title: String, block: suspend () -> Unit) {
+        try {
+            block()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            (getApplication<Application>() as app.framewell.FramewellApp).logs.record(title, error.toString())
+            post(UserMessage.Blocker(title, error.message ?: "Something went wrong."))
+        }
+    }
+
+    override fun onCleared() = closeSession()
+
+    private companion object {
+        const val STILL_DURATION_US = 5_000_000L
+    }
+}

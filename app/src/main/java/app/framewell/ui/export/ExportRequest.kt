@@ -1,0 +1,26 @@
+package app.framewell.ui.export
+
+import app.framewell.engine.Interchange
+import app.framewell.export.ExportPreset
+
+sealed interface ExportRequest {
+    data class Render(val preset: ExportPreset, val audioOnly: Boolean) : ExportRequest
+
+    data class Timeline(val format: Interchange) : ExportRequest
+}
+
+internal fun ExportRequest.documentName(projectName: String): String = "$projectName.${extension()}"
+
+internal fun ExportRequest.mimeType(): String = when (this) {
+    is ExportRequest.Render -> if (audioOnly) MIME_AUDIO else MIME_VIDEO
+    is ExportRequest.Timeline -> MIME_ANY
+}
+
+private fun ExportRequest.extension(): String = when (this) {
+    is ExportRequest.Render -> if (audioOnly) "m4a" else "mp4"
+    is ExportRequest.Timeline -> format.name
+}
+
+private const val MIME_VIDEO = "video/mp4"
+private const val MIME_AUDIO = "audio/mp4"
+private const val MIME_ANY = "*/*"

@@ -1,0 +1,39 @@
+package app.framewell.render.timeline
+
+import app.framewell.model.ClipKind
+import app.framewell.model.Media
+import app.framewell.model.MediaKind
+import app.framewell.model.Project
+import app.framewell.model.Track
+import app.framewell.model.TrackKind
+
+internal object TrackSelection {
+    fun visibleVideo(project: Project): List<Track> =
+        audible(project.tracks.filter { it.kind == TrackKind.video }).filter { it.clips.isNotEmpty() }
+
+    fun pictureTracks(project: Project): List<Track> {
+        val visible = visibleVideo(project)
+        val topPicture = visible.indexOfLast { track -> track.clips.any { it.kind == ClipKind.media } }
+        return visible.take(topPicture + 1)
+    }
+
+    fun textTracks(project: Project): List<Track> = visibleVideo(project).drop(pictureTracks(project).size)
+
+    fun audibleAudio(project: Project): List<Track> =
+        audible(project.tracks.filter { it.kind == TrackKind.audio }).filter { hasSound(project, it) }
+
+    fun soundingVideo(project: Project): List<Track> = visibleVideo(project).filter { hasSound(project, it) }
+
+    fun hasSound(project: Project, track: Track): Boolean =
+        track.clips.any { carriesSound(project.mediaById(it.mediaId)) }
+
+    fun isSilenced(project: Project, track: Track): Boolean =
+        project.tracks.any { it.kind == TrackKind.audio && it.solo } && !track.solo
+
+    fun carriesSound(media: Media?): Boolean = media != null && (media.kind == MediaKind.audio || media.hasAudio)
+
+    private fun audible(tracks: List<Track>): List<Track> {
+        val anySolo = tracks.any { it.solo }
+        return tracks.filter { !it.mute && (!anySolo || it.solo) }
+    }
+}

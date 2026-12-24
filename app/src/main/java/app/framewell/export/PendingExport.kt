@@ -1,0 +1,39 @@
+package app.framewell.export
+
+import android.content.Context
+import app.framewell.engine.CoreJson
+import app.framewell.media.writeAtomically
+import java.io.File
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.Serializable
+
+@Serializable
+internal data class PendingExport(
+    val projectDir: String,
+    val presetId: String,
+    val destination: String,
+    val audioOnly: Boolean,
+    val workspaceKey: String? = null,
+)
+
+internal class PendingExportStore(context: Context) {
+    private val file = File(context.filesDir, "export/pending.json")
+
+    fun load(): PendingExport? {
+        if (!file.isFile) return null
+        return try {
+            CoreJson.format.decodeFromString(PendingExport.serializer(), file.readText())
+        } catch (unreadable: SerializationException) {
+            null
+        }
+    }
+
+    fun save(job: PendingExport) {
+        val json = CoreJson.format.encodeToString(PendingExport.serializer(), job)
+        file.writeAtomically { temp -> temp.writeText(json) }
+    }
+
+    fun clear() {
+        file.delete()
+    }
+}

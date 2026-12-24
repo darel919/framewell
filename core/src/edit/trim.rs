@@ -1,0 +1,100 @@
+use super::EditError;
+use super::command::{Edge, TrimMode};
+use super::rules::{
+    ensure_clear, ensure_unlocked, fit_fades, locate_clip, shift_clips_from, source_span,
+    validate_clip,
+};
+use crate::model::{Clip, Media, Project, Track, Us};
+
+pub fn trim(
+    project: &mut Project,
+    clip_id: &str,
+    edge: Edge,
+    delta_us: Us,
+    mode: TrimMode,
+) -> Result<(), EditError> {
+    let (track_index, index) = locate_clip(project, clip_id)?;
+    let Project { media, tracks, .. } = project;
+    let track = &mut tracks[track_index];
+    ensure_unlocked(track)?;
+    match mode {
+        TrimMode::Normal => trim_single(media, track, index, edge, delta_us, false),
+        TrimMode::Ripple => trim_single(media, track, index, edge, delta_us, true),
+        TrimMode::Roll => roll(media, track, index, edge, delta_us),
+    }
+}
+
+fn trim_single(
+    media: &[Media],
+    track: &mut Track,
+    index: usize,
+    edge: Edge,
+    delta: Us,
+    ripple: bool,
+) -> Result<(), EditError> {
+    let original_end = track.clips[index].end_us();
+    let mut clip = track.clips[index].clone();
+    move_edge(&mut clip, edge, delta, ripple);
+    fit_fades(&mut clip);
+    validate_clip(media, track, &clip)?;
+    if ripple {
+        shift_clips_from(track, original_end, clip.end_us() - original_end);
+    }
+    track.clips[index] = clip;
+    ensure_clear(track, index)?;
+    track.clips.sort_by_key(|c| c.start_us);
+    Ok(())
+}
+
+fn move_edge(clip: &mut Clip, edge: Edge, delta: Us, ripple: bool) {
+    match edge {
+        Edge::Start => {
+            if !ripple {
+                clip.start_us += delta;
+            }
+            clip.duration_us -= delta;
+            clip.source_in_us += source_span(delta, clip.speed);
+        }
+        Edge::End => clip.duration_us += delta,
+    }
+}
+
+fn roll(
+    media: &[Media],
+    track: &mut Track,
+    index: usize,
+    edge: Edge,
+    delta: Us,
+) -> Result<(), EditError> {
+    let neighbour = touching_index(track, index, edge).ok_or(EditError::Invalid(
+        "roll needs an adjacent clip on that edge",
+    ))?;
+    let (left, right) = match edge {
+        Edge::Start => (neighbour, index),
+        Edge::End => (index, neighbour),
+    };
+    let mut left_clip = track.clips[left].clone();
+    let mut right_clip = track.clips[right].clone();
+    left_clip.duration_us += delta;
+    right_clip.start_us += delta;
+    right_clip.duration_us -= delta;
+    right_clip.source_in_us += source_span(delta, right_clip.speed);
+    fit_fades(&mut left_clip);
+    fit_fades(&mut right_clip);
+    validate_clip(media, track, &left_clip)?;
+    validate_clip(media, track, &right_clip)?;
+    track.clips[left] = left_clip;
+    track.clips[right] = right_clip;
+    ensure_clear(track, left)?;
+    ensure_clear(track, right)?;
+    track.clips.sort_by_key(|c| c.start_us);
+    Ok(())
+}
+
+fn touching_index(track: &Track, index: usize, edge: Edge) -> Option<usize> {
+    let clip = &track.clips[index];
+    track.clips.iter().position(|other| match edge {
+        Edge::Start => other.end_us() == clip.start_us,
+        Edge::End => other.start_us == clip.end_us(),
+    })
+}

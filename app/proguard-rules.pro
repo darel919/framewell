@@ -1,0 +1,2 @@
+-keep class app.framewell.engine.NativeCore { *; }
+-keep class app.framewell.engine.CoreException { *; }

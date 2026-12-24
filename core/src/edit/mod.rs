@@ -1,0 +1,43 @@
+mod clip;
+mod command;
+mod history;
+mod ops;
+mod rules;
+mod trim;
+
+use std::fmt;
+
+pub use command::{ClipMove, Command, Edge, TrimMode};
+pub use history::History;
+pub use ops::apply;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum EditError {
+    NotFound { entity: &'static str, id: String },
+    DuplicateId { entity: &'static str, id: String },
+    TrackLocked { track_id: String },
+    Overlap { track_id: String, clip_id: String },
+    MediaInUse { media_id: String },
+    SourceOutOfRange { clip_id: String },
+    Invalid(&'static str),
+}
+
+impl fmt::Display for EditError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NotFound { entity, id } => write!(f, "{entity} '{id}' not found"),
+            Self::DuplicateId { entity, id } => write!(f, "{entity} id '{id}' already exists"),
+            Self::TrackLocked { track_id } => write!(f, "track '{track_id}' is locked"),
+            Self::Overlap { track_id, clip_id } => {
+                write!(f, "clip '{clip_id}' would overlap on track '{track_id}'")
+            }
+            Self::MediaInUse { media_id } => write!(f, "media '{media_id}' is used by a clip"),
+            Self::SourceOutOfRange { clip_id } => {
+                write!(f, "clip '{clip_id}' reads past the end of its media")
+            }
+            Self::Invalid(reason) => f.write_str(reason),
+        }
+    }
+}
+
+impl std::error::Error for EditError {}

@@ -1,0 +1,52 @@
+package app.framewell.render.visual
+
+import androidx.media3.common.Effect
+import androidx.media3.effect.OverlayEffect
+import app.framewell.model.Track
+import app.framewell.render.RenderContext
+import app.framewell.render.timeline.ClipSegment
+import app.framewell.render.timeline.GapSegment
+import app.framewell.render.timeline.Segment
+import app.framewell.render.timeline.SourceSelection
+import app.framewell.render.timeline.TitleSegment
+import app.framewell.render.timeline.TrackSegmenter
+import app.framewell.render.visual.retime.FrameBlendEffect
+
+internal class VisualEffectsFactory(private val context: RenderContext, visibleVideo: List<Track>) {
+    private val stages = StageSettings(context, GradeAssets())
+    private val layers = AdjustmentLayers.plan(context, visibleVideo)
+
+    fun compositionEffects(textTracks: List<Track>): List<Effect> {
+        val texts = textTracks.mapNotNull { track -> textEffect(track)?.let { layers.layerOf(track) to it } }
+        val adjustments = layers.composed.map { it.layer to adjustmentEffect(it) }
+        return (texts + adjustments).sortedBy { it.first }.map { it.second }
+    }
+
+    private fun textEffect(track: Track): Effect? {
+        val titles = TrackSegmenter(context).segments(track).filterIsInstance<TitleSegment>()
+        return if (titles.isEmpty()) null else OverlayEffect(listOf(TimedTextOverlay(titles, context)))
+    }
+
+    fun effectsFor(track: Track, segment: Segment): List<Effect> {
+        val own: List<Effect> = when (segment) {
+            is ClipSegment -> clipEffects(segment)
+            is TitleSegment -> listOf(TitleOverlay.effect(segment.style, context))
+            is GapSegment -> return emptyList()
+        }
+        return own + layers.beneath(track, segment).map(::adjustmentEffect)
+    }
+
+    private fun clipEffects(segment: ClipSegment): List<Effect> =
+        listOfNotNull(retimeEffect(segment), ClipVisualEffect(stages.clip(segment.clip)))
+
+    private fun retimeEffect(segment: ClipSegment): Effect? {
+        if (!segment.clip.smoothRetime || SourceSelection.playbackSpeed(segment.clip) >= 1f) return null
+        return FrameBlendEffect(
+            frameRate = context.output.frameRate,
+            startUs = segment.startUs - context.window.startUs,
+            endUs = segment.endUs - context.window.startUs,
+        )
+    }
+
+    private fun adjustmentEffect(placed: PlacedAdjustment): Effect = ClipVisualEffect(stages.adjustment(placed.clip))
+}

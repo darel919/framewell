@@ -1,0 +1,33 @@
+package app.framewell.ui.feedback
+
+import android.content.Context
+import androidx.annotation.StringRes
+import app.framewell.FramewellApp
+import app.framewell.R
+import app.framewell.editor.EditorViewModel
+import app.framewell.editor.UserMessage
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+
+fun reportFailure(context: Context, editor: EditorViewModel, @StringRes title: Int, error: Throwable) {
+    val key = context.resources.getResourceEntryName(title)
+    (context.applicationContext as FramewellApp).logs.record("ui", "$key: $error")
+    editor.post(UserMessage.Blocker(context.getString(title), error.message ?: context.getString(R.string.error_unexpected)))
+}
+
+fun CoroutineScope.launchReporting(
+    context: Context,
+    editor: EditorViewModel,
+    @StringRes title: Int,
+    block: suspend () -> Unit,
+): Job = launch {
+    try {
+        block()
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: Exception) {
+        reportFailure(context, editor, title, error)
+    }
+}
