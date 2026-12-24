@@ -7,3 +7,4 @@ pub mod model;
 pub mod pressure;
 pub mod render;
 pub mod store;
+pub mod subtitle;
