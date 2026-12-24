@@ -206,12 +206,32 @@ pub struct Clip {
     pub transform: Transform,
     pub color: ColorGrade,
     pub lut_path: Option<String>,
+    pub lut_intensity: f32,
+    pub film_grain: Option<FilmGrain>,
     pub chroma_key: Option<ChromaKey>,
     pub blend_mode: BlendMode,
     pub transition_in: Option<Transition>,
     pub text: Option<TextStyle>,
     pub audio_effects: Vec<AudioEffect>,
     pub keyframes: BTreeMap<String, Vec<Keyframe>>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct FilmGrain {
+    pub amount: f32,
+    pub size: f32,
+    pub chroma: f32,
+}
+
+impl Default for FilmGrain {
+    fn default() -> Self {
+        Self {
+            amount: 0.5,
+            size: 1.0,
+            chroma: 0.5,
+        }
+    }
 }
 
 impl Default for Clip {
@@ -235,6 +255,8 @@ impl Default for Clip {
             transform: Transform::default(),
             color: ColorGrade::default(),
             lut_path: None,
+            lut_intensity: 1.0,
+            film_grain: None,
             chroma_key: None,
             blend_mode: BlendMode::Normal,
             transition_in: None,

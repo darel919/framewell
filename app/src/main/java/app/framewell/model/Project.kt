@@ -112,6 +112,8 @@ data class Clip(
     val transform: Transform = Transform(),
     val color: ColorGrade = ColorGrade(),
     val lutPath: String? = null,
+    val lutIntensity: Float = 1f,
+    val filmGrain: FilmGrain? = null,
     val chromaKey: ChromaKey? = null,
     val blendMode: BlendMode = BlendMode.normal,
     val transitionIn: Transition? = null,
@@ -145,6 +147,9 @@ data class ColorGrade(
     val lightness: Float = 0f,
     val curve: List<List<Float>> = emptyList(),
 )
+
+@Serializable
+data class FilmGrain(val amount: Float = 0.5f, val size: Float = 1f, val chroma: Float = 0.5f)
 
 @Serializable
 data class ChromaKey(
