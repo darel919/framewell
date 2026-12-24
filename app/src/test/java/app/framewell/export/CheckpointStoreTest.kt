@@ -27,6 +27,14 @@ class CheckpointStoreTest {
         assertFalse(CheckpointStore(workspace).hasChunk(0))
     }
 
+    @Test
+    fun chunkIsRejectedWhenTheSourcesChanged() {
+        val workspace = workspace()
+        workspace.chunk(0).writeText("frame data")
+        CheckpointStore(workspace, "first").recordChunk(0)
+        assertFalse(CheckpointStore(workspace, "second").hasChunk(0))
+    }
+
     private fun workspace(): ExportWorkspace =
         ExportWorkspace(folder.root, "checkpoint-test").also { it.directory.mkdirs() }
 }

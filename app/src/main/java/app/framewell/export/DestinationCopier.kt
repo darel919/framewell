@@ -8,6 +8,7 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
@@ -16,6 +17,8 @@ internal class DestinationCopier(private val resolver: ContentResolver) {
         val sink = open(destination)
         try {
             sink.use { output -> writeTo(source, output) }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (failure: Throwable) {
             runCatching { discard(destination) }.onFailure { failure.addSuppressed(it) }
             throw failure

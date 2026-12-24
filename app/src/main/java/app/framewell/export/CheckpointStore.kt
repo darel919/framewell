@@ -12,11 +12,12 @@ internal data class FileRecord(val bytes: Long, val sha256: String)
 @Serializable
 internal data class ExportManifest(
     val key: String,
+    val sources: String = "",
     val chunks: Map<Int, FileRecord> = emptyMap(),
     val audio: FileRecord? = null,
 )
 
-internal class CheckpointStore(private val workspace: ExportWorkspace) {
+internal class CheckpointStore(private val workspace: ExportWorkspace, private val sources: String = "") {
     private var manifest: ExportManifest = load()
 
     fun hasChunk(index: Int): Boolean =
@@ -40,11 +41,11 @@ internal class CheckpointStore(private val workspace: ExportWorkspace) {
     private fun recordOf(file: File): FileRecord = FileRecord(file.length(), sha256Of(file))
 
     private fun load(): ExportManifest {
-        val fresh = ExportManifest(workspace.key)
+        val fresh = ExportManifest(workspace.key, sources)
         if (!workspace.manifest.isFile) return fresh
         return try {
             val stored = CoreJson.format.decodeFromString(ExportManifest.serializer(), workspace.manifest.readText())
-            if (stored.key == workspace.key) stored else fresh
+            if (stored.key == workspace.key && stored.sources == sources) stored else fresh
         } catch (corrupt: SerializationException) {
             fresh
         }

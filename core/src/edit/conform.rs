@@ -8,11 +8,22 @@ pub fn set_clip_conform(
     clip_id: &str,
     mode: ConformMode,
 ) -> Result<(), EditError> {
-    let speed = match mode {
-        ConformMode::RealTime => 1.0,
-        ConformMode::InterpretAtSequenceRate => interpreted_speed(project, clip_id)?,
+    let (track, index) = locate_clip(project, clip_id)?;
+    let clip = &project.tracks[track].clips[index];
+    let interpreting = clip.conform_mode == ConformMode::InterpretAtSequenceRate;
+    let (speed, restore) = match mode {
+        ConformMode::RealTime if interpreting => (clip.speed_before_conform.unwrap_or(1.0), None),
+        ConformMode::RealTime => (clip.speed, None),
+        ConformMode::InterpretAtSequenceRate => {
+            let restore = if interpreting {
+                clip.speed_before_conform
+            } else {
+                Some(clip.speed)
+            };
+            (interpreted_speed(project, clip_id)?, restore)
+        }
     };
-    clip::retime(project, clip_id, speed, mode)
+    clip::retime(project, clip_id, speed, mode, restore)
 }
 
 fn interpreted_speed(project: &Project, clip_id: &str) -> Result<f32, EditError> {

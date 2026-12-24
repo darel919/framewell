@@ -222,3 +222,20 @@ fn interpret_is_refused_when_the_longer_clip_would_overlap_its_neighbour() {
     );
     assert_eq!(project, before);
 }
+
+#[test]
+fn leaving_interpret_restores_the_manual_speed() {
+    let mut doubled = clip("a", 0, 1_000_000);
+    doubled.speed = 2.0;
+    let mut project = project((24, 1), media(Some((25, 1))), vec![doubled]);
+    let real_time = Command::SetClipConform {
+        clip_id: "a".into(),
+        mode: ConformMode::RealTime,
+    };
+
+    apply(&mut project, interpret("a")).expect("interpret applies");
+    apply(&mut project, real_time).expect("real time applies");
+
+    assert_eq!(clips(&project)[0].speed, 2.0);
+    assert_eq!(clips(&project)[0].duration_us, 1_000_000);
+}

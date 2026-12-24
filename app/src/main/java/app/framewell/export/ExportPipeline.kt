@@ -43,8 +43,6 @@ internal class ExportPipeline(
 
     private suspend fun export(): ExportState {
         val snapshot = verifiedSnapshot()
-        val folder = job.destination
-        if (job.copyStarted && folder != null) truncateFolder(folder)
         val project = loadProject(snapshot).also { loaded = it }
         val missing = missingOriginals(project)
         if (missing.isNotEmpty()) return waitFor(missing)
@@ -70,10 +68,6 @@ internal class ExportPipeline(
         snapshot
     }
 
-    private suspend fun truncateFolder(folder: String) = withContext(Dispatchers.IO) {
-        DestinationCopier(resolver).truncate(Uri.parse(folder))
-    }
-
     private suspend fun resolvePreset(project: Project): ExportPreset? = withContext(Dispatchers.IO) {
         val preset = ExportPresets.resolve(job.presetId)?.withVideoBitrate(job.videoBitrate) ?: return@withContext null
         val output = preset.outputFor(project) ?: return@withContext null
@@ -90,7 +84,7 @@ internal class ExportPipeline(
     private suspend fun render(plan: Plan): ExportState {
         sweepAbandonedGalleryRows()
         val progress = ExportProgress(plan.units, plan.project.durationUs)
-        val checkpoints = withContext(Dispatchers.IO) { prepareWorkspace(plan.workspace) }
+        val checkpoints = withContext(Dispatchers.IO) { prepareWorkspace(plan) }
         val gate = PressureGate(pressure, wakeLock, progress)
         val stage = RenderStage(
             context, plan.project, plan.preset, plan.workspace, checkpoints, gate, progress, report, plan.range,
@@ -152,9 +146,9 @@ internal class ExportPipeline(
     private fun ExportPreset.withVideoBitrate(bitrate: Int?): ExportPreset =
         if (bitrate == null) this else copy(videoBitrate = bitrate)
 
-    private fun prepareWorkspace(workspace: ExportWorkspace): CheckpointStore {
+    private fun prepareWorkspace(plan: Plan): CheckpointStore {
         persistJob()
-        return CheckpointStore(workspace)
+        return CheckpointStore(plan.workspace, sourceFingerprint(context, plan.project))
     }
 
     private fun persistJob(copyStarted: Boolean = job.copyStarted, mediaUri: String? = job.mediaUri) {

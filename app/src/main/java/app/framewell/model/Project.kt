@@ -141,6 +141,7 @@ data class Clip(
     val sourceInUs: Long = 0,
     val speed: Float = 1f,
     val conformMode: ConformMode = ConformMode.realTime,
+    val speedBeforeConform: Float? = null,
     val smoothRetime: Boolean = false,
     val preservePitch: Boolean = true,
     val gainDb: Float = 0f,

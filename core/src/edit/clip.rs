@@ -67,7 +67,7 @@ pub fn slip(project: &mut Project, clip_id: &str, delta_us: Us) -> Result<(), Ed
 }
 
 pub fn set_speed(project: &mut Project, clip_id: &str, speed: f32) -> Result<(), EditError> {
-    retime(project, clip_id, speed, ConformMode::RealTime)
+    retime(project, clip_id, speed, ConformMode::RealTime, None)
 }
 
 pub fn retime(
@@ -75,12 +75,14 @@ pub fn retime(
     clip_id: &str,
     speed: f32,
     conform: ConformMode,
+    speed_before_conform: Option<f32>,
 ) -> Result<(), EditError> {
     ensure_speed(speed)?;
     revise(project, clip_id, |clip| {
         clip.duration_us = scaled_duration(clip.duration_us, clip.speed, speed);
         clip.speed = speed;
         clip.conform_mode = conform;
+        clip.speed_before_conform = speed_before_conform;
         fit_fades(clip);
     })
 }
