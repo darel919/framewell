@@ -165,7 +165,9 @@ internal class ExportPipeline(
     private suspend fun loadProject(): Project = withContext(Dispatchers.IO) {
         val directory = File(job.projectDir)
         check(File(directory, "project.json").isFile) { "The project no longer exists." }
-        ProjectSession.open(directory, Project().name).use { session -> session.state.value.project }
+        val project = ProjectSession.open(directory, Project().name).use { session -> session.state.value.project }
+        val sequenceId = job.sequenceId ?: return@withContext project
+        checkNotNull(project.showing(sequenceId)) { "The exported sequence no longer exists." }
     }
 
     private suspend fun missingOriginals(project: Project): List<PendingSource> =

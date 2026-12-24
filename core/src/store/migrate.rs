@@ -4,7 +4,11 @@ use crate::model::FORMAT_VERSION;
 
 type Step = fn(Value) -> Value;
 
-const STEPS: [Step; FORMAT_VERSION as usize - 1] = [];
+const STEPS: [Step; FORMAT_VERSION as usize - 1] = [keep_shape];
+
+fn keep_shape(value: Value) -> Value {
+    value
+}
 
 pub fn migrate(value: Value, from: u32) -> Value {
     migrate_through(value, from, &STEPS)

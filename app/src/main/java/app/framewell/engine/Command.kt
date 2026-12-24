@@ -49,4 +49,10 @@ sealed interface Command {
     @Serializable @SerialName("addMarkers") data class AddMarkers(val markers: List<Marker>) : Command
     @Serializable @SerialName("updateMarker") data class UpdateMarker(val marker: Marker) : Command
     @Serializable @SerialName("removeMarker") data class RemoveMarker(val markerId: String) : Command
+    @Serializable @SerialName("addSequence")
+    data class AddSequence(val name: String, val fpsNum: Int, val fpsDen: Int, val width: Int, val height: Int) : Command
+    @Serializable @SerialName("duplicateSequence") data class DuplicateSequence(val name: String) : Command
+    @Serializable @SerialName("switchSequence") data class SwitchSequence(val sequenceId: String) : Command
+    @Serializable @SerialName("renameSequence") data class RenameSequence(val sequenceId: String, val name: String) : Command
+    @Serializable @SerialName("removeSequence") data class RemoveSequence(val sequenceId: String) : Command
 }

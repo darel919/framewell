@@ -116,4 +116,24 @@ pub enum Command {
     RemoveMarker {
         marker_id: String,
     },
+    AddSequence {
+        name: String,
+        fps_num: u32,
+        fps_den: u32,
+        width: u32,
+        height: u32,
+    },
+    DuplicateSequence {
+        name: String,
+    },
+    SwitchSequence {
+        sequence_id: String,
+    },
+    RenameSequence {
+        sequence_id: String,
+        name: String,
+    },
+    RemoveSequence {
+        sequence_id: String,
+    },
 }

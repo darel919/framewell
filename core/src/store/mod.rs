@@ -48,7 +48,10 @@ impl ProjectStore {
 
     pub fn open(dir: &Path) -> Result<(Self, Project, OpenReport), StoreError> {
         match envelope::load(&project_path(dir)) {
-            Ok(envelope) => Ok(Self::opened(dir, envelope, false)),
+            Ok(envelope) => {
+                keep_older_original(dir, &envelope)?;
+                Ok(Self::opened(dir, envelope, false))
+            }
             Err(damage) if damage.is_missing_or_corrupt() => restore(dir, damage),
             Err(error) => Err(error),
         }
@@ -97,6 +100,14 @@ fn restore(
     file::rename_if_present(&project_path(dir), &dir.join(CORRUPT_FILE))?;
     file::write_atomic(&project_path(dir), &backup.bytes)?;
     Ok(ProjectStore::opened(dir, backup, true))
+}
+
+fn keep_older_original(dir: &Path, envelope: &Envelope) -> Result<(), StoreError> {
+    if envelope.format_version >= FORMAT_VERSION {
+        return Ok(());
+    }
+    let name = format!("project.v{}.json", envelope.format_version);
+    file::write_atomic(&dir.join(name), &envelope.bytes)
 }
 
 fn project_path(dir: &Path) -> PathBuf {

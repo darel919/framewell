@@ -3,6 +3,7 @@ mod command;
 mod history;
 mod ops;
 mod rules;
+mod sequence;
 mod trim;
 
 use std::fmt;

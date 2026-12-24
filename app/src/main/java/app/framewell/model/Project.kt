@@ -2,7 +2,8 @@ package app.framewell.model
 
 import kotlinx.serialization.Serializable
 
-const val FORMAT_VERSION = 1
+const val FORMAT_VERSION = 2
+const val FIRST_SEQUENCE_ID = "sequence-main"
 
 @Serializable
 enum class MediaKind { video, audio, image }
@@ -35,6 +36,9 @@ data class Project(
     val bins: List<Bin> = emptyList(),
     val tracks: List<Track> = emptyList(),
     val markers: List<Marker> = emptyList(),
+    val sequenceId: String = FIRST_SEQUENCE_ID,
+    val sequenceName: String = "Sequence 1",
+    val sequences: List<Sequence> = emptyList(),
     val nextId: Long = 1,
 ) {
     val durationUs: Long get() = tracks.maxOfOrNull { track -> track.clips.maxOfOrNull { it.endUs } ?: 0L } ?: 0L
@@ -42,7 +46,34 @@ data class Project(
     fun mediaById(id: String?): Media? = media.firstOrNull { it.id == id }
     fun clipById(id: String?): Clip? = tracks.firstNotNullOfOrNull { track -> track.clips.firstOrNull { it.id == id } }
     fun trackOfClip(clipId: String): Track? = tracks.firstOrNull { track -> track.clips.any { it.id == clipId } }
+
+    fun showing(id: String): Project? {
+        if (id == sequenceId) return this
+        val sequence = sequences.firstOrNull { it.id == id } ?: return null
+        return copy(
+            fpsNum = sequence.fpsNum,
+            fpsDen = sequence.fpsDen,
+            width = sequence.width,
+            height = sequence.height,
+            tracks = sequence.tracks,
+            markers = sequence.markers,
+            sequenceId = sequence.id,
+            sequenceName = sequence.name,
+        )
+    }
 }
+
+@Serializable
+data class Sequence(
+    val id: String = "",
+    val name: String = "",
+    val fpsNum: Int = 30,
+    val fpsDen: Int = 1,
+    val width: Int = 1920,
+    val height: Int = 1080,
+    val tracks: List<Track> = emptyList(),
+    val markers: List<Marker> = emptyList(),
+)
 
 @Serializable
 data class Media(

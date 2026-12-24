@@ -144,6 +144,7 @@ class ExportService : Service() {
         fun start(
             context: Context,
             projectDir: File,
+            sequenceId: String,
             preset: ExportPreset,
             destination: Uri?,
             audioOnly: Boolean = false,
@@ -154,6 +155,7 @@ class ExportService : Service() {
             destination?.let { keepWriteAccess(context, it) }
             val job = PendingExport(
                 projectDir = projectDir.path,
+                sequenceId = sequenceId,
                 presetId = preset.id,
                 destination = destination?.toString(),
                 audioOnly = audioOnly,

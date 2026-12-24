@@ -1,6 +1,9 @@
 use super::EditError;
 use super::command::ClipMove;
-use super::rules::{check_media_fit, ensure_unlocked, position_of, resolve_id, validate_clip};
+use super::rules::{
+    check_media_fit, ensure_frame_format, ensure_unlocked, position_of, resolve_id, validate_clip,
+};
+use super::sequence::{self, SequenceFormat};
 use super::{Command, clip, trim};
 use crate::model::{Bin, Marker, Media, Project, Track, TrackKind};
 
@@ -63,6 +66,28 @@ fn dispatch(project: &mut Project, command: Command) -> Result<(), EditError> {
             .try_for_each(|marker| add_marker(project, marker)),
         Command::UpdateMarker { marker } => update_marker(project, marker),
         Command::RemoveMarker { marker_id } => remove_marker(project, &marker_id),
+        Command::AddSequence {
+            name,
+            fps_num,
+            fps_den,
+            width,
+            height,
+        } => sequence::add(
+            project,
+            name,
+            SequenceFormat {
+                fps_num,
+                fps_den,
+                width,
+                height,
+            },
+        ),
+        Command::DuplicateSequence { name } => sequence::duplicate(project, name),
+        Command::SwitchSequence { sequence_id } => sequence::switch(project, &sequence_id),
+        Command::RenameSequence { sequence_id, name } => {
+            sequence::rename(project, &sequence_id, name)
+        }
+        Command::RemoveSequence { sequence_id } => sequence::remove(project, &sequence_id),
     }
 }
 
@@ -74,12 +99,7 @@ fn set_settings(
     width: u32,
     height: u32,
 ) -> Result<(), EditError> {
-    if fps_num == 0 || fps_den == 0 {
-        return Err(EditError::Invalid("frame rate must be positive"));
-    }
-    if width == 0 || height == 0 {
-        return Err(EditError::Invalid("frame size must be positive"));
-    }
+    ensure_frame_format(fps_num, fps_den, width, height)?;
     project.name = name;
     project.fps_num = fps_num;
     project.fps_den = fps_den;
@@ -106,7 +126,7 @@ fn update_media(project: &mut Project, media: Media) -> Result<(), EditError> {
 }
 
 fn ensure_clips_fit(project: &Project, media: &Media) -> Result<(), EditError> {
-    for track in &project.tracks {
+    for track in project.all_tracks() {
         for clip in track
             .clips
             .iter()
@@ -121,8 +141,7 @@ fn ensure_clips_fit(project: &Project, media: &Media) -> Result<(), EditError> {
 fn remove_media(project: &mut Project, media_id: &str) -> Result<(), EditError> {
     let slot = position_of(&project.media, "media", media_id, |m| m.id.as_str())?;
     let in_use = project
-        .tracks
-        .iter()
+        .all_tracks()
         .flat_map(|t| &t.clips)
         .any(|c| c.media_id.as_deref() == Some(media_id));
     if in_use {

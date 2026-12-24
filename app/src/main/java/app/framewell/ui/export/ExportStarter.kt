@@ -100,6 +100,7 @@ private fun dispatch(
         is ExportRequest.Render -> ExportService.start(
             context,
             projectDir,
+            editor.state.value.view.sequenceId,
             request.preset,
             destination,
             request.audioOnly,

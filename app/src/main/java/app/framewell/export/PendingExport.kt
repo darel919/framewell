@@ -12,6 +12,7 @@ import kotlinx.serialization.Serializable
 internal data class PendingExport(
     val jobId: String = UUID.randomUUID().toString(),
     val projectDir: String,
+    val sequenceId: String? = null,
     val presetId: String,
     val destination: String? = null,
     val audioOnly: Boolean,

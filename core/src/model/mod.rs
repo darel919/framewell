@@ -1,16 +1,18 @@
 mod audio;
 mod clip;
 mod media;
+mod sequence;
 mod track;
 
 pub use audio::*;
 pub use clip::*;
 pub use media::*;
+pub use sequence::*;
 pub use track::*;
 
 use serde::{Deserialize, Serialize};
 
-pub const FORMAT_VERSION: u32 = 1;
+pub const FORMAT_VERSION: u32 = 2;
 
 pub type Us = i64;
 
@@ -28,6 +30,9 @@ pub struct Project {
     pub bins: Vec<Bin>,
     pub tracks: Vec<Track>,
     pub markers: Vec<Marker>,
+    pub sequence_id: String,
+    pub sequence_name: String,
+    pub sequences: Vec<Sequence>,
     pub next_id: u64,
 }
 
@@ -45,6 +50,9 @@ impl Default for Project {
             bins: Vec::new(),
             tracks: Vec::new(),
             markers: Vec::new(),
+            sequence_id: "sequence-main".into(),
+            sequence_name: "Sequence 1".into(),
+            sequences: Vec::new(),
             next_id: 1,
         }
     }
@@ -55,6 +63,12 @@ impl Project {
         let id = format!("{prefix}{}", self.next_id);
         self.next_id += 1;
         id
+    }
+
+    pub fn all_tracks(&self) -> impl Iterator<Item = &Track> {
+        self.tracks
+            .iter()
+            .chain(self.sequences.iter().flat_map(|s| &s.tracks))
     }
 
     pub fn duration_us(&self) -> Us {

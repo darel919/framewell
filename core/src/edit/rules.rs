@@ -190,3 +190,18 @@ pub fn check_media_fit(track: &Track, clip: &Clip, media: &Media) -> Result<(), 
     }
     Ok(())
 }
+
+pub fn ensure_frame_format(
+    fps_num: u32,
+    fps_den: u32,
+    width: u32,
+    height: u32,
+) -> Result<(), EditError> {
+    if fps_num == 0 || fps_den == 0 {
+        return Err(EditError::Invalid("frame rate must be positive"));
+    }
+    if width == 0 || height == 0 {
+        return Err(EditError::Invalid("frame size must be positive"));
+    }
+    Ok(())
+}

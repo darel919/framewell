@@ -70,13 +70,16 @@ impl Session {
 
     fn run(&mut self, command: Command) -> Result<(), String> {
         self.ensure_writable()?;
+        let navigation = matches!(command, Command::SwitchSequence { .. });
         let before = self.project.clone();
         apply(&mut self.project, command).map_err(|e| e.to_string())?;
         if let Err(error) = self.store.save(&self.project) {
             self.project = before;
             return Err(error.to_string());
         }
-        self.history.record(before);
+        if !navigation {
+            self.history.record(before);
+        }
         Ok(())
     }
 
