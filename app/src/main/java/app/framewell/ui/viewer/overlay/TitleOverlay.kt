@@ -75,7 +75,7 @@ private fun TitleSelection(editor: EditorViewModel, clip: Clip, picture: Rect, p
 
 private fun visibleTitle(state: EditorState, playheadUs: Long): Clip? {
     val visible = state.view.tracks
-        .filter { it.kind == TrackKind.video }
+        .filter { it.kind == TrackKind.video && !it.mute && !it.locked }
         .flatMap { track -> track.clips.filter { isTitleAt(it, playheadUs) } }
     return visible.firstOrNull { it.id == state.selectedClipId } ?: visible.lastOrNull()
 }
