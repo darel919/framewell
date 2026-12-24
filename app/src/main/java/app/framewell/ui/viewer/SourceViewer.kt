@@ -17,6 +17,7 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.rememberUpdatedState
@@ -64,10 +65,18 @@ class SourceMarksViewModel : ViewModel() {
 }
 
 @Composable
-fun SourceViewer(editor: EditorViewModel, mediaId: String?, modifier: Modifier = Modifier) {
+fun SourceViewer(
+    editor: EditorViewModel,
+    mediaId: String?,
+    modifier: Modifier = Modifier,
+    programPlaying: Boolean = false,
+    onPlay: () -> Unit = {},
+) {
     val state by editor.state.collectAsStateWithLifecycle()
     val media = state.view.mediaById(mediaId)
     val playback = rememberSourcePlayback(playbackUri(media))
+    LaunchedEffect(programPlaying) { if (programPlaying) playback.player.pause() }
+    LaunchedEffect(playback.playing) { if (playback.playing) onPlay() }
     val marksStore = viewModel<SourceMarksViewModel>()
     if (media == null) {
         Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

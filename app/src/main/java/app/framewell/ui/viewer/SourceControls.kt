@@ -1,6 +1,7 @@
 package app.framewell.ui.viewer
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -31,6 +32,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.framewell.R
 
+private val HEADER_RANGE_MIN_WIDTH = 520.dp
+
 @Composable
 internal fun SourceHeader(name: String, marks: SourceMarks, durationUs: Long, frameRate: Float) {
     val range = stringResource(
@@ -39,8 +42,14 @@ internal fun SourceHeader(name: String, marks: SourceMarks, durationUs: Long, fr
         formatTimecode(marks.outOr(durationUs), frameRate),
     )
     val length = formatTimecode(marks.lengthUs(durationUs).coerceAtLeast(0L), frameRate)
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+        SourceHeaderRow(name, range.takeIf { maxWidth >= HEADER_RANGE_MIN_WIDTH }, length)
+    }
+}
+
+@Composable
+private fun SourceHeaderRow(name: String, range: String?, length: String) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -51,7 +60,7 @@ internal fun SourceHeader(name: String, marks: SourceMarks, durationUs: Long, fr
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
-        TimeText(range)
+        range?.let { TimeText(it) }
         TimeText(stringResource(R.string.source_duration, length))
     }
 }

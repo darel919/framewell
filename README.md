@@ -26,7 +26,7 @@ Track order is bottom to top: the first video track is the lowest layer.
 
 The timeline stays on screen in both orientations. A project shows two panes at most: the editor and one side panel for Media, Inspector, Keyframes, Color, Audio, Captions or Effects. Below 600 dp wide, the panel replaces the viewer and the timeline stays. There is no bottom bar. Hold the round button at the bottom right, drag sideways to Edit, Color, Audio, Captions or Effects, and release.
 
-The viewer has a Program Monitor for the timeline and a Source Monitor for media, with In and Out marks. Theatre mode shows the Program Monitor full screen. Video tracks can be locked or hidden; audio tracks can be locked, soloed or disabled. A video file with sound lands as linked video and audio clips that can be unlinked. Keyframes have one row per property with a stopwatch, a draggable lane and an easing graph. Clips on video tracks take fade in and fade out transitions.
+On wide screens the Source Monitor (media, with In and Out marks) sits left of the Program Monitor (timeline); narrower screens switch between them. Theatre mode shows the Program Monitor full screen. Video tracks can be locked or hidden; audio tracks can be locked, soloed or disabled. A video file with sound lands as linked video and audio clips that can be unlinked. Keyframes have one row per property with a stopwatch, a draggable lane and an easing graph. Clips on video tracks take fade in and fade out transitions.
 
 Themes: follow system, light and OLED dark. The screen stays on during playback and export, and for 10 minutes after the last touch; then the system timeout applies.
 
