@@ -4,7 +4,11 @@ import app.framewell.engine.Interchange
 import app.framewell.export.ExportPreset
 
 sealed interface ExportRequest {
-    data class Render(val preset: ExportPreset, val audioOnly: Boolean) : ExportRequest
+    data class Render(
+        val preset: ExportPreset,
+        val audioOnly: Boolean,
+        val videoBitrate: Int = preset.videoBitrate,
+    ) : ExportRequest
 
     data class Timeline(val format: Interchange) : ExportRequest
 }

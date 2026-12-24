@@ -2,6 +2,7 @@ package app.framewell.render.visual
 
 import androidx.media3.common.util.GlProgram
 import app.framewell.model.ChromaKey
+import app.framewell.model.FilmGrain
 import app.framewell.model.Transition
 import app.framewell.model.TransitionKind
 import app.framewell.render.OutputFormat
@@ -10,6 +11,9 @@ private const val MIN_SCALE = 1e-4f
 private const val DISABLED = 0f
 private const val ENABLED = 1f
 private const val NO_TRANSITION = 0f
+private const val GRAIN_AMPLITUDE = 0.12f
+private const val GRAIN_REFERENCE_HEIGHT = 1080f
+private const val MIN_GRAIN_SIZE = 0.01f
 
 internal fun GlProgram.bindGeometry(values: FloatArray, inputWidth: Int, inputHeight: Int, output: OutputFormat) {
     setFloatsUniform("uInputSize", floatArrayOf(inputWidth.toFloat(), inputHeight.toFloat()))
@@ -46,8 +50,21 @@ internal fun GlProgram.bindGrade(grade: GradeSettings) {
     setFloatUniform("uHue", grade.hueRadians)
     setFloatUniform("uLightness", grade.lightness)
     setFloatUniform("uCurveEnabled", if (grade.curve == null) DISABLED else ENABLED)
-    setFloatUniform("uLutEnabled", if (grade.lut == null) DISABLED else ENABLED)
+    setFloatUniform("uLutMix", if (grade.lut == null) DISABLED else grade.lutIntensity)
     setFloatUniform("uLutSize", (grade.lut?.size ?: 1).toFloat())
+}
+
+internal fun GlProgram.bindGrain(grain: FilmGrain?, presentationTimeUs: Long, output: OutputFormat) {
+    setFloatUniform("uGrainStrength", if (grain == null) DISABLED else grain.amount.coerceIn(0f, 1f) * GRAIN_AMPLITUDE)
+    if (grain == null) return
+    val pixelsPerTexel = grain.size.coerceAtLeast(MIN_GRAIN_SIZE) * output.height / GRAIN_REFERENCE_HEIGHT
+    setFloatUniform("uGrainPixelsPerTexel", pixelsPerTexel)
+    setFloatUniform("uGrainChroma", grain.chroma.coerceIn(0f, 1f))
+    val layers = GrainFrame.layers(presentationTimeUs)
+    val size = GrainFrame.FIELDS_PER_LAYER
+    setFloatsUniform("uGrainRed", layers.copyOfRange(0, size))
+    setFloatsUniform("uGrainGreen", layers.copyOfRange(size, 2 * size))
+    setFloatsUniform("uGrainBlue", layers.copyOfRange(2 * size, 3 * size))
 }
 
 internal fun GlProgram.bindTransition(transition: Transition?, clipTimeUs: Long) {

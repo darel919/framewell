@@ -1,6 +1,8 @@
 use crate::audio::ducking_gain;
+use crate::base64;
 use crate::model::{Ducking, Keyframe};
 use crate::pressure::{PressureInput, PressureMonitor};
+use crate::render::grain::{self, GrainAtlas};
 use crate::render::{curve_lut, keyframe_value, parse_cube};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -41,6 +43,7 @@ enum Call {
     Pressure {
         input: PressureInput,
     },
+    GrainAtlas,
 }
 
 pub fn call(request: &str) -> Result<Value, String> {
@@ -75,6 +78,15 @@ pub fn call(request: &str) -> Result<Value, String> {
             Call::Pressure { input } => {
                 let mut monitor = PRESSURE.lock().unwrap_or_else(PoisonError::into_inner);
                 json!(monitor.update(input))
+            }
+            Call::GrainAtlas => {
+                let atlas = GrainAtlas::generate();
+                json!({
+                    "tile": grain::TILE,
+                    "levels": grain::LEVELS,
+                    "channels": grain::CHANNELS,
+                    "data": base64::encode(atlas.bytes()),
+                })
             }
         },
     )

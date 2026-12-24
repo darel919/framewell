@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="editor_export_detail">Open the export screen</string>
+    <string name="editor_hide_panel">Hide panel</string>
+    <string name="editor_menu_name">Workspace menu</string>
+    <string name="workspace_effects">Effects</string>
+</resources>

@@ -2,14 +2,16 @@ package app.framewell.export
 
 import android.os.SystemClock
 
-internal class ExportProgress(private val units: Int) {
+internal class ExportProgress(private val units: Int, private val durationUs: Long) {
     private var completed = 0
     private var unitFraction = 0f
+    private var playheadUs = 0L
     private var accumulatedMillis = 0L
     private var resumedAt: Long? = SystemClock.elapsedRealtime()
 
-    fun advance(fraction: Float) {
+    fun advance(fraction: Float, playheadUs: Long) {
         unitFraction = fraction
+        this.playheadUs = playheadUs
     }
 
     fun completeUnit() {
@@ -29,7 +31,13 @@ internal class ExportProgress(private val units: Int) {
 
     fun snapshot(note: String): ExportState.Running {
         val fraction = ((completed + unitFraction) / units).coerceIn(0f, 1f)
-        return ExportState.Running(progress = fraction, etaSeconds = etaSeconds(fraction), note = note)
+        return ExportState.Running(
+            progress = fraction,
+            etaSeconds = etaSeconds(fraction),
+            note = note,
+            playheadUs = playheadUs,
+            durationUs = durationUs,
+        )
     }
 
     private fun etaSeconds(fraction: Float): Long? {

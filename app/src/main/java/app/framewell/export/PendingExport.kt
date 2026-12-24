@@ -14,6 +14,7 @@ internal data class PendingExport(
     val destination: String,
     val audioOnly: Boolean,
     val workspaceKey: String? = null,
+    val videoBitrate: Int? = null,
 )
 
 internal class PendingExportStore(context: Context) {

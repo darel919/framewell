@@ -95,6 +95,8 @@ private fun SourceScrubber(playback: SourcePlayback) {
         Text(
             text = formatClock(playback.positionUs),
             style = MaterialTheme.typography.labelLarge,
+            maxLines = 1,
+            softWrap = false,
             modifier = Modifier.padding(horizontal = 8.dp),
         )
         Slider(
@@ -126,6 +128,8 @@ private fun SourceControls(
         Text(
             text = stringResource(R.string.viewer_marks_range, formatClock(marks.inUs ?: 0L), formatClock(marks.outUs ?: durationUs)),
             style = MaterialTheme.typography.labelMedium,
+            maxLines = 1,
+            softWrap = false,
             modifier = Modifier.weight(1f),
         )
         TextButton(onClick = onInsert) { Text(stringResource(R.string.viewer_insert)) }

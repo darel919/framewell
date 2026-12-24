@@ -68,11 +68,6 @@ fun rememberExportStarter(editor: EditorViewModel, projectDir: File, projectName
     return ExportStarter(presets = presets, defaultPreset = presets.orEmpty().defaultPreset(), start = start)
 }
 
-fun ExportStarter.quickExport(): (() -> Unit)? {
-    val preset = defaultPreset ?: return null
-    return { start(ExportRequest.Render(preset, audioOnly = false)) }
-}
-
 private fun List<ExportPreset>.defaultPreset(): ExportPreset? =
     firstOrNull { !it.hdr && it.videoMime == MediaFormat.MIMETYPE_VIDEO_AVC && it.height == DEFAULT_HEIGHT && it.fps == DEFAULT_FPS }
         ?: firstOrNull()
@@ -88,7 +83,14 @@ private fun needsNotificationPermission(context: Context): Boolean =
 
 private fun dispatch(context: Context, editor: EditorViewModel, projectDir: File, request: ExportRequest, destination: Uri) {
     when (request) {
-        is ExportRequest.Render -> ExportService.start(context, projectDir, request.preset, destination, request.audioOnly)
+        is ExportRequest.Render -> ExportService.start(
+            context,
+            projectDir,
+            request.preset,
+            destination,
+            request.audioOnly,
+            request.videoBitrate,
+        )
         is ExportRequest.Timeline -> editor.exportInterchange(request.format, destination)
     }
 }

@@ -3,7 +3,6 @@ package app.framewell.export
 import android.content.Context
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.Clock
-import androidx.media3.effect.FrameDropEffect
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.DefaultAssetLoaderFactory
 import androidx.media3.transformer.DefaultDecoderFactory
@@ -19,19 +18,14 @@ internal fun buildTransformer(context: Context, preset: ExportPreset): Transform
     .setAssetLoaderFactory(assetLoaderFactory(context))
     .build()
 
-internal fun Composition.withExportSettings(preset: ExportPreset, capFrameRate: Boolean): Composition = Composition.Builder(sequences)
-    .setEffects(if (capFrameRate) effectsCappedAt(preset.fps) else effects)
+internal fun Composition.withExportSettings(preset: ExportPreset): Composition = Composition.Builder(sequences)
+    .setEffects(Effects(effects.audioProcessors, effects.videoEffects + ExportPreviewEffect))
     .setVideoCompositorSettings(videoCompositorSettings)
     .setTransmuxAudio(transmuxAudio)
     .setTransmuxVideo(transmuxVideo)
     .experimentalSetRetainHdrFromUltraHdrImage(retainHdrFromUltraHdrImage)
     .setHdrMode(hdrModeFor(preset))
     .build()
-
-private fun Composition.effectsCappedAt(fps: Int): Effects = Effects(
-    effects.audioProcessors,
-    effects.videoEffects + FrameDropEffect.createDefaultFrameDropEffect(fps.toFloat()),
-)
 
 private fun hdrModeFor(preset: ExportPreset): Int =
     if (preset.hdr) Composition.HDR_MODE_KEEP_HDR else Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL

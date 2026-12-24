@@ -1,4 +1,5 @@
 mod curve;
+pub mod grain;
 mod keyframe;
 mod lut;
 mod split;

@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import app.framewell.R
 import app.framewell.editor.EditorViewModel
 import app.framewell.model.Clip
+import app.framewell.ui.controls.ValueSlider
 import app.framewell.ui.feedback.launchReporting
 import java.io.File
 
@@ -50,6 +51,11 @@ fun LutSection(clip: Clip, directory: File?, editor: EditorViewModel) {
                 TextButton(onClick = { editor.editClip(clip.id) { it.copy(lutPath = null) } }) {
                     Text(stringResource(R.string.lut_remove))
                 }
+            }
+        }
+        if (clip.lutPath != null) {
+            ValueSlider(stringResource(R.string.lut_intensity), clip.lutIntensity, 0f..1f) { value ->
+                editor.editClip(clip.id) { it.copy(lutIntensity = value) }
             }
         }
     }

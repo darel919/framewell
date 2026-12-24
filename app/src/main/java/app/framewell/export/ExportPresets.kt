@@ -27,6 +27,7 @@ object ExportPresets {
             fps = fps,
             videoMime = codec.mime,
             videoBitrate = bitrate(resolution, fps, codec, hdr),
+            videoBitrateRange = resolution.bitrateRange,
             hdr = hdr,
         )
     }
@@ -59,9 +60,10 @@ object ExportPresets {
         val width: Int,
         val height: Int,
         val baseBitrate: Int,
+        val bitrateRange: IntRange,
     ) {
-        HD720("720p", "720p", 1280, 720, 6_000_000),
-        HD1080("1080p", "1080p", 1920, 1080, 12_000_000),
-        UHD("4k", "4K", 3840, 2160, 40_000_000),
+        HD720("720p", "720p", 1280, 720, 6_000_000, 1_000_000..15_000_000),
+        HD1080("1080p", "1080p", 1920, 1080, 12_000_000, 2_000_000..30_000_000),
+        UHD("4k", "4K", 3840, 2160, 40_000_000, 8_000_000..80_000_000),
     }
 }

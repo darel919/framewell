@@ -10,7 +10,7 @@ internal data class OutputFormat(val width: Int, val height: Int, val frameRate:
             return OutputFormat(
                 width = evenAtLeastTwo(project.width * scale),
                 height = evenAtLeastTwo(project.height * scale),
-                frameRate = Math.round(project.frameRate).coerceAtLeast(1),
+                frameRate = options.exportFrameRate ?: Math.round(project.frameRate).coerceAtLeast(1),
             )
         }
 

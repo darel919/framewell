@@ -26,20 +26,20 @@ import androidx.compose.ui.unit.dp
 import app.framewell.R
 import app.framewell.editor.EditorState
 import app.framewell.ui.controls.IconActionButton
-
-private const val COMPACT_WIDTH_DP = 600
+import app.framewell.ui.viewer.PreviewViewModel
 
 @Composable
 fun EditorTopBar(
     state: EditorState,
+    preview: PreviewViewModel,
     onClose: () -> Unit,
     onUndo: () -> Unit,
     onRedo: () -> Unit,
-    onQuickExport: (() -> Unit)?,
+    onExport: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
     TopAppBar(
-        title = { ProjectTitle(state.view.name, state.view.frameRate) },
+        title = { ProjectTitle(state.view.name, state.view.frameRate, preview) },
         navigationIcon = {
             IconActionButton(
                 icon = Icons.AutoMirrored.Filled.ArrowBack,
@@ -50,7 +50,7 @@ fun EditorTopBar(
         },
         actions = {
             HistoryButtons(state, onUndo, onRedo)
-            QuickExportButton(onQuickExport)
+            ExportButton(onExport)
             IconActionButton(
                 icon = Icons.Filled.Settings,
                 name = stringResource(R.string.settings_title),
@@ -80,38 +80,30 @@ private fun HistoryButtons(state: EditorState, onUndo: () -> Unit, onRedo: () ->
 }
 
 @Composable
-private fun ProjectTitle(name: String, frameRate: Float) {
+private fun ProjectTitle(name: String, frameRate: Float, preview: PreviewViewModel) {
     Column {
         Text(name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(
-            stringResource(R.string.top_bar_fps, frameRateLabel(frameRate)),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        FrameRateReadout(timelineFps = frameRate, preview = preview)
     }
 }
 
 @Composable
-private fun QuickExportButton(onClick: (() -> Unit)?) {
+private fun ExportButton(onClick: () -> Unit) {
     if (LocalConfiguration.current.screenWidthDp < COMPACT_WIDTH_DP) {
         IconActionButton(
             icon = Icons.Filled.FileUpload,
-            name = stringResource(R.string.quick_export),
-            detail = stringResource(R.string.quick_export_detail),
-            onClick = { onClick?.invoke() },
-            enabled = onClick != null,
+            name = stringResource(R.string.workspace_export),
+            detail = stringResource(R.string.editor_export_detail),
+            onClick = onClick,
         )
-        return
-    }
-    FilledTonalButton(
-        onClick = { onClick?.invoke() },
-        enabled = onClick != null,
-        modifier = Modifier.padding(end = 4.dp),
-    ) {
-        Icon(Icons.Filled.FileUpload, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
-        Spacer(Modifier.width(ButtonDefaults.IconSpacing))
-        Text(stringResource(R.string.quick_export))
+    } else {
+        FilledTonalButton(
+            onClick = onClick,
+            modifier = Modifier.padding(end = 4.dp),
+        ) {
+            Icon(Icons.Filled.FileUpload, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+            Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+            Text(stringResource(R.string.workspace_export))
+        }
     }
 }
-
-private fun frameRateLabel(fps: Float): String = if (fps % 1f == 0f) fps.toInt().toString() else "%.2f".format(fps)

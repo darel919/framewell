@@ -1,4 +1,5 @@
 pub mod audio;
+pub mod base64;
 pub mod edit;
 pub mod interchange;
 pub mod jni_api;

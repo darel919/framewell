@@ -10,10 +10,16 @@ internal class GradeSettings(
     val hueRadians: Float,
     val lightness: Float,
     val lut: CubeLut?,
+    val lutIntensity: Float,
     val curve: CurveTable?,
 ) {
     companion object {
-        fun from(color: ColorGrade, lut: CubeLut?, curve: CurveTable?): GradeSettings = GradeSettings(
+        fun from(
+            color: ColorGrade,
+            lut: CubeLut?,
+            lutIntensity: Float,
+            curve: CurveTable?,
+        ): GradeSettings = GradeSettings(
             lift = channels(color.lift, "lift"),
             gamma = channels(color.gamma, "gamma"),
             gain = channels(color.gain, "gain"),
@@ -21,10 +27,11 @@ internal class GradeSettings(
             hueRadians = Math.toRadians(color.hueDegrees.toDouble()).toFloat(),
             lightness = color.lightness,
             lut = lut,
+            lutIntensity = lutIntensity.coerceIn(0f, 1f),
             curve = curve,
         )
 
-        fun identity(): GradeSettings = from(ColorGrade(), lut = null, curve = null)
+        fun identity(): GradeSettings = from(ColorGrade(), lut = null, lutIntensity = 1f, curve = null)
 
         private fun channels(values: List<Float>, name: String): FloatArray {
             require(values.size == 3) { "Grade $name needs three channels" }

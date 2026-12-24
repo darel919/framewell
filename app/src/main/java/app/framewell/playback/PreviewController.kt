@@ -141,6 +141,7 @@ class PreviewController(context: Context) {
     }
 
     private fun replaceEngine(next: PreviewEngine) {
+        bufferingSinceMs = null
         engine.release()
         engine = next
         attach(next.player)

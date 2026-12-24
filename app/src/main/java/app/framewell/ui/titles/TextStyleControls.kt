@@ -1,6 +1,13 @@
 package app.framewell.ui.titles
 
 import androidx.annotation.StringRes
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -9,13 +16,25 @@ import app.framewell.R
 import app.framewell.model.TextStyle
 import app.framewell.ui.controls.ChoiceChips
 import app.framewell.ui.controls.SwitchRow
-import app.framewell.ui.controls.ValueSlider
+
+private val horizontalNudge = NudgeAxis(
+    textPositionRange, step = 0.01f, digits = 2,
+    decrease = Icons.Filled.KeyboardArrowLeft, increase = Icons.Filled.KeyboardArrowRight,
+)
+private val verticalNudge = NudgeAxis(
+    textPositionRange, step = 0.01f, digits = 2,
+    decrease = Icons.Filled.KeyboardArrowDown, increase = Icons.Filled.KeyboardArrowUp,
+)
+private val sizeNudge = NudgeAxis(
+    textSizeRange, step = 1f, digits = 0,
+    decrease = Icons.Filled.Remove, increase = Icons.Filled.Add,
+)
 
 @Composable
 fun TextStyleControls(style: TextStyle, onChange: (TextStyle) -> Unit) {
-    ValueSlider(stringResource(R.string.text_size_label), style.size, 8f..200f) { v -> onChange(style.copy(size = v)) }
-    ValueSlider(stringResource(R.string.text_position_x_label), style.x, -1f..1f) { v -> onChange(style.copy(x = v)) }
-    ValueSlider(stringResource(R.string.text_position_y_label), style.y, -1f..1f) { v -> onChange(style.copy(y = v)) }
+    NudgeRow(stringResource(R.string.text_position_x_label), style.x, horizontalNudge) { v -> onChange(style.copy(x = v)) }
+    NudgeRow(stringResource(R.string.text_position_y_label), style.y, verticalNudge) { v -> onChange(style.copy(y = v)) }
+    NudgeRow(stringResource(R.string.text_size_label), style.size, sizeNudge) { v -> onChange(style.copy(size = v)) }
     SwitchRow(stringResource(R.string.text_bold), style.bold) { v -> onChange(style.copy(bold = v)) }
     Text(stringResource(R.string.text_color_label), style = MaterialTheme.typography.labelLarge)
     ChoiceChips(

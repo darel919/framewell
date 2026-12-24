@@ -13,23 +13,33 @@ internal class StageSettings(private val context: RenderContext, private val ass
             timing = StageTiming(context.window.startUs, clip.startUs, activeSpan = null),
             chromaKey = if (disabled) null else checkedKey(clip.chromaKey),
             grade = if (disabled) GradeSettings.identity() else grade(clip),
+            grain = if (disabled) null else clip.filmGrain,
             transition = if (disabled) null else clip.transitionIn,
             output = context.output,
+            adjustment = false,
         )
     }
 
     fun adjustment(clip: Clip): VisualSettings = VisualSettings(
-        motion = Motion(Transform(), emptyMap()),
+        motion = opacityMotion(clip),
         timing = StageTiming(context.window.startUs, clip.startUs, TimeSpan(clip.startUs, clip.endUs)),
         chromaKey = null,
         grade = grade(clip),
+        grain = clip.filmGrain,
         transition = null,
         output = context.output,
+        adjustment = true,
+    )
+
+    private fun opacityMotion(clip: Clip): Motion = Motion(
+        Transform(opacity = clip.transform.opacity),
+        clip.keyframes.filterKeys { it == Animatable.OPACITY.key },
     )
 
     private fun grade(clip: Clip): GradeSettings = GradeSettings.from(
         color = clip.color,
         lut = assets.lut(clip.lutPath),
+        lutIntensity = clip.lutIntensity,
         curve = assets.curve(clip.color.curve),
     )
 

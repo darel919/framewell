@@ -8,5 +8,6 @@ data class ExportPreset(
     val fps: Int,
     val videoMime: String,
     val videoBitrate: Int,
+    val videoBitrateRange: IntRange,
     val hdr: Boolean = false,
 )

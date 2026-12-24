@@ -9,5 +9,6 @@ data class RenderOptions(
     val includeAudio: Boolean = true,
     val includeVideo: Boolean = true,
     val previewFps: Int? = null,
+    val exportFrameRate: Int? = null,
     val awaitDucking: Boolean = true,
 )

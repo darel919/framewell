@@ -2,14 +2,17 @@ package app.framewell.ui.viewer
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -24,37 +27,48 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.framewell.R
 import app.framewell.editor.EditorViewModel
+import app.framewell.ui.viewer.overlay.TitleOverlay
 
 @Composable
 fun ViewerPanel(editor: EditorViewModel, preview: PreviewViewModel, modifier: Modifier = Modifier) {
     val state by editor.state.collectAsStateWithLifecycle()
     val playhead by preview.positionUs.collectAsStateWithLifecycle()
-    val realtime by preview.realtimeFps.collectAsStateWithLifecycle()
-    val playing by preview.playing.collectAsStateWithLifecycle()
     val dropping by preview.droppingFrames.collectAsStateWithLifecycle()
     val simplified by preview.simplified.collectAsStateWithLifecycle()
     val player by preview.activePlayer.collectAsStateWithLifecycle()
     LaunchedEffect(editor) { preview.bind(editor) }
     val project = state.view
     Column(modifier = modifier.fillMaxSize()) {
-        ViewerStatusBar(timelineFps = project.frameRate, realtimeFps = realtime.takeIf { playing })
-        if (simplified) SimplifiedNotice()
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            PlayerSurface(player = player, modifier = Modifier.fillMaxSize())
+            PlayerSurface(
+                player = player,
+                modifier = Modifier.align(Alignment.Center).aspectRatio(aspectRatioOf(project.width, project.height)),
+            )
+            TitleOverlay(editor = editor, preview = preview, modifier = Modifier.fillMaxSize())
+            if (simplified) SimplifiedNotice(Modifier.align(Alignment.TopStart).padding(8.dp))
             if (dropping) DroppingFramesDot(Modifier.align(Alignment.TopEnd).padding(12.dp))
         }
         ViewerTransport(preview = preview, timecode = formatTimecode(playhead, project.frameRate))
     }
 }
 
+private fun aspectRatioOf(width: Int, height: Int): Float =
+    width.coerceAtLeast(1).toFloat() / height.coerceAtLeast(1)
+
 @Composable
-private fun SimplifiedNotice() {
-    Text(
-        text = stringResource(R.string.viewer_simplified_preview),
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.error,
-        modifier = Modifier.padding(horizontal = 12.dp).semantics { liveRegion = LiveRegionMode.Polite },
-    )
+private fun SimplifiedNotice(modifier: Modifier) {
+    Surface(
+        modifier = modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        shape = RoundedCornerShape(6.dp),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+    ) {
+        Text(
+            text = stringResource(R.string.viewer_simplified_preview),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+        )
+    }
 }
 
 @Composable

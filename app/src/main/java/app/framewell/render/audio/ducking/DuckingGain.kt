@@ -12,7 +12,7 @@ internal class DuckingGain(
     private val awaitCurve: Boolean,
 ) {
     fun apply(samples: FloatArray, frameCount: Int, firstFrame: Long, sampleRate: Int) {
-        if (!awaitCurve && !curve.isDone) return
+        if (!awaitCurve && (!curve.isDone || curve.isCompletedExceptionally)) return
         val gains = curve.join()
         for (frame in 0 until frameCount) {
             val timeUs = originUs + (firstFrame + frame) * MICROS_PER_SECOND / sampleRate

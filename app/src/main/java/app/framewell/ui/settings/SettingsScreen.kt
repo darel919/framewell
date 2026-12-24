@@ -41,6 +41,7 @@ fun SettingsScreen(editor: EditorViewModel, onBack: () -> Unit, modifier: Modifi
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            item { ThemeSection() }
             item { BenchmarkSection(editor) }
             item { StorageSection(editor) }
             item { UpdateSection(editor) }

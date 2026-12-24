@@ -23,8 +23,6 @@
     <string name="undo_detail">Undo the last edit</string>
     <string name="redo_name">Redo</string>
     <string name="redo_detail">Redo the last undone edit</string>
-    <string name="quick_export">Quick export</string>
-    <string name="top_bar_fps">%1$s fps</string>
     <string name="workspace_edit">Edit</string>
     <string name="workspace_color">Color</string>
     <string name="workspace_audio">Audio</string>
@@ -37,7 +35,6 @@
     <string name="tab_media">Media</string>
     <string name="tab_source">Source</string>
     <string name="tab_viewer">Viewer</string>
-    <string name="tab_timeline">Timeline</string>
     <string name="tab_inspector">Inspector</string>
     <string name="tab_keyframes">Keyframes</string>
     <string name="inspector_empty">Select a clip to edit it.</string>
@@ -160,30 +157,6 @@
     <string name="caption_duration_label">Duration (s)</string>
     <string name="caption_start_error">Enter 0 or more seconds.</string>
     <string name="caption_duration_error">Enter more than 0 seconds.</string>
-    <string name="export_audio_only">Audio only</string>
-    <string name="export_start">Export</string>
-    <string name="export_presets_title">Video presets</string>
-    <string name="export_no_presets">No video encoders are available on this device.</string>
-    <string name="export_timeline_title">Timeline interchange</string>
-    <string name="export_format_edl">EDL</string>
-    <string name="export_format_otio">OTIO</string>
-    <string name="export_format_fcpxml">FCPXML</string>
-    <string name="export_cancel">Cancel export</string>
-    <string name="export_open">Open file</string>
-    <string name="export_running_title">Exporting</string>
-    <string name="export_progress_percent">%1$d%%</string>
-    <string name="export_progress_eta">%1$s · %2$s left</string>
-    <string name="export_paused_title">Export paused</string>
-    <string name="export_blocked_title">Export blocked</string>
-    <string name="export_blocked_hint">Relink the missing media in the media pool, then export again.</string>
-    <plurals name="export_missing_files">
-        <item quantity="one">%1$d file is missing</item>
-        <item quantity="other">%1$d files are missing</item>
-    </plurals>
-    <string name="export_failed_title">Export failed</string>
-    <string name="export_done_title">Export saved</string>
-    <string name="export_busy_title">Export already running</string>
-    <string name="export_busy_detail">Wait for the current export to finish or cancel it before starting another.</string>
     <string name="pressure_measuring">Measuring device pressure…</string>
     <string name="pressure_nominal">Device pressure: normal</string>
     <string name="pressure_warn">Device pressure: elevated</string>
@@ -252,7 +225,6 @@
     <string name="logs_export">Export logs</string>
     <string name="logs_saved">Logs saved.</string>
     <string name="logs_export_failed">Logs could not be exported</string>
-    <string name="quick_export_detail">Export with the last used preset</string>
     <string name="toolbar_more">More actions</string>
     <string name="viewer_mute">Mute preview</string>
 </resources>

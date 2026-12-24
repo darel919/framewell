@@ -22,40 +22,44 @@ The APK is arm64 only and needs Android 12 (API 31) or newer. A release build is
 
 Track order is bottom to top: the first video track is the lowest layer.
 
-## Screen sizes
+## Screen layout
 
-Layout follows width and height in dp, so it does not depend on pixel density.
+The timeline stays on screen in both orientations. A project shows two panes at most: the editor and one side panel for Media, Inspector, Keyframes, Color, Audio, Captions or Effects. Below 600 dp wide, the panel replaces the viewer and the timeline stays. There is no bottom bar. Hold the round button at the bottom right, drag sideways to Edit, Color, Audio, Captions or Effects, and release.
 
-- At least 1280 dp wide: source and program viewers sit side by side.
-- 840 to 1279 dp wide: they share one pane with tabs.
-- Narrower than 840 dp, shorter than 520 dp of editor space, or portrait: one panel at a time.
+Themes: follow system, light and OLED dark. The screen stays on while Framewell is open.
 
-Toolbars show only as many actions as fit, with a lower cap on small screens. The rest are under "More actions".
+## Export
+
+Every export counts the frames in the finished video and saves nothing if one is missing. You can set the video bitrate and watch the frames as they render.
+
+## Film grain
+
+Grain is built from a random-disc (Boolean) model of film emulsion, after Newson, Delon and Galerne (https://www.ipol.im/pub/art/2017/192/article_lr.pdf), generated in the Rust core and redrawn on every frame. It is strongest in the midtones and fades out toward black, white and pure colours. It works on media clips and adjustment layers.
 
 ## Tested
 
 On a Huawei MatePad Mini (MLR-W09, Android 12, 2560x1600), with a debug build:
 
-- Import, insert, split, moving a clip between tracks, titles and single-layer preview at 30 fps.
-- H.264 1080p 30 fps export with every frame of a single-layer timeline, and a two-layer composite.
-- `.cube` LUT grading in preview, audio-only export, EDL, OTIO and FCPXML export, and the device benchmark.
+- Import, insert, split, moving a clip between tracks, preview at 30 fps, both themes, portrait and landscape.
+- Frame-exact H.264 1080p exports at 30 and 60 fps, including layered timelines. Burnt-in frame numbers matched the source.
+- Film grain, LUT and LUT intensity, adjustment layer opacity, keyframed opacity, caption drag and corner resize.
+- Audio-only export, EDL, OTIO and FCPXML export, and the device benchmark.
 
-On an Android 12 arm64 emulator: proxies, damaged-file and moved-source handling, audio effects, recovery after a force stop or a damaged project file, three screen sizes, and the minified release build.
+On an Android 12 arm64 emulator, before the layout redesign: proxies, damaged-file and moved-source handling, audio effects, recovery after a force stop, and the minified release build.
 
 ## Not tested
 
 - The release build on the MatePad.
-- A two hour session, 4K media, USB card readers and microphone recording.
+- A two hour session, 4K or HDR export, USB card readers and microphone recording.
 - Curve grading and ducking on a device.
 - Opening the exported timeline files in other editors.
 
 ## Known gaps
 
-- With two or more video or image layers, preview uses a simpler engine that shows the top layer at each moment, on HiSilicon devices from the start and elsewhere after a failure or stall. The viewer says so, and export composites every layer.
-- A layered export can end a frame or two before the timeline does.
+- On HiSilicon devices, preview of two or more video layers shows only the top layer at each moment. The viewer says so. Export composites every layer.
+- A clip imported from a file whose audio is longer than its video holds the last frame for the difference.
 - Blend modes have no effect.
-- Slow motion blends frames. It does not do motion-compensated interpolation, which the PRD requires (TL-7).
-- Adjustment layers can be inexact in stacked timelines.
+- Slow motion blends frames. It does not do motion-compensated interpolation (PRD TL-7).
 - No automatic captions, background removal, tracking or stabilisation.
 - Scopes and waveforms read the ungraded source frame.
 - A blocked export does not resume by itself.

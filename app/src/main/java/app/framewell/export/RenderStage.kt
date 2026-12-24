@@ -16,6 +16,7 @@ internal class RenderStage(
     private val report: (ExportState) -> Unit,
 ) {
     private val renderer = TimelineRenderer(context, project, preset, buildTransformer(context, preset))
+    private val durationUs = project.durationUs
 
     suspend fun renderVideo(spans: List<ChunkSpan>) {
         for (span in spans) {
@@ -29,7 +30,9 @@ internal class RenderStage(
     suspend fun renderAudio() {
         if (!withContext(Dispatchers.IO) { checkpoints.hasAudio() }) {
             gate.awaitClear(report)
-            renderer.renderAudio(workspace.audio) { fraction -> tick(fraction, "Mixing audio") }
+            renderer.renderAudio(workspace.audio) { fraction ->
+                tick(fraction, "Mixing audio", (durationUs * fraction).toLong())
+            }
             withContext(Dispatchers.IO) { checkpoints.recordAudio() }
         }
         progress.completeUnit()
@@ -38,13 +41,13 @@ internal class RenderStage(
     private suspend fun renderChunk(span: ChunkSpan, total: Int) {
         gate.awaitClear(report)
         renderer.renderVideo(span, workspace.chunk(span.index)) { fraction ->
-            tick(fraction, "Encoding part ${span.index + 1} of $total")
+            tick(fraction, "Encoding part ${span.index + 1} of $total", span.playheadAt(fraction))
         }
         withContext(Dispatchers.IO) { checkpoints.recordChunk(span.index) }
     }
 
-    private fun tick(fraction: Float, note: String) {
-        progress.advance(fraction)
+    private fun tick(fraction: Float, note: String, playheadUs: Long) {
+        progress.advance(fraction, playheadUs)
         report(progress.snapshot(note))
     }
 }

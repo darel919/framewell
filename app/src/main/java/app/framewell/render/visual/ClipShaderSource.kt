@@ -32,7 +32,8 @@ uniform float uSaturation;
 uniform float uHue;
 uniform float uLightness;
 uniform float uCurveEnabled;
-uniform float uLutEnabled;
+uniform float uLutMix;
+uniform float uOverlay;
 uniform float uLutSize;
 uniform float uTransitionMode;
 uniform float uTransitionProgress;
@@ -97,6 +98,7 @@ vec3 applyLut(vec3 c) {
     return mix(mix(c00, c10, f.g), mix(c01, c11, f.g), f.b);
 }
 
+${GrainShaderSource.FUNCTIONS}
 float isMode(float mode) {
     return clamp(1.0 - abs(uTransitionMode - mode), 0.0, 1.0);
 }
@@ -130,14 +132,16 @@ void main() {
 
     vec3 c = clamp(grade(clamp(rgb, 0.0, 1.0)), 0.0, 1.0);
     c = mix(c, applyCurve(c), uCurveEnabled);
-    c = mix(c, applyLut(c), uLutEnabled);
+    if (uLutMix > 0.0) c = mix(c, applyLut(c), uLutMix);
+    if (uGrainStrength > 0.0) c = applyGrain(c);
+    c = mix(source, c, mix(1.0, uOpacity, uOverlay));
     c *= step(0.00001, texel.a);
 
     float progress = clamp(uTransitionProgress, 0.0, 1.0);
     c *= mix(1.0, progress, isMode(1.0));
     alpha *= mix(1.0, progress, isMode(2.0));
     alpha *= mix(1.0, step(vTexSamplingCoord.x, progress), isMode(3.0));
-    alpha *= uOpacity;
+    alpha *= mix(uOpacity, 1.0, uOverlay);
 
     vec4 processed = vec4(c, alpha);
     vec4 original = vec4(source, texel.a);

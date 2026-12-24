@@ -1,0 +1,40 @@
+use super::*;
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub enum MediaKind {
+    #[default]
+    Video,
+    Audio,
+    Image,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Media {
+    pub id: String,
+    pub uri: String,
+    pub name: String,
+    pub kind: MediaKind,
+    pub duration_us: Us,
+    pub size_bytes: u64,
+    pub modified_ms: i64,
+    pub edge_hash: String,
+    pub width: u32,
+    pub height: u32,
+    pub has_audio: bool,
+    pub proxy_path: Option<String>,
+    pub offline: bool,
+    pub bin_id: Option<String>,
+    pub keywords: Vec<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Bin {
+    pub id: String,
+    pub name: String,
+    pub parent_id: Option<String>,
+    pub smart_query: Option<String>,
+}

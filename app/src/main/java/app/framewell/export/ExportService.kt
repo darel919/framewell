@@ -136,10 +136,18 @@ class ExportService : Service() {
             preset: ExportPreset,
             destination: Uri,
             audioOnly: Boolean = false,
+            videoBitrate: Int = preset.videoBitrate,
         ) {
             check(!ExportStatus.busy) { "An export is already running." }
             keepWriteAccess(context, destination)
-            PendingExportStore(context).save(PendingExport(projectDir.path, preset.id, destination.toString(), audioOnly))
+            val job = PendingExport(
+                projectDir = projectDir.path,
+                presetId = preset.id,
+                destination = destination.toString(),
+                audioOnly = audioOnly,
+                videoBitrate = videoBitrate,
+            )
+            PendingExportStore(context).save(job)
             startInForeground(context)
         }
 

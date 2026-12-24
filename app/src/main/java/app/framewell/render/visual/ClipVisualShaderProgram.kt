@@ -11,6 +11,7 @@ internal class ClipVisualShaderProgram(private val settings: VisualSettings) : B
     private var program: GlProgram? = null
     private var curveTexture = 0
     private var lutTexture = 0
+    private var grainTexture = 0
     private var inputWidth = 0
     private var inputHeight = 0
 
@@ -29,11 +30,14 @@ internal class ClipVisualShaderProgram(private val settings: VisualSettings) : B
         program.setSamplerTexIdUniform("uTexSampler", inputTexId, 0)
         program.setSamplerTexIdUniform("uCurve", curveTexture, 1)
         program.setSamplerTexIdUniform("uLut", lutTexture, 2)
+        program.setSamplerTexIdUniform("uGrain", grainTexture, 3)
         program.bindGeometry(motion, inputWidth, inputHeight, settings.output)
         program.bindChromaKey(settings.chromaKey)
         program.bindGrade(settings.grade)
+        program.bindGrain(settings.grain, presentationTimeUs, settings.output)
         program.bindTransition(settings.transition, clipTimeUs)
         program.setFloatUniform("uActive", settings.timing.activeFactor(presentationTimeUs))
+        program.setFloatUniform("uOverlay", if (settings.adjustment) 1f else 0f)
         program.setBufferAttribute(
             "aFramePosition",
             GlUtil.getNormalizedCoordinateBounds(),
@@ -50,6 +54,7 @@ internal class ClipVisualShaderProgram(private val settings: VisualSettings) : B
             program?.delete()
             GlUtil.deleteTexture(curveTexture)
             GlUtil.deleteTexture(lutTexture)
+            GlUtil.deleteTexture(grainTexture)
         } catch (e: GlUtil.GlException) {
             throw VideoFrameProcessingException.from(e)
         }
@@ -61,5 +66,16 @@ internal class ClipVisualShaderProgram(private val settings: VisualSettings) : B
         curveTexture = GlTextures.upload(curve?.rgba, CurveTable.WIDTH, 1)
         val lut = settings.grade.lut
         lutTexture = GlTextures.upload(lut?.atlas, lut?.size ?: 1, lut?.let { it.size * it.size } ?: 1)
+        grainTexture = if (settings.grain == null) {
+            GlTextures.upload(null, 1, 1)
+        } else {
+            GlTextures.upload(
+                GrainAtlas.pixels,
+                GrainAtlas.TILE,
+                GrainAtlas.ATLAS_ROWS,
+                filter = GLES20.GL_LINEAR,
+                wrapS = GLES20.GL_REPEAT,
+            )
+        }
     }
 }

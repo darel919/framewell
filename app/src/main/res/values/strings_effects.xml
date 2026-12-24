@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="effects_add_adjustment">Add adjustment layer</string>
+    <string name="effects_empty">Select a media or adjustment clip to add a LUT or film grain.</string>
+    <string name="effects_layer">Layer</string>
+    <string name="effects_film_grain">Film grain</string>
+    <string name="effects_add_grain">Add film grain</string>
+    <string name="effects_remove_grain">Remove film grain</string>
+    <string name="effects_grain_amount">Grain amount</string>
+    <string name="effects_grain_size">Grain size</string>
+    <string name="effects_grain_color">Grain color</string>
+    <string name="lut_intensity">LUT intensity</string>
+</resources>

@@ -44,6 +44,7 @@ internal class ExportPipeline(
         val missing = missingOriginals(project)
         if (missing.isNotEmpty()) return ExportState.Blocked(missing)
         val preset = withContext(Dispatchers.IO) { ExportPresets.available() }.firstOrNull { it.id == job.presetId }
+            ?.withVideoBitrate(job.videoBitrate)
             ?: return ExportState.Failed("This device can't encode ${job.presetId}.")
         val audioNeeded = timelineHasAudio(project)
         if (job.audioOnly && !audioNeeded) return ExportState.Failed("The timeline has no audio to export.")
@@ -56,13 +57,14 @@ internal class ExportPipeline(
     }
 
     private suspend fun render(plan: Plan): ExportState {
-        val progress = ExportProgress(plan.units)
+        val progress = ExportProgress(plan.units, plan.project.durationUs)
         val checkpoints = withContext(Dispatchers.IO) { prepareWorkspace(plan.workspace) }
         val gate = PressureGate(pressure, wakeLock, progress)
         val stage = RenderStage(context, plan.project, plan.preset, plan.workspace, checkpoints, gate, progress, report)
         stage.renderVideo(plan.spans)
         if (plan.audioNeeded) stage.renderAudio()
         val finished = if (job.audioOnly) plan.workspace.audio else FinalMuxer.assemble(plan.workspace, plan.spans, plan.audioFile())
+        if (!job.audioOnly) withContext(Dispatchers.IO) { requireEveryFrame(finished, plan.frames) }
         progress.completeUnit()
         report(progress.snapshot("Saving to destination"))
         val destination = Uri.parse(job.destination)
@@ -70,6 +72,9 @@ internal class ExportPipeline(
         withContext(Dispatchers.IO) { plan.workspace.delete() }
         return ExportState.Done(destination)
     }
+
+    private fun ExportPreset.withVideoBitrate(bitrate: Int?): ExportPreset =
+        if (bitrate == null) this else copy(videoBitrate = bitrate)
 
     private fun prepareWorkspace(workspace: ExportWorkspace): CheckpointStore {
         workspace.directory.mkdirs()
@@ -106,6 +111,7 @@ internal class ExportPipeline(
         val spans: List<ChunkSpan>,
         val audioNeeded: Boolean,
     ) {
+        val frames: Long get() = spans.sumOf { expectedFrames(it.endUs - it.startUs, preset.fps) }
         val units: Int get() = spans.size + (if (audioNeeded) 1 else 0) + 1
 
         fun audioFile(): File? = if (audioNeeded) workspace.audio else null

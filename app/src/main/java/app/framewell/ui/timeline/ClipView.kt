@@ -18,9 +18,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,6 +52,10 @@ private val TRIM_HANDLE_WIDTH: Dp = 12.dp
 private val TRIM_GRIP_WIDTH: Dp = 3.dp
 private val SELECTED_BORDER: Dp = 2.dp
 private val IDLE_BORDER: Dp = 1.dp
+private val LABEL_MARGIN: Dp = 4.dp
+private val LABEL_CORNER: Dp = 4.dp
+private val LABEL_SCRIM: Color = Color.Black.copy(alpha = 0.6f)
+private val LABEL_TEXT: Color = Color.White
 private const val GRIP_FRACTION = 0.5f
 
 @Composable
@@ -126,8 +132,19 @@ private fun clipColor(clip: Clip, track: Track, media: Media?): Color {
 private fun ClipBody(clip: Clip, track: Track, media: Media?, frame: ClipFrame, widthPx: Float) {
     Box(Modifier.fillMaxSize()) {
         if (media != null) ClipMediaLayer(clip, track, media, widthPx)
+        ClipLabel(clip, media, frame)
+    }
+}
+
+@Composable
+private fun ClipLabel(clip: Clip, media: Media?, frame: ClipFrame) {
+    CompositionLocalProvider(LocalContentColor provides LABEL_TEXT) {
         Row(
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+            modifier = Modifier
+                .padding(LABEL_MARGIN)
+                .clip(RoundedCornerShape(LABEL_CORNER))
+                .background(LABEL_SCRIM)
+                .padding(horizontal = 6.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (media?.offline == true) {
@@ -138,11 +155,11 @@ private fun ClipBody(clip: Clip, track: Track, media: Media?, frame: ClipFrame, 
                 )
             }
             Text(
-                text = stringResource(R.string.timeline_clip_label, clip.name, formatClock(frame.durationUs)),
+                text = stringResource(R.string.timeline_clip_label, clip.name.ifBlank { clip.text?.content.orEmpty() }, formatClock(frame.durationUs)),
                 style = MaterialTheme.typography.labelSmall,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = LABEL_TEXT,
             )
         }
     }

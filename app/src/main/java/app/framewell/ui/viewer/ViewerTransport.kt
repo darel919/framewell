@@ -56,6 +56,7 @@ fun ViewerTransport(preview: PreviewViewModel, timecode: String, modifier: Modif
                 style = MaterialTheme.typography.titleSmall,
                 fontFamily = FontFamily.Monospace,
                 maxLines = 1,
+                softWrap = false,
                 modifier = Modifier.padding(horizontal = 8.dp),
             )
             Spacer(Modifier.weight(1f))

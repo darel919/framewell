@@ -8,8 +8,10 @@ import app.framewell.engine.CoreJson
 import app.framewell.engine.NativeCore
 import app.framewell.media.source.readSourceInfo
 import app.framewell.media.writeAtomically
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -18,15 +20,33 @@ import kotlinx.serialization.json.put
 
 object LutImporter {
     private const val LUT_DIRECTORY = "luts"
+    private const val MAX_LUT_BYTES = 16 * 1024 * 1024
 
     suspend fun import(context: Context, projectDir: File, source: Uri): String = withContext(Dispatchers.IO) {
-        val text = context.contentResolver.openInputStream(source)?.use { it.bufferedReader().readText() }
-            ?: throw IOException(context.getString(R.string.lut_unreadable))
+        val text = readLimited(context, source)
         validate(context, text)
         val name = File(readSourceInfo(context, source).name).name
         val target = File(File(File(projectDir, LUT_DIRECTORY), UUID.randomUUID().toString()), name)
         target.writeAtomically { temp -> temp.writeText(text) }
         target.absolutePath
+    }
+
+    private fun readLimited(context: Context, source: Uri): String {
+        val bytes = context.contentResolver.openInputStream(source)?.use { it.readAtMost(MAX_LUT_BYTES + 1) }
+            ?: throw IOException(context.getString(R.string.lut_unreadable))
+        if (bytes.size > MAX_LUT_BYTES) throw IOException(context.getString(R.string.lut_invalid))
+        return bytes.decodeToString()
+    }
+
+    private fun InputStream.readAtMost(limit: Int): ByteArray {
+        val collected = ByteArrayOutputStream()
+        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+        while (collected.size() < limit) {
+            val read = read(buffer, 0, minOf(buffer.size, limit - collected.size()))
+            if (read < 0) break
+            collected.write(buffer, 0, read)
+        }
+        return collected.toByteArray()
     }
 
     private fun validate(context: Context, text: String) {

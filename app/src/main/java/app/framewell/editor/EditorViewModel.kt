@@ -121,7 +121,10 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
 
     fun insertOverlay(clip: Clip) = guarded("Could not add the clip") {
         val track = overlayTrack(state.value.view, clip, state.value.selectedTrackId) ?: addVideoTrack()
-        session?.apply(Command.AddClip(track.id, clip))
+        val identified = clip.copy(id = UUID.randomUUID().toString())
+        session?.apply(Command.AddClip(track.id, identified))
+        selectClip(identified.id)
+        selectTrack(track.id)
     }
 
     private suspend fun addVideoTrack(): Track {

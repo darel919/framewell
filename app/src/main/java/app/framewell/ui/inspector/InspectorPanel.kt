@@ -22,7 +22,6 @@ import app.framewell.R
 import app.framewell.editor.EditorViewModel
 import app.framewell.model.Clip
 import app.framewell.model.ClipKind
-import java.io.File
 
 @Composable
 fun InspectorPanel(editor: EditorViewModel, modifier: Modifier = Modifier) {
@@ -31,7 +30,7 @@ fun InspectorPanel(editor: EditorViewModel, modifier: Modifier = Modifier) {
     if (clip == null) {
         EmptyInspector(modifier)
     } else {
-        ClipInspector(clip, state.directory, editor, modifier)
+        ClipInspector(clip, editor, modifier)
     }
 }
 
@@ -47,7 +46,7 @@ private fun EmptyInspector(modifier: Modifier) {
 }
 
 @Composable
-private fun ClipInspector(clip: Clip, directory: File?, editor: EditorViewModel, modifier: Modifier) {
+private fun ClipInspector(clip: Clip, editor: EditorViewModel, modifier: Modifier) {
     val edit: ClipEdit = { change -> editor.editClip(clip.id, change) }
     val untitled = stringResource(R.string.clip_untitled)
     Column(
@@ -62,8 +61,8 @@ private fun ClipInspector(clip: Clip, directory: File?, editor: EditorViewModel,
         )
         TransformSection(clip, edit)
         when (clip.kind) {
-            ClipKind.media -> MediaClipSections(clip, directory, editor, edit)
-            ClipKind.adjustment -> LutSection(clip, directory, editor)
+            ClipKind.media -> MediaClipSections(clip, editor, edit)
+            ClipKind.adjustment -> Unit
             ClipKind.title, ClipKind.caption -> TitleSection(clip, edit)
         }
         CompositeSection(clip, edit)
@@ -72,9 +71,8 @@ private fun ClipInspector(clip: Clip, directory: File?, editor: EditorViewModel,
 }
 
 @Composable
-private fun MediaClipSections(clip: Clip, directory: File?, editor: EditorViewModel, edit: ClipEdit) {
+private fun MediaClipSections(clip: Clip, editor: EditorViewModel, edit: ClipEdit) {
     SpeedSection(clip, editor, edit)
     AudioSection(clip, edit)
     ChromaKeySection(clip, edit)
-    LutSection(clip, directory, editor)
 }

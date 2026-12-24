@@ -58,6 +58,7 @@ fun TimelineRuler(ts: TimelineState, actions: TimelineActions, width: Dp) {
                 text = formatClock(tick),
                 topLeft = Offset(x + LABEL_INSET_PX, LABEL_INSET_PX),
                 style = labelStyle.copy(color = labelColor),
+                softWrap = false,
             )
             tick += step
         }

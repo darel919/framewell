@@ -5,7 +5,13 @@ import android.net.Uri
 sealed interface ExportState {
     data object Idle : ExportState
 
-    data class Running(val progress: Float, val etaSeconds: Long?, val note: String?) : ExportState
+    data class Running(
+        val progress: Float,
+        val etaSeconds: Long?,
+        val note: String?,
+        val playheadUs: Long,
+        val durationUs: Long,
+    ) : ExportState
 
     data class Paused(val reason: String) : ExportState
 

@@ -9,7 +9,9 @@ Kotlin sources live in `app/src/main/java/app/framewell/`. Read-only for module 
 | request `type` | fields | data |
 |---|---|---|
 | `keyframe` | `keys`, `timeUs`, `default` | number |
+| `keyframeSeries` | `keys`, `startUs`, `stepUs`, `count`, `default` | numbers |
 | `parseCube` | `text` | `{size, rgb:[...]}` (red fastest) |
+| `grainAtlas` | none | `{tile, levels, channels, data}` (base64) |
 | `curve` | `points` | 256 floats |
 | `ducking` | `sourceDb`, `windowMs`, `ducking` | linear gains per window |
 | `pressure` | `input` | `{score, level, minutesToFailure, previewScale}` |

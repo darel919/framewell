@@ -1,27 +1,30 @@
 package app.framewell.ui.editor
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import app.framewell.editor.EditorState
 import app.framewell.editor.EditorViewModel
-import app.framewell.ui.viewer.PreviewViewModel
-import app.framewell.ui.export.quickExport
+import app.framewell.ui.export.ExportScreen
 import app.framewell.ui.export.rememberExportStarter
+import app.framewell.ui.viewer.PreviewViewModel
 import java.io.File
-
-private val WideWidthThreshold = 840.dp
-private val WideHeightThreshold = 520.dp
 
 @Composable
 fun EditorScreen(
@@ -33,32 +36,74 @@ fun EditorScreen(
     val state by editor.state.collectAsStateWithLifecycle()
     val preview: PreviewViewModel = viewModel()
     val starter = rememberExportStarter(editor, projectDir, state.view.name)
-    var workspace by rememberSaveable { mutableStateOf(Workspace.Edit) }
-    var selectedMediaId by rememberSaveable { mutableStateOf<String?>(null) }
+    val chrome = rememberEditorChrome()
+    if (chrome.exporting) {
+        BackHandler { chrome.exporting = false }
+        ExportScreen(
+            editor = editor,
+            starter = starter,
+            onClose = { chrome.exporting = false },
+            modifier = modifier.fillMaxSize(),
+        )
+    } else {
+        EditorChromeScaffold(state, editor, preview, chrome, onOpenSettings, modifier)
+    }
+}
+
+@Composable
+private fun EditorChromeScaffold(
+    state: EditorState,
+    editor: EditorViewModel,
+    preview: PreviewViewModel,
+    chrome: EditorChrome,
+    onOpenSettings: () -> Unit,
+    modifier: Modifier,
+) {
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        val paneWidth = sidePaneWidth(maxWidth)
+        Row(Modifier.fillMaxSize()) {
+            EditorColumn(state, editor, preview, chrome, paneWidth == null, onOpenSettings, Modifier.weight(1f))
+            val workspace = chrome.workspace
+            if (paneWidth != null && workspace != null) {
+                WorkspaceSidePane(
+                    workspace = workspace,
+                    chrome = chrome,
+                    editor = editor,
+                    preview = preview,
+                    modifier = Modifier.width(paneWidth).fillMaxHeight(),
+                    insets = WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.End),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun EditorColumn(
+    state: EditorState,
+    editor: EditorViewModel,
+    preview: PreviewViewModel,
+    chrome: EditorChrome,
+    compact: Boolean,
+    onOpenSettings: () -> Unit,
+    modifier: Modifier,
+) {
     Scaffold(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier.fillMaxHeight(),
         topBar = {
             EditorTopBar(
                 state = state,
+                preview = preview,
                 onClose = { editor.closeProject() },
                 onUndo = { editor.undo() },
                 onRedo = { editor.redo() },
-                onQuickExport = starter.quickExport(),
+                onExport = { chrome.exporting = true },
                 onOpenSettings = onOpenSettings,
             )
         },
-        bottomBar = { WorkspaceBar(selected = workspace, onSelect = { workspace = it }) },
     ) { padding ->
-        BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
-            WorkspaceContent(
-                workspace = workspace,
-                wide = maxWidth >= WideWidthThreshold && maxHeight >= WideHeightThreshold && maxWidth > maxHeight,
-                editor = editor,
-                preview = preview,
-                selectedMediaId = selectedMediaId,
-                onSelectMedia = { selectedMediaId = it },
-                starter = starter,
-            )
+        Box(Modifier.fillMaxSize().padding(padding)) {
+            EditLayout(compact = compact, chrome = chrome, editor = editor, preview = preview)
             OfflineBanner(state, Modifier.align(Alignment.TopCenter))
         }
     }
