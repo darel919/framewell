@@ -3,6 +3,8 @@ package app.framewell.render.visual
 import androidx.media3.common.util.GlProgram
 import app.framewell.model.ChromaKey
 import app.framewell.model.FilmGrain
+import app.framewell.model.GradeMask
+import app.framewell.model.MaskShape
 import app.framewell.model.Transition
 import app.framewell.model.TransitionKind
 import app.framewell.render.OutputFormat
@@ -52,6 +54,17 @@ internal fun GlProgram.bindGrade(grade: GradeSettings) {
     setFloatUniform("uCurveEnabled", if (grade.curve == null) DISABLED else ENABLED)
     setFloatUniform("uLutMix", if (grade.lut == null) DISABLED else grade.lutIntensity)
     setFloatUniform("uLutSize", (grade.lut?.size ?: 1).toFloat())
+}
+
+internal fun GlProgram.bindGradeMask(mask: GradeMask?) {
+    setFloatUniform("uMaskEnabled", if (mask == null) DISABLED else ENABLED)
+    if (mask == null) return
+    setFloatsUniform("uMaskCenter", floatArrayOf(mask.centerX, mask.textureCenterY()))
+    setFloatsUniform("uMaskSize", floatArrayOf(mask.width, mask.height))
+    setFloatUniform("uMaskRotation", mask.rotationRadians())
+    setFloatUniform("uMaskFeather", mask.feather)
+    setFloatUniform("uMaskEllipse", if (mask.shape == MaskShape.ellipse) ENABLED else DISABLED)
+    setFloatUniform("uMaskInvert", if (mask.invert) ENABLED else DISABLED)
 }
 
 internal fun GlProgram.bindGrain(grain: FilmGrain?, presentationTimeUs: Long, output: OutputFormat) {

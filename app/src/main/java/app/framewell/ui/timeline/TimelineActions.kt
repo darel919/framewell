@@ -80,6 +80,8 @@ class TimelineActions(
         editor.selectClip(null)
     }
 
+    fun applyAll(commands: List<Command>) = dispatch(commands)
+
     fun trimToPlayhead(edge: Edge) {
         val at = playheadUs
         val commands = targetClips(at).mapNotNull { clip ->

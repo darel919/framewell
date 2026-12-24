@@ -35,6 +35,13 @@ uniform float uCurveEnabled;
 uniform float uLutMix;
 uniform float uOverlay;
 uniform float uLutSize;
+uniform float uMaskEnabled;
+uniform vec2 uMaskCenter;
+uniform vec2 uMaskSize;
+uniform float uMaskRotation;
+uniform float uMaskFeather;
+uniform float uMaskEllipse;
+uniform float uMaskInvert;
 uniform float uTransitionMode;
 uniform float uTransitionProgress;
 uniform float uActive;
@@ -101,6 +108,19 @@ vec3 applyLut(vec3 c) {
 }
 
 ${GrainShaderSource.FUNCTIONS}
+float maskCoverage(vec2 uv, float aspect) {
+    vec2 offset = (uv - uMaskCenter) * vec2(aspect, 1.0);
+    float ca = cos(uMaskRotation);
+    float sa = sin(uMaskRotation);
+    vec2 local = vec2(ca * offset.x + sa * offset.y, -sa * offset.x + ca * offset.y);
+    vec2 extent = uMaskSize * 0.5 * vec2(aspect, 1.0);
+    vec2 scaled = abs(local) / extent;
+    float shape = mix(max(scaled.x, scaled.y), length(scaled), uMaskEllipse);
+    float band = max(uMaskFeather, 0.0001) * 0.5;
+    float coverage = 1.0 - smoothstep(1.0 - band, 1.0 + band, shape);
+    return mix(coverage, 1.0 - coverage, uMaskInvert);
+}
+
 float isMode(float mode) {
     return clamp(1.0 - abs(uTransitionMode - mode), 0.0, 1.0);
 }
@@ -133,9 +153,13 @@ void main() {
     alpha *= mix(1.0, keyAlpha, uKeyEnabled);
     rgb = mix(rgb, suppressSpill(rgb, uKeyParams.z), uKeyEnabled);
 
-    vec3 c = clamp(grade(clamp(rgb, 0.0, 1.0)), 0.0, 1.0);
-    c = mix(c, applyCurve(c), uCurveEnabled);
-    if (uLutMix > 0.0) c = mix(c, applyLut(c), uLutMix);
+    vec3 ungraded = clamp(rgb, 0.0, 1.0);
+    vec3 graded = clamp(grade(ungraded), 0.0, 1.0);
+    graded = mix(graded, applyCurve(graded), uCurveEnabled);
+    if (uLutMix > 0.0) graded = mix(graded, applyLut(graded), uLutMix);
+    float gradeCoverage = 1.0;
+    if (uMaskEnabled > 0.5) gradeCoverage = maskCoverage(uv, inputAspect);
+    vec3 c = mix(ungraded, graded, gradeCoverage);
     if (uGrainStrength > 0.0) c = applyGrain(c);
     c = mix(source, c, mix(1.0, uOpacity, uOverlay));
     c *= step(0.00001, texel.a);

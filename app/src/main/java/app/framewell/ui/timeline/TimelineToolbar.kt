@@ -52,6 +52,9 @@ import app.framewell.model.Clip
 import app.framewell.model.Media
 import app.framewell.model.Project
 import app.framewell.model.TrackKind
+import app.framewell.ui.audiotools.AudioTool
+import app.framewell.ui.audiotools.AudioToolHost
+import app.framewell.ui.audiotools.audioToolItems
 import app.framewell.ui.controls.AdaptiveToolbar
 import app.framewell.ui.controls.ToolbarItem
 import kotlinx.coroutines.launch
@@ -66,13 +69,15 @@ fun TimelineToolbar(
     modifier: Modifier = Modifier,
 ) {
     var choosingGenerator by remember { mutableStateOf(false) }
+    var audioTool by remember { mutableStateOf<AudioTool?>(null) }
     val items = editItems(actions) +
         toolItems(ts) +
         insertItems(actions) { choosingGenerator = true } +
         zoomItems(state.view, ts) +
         toggleItems(ts) +
         listOf(markerColorItem(ts)) +
-        contextItems(state, ts, actions)
+        contextItems(state, ts, actions) +
+        audioToolItems(state.view, state.selectedClip) { audioTool = it }
     Column(modifier.padding(horizontal = 4.dp)) {
         AdaptiveToolbar(items)
         if (ts.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -84,6 +89,19 @@ fun TimelineToolbar(
                 actions.insertGenerator(choice)
             },
             onDismiss = { choosingGenerator = false },
+        )
+    }
+    audioTool?.let { tool ->
+        AudioToolHost(
+            tool = tool,
+            project = state.view,
+            selected = state.selectedClip,
+            selectedIds = ts.selectedIds,
+            onApply = { commands ->
+                actions.applyAll(commands)
+                audioTool = null
+            },
+            onDismiss = { audioTool = null },
         )
     }
 }

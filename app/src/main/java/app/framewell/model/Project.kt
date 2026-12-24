@@ -156,6 +156,7 @@ data class Clip(
     val lutIntensity: Float = 1f,
     val filmGrain: FilmGrain? = null,
     val chromaKey: ChromaKey? = null,
+    val mask: GradeMask? = null,
     val blendMode: BlendMode = BlendMode.normal,
     val transitionIn: Transition? = null,
     val text: TextStyle? = null,

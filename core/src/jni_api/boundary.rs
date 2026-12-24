@@ -2,9 +2,12 @@ use jni::JNIEnv;
 use jni::objects::{JFloatArray, JString};
 use jni::sys::{jfloatArray, jlongArray, jstring};
 use serde_json::{Value, json};
+use std::any::Any;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 const EXCEPTION: &str = "app/framewell/engine/CoreException";
+const INTERNAL_ERROR: &str = "The editing core hit an internal error";
+const UNNAMED_PANIC: &str = "the panic carried no message";
 
 pub fn guarded<R>(
     env: &mut JNIEnv,
@@ -15,12 +18,21 @@ pub fn guarded<R>(
     let message = match outcome {
         Ok(Ok(value)) => return value,
         Ok(Err(message)) => message,
-        Err(_) => "The editing core hit an internal error".to_owned(),
+        Err(payload) => panic_message(payload.as_ref()),
     };
     if env.throw_new(EXCEPTION, message).is_err() {
         env.exception_clear().ok();
     }
     fallback
+}
+
+fn panic_message(payload: &(dyn Any + Send)) -> String {
+    let detail = payload
+        .downcast_ref::<&str>()
+        .copied()
+        .or_else(|| payload.downcast_ref::<String>().map(String::as_str))
+        .unwrap_or(UNNAMED_PANIC);
+    format!("{INTERNAL_ERROR}: {detail}")
 }
 
 pub fn read_string(env: &mut JNIEnv, value: &JString) -> Result<String, String> {
@@ -63,4 +75,41 @@ pub fn new_longs(env: &mut JNIEnv, values: &[i64]) -> Result<jlongArray, String>
     env.set_long_array_region(&array, 0, values)
         .map_err(|e| e.to_string())?;
     Ok(array.into_raw())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::panic::UnwindSafe;
+
+    fn payload_of(panic: impl FnOnce() + UnwindSafe) -> Box<dyn Any + Send> {
+        catch_unwind(panic).expect_err("the closure should panic")
+    }
+
+    #[test]
+    fn literal_panic_message_reaches_the_error() {
+        let payload = payload_of(|| panic!("index table is corrupt"));
+        assert_eq!(
+            panic_message(payload.as_ref()),
+            "The editing core hit an internal error: index table is corrupt",
+        );
+    }
+
+    #[test]
+    fn formatted_panic_message_reaches_the_error() {
+        let payload = payload_of(|| panic!("clip {} has no media", 7));
+        assert_eq!(
+            panic_message(payload.as_ref()),
+            "The editing core hit an internal error: clip 7 has no media",
+        );
+    }
+
+    #[test]
+    fn panic_without_text_still_yields_a_named_error() {
+        let payload = payload_of(|| std::panic::panic_any(42_u32));
+        assert_eq!(
+            panic_message(payload.as_ref()),
+            "The editing core hit an internal error: the panic carried no message",
+        );
+    }
 }

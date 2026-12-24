@@ -1,8 +1,11 @@
 use super::EditError;
-use crate::model::{Clip, ClipKind, ConformMode, Media, MediaKind, Project, Track, TrackKind, Us};
+use crate::model::{
+    Clip, ClipKind, ConformMode, GradeMask, Media, MediaKind, Project, Track, TrackKind, Us,
+};
 
 pub const MIN_SPEED: f32 = 0.1;
 pub const MAX_SPEED: f32 = 10.0;
+const MIN_MASK_SIZE: f32 = 0.01;
 pub const INTERPRET_NEEDS_MEDIA: &str = "only media clips can interpret at the sequence rate";
 pub const INTERPRET_NEEDS_RATE: &str = "this media has no known frame rate to interpret";
 
@@ -107,6 +110,27 @@ pub fn ensure_speed(speed: f32) -> Result<(), EditError> {
     Err(EditError::Invalid("speed must be between 0.1 and 10"))
 }
 
+fn ensure_grade_mask(mask: &GradeMask) -> Result<(), EditError> {
+    let within_unit = |value: f32| (0.0..=1.0).contains(&value);
+    if !(within_unit(mask.center_x) && within_unit(mask.center_y) && within_unit(mask.feather)) {
+        return Err(EditError::Invalid(
+            "mask centre and feather must be between 0 and 1",
+        ));
+    }
+    let within_size = |value: f32| (MIN_MASK_SIZE..=1.0).contains(&value);
+    if !(within_size(mask.width) && within_size(mask.height)) {
+        return Err(EditError::Invalid(
+            "mask width and height must be between 0.01 and 1",
+        ));
+    }
+    if !(-180.0..=180.0).contains(&mask.rotation) {
+        return Err(EditError::Invalid(
+            "mask rotation must be between -180 and 180 degrees",
+        ));
+    }
+    Ok(())
+}
+
 pub fn ensure_clear(track: &Track, index: usize) -> Result<(), EditError> {
     let clip = &track.clips[index];
     let clashes = track.clips.iter().enumerate().any(|(other, c)| {
@@ -139,6 +163,9 @@ pub fn validate_clip(media: &[Media], track: &Track, clip: &Clip) -> Result<(), 
     }
     ensure_speed(clip.speed)?;
     ensure_conform_kind(clip)?;
+    if let Some(mask) = &clip.mask {
+        ensure_grade_mask(mask)?;
+    }
     if clip.generator.is_some() && clip.kind != ClipKind::Generator {
         return Err(EditError::Invalid("only generator clips carry a generator"));
     }

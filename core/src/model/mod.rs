@@ -1,5 +1,6 @@
 mod audio;
 mod clip;
+mod mask;
 mod media;
 mod rate;
 mod sequence;
@@ -7,6 +8,7 @@ mod track;
 
 pub use audio::*;
 pub use clip::*;
+pub use mask::*;
 pub use media::*;
 pub use rate::*;
 pub use sequence::*;
