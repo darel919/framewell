@@ -11,12 +11,12 @@ import kotlinx.serialization.Serializable
 @Serializable
 internal data class PendingExport(
     val jobId: String = UUID.randomUUID().toString(),
-    val projectDir: String,
     val sequenceId: String? = null,
     val presetId: String,
     val destination: String? = null,
     val audioOnly: Boolean,
     val workspaceKey: String? = null,
+    val snapshotSha256: String? = null,
     val videoBitrate: Int? = null,
     val copyStarted: Boolean = false,
     val mediaUri: String? = null,

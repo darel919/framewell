@@ -2,39 +2,42 @@ package app.framewell.export
 
 import app.framewell.engine.CoreJson
 import app.framewell.media.writeAtomically
+import java.io.File
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.Serializable
 
 @Serializable
+internal data class FileRecord(val bytes: Long, val sha256: String)
+
+@Serializable
 internal data class ExportManifest(
     val key: String,
-    val chunkBytes: Map<Int, Long> = emptyMap(),
-    val audioBytes: Long? = null,
+    val chunks: Map<Int, FileRecord> = emptyMap(),
+    val audio: FileRecord? = null,
 )
 
 internal class CheckpointStore(private val workspace: ExportWorkspace) {
     private var manifest: ExportManifest = load()
 
-    fun hasChunk(index: Int): Boolean {
-        val recorded = manifest.chunkBytes[index] ?: return false
-        return workspace.chunk(index).length() == recorded
-    }
+    fun hasChunk(index: Int): Boolean =
+        manifest.chunks[index]?.let { record -> matches(workspace.chunk(index), record) } ?: false
 
-    fun hasAudio(): Boolean {
-        val recorded = manifest.audioBytes ?: return false
-        return workspace.audio.length() == recorded
-    }
+    fun hasAudio(): Boolean = manifest.audio?.let { record -> matches(workspace.audio, record) } ?: false
 
     fun recordChunk(index: Int) {
-        val bytes = workspace.chunk(index).length()
-        manifest = manifest.copy(chunkBytes = manifest.chunkBytes + (index to bytes))
+        manifest = manifest.copy(chunks = manifest.chunks + (index to recordOf(workspace.chunk(index))))
         save()
     }
 
     fun recordAudio() {
-        manifest = manifest.copy(audioBytes = workspace.audio.length())
+        manifest = manifest.copy(audio = recordOf(workspace.audio))
         save()
     }
+
+    private fun matches(file: File, record: FileRecord): Boolean =
+        file.isFile && file.length() == record.bytes && sha256Of(file) == record.sha256
+
+    private fun recordOf(file: File): FileRecord = FileRecord(file.length(), sha256Of(file))
 
     private fun load(): ExportManifest {
         val fresh = ExportManifest(workspace.key)

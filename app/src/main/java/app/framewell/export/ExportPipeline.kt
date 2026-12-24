@@ -6,7 +6,6 @@ import android.util.Log
 import androidx.media3.transformer.ExportException
 import app.framewell.R
 import app.framewell.device.Pressure
-import app.framewell.engine.ProjectSession
 import app.framewell.model.Project
 import app.framewell.render.visual.GradeAssets
 import java.io.File
@@ -43,9 +42,10 @@ internal class ExportPipeline(
     }
 
     private suspend fun export(): ExportState {
+        val snapshot = verifiedSnapshot()
         val folder = job.destination
         if (job.copyStarted && folder != null) truncateFolder(folder)
-        val project = loadProject().also { loaded = it }
+        val project = loadProject(snapshot).also { loaded = it }
         val missing = missingOriginals(project)
         if (missing.isNotEmpty()) return waitFor(missing)
         val preset = resolvePreset(project) ?: return ExportState.Failed(unavailableMessage())
@@ -58,9 +58,16 @@ internal class ExportPipeline(
         if (job.audioOnly && !audioNeeded) return ExportState.Failed("The timeline has no audio to export.")
         GradeAssets.preload(GradeAssets.uncached(project))
         val spans = if (job.audioOnly) emptyList() else planChunks(range)
-        val key = withContext(Dispatchers.IO) { exportKey(project, preset, job.audioOnly, range) }
-        val plan = Plan(project, preset, ExportWorkspace(workspaceRoot(context), key), range, spans, audioNeeded)
+        val plan = Plan(project, preset, snapshot.workspace, range, spans, audioNeeded)
         return render(plan)
+    }
+
+    private suspend fun verifiedSnapshot(): ProjectSnapshot = withContext(Dispatchers.IO) {
+        val key = checkNotNull(job.workspaceKey) { context.getString(R.string.export_snapshot_missing) }
+        val sha256 = checkNotNull(job.snapshotSha256) { context.getString(R.string.export_snapshot_missing) }
+        val snapshot = ProjectSnapshot(ExportWorkspace(workspaceRoot(context), key), sha256)
+        check(snapshot.isIntact()) { context.getString(R.string.export_snapshot_missing) }
+        snapshot
     }
 
     private suspend fun truncateFolder(folder: String) = withContext(Dispatchers.IO) {
@@ -133,11 +140,11 @@ internal class ExportPipeline(
         displayName = galleryFileName(plan.project.name),
         previous = job.mediaUri?.let(Uri::parse),
         expectation = plan.expectation(),
-        recordRow = { row -> persistWorkspace(plan.workspace, copyStarted = true, mediaUri = row.toString()) },
+        recordRow = { row -> persistJob(copyStarted = true, mediaUri = row.toString()) },
     )
 
     private suspend fun publishToFolder(plan: Plan, finished: File, destination: Uri): Uri {
-        persistWorkspace(plan.workspace, copyStarted = true)
+        persistJob(copyStarted = true)
         DestinationCopier(resolver).copy(finished, destination)
         return destination
     }
@@ -146,19 +153,12 @@ internal class ExportPipeline(
         if (bitrate == null) this else copy(videoBitrate = bitrate)
 
     private fun prepareWorkspace(workspace: ExportWorkspace): CheckpointStore {
-        workspace.directory.mkdirs()
-        persistWorkspace(workspace)
+        persistJob()
         return CheckpointStore(workspace)
     }
 
-    private fun persistWorkspace(
-        workspace: ExportWorkspace,
-        copyStarted: Boolean = job.copyStarted,
-        mediaUri: String? = job.mediaUri,
-    ) {
-        PendingExportStore(context).save(
-            job.copy(workspaceKey = workspace.key, copyStarted = copyStarted, mediaUri = mediaUri, waiting = emptyList()),
-        )
+    private fun persistJob(copyStarted: Boolean = job.copyStarted, mediaUri: String? = job.mediaUri) {
+        PendingExportStore(context).save(job.copy(copyStarted = copyStarted, mediaUri = mediaUri, waiting = emptyList()))
     }
 
     private suspend fun waitFor(missing: List<PendingSource>): ExportState {
@@ -183,10 +183,8 @@ internal class ExportPipeline(
         return ExportState.Paused("$cause Reconnect it and resume. Checkpoints are kept.")
     }
 
-    private suspend fun loadProject(): Project = withContext(Dispatchers.IO) {
-        val directory = File(job.projectDir)
-        check(File(directory, "project.json").isFile) { "The project no longer exists." }
-        val project = ProjectSession.open(directory, Project().name).use { session -> session.state.value.project }
+    private suspend fun loadProject(snapshot: ProjectSnapshot): Project = withContext(Dispatchers.IO) {
+        val project = snapshot.load()
         val sequenceId = job.sequenceId ?: return@withContext project
         checkNotNull(project.showing(sequenceId)) { "The exported sequence no longer exists." }
     }

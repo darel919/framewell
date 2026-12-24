@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="export_snapshot_missing">Snapshot ekspor hilang atau rusak. Mulai ekspor lagi.</string>
+    <string name="export_snapshot_failed">Proyek tidak dapat disalin untuk ekspor. Periksa penyimpanan lalu coba lagi.</string>
+</resources>

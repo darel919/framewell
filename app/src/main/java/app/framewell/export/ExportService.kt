@@ -9,8 +9,10 @@ import android.net.Uri
 import android.os.Build
 import android.os.IBinder
 import android.util.Log
+import app.framewell.R
 import app.framewell.device.PressureSampler
 import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -67,6 +69,7 @@ class ExportService : Service() {
         try {
             val job = withContext(Dispatchers.IO) { pendingStore.load() }
             if (job != null) {
+                withContext(Dispatchers.IO) { removeStaleWorkspaces(this@ExportService, job) }
                 settle(ExportPipeline(this, job, sampler.pressure, wakeLock, this::publish).run())
             }
         } finally {
@@ -78,8 +81,7 @@ class ExportService : Service() {
         }
     }
 
-    private suspend fun settle(outcome: ExportState) {
-        if (outcome is ExportState.Failed) discardDestination()
+    private fun settle(outcome: ExportState) {
         if (!outcome.keepsJob()) pendingStore.clear()
         publish(outcome)
     }
@@ -101,27 +103,23 @@ class ExportService : Service() {
         }
     }
 
-    private suspend fun discardDestination() = withContext(Dispatchers.IO) {
-        pendingStore.load()?.let { job -> discardOutput(job) }
-    }
-
-    private fun discardOutput(job: PendingExport) {
-        runCatching {
-            val folder = job.destination
-            if (folder == null) {
-                GalleryPublisher(this).discardPending(job.mediaUri?.let(Uri::parse))
-            } else {
-                DestinationCopier(contentResolver).discard(Uri.parse(folder))
-            }
-        }.onFailure { Log.w(TAG, "Could not remove the unpublished output", it) }
-    }
-
     private fun discardPending() {
         pendingStore.load()?.let { job ->
-            discardOutput(job)
-            job.workspaceKey?.let { key -> ExportWorkspace(workspaceRoot(this), key).delete() }
+            discardUnpublishedOutput(job)
+            deleteWorkspaceOf(this, job)
         }
         pendingStore.clear()
+    }
+
+    private fun discardUnpublishedOutput(job: PendingExport) {
+        runCatching {
+            val document = job.destination
+            if (document == null) {
+                GalleryPublisher(this).discardPending(job.mediaUri?.let(Uri::parse))
+            } else if (job.copyStarted) {
+                DestinationCopier(contentResolver).discard(Uri.parse(document))
+            }
+        }.onFailure { Log.w(TAG, "Could not remove the unpublished output", it) }
     }
 
     private fun promoteToForeground() {
@@ -154,16 +152,21 @@ class ExportService : Service() {
             check(!ExportStatus.busy) { "An export is already running." }
             require(destination != null || !audioOnly) { "Audio-only exports need a folder." }
             destination?.let { keepWriteAccess(context, it) }
-            val job = PendingExport(
-                projectDir = projectDir.path,
-                sequenceId = sequenceId,
-                presetId = preset.id,
-                destination = destination?.toString(),
-                audioOnly = audioOnly,
-                videoBitrate = videoBitrate,
-                startUs = range?.startUs ?: 0L,
-                endUs = range?.endUs,
-            )
+            val job = try {
+                ExportJobFactory(workspaceRoot(context)).create(
+                    projectDir = projectDir,
+                    sequenceId = sequenceId,
+                    preset = preset,
+                    destination = destination?.toString(),
+                    audioOnly = audioOnly,
+                    videoBitrate = videoBitrate,
+                    range = range,
+                )
+            } catch (failure: IOException) {
+                Log.w(TAG, "Could not snapshot the project for export", failure)
+                ExportStatus.publish(ExportState.Failed(context.getString(R.string.export_snapshot_failed)))
+                return
+            }
             PendingExportStore(context).save(job)
             startInForeground(context)
         }

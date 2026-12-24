@@ -20,9 +20,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.framewell.R
 import app.framewell.library.ProjectSummary
+import app.framewell.ui.portable.ArchiveMenu
 
 @Composable
-fun ProjectRow(project: ProjectSummary, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun ProjectRow(project: ProjectSummary, onClick: () -> Unit, onExport: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val modified = DateUtils.formatDateTime(
         context,
@@ -35,13 +36,19 @@ fun ProjectRow(project: ProjectSummary, onClick: () -> Unit, modifier: Modifier 
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(Icons.Filled.Movie, contentDescription = null)
-            Column(Modifier.padding(start = 16.dp)) {
+            Column(Modifier.padding(start = 16.dp).weight(1f)) {
                 Text(project.name, style = MaterialTheme.typography.titleMedium)
                 Text(
                     stringResource(R.string.project_modified, modified),
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
+            ArchiveMenu(
+                name = R.string.project_more_name,
+                detail = R.string.project_more_detail,
+                label = R.string.project_export_archive,
+                onSelect = onExport,
+            )
         }
     }
 }

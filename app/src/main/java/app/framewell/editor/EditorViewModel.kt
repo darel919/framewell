@@ -266,7 +266,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun refreshView() = publish(state.value.session, state.value.offlineIds)
 
-    private suspend fun refreshProjects() {
+    suspend fun refreshProjects() {
         val projects = library.list()
         mutableState.update { it.copy(projects = projects) }
     }

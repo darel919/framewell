@@ -30,14 +30,18 @@ import app.framewell.R
 import app.framewell.editor.EditorViewModel
 import app.framewell.library.ProjectSummary
 import app.framewell.ui.controls.IconActionButton
+import app.framewell.ui.portable.ArchiveMenu
+import app.framewell.ui.portable.ArchiveProgressDialog
+import app.framewell.ui.portable.rememberArchiveActions
 
 @Composable
 fun LibraryScreen(editor: EditorViewModel, onOpenSettings: () -> Unit, modifier: Modifier = Modifier) {
     val state by editor.state.collectAsStateWithLifecycle()
+    val archives = rememberArchiveActions(editor)
     var creating by rememberSaveable { mutableStateOf(false) }
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        topBar = { LibraryTopBar(onOpenSettings) },
+        topBar = { LibraryTopBar(onOpenSettings, archives.importArchive) },
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = { creating = true },
@@ -46,7 +50,12 @@ fun LibraryScreen(editor: EditorViewModel, onOpenSettings: () -> Unit, modifier:
             )
         },
     ) { padding ->
-        ProjectList(state.projects, onOpen = { editor.openProject(it.directory) }, modifier = Modifier.padding(padding))
+        ProjectList(
+            state.projects,
+            onOpen = { editor.openProject(it.directory) },
+            onExport = archives.exportArchive,
+            modifier = Modifier.padding(padding),
+        )
     }
     if (creating) {
         NewProjectDialog(
@@ -57,13 +66,20 @@ fun LibraryScreen(editor: EditorViewModel, onOpenSettings: () -> Unit, modifier:
             onDismiss = { creating = false },
         )
     }
+    ArchiveProgressDialog(archives.task, archives.cancel)
 }
 
 @Composable
-private fun LibraryTopBar(onOpenSettings: () -> Unit) {
+private fun LibraryTopBar(onOpenSettings: () -> Unit, onImportArchive: () -> Unit) {
     TopAppBar(
         title = { Text(stringResource(R.string.app_name)) },
         actions = {
+            ArchiveMenu(
+                name = R.string.library_more_name,
+                detail = R.string.library_more_detail,
+                label = R.string.library_import_archive,
+                onSelect = onImportArchive,
+            )
             IconActionButton(
                 icon = Icons.Filled.Settings,
                 name = stringResource(R.string.settings_title),
@@ -75,7 +91,12 @@ private fun LibraryTopBar(onOpenSettings: () -> Unit) {
 }
 
 @Composable
-private fun ProjectList(projects: List<ProjectSummary>, onOpen: (ProjectSummary) -> Unit, modifier: Modifier) {
+private fun ProjectList(
+    projects: List<ProjectSummary>,
+    onOpen: (ProjectSummary) -> Unit,
+    onExport: (ProjectSummary) -> Unit,
+    modifier: Modifier,
+) {
     if (projects.isEmpty()) {
         Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text(stringResource(R.string.library_empty), style = MaterialTheme.typography.bodyLarge)
@@ -88,7 +109,7 @@ private fun ProjectList(projects: List<ProjectSummary>, onOpen: (ProjectSummary)
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         items(projects, key = { it.directory.path }) { project ->
-            ProjectRow(project, onClick = { onOpen(project) })
+            ProjectRow(project, onClick = { onOpen(project) }, onExport = { onExport(project) })
         }
     }
 }
