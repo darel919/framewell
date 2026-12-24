@@ -38,7 +38,7 @@ internal class AudioSequenceBuilder(
         segment: Segment,
     ) {
         when (segment) {
-            is ClipSegment -> if (TrackSelection.carriesSound(segment.media)) {
+            is ClipSegment -> if (TrackSelection.playsSound(segment.clip, segment.media)) {
                 builder.addItem(items.audioItem(segment, listOf(processorFor(track, curve, segment))))
             } else {
                 builder.addGap(segment.durationUs)

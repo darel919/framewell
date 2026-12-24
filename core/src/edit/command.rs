@@ -25,6 +25,13 @@ pub struct ClipMove {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClipPlacement {
+    pub track_id: String,
+    pub clip: Clip,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Command {
     SetProjectSettings {
@@ -68,6 +75,9 @@ pub enum Command {
     AddClip {
         track_id: String,
         clip: Clip,
+    },
+    AddClips {
+        placements: Vec<ClipPlacement>,
     },
     UpdateClip {
         clip: Clip,

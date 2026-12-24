@@ -31,6 +31,9 @@ fn dispatch(project: &mut Project, command: Command) -> Result<(), EditError> {
         Command::UpdateTrack { track } => update_track(project, track),
         Command::RemoveTrack { track_id } => remove_track(project, &track_id),
         Command::AddClip { track_id, clip } => clip::add(project, &track_id, clip),
+        Command::AddClips { placements } => placements
+            .into_iter()
+            .try_for_each(|placed| clip::add(project, &placed.track_id, placed.clip)),
         Command::UpdateClip { clip } => clip::update(project, clip),
         Command::RemoveClip { clip_id, ripple } => clip::remove(project, &clip_id, ripple),
         Command::MoveClip {

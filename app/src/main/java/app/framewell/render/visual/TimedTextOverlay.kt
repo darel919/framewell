@@ -7,6 +7,7 @@ import androidx.media3.effect.BitmapOverlay
 import androidx.media3.effect.StaticOverlaySettings
 import app.framewell.model.TextStyle
 import app.framewell.render.RenderContext
+import app.framewell.render.fadeGainAt
 import app.framewell.render.timeline.TitleSegment
 
 internal class TimedTextOverlay(
@@ -24,8 +25,12 @@ internal class TimedTextOverlay(
         return render(title.style).also { rendered = title.style to it }
     }
 
-    override fun getOverlaySettings(presentationTimeUs: Long): OverlaySettings =
-        if (titleAt(presentationTimeUs) == null) hidden else shown
+    override fun getOverlaySettings(presentationTimeUs: Long): OverlaySettings {
+        val title = titleAt(presentationTimeUs) ?: return hidden
+        val clipTimeUs = presentationTimeUs + context.window.startUs - title.clip.startUs
+        val alpha = title.clip.fadeGainAt(clipTimeUs)
+        return if (alpha >= 1f) shown else StaticOverlaySettings.Builder().setAlphaScale(alpha).build()
+    }
 
     private fun titleAt(presentationTimeUs: Long): TitleSegment? {
         val timeUs = presentationTimeUs + context.window.startUs

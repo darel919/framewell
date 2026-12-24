@@ -14,4 +14,5 @@ internal class VisualSettings(
     val transition: Transition?,
     val output: OutputFormat,
     val adjustment: Boolean,
+    val fade: (Long) -> Float,
 )

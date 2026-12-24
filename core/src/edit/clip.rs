@@ -128,6 +128,10 @@ fn divide(clip: Clip, offset: Us, right_id: String) -> (Clip, Clip) {
         source_in_us: clip.source_in_us + source_span(offset, clip.speed),
         fade_in_us: 0,
         transition_in: None,
+        link_id: clip
+            .link_id
+            .as_ref()
+            .map(|link| format!("{link}@{}", clip.start_us + offset)),
         keyframes: late_keys,
         ..clip
     };

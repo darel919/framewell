@@ -243,3 +243,36 @@ fn moving_adjacent_clips_together_validates_only_the_final_layout() {
     let starts: Vec<i64> = project.tracks[0].clips.iter().map(|c| c.start_us).collect();
     assert_eq!(starts, vec![500, 1_500]);
 }
+
+#[test]
+fn splitting_linked_clips_keeps_each_side_linked_to_its_own_partner() {
+    let mut project = project_with(vec![video_clip("v", 0, 4_000_000, 0)]);
+    project.tracks[0].clips[0].link_id = Some("pair".into());
+    let mut partner = video_clip("a", 0, 4_000_000, 0);
+    partner.link_id = Some("pair".into());
+    let mut second = project.tracks[0].clone();
+    second.id = "other".into();
+    second.clips = vec![partner];
+    project.tracks.push(second);
+
+    for clip_id in ["v", "a"] {
+        apply(
+            &mut project,
+            Command::Split {
+                clip_id: clip_id.into(),
+                at_us: 1_000_000,
+            },
+        )
+        .unwrap();
+    }
+
+    let links = |track: usize| -> Vec<Option<String>> {
+        project.tracks[track]
+            .clips
+            .iter()
+            .map(|c| c.link_id.clone())
+            .collect()
+    };
+    assert_eq!(links(0), links(1));
+    assert_ne!(links(0)[0], links(0)[1]);
+}

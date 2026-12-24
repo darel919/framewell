@@ -12,6 +12,9 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonClassDiscriminator
 
 @Serializable
+data class ClipPlacement(val trackId: String, val clip: Clip)
+
+@Serializable
 data class ClipMove(val clipId: String, val trackId: String, val startUs: Long)
 
 @Serializable
@@ -36,6 +39,7 @@ sealed interface Command {
     @Serializable @SerialName("updateTrack") data class UpdateTrack(val track: Track) : Command
     @Serializable @SerialName("removeTrack") data class RemoveTrack(val trackId: String) : Command
     @Serializable @SerialName("addClip") data class AddClip(val trackId: String, val clip: Clip) : Command
+    @Serializable @SerialName("addClips") data class AddClips(val placements: List<ClipPlacement>) : Command
     @Serializable @SerialName("updateClip") data class UpdateClip(val clip: Clip) : Command
     @Serializable @SerialName("removeClip") data class RemoveClip(val clipId: String, val ripple: Boolean) : Command
     @Serializable @SerialName("moveClips") data class MoveClips(val moves: List<ClipMove>) : Command

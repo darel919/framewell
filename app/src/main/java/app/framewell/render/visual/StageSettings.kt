@@ -4,6 +4,7 @@ import app.framewell.model.ChromaKey
 import app.framewell.model.Clip
 import app.framewell.model.Transform
 import app.framewell.render.RenderContext
+import app.framewell.render.fadeGainAt
 
 internal class StageSettings(private val context: RenderContext, private val assets: GradeAssets) {
     fun clip(clip: Clip): VisualSettings {
@@ -17,6 +18,7 @@ internal class StageSettings(private val context: RenderContext, private val ass
             transition = if (disabled) null else clip.transitionIn,
             output = context.output,
             adjustment = false,
+            fade = clip::fadeGainAt,
         )
     }
 
@@ -29,6 +31,7 @@ internal class StageSettings(private val context: RenderContext, private val ass
         transition = null,
         output = context.output,
         adjustment = true,
+        fade = clip::fadeGainAt,
     )
 
     private fun opacityMotion(clip: Clip): Motion = Motion(

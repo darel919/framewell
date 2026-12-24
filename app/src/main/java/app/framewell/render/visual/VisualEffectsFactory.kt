@@ -30,7 +30,7 @@ internal class VisualEffectsFactory(private val context: RenderContext, visibleV
     fun effectsFor(track: Track, segment: Segment): List<Effect> {
         val own: List<Effect> = when (segment) {
             is ClipSegment -> clipEffects(segment)
-            is TitleSegment -> listOf(TitleOverlay.effect(segment.style, context))
+            is TitleSegment -> listOf(OverlayEffect(listOf(TimedTextOverlay(listOf(segment), context))))
             is GapSegment -> return emptyList()
         }
         return own + layers.beneath(track, segment).map(::adjustmentEffect)

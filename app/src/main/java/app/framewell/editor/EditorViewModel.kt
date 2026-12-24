@@ -8,6 +8,7 @@ import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import app.framewell.engine.ClipPlacement
 import app.framewell.engine.Command
 import app.framewell.engine.Interchange
 import app.framewell.engine.ProjectSession
@@ -120,20 +121,20 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     fun addMedia(media: Media) = guarded("Could not add the media") { register(media) }
 
     fun insertOverlay(clip: Clip) = guarded("Could not add the clip") {
-        val track = overlayTrack(state.value.view, clip, state.value.selectedTrackId) ?: addVideoTrack()
+        val track = overlayTrack(state.value.view, clip, state.value.selectedTrackId) ?: addTrack(TrackKind.video, R.string.timeline_track_video)
         val identified = clip.copy(id = UUID.randomUUID().toString())
         session?.apply(Command.AddClip(track.id, identified))
         selectClip(identified.id)
         selectTrack(track.id)
     }
 
-    private suspend fun addVideoTrack(): Track {
-        val existing = state.value.view.tracks.filter { it.kind == TrackKind.video }
-        val name = getApplication<Application>().getString(R.string.timeline_track_video, existing.size + 1)
-        session?.apply(Command.AddTrack(TrackKind.video, name))
+    private suspend fun addTrack(kind: TrackKind, nameRes: Int): Track {
+        val existing = state.value.view.tracks.filter { it.kind == kind }
+        val name = getApplication<Application>().getString(nameRes, existing.size + 1)
+        session?.apply(Command.AddTrack(kind, name))
         val knownIds = existing.mapTo(HashSet()) { it.id }
         return state
-            .mapNotNull { next -> next.view.tracks.firstOrNull { it.kind == TrackKind.video && it.id !in knownIds } }
+            .mapNotNull { next -> next.view.tracks.firstOrNull { it.kind == kind && it.id !in knownIds } }
             .first()
     }
 
@@ -150,7 +151,19 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         val length = durationUs ?: media.durationUs.takeIf { it > 0 }?.minus(sourceInUs) ?: STILL_DURATION_US
         val start = track.clips.maxOfOrNull { it.endUs } ?: 0L
         val clip = Clip(mediaId = media.id, name = media.name, startUs = start, durationUs = length, sourceInUs = sourceInUs)
-        session?.apply(Command.AddClip(track.id, clip))
+        if (kind == TrackKind.video && media.hasAudio) addLinked(track, clip) else session?.apply(Command.AddClip(track.id, clip))
+    }
+
+    private suspend fun addLinked(videoTrack: Track, clip: Clip) {
+        val audioTrack = freeAudioTrack(clip) ?: addTrack(TrackKind.audio, R.string.timeline_track_audio)
+        val linkId = UUID.randomUUID().toString()
+        val picture = clip.copy(linkId = linkId, detachedAudio = true)
+        val sound = clip.copy(linkId = linkId)
+        session?.apply(Command.AddClips(listOf(ClipPlacement(videoTrack.id, picture), ClipPlacement(audioTrack.id, sound))))
+    }
+
+    private fun freeAudioTrack(clip: Clip): Track? = state.value.view.tracks.firstOrNull { track ->
+        track.kind == TrackKind.audio && !track.locked && track.clips.none { it.startUs < clip.endUs && it.endUs > clip.startUs }
     }
 
     fun relink(mediaId: String, uri: Uri) = guarded("Could not relink") {

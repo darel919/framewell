@@ -1,6 +1,7 @@
 package app.framewell.render.audio
 
 import app.framewell.model.Track
+import app.framewell.render.fadeGain
 import app.framewell.render.timeline.ClipSegment
 import kotlin.math.min
 import kotlin.math.pow
@@ -27,12 +28,7 @@ internal class AudioShaping(
         }
     }
 
-    private fun fadeAt(timeUs: Long): Float {
-        val fadeIn = if (fadeInUs <= 0) 1f else (timeUs.toFloat() / fadeInUs).coerceIn(0f, 1f)
-        val remainingUs = clipDurationUs - timeUs
-        val fadeOut = if (fadeOutUs <= 0) 1f else (remainingUs.toFloat() / fadeOutUs).coerceIn(0f, 1f)
-        return fadeIn * fadeOut
-    }
+    private fun fadeAt(timeUs: Long): Float = fadeGain(timeUs, clipDurationUs, fadeInUs, fadeOutUs)
 
     companion object {
         fun of(track: Track, segment: ClipSegment): AudioShaping {

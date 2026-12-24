@@ -109,6 +109,7 @@ data class Clip(
     val fadeInUs: Long = 0,
     val fadeOutUs: Long = 0,
     val linkId: String? = null,
+    val detachedAudio: Boolean = false,
     val transform: Transform = Transform(),
     val color: ColorGrade = ColorGrade(),
     val lutPath: String? = null,

@@ -33,7 +33,7 @@ internal class VideoSequenceBuilder(
         segment: ClipSegment,
         sound: Boolean,
     ): List<AudioProcessor>? {
-        if (!sound || !TrackSelection.carriesSound(segment.media)) return null
+        if (!sound || !TrackSelection.playsSound(segment.clip, segment.media)) return null
         return audio?.let { listOf(it.processorFor(track, curve, segment)) }
     }
 

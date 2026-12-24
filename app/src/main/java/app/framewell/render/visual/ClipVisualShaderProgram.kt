@@ -26,6 +26,7 @@ internal class ClipVisualShaderProgram(private val settings: VisualSettings) : B
         val program = checkNotNull(program) { "configure() must run before drawFrame()" }
         val clipTimeUs = settings.timing.clipTimeUs(presentationTimeUs)
         val motion = settings.motion.valuesAt(clipTimeUs)
+        motion[Animatable.OPACITY.ordinal] *= settings.fade(clipTimeUs)
         program.use()
         program.setSamplerTexIdUniform("uTexSampler", inputTexId, 0)
         program.setSamplerTexIdUniform("uCurve", curveTexture, 1)
