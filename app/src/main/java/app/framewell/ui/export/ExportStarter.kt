@@ -16,6 +16,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.framewell.R
 import app.framewell.editor.EditorViewModel
 import app.framewell.editor.UserMessage
@@ -39,8 +40,10 @@ data class ExportStarter(
 @Composable
 fun rememberExportStarter(editor: EditorViewModel, projectDir: File, projectName: String): ExportStarter {
     val context = LocalContext.current
-    val presets by produceState<List<ExportPreset>?>(initialValue = null) {
-        value = withContext(Dispatchers.Default) { ExportPresets.available() }
+    val state by editor.state.collectAsStateWithLifecycle()
+    val sequence = state.view
+    val presets by produceState<List<ExportPreset>?>(initialValue = null, sequence.width, sequence.height) {
+        value = withContext(Dispatchers.Default) { ExportPresets.available(sequence) }
     }
     var pending by remember { mutableStateOf<ExportRequest?>(null) }
     val busyTitle = stringResource(R.string.export_busy_title)
@@ -77,8 +80,14 @@ fun rememberExportStarter(editor: EditorViewModel, projectDir: File, projectName
 }
 
 private fun List<ExportPreset>.defaultPreset(): ExportPreset? =
-    firstOrNull { !it.hdr && it.videoMime == MediaFormat.MIMETYPE_VIDEO_AVC && it.height == DEFAULT_HEIGHT && it.fps == DEFAULT_FPS }
-        ?: firstOrNull()
+    firstOrNull { it.isDefault() } ?: firstOrNull()
+
+private fun ExportPreset.isDefault(): Boolean =
+    !hdr &&
+        delivery == null &&
+        videoMime == MediaFormat.MIMETYPE_VIDEO_AVC &&
+        shortEdge == DEFAULT_SHORT_EDGE &&
+        fps == DEFAULT_FPS
 
 private fun isRenderBusy(): Boolean {
     val state = ExportService.state.value
@@ -105,10 +114,11 @@ private fun dispatch(
             destination,
             request.audioOnly,
             request.videoBitrate,
+            request.range,
         )
         is ExportRequest.Timeline -> editor.exportInterchange(request.format, requireNotNull(destination))
     }
 }
 
-private const val DEFAULT_HEIGHT = 1080
+private const val DEFAULT_SHORT_EDGE = 1080
 private const val DEFAULT_FPS = 30

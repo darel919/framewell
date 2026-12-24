@@ -20,6 +20,8 @@ internal val DEFAULT_EFFECTS: List<AudioEffect> = listOf(
     AudioEffect.Flanger(),
     AudioEffect.Distortion(),
     AudioEffect.Denoise(),
+    AudioEffect.Limiter(),
+    AudioEffect.StereoWidth(),
 )
 
 private val EQ_RANGE = -12f..12f
@@ -37,6 +39,8 @@ internal fun AudioEffect.labelRes(): Int = when (this) {
     is AudioEffect.Flanger -> R.string.mix_effect_flanger
     is AudioEffect.Distortion -> R.string.mix_effect_distortion
     is AudioEffect.Denoise -> R.string.mix_effect_denoise
+    is AudioEffect.Limiter -> R.string.mix_effect_limiter
+    is AudioEffect.StereoWidth -> R.string.mix_effect_stereo_width
 }
 
 internal fun AudioEffect.params(): List<EffectParam> = when (this) {
@@ -48,6 +52,8 @@ internal fun AudioEffect.params(): List<EffectParam> = when (this) {
     is AudioEffect.Flanger -> flangerParams()
     is AudioEffect.Distortion -> distortionParams()
     is AudioEffect.Denoise -> denoiseParams()
+    is AudioEffect.Limiter -> limiterParams()
+    is AudioEffect.StereoWidth -> stereoWidthParams()
 }
 
 private fun AudioEffect.Eq.eqParams(): List<EffectParam> = listOf(
@@ -96,4 +102,13 @@ private fun AudioEffect.Distortion.distortionParams(): List<EffectParam> = listO
 private fun AudioEffect.Denoise.denoiseParams(): List<EffectParam> = listOf(
     EffectParam(R.string.mix_denoise_tonal, 0f..200f, tonalHz) { copy(tonalHz = it) },
     EffectParam(R.string.mix_denoise_rumble, 20f..200f, rumbleCutoffHz) { copy(rumbleCutoffHz = it) },
+)
+
+private fun AudioEffect.Limiter.limiterParams(): List<EffectParam> = listOf(
+    EffectParam(R.string.mix_limiter_ceiling, -30f..0f, ceilingDb) { copy(ceilingDb = it) },
+    EffectParam(R.string.mix_comp_release, 1f..1000f, releaseMs) { copy(releaseMs = it) },
+)
+
+private fun AudioEffect.StereoWidth.stereoWidthParams(): List<EffectParam> = listOf(
+    EffectParam(R.string.mix_stereo_width, 0f..2f, width) { copy(width = it) },
 )

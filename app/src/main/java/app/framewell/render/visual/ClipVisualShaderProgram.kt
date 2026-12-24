@@ -40,6 +40,7 @@ internal class ClipVisualShaderProgram(private val settings: VisualSettings) : B
         program.setFloatUniform("uActive", settings.timing.activeFactor(presentationTimeUs))
         program.setFloatUniform("uOverlay", if (settings.adjustment) 1f else 0f)
         program.setFloatUniform("uOpaque", if (settings.opaque) 1f else 0f)
+        program.setFloatUniform("uStraightInput", if (settings.straightInput) 1f else 0f)
         program.setBufferAttribute(
             "aFramePosition",
             GlUtil.getNormalizedCoordinateBounds(),

@@ -29,7 +29,8 @@ internal class StageSettings(
         )
     }
 
-    fun adjustment(clip: Clip): VisualSettings = VisualSettings(
+    fun adjustment(clip: Clip, straightInput: Boolean): VisualSettings = VisualSettings(
+        straightInput = straightInput,
         motion = opacityMotion(clip),
         timing = StageTiming(context.window.startUs, clip.startUs, TimeSpan(clip.startUs, clip.endUs)),
         chromaKey = null,

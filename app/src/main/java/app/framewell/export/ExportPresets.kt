@@ -1,15 +1,21 @@
 package app.framewell.export
 
 import android.media.MediaFormat
+import app.framewell.model.Project
 import kotlin.math.roundToInt
 
 object ExportPresets {
     private val frameRates = listOf(24, 25, 30, 60)
     private const val BASELINE_FPS = 30
 
-    fun available(): List<ExportPreset> = EncoderCatalog.filterEncodable(candidates())
+    fun available(sequence: Project): List<ExportPreset> = EncoderCatalog.filterEncodable(candidates(), sequence)
 
-    private fun candidates(): List<ExportPreset> = Codec.entries.flatMap { codec ->
+    fun resolve(id: String): ExportPreset? =
+        candidates().firstOrNull { it.id == id } ?: CustomSize.shortEdgeOf(id)?.let(CustomSize::preset)
+
+    private fun candidates(): List<ExportPreset> = generic() + DeliveryPresets.all()
+
+    private fun generic(): List<ExportPreset> = Codec.entries.flatMap { codec ->
         Resolution.entries.flatMap { resolution ->
             frameRates.flatMap { fps ->
                 codec.hdrVariants.map { hdr -> preset(codec, resolution, fps, hdr) }
@@ -23,8 +29,7 @@ object ExportPresets {
         return ExportPreset(
             id = "${codec.id}-${resolution.id}-$fps$hdrSuffix",
             label = "$name ${resolution.label} $fps fps",
-            width = resolution.width,
-            height = resolution.height,
+            shortEdge = resolution.shortEdge,
             fps = fps,
             videoMime = codec.mime,
             videoBitrate = bitrate(resolution, fps, codec, hdr),
@@ -58,13 +63,12 @@ object ExportPresets {
     private enum class Resolution(
         val id: String,
         val label: String,
-        val width: Int,
-        val height: Int,
+        val shortEdge: Int,
         val baseBitrate: Int,
         val bitrateRange: IntRange,
     ) {
-        HD720("720p", "720p", 1280, 720, 6_000_000, 1_000_000..15_000_000),
-        HD1080("1080p", "1080p", 1920, 1080, 12_000_000, 2_000_000..30_000_000),
-        UHD("4k", "4K", 3840, 2160, 40_000_000, 8_000_000..80_000_000),
+        HD720("720p", "720p", 720, 6_000_000, 1_000_000..15_000_000),
+        HD1080("1080p", "1080p", 1080, 12_000_000, 2_000_000..30_000_000),
+        UHD("4k", "4K", 2160, 40_000_000, 8_000_000..80_000_000),
     }
 }

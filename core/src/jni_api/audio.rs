@@ -39,6 +39,19 @@ pub extern "system" fn Java_app_framewell_engine_NativeCore_processAudio(
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_app_framewell_engine_NativeCore_audioChainLatency(
+    mut env: JNIEnv,
+    _this: JObject,
+    chain: jlong,
+) -> jint {
+    guarded(&mut env, 0, |_| {
+        let mut frames = 0;
+        CHAINS.with(chain, |c| frames = c.latency_frames())?;
+        Ok(jint::try_from(frames).unwrap_or(jint::MAX))
+    })
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_app_framewell_engine_NativeCore_destroyAudioChain(
     _env: JNIEnv,
     _this: JObject,

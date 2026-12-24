@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="transition_dissolve_incoming_only">Only this clip fades in. The outgoing clip does not fade yet.</string>
+</resources>

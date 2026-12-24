@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="delivery_presets_note">Instagram Reels, Stories and TikTok presets appear only for 9:16 sequences at least as large as their size.</string>
+    <string name="delivery_provisional_label">%1$s, provisional</string>
+    <string name="delivery_size">%1$d × %2$d</string>
+    <string name="delivery_custom_title">Custom size</string>
+    <string name="delivery_custom_short_edge">Short edge (px)</string>
+    <string name="delivery_custom_hint">Enter the short edge in pixels. The output keeps the sequence aspect.</string>
+    <string name="delivery_custom_output">Output %1$d × %2$d</string>
+    <string name="delivery_custom_error_number">Enter a whole number of pixels.</string>
+    <string name="delivery_custom_error_even">Use an even number of pixels.</string>
+    <string name="delivery_custom_error_range">Enter %1$d to %2$d pixels.</string>
+    <string name="delivery_custom_error_sequence">Custom sizes never upscale. The sequence short edge is %1$d px.</string>
+    <string name="delivery_custom_error_encoder">This device\'s encoder can\'t produce %1$d × %2$d at 30 fps.</string>
+    <string name="delivery_range_title">Range</string>
+    <string name="delivery_range_in">In (seconds)</string>
+    <string name="delivery_range_out">Out (seconds)</string>
+    <string name="delivery_range_use_selection">Use selected clip</string>
+    <string name="delivery_range_whole">Whole sequence</string>
+    <string name="delivery_range_error_number">Enter seconds, for example 12.5.</string>
+    <string name="delivery_range_error_bounds">Keep the range inside the sequence.</string>
+    <string name="delivery_range_error_order">Out must come after In.</string>
+    <string name="delivery_range_too_short">The range is shorter than one frame.</string>
+    <string name="delivery_range_invalid">The saved range no longer fits the sequence. Start the export again.</string>
+    <string name="delivery_preset_unavailable">%1$s can\'t be exported from this sequence on this device.</string>
+    <string name="delivery_timeline_empty">The timeline is empty.</string>
+</resources>

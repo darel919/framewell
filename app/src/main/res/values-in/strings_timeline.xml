@@ -131,8 +131,10 @@
     <string name="mix_effect_distortion">Distorsi</string>
     <string name="mix_effect_eq">Ekualiser</string>
     <string name="mix_effect_flanger">Flanger</string>
+    <string name="mix_effect_limiter">Pembatas</string>
     <string name="mix_effect_remove">Hapus efek</string>
     <string name="mix_effect_reverb">Reverb</string>
+    <string name="mix_effect_stereo_width">Lebar stereo</string>
     <string name="mix_eq_high">Tinggi (dB)</string>
     <string name="mix_eq_low">Rendah (dB)</string>
     <string name="mix_eq_mid">Tengah (dB)</string>
@@ -140,6 +142,7 @@
     <string name="mix_fade_out">Pudar keluar (md)</string>
     <string name="mix_headphone_monitoring">Monitor headphone</string>
     <string name="mix_input">Input: %1$s</string>
+    <string name="mix_limiter_ceiling">Batas puncak (dBTP)</string>
     <string name="mix_loudness_failed">Loudness tidak dapat diukur</string>
     <string name="mix_lufs_none">Belum ada pembacaan loudness</string>
     <string name="mix_lufs_value">%1$.1f LUFS</string>
@@ -147,7 +150,9 @@
     <string name="mix_mod_depth">Kedalaman (md)</string>
     <string name="mix_mod_rate">Laju (Hz)</string>
     <string name="mix_narration_track">Narasi %1$d</string>
+    <string name="mix_normalize_loudness">Normalisasi ke -14 LUFS</string>
     <string name="mix_reverb_room">Ruang</string>
+    <string name="mix_stereo_width">Lebar</string>
     <string name="mix_track_effects">Efek trek</string>
     <string name="mix_track_gain">Gain trek (dB)</string>
     <string name="mix_track_pan">Pan trek</string>

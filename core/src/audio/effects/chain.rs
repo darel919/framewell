@@ -3,8 +3,10 @@ use super::denoise::Denoise;
 use super::distortion::Distortion;
 use super::effect::Effect;
 use super::equalizer::Equalizer;
+use super::limiter::Limiter;
 use super::modulated_delay::ModulatedDelay;
 use super::reverb::Reverb;
+use super::stereo_width::StereoWidth;
 use crate::audio::dsp::sanitize::{clamp_sample_rate, finite_or_zero};
 use crate::model::AudioEffect;
 
@@ -18,6 +20,10 @@ impl EffectChain {
         Self {
             effects: effects.iter().map(|effect| build(effect, rate)).collect(),
         }
+    }
+
+    pub fn latency_frames(&self) -> usize {
+        self.effects.iter().map(|e| e.latency_frames()).sum()
     }
 
     pub fn process(&mut self, buf: &mut [f32]) {
@@ -84,5 +90,10 @@ fn build(effect: &AudioEffect, sample_rate: f64) -> Box<dyn Effect> {
             tonal_hz,
             rumble_cutoff_hz,
         } => Box::new(Denoise::new(tonal_hz, rumble_cutoff_hz, sample_rate)),
+        AudioEffect::Limiter {
+            ceiling_db,
+            release_ms,
+        } => Box::new(Limiter::new(ceiling_db, release_ms, sample_rate)),
+        AudioEffect::StereoWidth { width } => Box::new(StereoWidth::new(width)),
     }
 }

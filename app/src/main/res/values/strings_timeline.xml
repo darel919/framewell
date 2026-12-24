@@ -131,8 +131,10 @@
     <string name="mix_effect_distortion">Distortion</string>
     <string name="mix_effect_eq">Equalizer</string>
     <string name="mix_effect_flanger">Flanger</string>
+    <string name="mix_effect_limiter">Limiter</string>
     <string name="mix_effect_remove">Remove effect</string>
     <string name="mix_effect_reverb">Reverb</string>
+    <string name="mix_effect_stereo_width">Stereo width</string>
     <string name="mix_eq_high">High (dB)</string>
     <string name="mix_eq_low">Low (dB)</string>
     <string name="mix_eq_mid">Mid (dB)</string>
@@ -140,6 +142,7 @@
     <string name="mix_fade_out">Fade out (ms)</string>
     <string name="mix_headphone_monitoring">Headphone monitoring</string>
     <string name="mix_input">Input: %1$s</string>
+    <string name="mix_limiter_ceiling">Ceiling (dBTP)</string>
     <string name="mix_loudness_failed">Could not measure loudness</string>
     <string name="mix_lufs_none">No loudness reading</string>
     <string name="mix_lufs_value">%1$.1f LUFS</string>
@@ -147,7 +150,9 @@
     <string name="mix_mod_depth">Depth (ms)</string>
     <string name="mix_mod_rate">Rate (Hz)</string>
     <string name="mix_narration_track">Narration %1$d</string>
+    <string name="mix_normalize_loudness">Normalize to -14 LUFS</string>
     <string name="mix_reverb_room">Room</string>
+    <string name="mix_stereo_width">Width</string>
     <string name="mix_track_effects">Track effects</string>
     <string name="mix_track_gain">Track gain (dB)</string>
     <string name="mix_track_pan">Track pan</string>

@@ -6,7 +6,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import app.framewell.R
-import app.framewell.model.BlendMode
 import app.framewell.model.Clip
 import app.framewell.model.Transition
 import app.framewell.model.TransitionKind
@@ -21,13 +20,6 @@ private const val MIN_TRANSITION_SECONDS = 0.1f
 @Composable
 fun CompositeSection(clip: Clip, edit: ClipEdit) {
     InspectorSection(R.string.inspector_composite) {
-        Text(stringResource(R.string.blend_mode_label), style = MaterialTheme.typography.labelLarge)
-        ChoiceChips(
-            options = BlendMode.entries,
-            selected = clip.blendMode,
-            labelOf = { stringResource(it.labelRes()) },
-            onSelect = { mode -> edit { it.copy(blendMode = mode) } },
-        )
         TransitionControls(clip, edit)
     }
 }
@@ -42,6 +34,9 @@ private fun TransitionControls(clip: Clip, edit: ClipEdit) {
         labelOf = { stringResource(it.labelRes) },
         onSelect = { choice -> edit { c -> c.copy(transitionIn = choice.build(c.transitionIn)) } },
     )
+    if (transition?.kind == TransitionKind.crossDissolve) {
+        Text(stringResource(R.string.transition_dissolve_incoming_only), style = MaterialTheme.typography.bodySmall)
+    }
     if (transition != null) {
         val maxSeconds = usToSeconds(clip.durationUs).coerceAtLeast(MIN_TRANSITION_SECONDS)
         ValueSlider(stringResource(R.string.transition_seconds), usToSeconds(transition.durationUs), 0f..maxSeconds) { v ->
@@ -63,13 +58,4 @@ private enum class TransitionChoice(@StringRes val labelRes: Int, val kind: Tran
         fun of(transition: Transition?): TransitionChoice =
             entries.firstOrNull { it.kind == transition?.kind } ?: None
     }
-}
-
-@StringRes
-private fun BlendMode.labelRes(): Int = when (this) {
-    BlendMode.normal -> R.string.blend_normal
-    BlendMode.add -> R.string.blend_add
-    BlendMode.multiply -> R.string.blend_multiply
-    BlendMode.screen -> R.string.blend_screen
-    BlendMode.overlay -> R.string.blend_overlay
 }

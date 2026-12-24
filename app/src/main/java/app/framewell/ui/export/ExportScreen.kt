@@ -15,6 +15,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.framewell.R
 import app.framewell.editor.EditorViewModel
+import app.framewell.export.ExportRange
 import app.framewell.export.ExportService
 import app.framewell.export.ExportState
 import app.framewell.ui.controls.IconActionButton
@@ -32,6 +33,7 @@ fun ExportScreen(
     val editorState by editor.state.collectAsStateWithLifecycle()
     val timeline = editorState.view
     val running = exportState as? ExportState.Running
+    val selection = editorState.selectedClip?.let { clip -> ExportRange(clip.startUs, clip.endUs) }
     Surface(modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             TopAppBar(
@@ -58,7 +60,7 @@ fun ExportScreen(
                     )
                 },
                 settings = { settingsModifier ->
-                    ExportSettingsList(starter, timeline.durationUs, settingsModifier)
+                    ExportSettingsList(starter, timeline, selection, settingsModifier)
                 },
                 modifier = Modifier.weight(1f),
             )

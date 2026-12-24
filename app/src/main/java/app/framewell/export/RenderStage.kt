@@ -14,9 +14,9 @@ internal class RenderStage(
     private val gate: PressureGate,
     private val progress: ExportProgress,
     private val report: (ExportState) -> Unit,
+    private val range: ExportRange,
 ) {
     private val renderer = TimelineRenderer(context, project, preset, buildTransformer(context, preset))
-    private val durationUs = project.durationUs
 
     suspend fun renderVideo(spans: List<ChunkSpan>) {
         for (span in spans) {
@@ -30,8 +30,8 @@ internal class RenderStage(
     suspend fun renderAudio() {
         if (!withContext(Dispatchers.IO) { checkpoints.hasAudio() }) {
             gate.awaitClear(report)
-            renderer.renderAudio(workspace.audio) { fraction ->
-                tick(fraction, "Mixing audio", (durationUs * fraction).toLong())
+            renderer.renderAudio(workspace.audio, range) { fraction ->
+                tick(fraction, "Mixing audio", range.startUs + (range.durationUs * fraction).toLong())
             }
             withContext(Dispatchers.IO) { checkpoints.recordAudio() }
         }

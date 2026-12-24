@@ -59,12 +59,6 @@
     <string name="audio_pan_label">Pan</string>
     <string name="audio_fade_in_label">Pudar masuk (dtk)</string>
     <string name="audio_fade_out_label">Pudar keluar (dtk)</string>
-    <string name="blend_mode_label">Mode campuran</string>
-    <string name="blend_normal">Normal</string>
-    <string name="blend_add">Tambah</string>
-    <string name="blend_multiply">Kalikan</string>
-    <string name="blend_screen">Layar</string>
-    <string name="blend_overlay">Overlay</string>
     <string name="transition_label">Transisi masuk</string>
     <string name="transition_none">Tidak ada</string>
     <string name="transition_fade_from_black">Pudar dari hitam</string>

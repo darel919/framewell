@@ -18,7 +18,9 @@ internal class VisualEffectsFactory(private val context: RenderContext, visibleV
 
     fun compositionEffects(textTracks: List<Track>): List<Effect> {
         val texts = textTracks.mapNotNull { track -> textEffect(track)?.let { layers.layerOf(track) to it } }
-        val adjustments = layers.composed.map { it.layer to adjustmentEffect(it) }
+        val adjustments = layers.composed.sortedBy { it.layer }.mapIndexed { index, placed ->
+            placed.layer to adjustmentEffect(placed, straightInput = index > 0)
+        }
         return (texts + adjustments).sortedBy { it.first }.map { it.second }
     }
 
@@ -33,7 +35,10 @@ internal class VisualEffectsFactory(private val context: RenderContext, visibleV
             is TitleSegment -> listOf(OverlayEffect(listOf(TimedTextOverlay(listOf(segment), context))))
             is GapSegment -> return emptyList()
         }
-        return own + layers.beneath(track, segment).map(::adjustmentEffect)
+        val clipOutput = segment is ClipSegment
+        return own + layers.beneath(track, segment).mapIndexed { index, placed ->
+            adjustmentEffect(placed, straightInput = clipOutput || index > 0)
+        }
     }
 
     private fun clipEffects(segment: ClipSegment): List<Effect> =
@@ -49,5 +54,6 @@ internal class VisualEffectsFactory(private val context: RenderContext, visibleV
         )
     }
 
-    private fun adjustmentEffect(placed: PlacedAdjustment): Effect = ClipVisualEffect(stages.adjustment(placed.clip))
+    private fun adjustmentEffect(placed: PlacedAdjustment, straightInput: Boolean): Effect =
+        ClipVisualEffect(stages.adjustment(placed.clip, straightInput))
 }

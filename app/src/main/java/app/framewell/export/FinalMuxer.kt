@@ -11,11 +11,11 @@ internal object FinalMuxer {
     private const val VIDEO_PREFIX = "video/"
     private const val AUDIO_PREFIX = "audio/"
 
-    suspend fun assemble(workspace: ExportWorkspace, spans: List<ChunkSpan>, audio: File?): File =
+    suspend fun assemble(workspace: ExportWorkspace, spans: List<ChunkSpan>, audio: File?, originUs: Long): File =
         withContext(Dispatchers.IO) {
             val part = workspace.assembled.tempSibling()
             part.delete()
-            val videoSegments = spans.map { span -> MediaSegment(workspace.chunk(span.index), span.startUs) }
+            val videoSegments = spans.map { span -> MediaSegment(workspace.chunk(span.index), span.startUs - originUs) }
             mux(videoSegments, audio?.let { MediaSegment(it, 0L) }, part)
             workspace.assembled.publishFrom(part)
             workspace.assembled

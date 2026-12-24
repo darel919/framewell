@@ -60,12 +60,6 @@
     <string name="audio_pan_label">Pan</string>
     <string name="audio_fade_in_label">Fade in (s)</string>
     <string name="audio_fade_out_label">Fade out (s)</string>
-    <string name="blend_mode_label">Blend mode</string>
-    <string name="blend_normal">Normal</string>
-    <string name="blend_add">Add</string>
-    <string name="blend_multiply">Multiply</string>
-    <string name="blend_screen">Screen</string>
-    <string name="blend_overlay">Overlay</string>
     <string name="transition_label">Transition in</string>
     <string name="transition_none">None</string>
     <string name="transition_fade_from_black">Fade from black</string>

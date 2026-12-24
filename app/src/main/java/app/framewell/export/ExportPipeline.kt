@@ -48,16 +48,18 @@ internal class ExportPipeline(
         val project = loadProject().also { loaded = it }
         val missing = missingOriginals(project)
         if (missing.isNotEmpty()) return waitFor(missing)
-        val preset = withContext(Dispatchers.IO) { ExportPresets.available() }.firstOrNull { it.id == job.presetId }
-            ?.withVideoBitrate(job.videoBitrate)
-            ?: return ExportState.Failed("This device can't encode ${job.presetId}.")
+        val preset = resolvePreset(project) ?: return ExportState.Failed(unavailableMessage())
+        if (project.durationUs <= 0L) return ExportState.Failed(context.getString(R.string.delivery_timeline_empty))
+        val range = rangeOf(project)
+        if (range.durationUs <= 0L || range.endUs > project.durationUs) {
+            return ExportState.Failed(context.getString(R.string.delivery_range_invalid))
+        }
         val audioNeeded = timelineHasAudio(project)
         if (job.audioOnly && !audioNeeded) return ExportState.Failed("The timeline has no audio to export.")
         GradeAssets.preload(GradeAssets.uncached(project))
-        val spans = if (job.audioOnly) emptyList() else planChunks(project.durationUs)
-        if (!job.audioOnly && spans.isEmpty()) return ExportState.Failed("The timeline is empty.")
-        val key = withContext(Dispatchers.IO) { exportKey(project, preset, job.audioOnly) }
-        val plan = Plan(project, preset, ExportWorkspace(workspaceRoot(context), key), spans, audioNeeded)
+        val spans = if (job.audioOnly) emptyList() else planChunks(range)
+        val key = withContext(Dispatchers.IO) { exportKey(project, preset, job.audioOnly, range) }
+        val plan = Plan(project, preset, ExportWorkspace(workspaceRoot(context), key), range, spans, audioNeeded)
         return render(plan)
     }
 
@@ -65,15 +67,30 @@ internal class ExportPipeline(
         DestinationCopier(resolver).truncate(Uri.parse(folder))
     }
 
+    private suspend fun resolvePreset(project: Project): ExportPreset? = withContext(Dispatchers.IO) {
+        val preset = ExportPresets.resolve(job.presetId)?.withVideoBitrate(job.videoBitrate) ?: return@withContext null
+        val output = preset.outputFor(project) ?: return@withContext null
+        preset.takeIf { EncoderCatalog.supports(it, output) }
+    }
+
+    private fun unavailableMessage(): String {
+        val label = ExportPresets.resolve(job.presetId)?.label ?: job.presetId
+        return context.getString(R.string.delivery_preset_unavailable, label)
+    }
+
+    private fun rangeOf(project: Project): ExportRange = ExportRange(job.startUs, job.endUs ?: project.durationUs)
+
     private suspend fun render(plan: Plan): ExportState {
         sweepAbandonedGalleryRows()
         val progress = ExportProgress(plan.units, plan.project.durationUs)
         val checkpoints = withContext(Dispatchers.IO) { prepareWorkspace(plan.workspace) }
         val gate = PressureGate(pressure, wakeLock, progress)
-        val stage = RenderStage(context, plan.project, plan.preset, plan.workspace, checkpoints, gate, progress, report)
+        val stage = RenderStage(
+            context, plan.project, plan.preset, plan.workspace, checkpoints, gate, progress, report, plan.range,
+        )
         stage.renderVideo(plan.spans)
         if (plan.audioNeeded) stage.renderAudio()
-        val finished = if (job.audioOnly) plan.workspace.audio else FinalMuxer.assemble(plan.workspace, plan.spans, plan.audioFile())
+        val finished = assemble(plan)
         if (!job.audioOnly) verifyVideo(plan, finished)
         progress.completeUnit()
         report(progress.snapshot("Saving to destination"))
@@ -81,6 +98,10 @@ internal class ExportPipeline(
         withContext(Dispatchers.IO) { plan.workspace.delete() }
         return ExportState.Done(published)
     }
+
+    private suspend fun assemble(plan: Plan): File =
+        if (job.audioOnly) plan.workspace.audio
+        else FinalMuxer.assemble(plan.workspace, plan.spans, plan.audioFile(), plan.range.startUs)
 
     private suspend fun sweepAbandonedGalleryRows() {
         if (job.destination != null) return
@@ -177,6 +198,7 @@ internal class ExportPipeline(
         val project: Project,
         val preset: ExportPreset,
         val workspace: ExportWorkspace,
+        val range: ExportRange,
         val spans: List<ChunkSpan>,
         val audioNeeded: Boolean,
     ) {
@@ -185,6 +207,6 @@ internal class ExportPipeline(
 
         fun audioFile(): File? = if (audioNeeded) workspace.audio else null
 
-        fun expectation(): OutputExpectation = OutputExpectation(preset.fps, project.durationUs, frames, audioNeeded)
+        fun expectation(): OutputExpectation = OutputExpectation(preset.fps, range.durationUs, frames, audioNeeded)
     }
 }

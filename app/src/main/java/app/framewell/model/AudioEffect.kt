@@ -34,4 +34,10 @@ sealed interface AudioEffect {
 
     @Serializable @SerialName("denoise")
     data class Denoise(val tonalHz: Float = 50f, val rumbleCutoffHz: Float = 80f) : AudioEffect
+
+    @Serializable @SerialName("limiter")
+    data class Limiter(val ceilingDb: Float = -1f, val releaseMs: Float = 50f) : AudioEffect
+
+    @Serializable @SerialName("stereoWidth")
+    data class StereoWidth(val width: Float = 1f) : AudioEffect
 }

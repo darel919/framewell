@@ -20,7 +20,7 @@ internal class TimelineRenderer(
     suspend fun renderVideo(span: ChunkSpan, target: File, onProgress: (Float) -> Unit) {
         val options = RenderOptions(
             useProxies = false,
-            heightLimit = preset.height,
+            heightLimit = preset.heightLimit(project),
             startUs = span.startUs,
             endUs = span.endUs,
             includeAudio = false,
@@ -29,8 +29,14 @@ internal class TimelineRenderer(
         renderTo(options, target, expectedFrames(span.endUs - span.startUs, preset.fps), onProgress)
     }
 
-    suspend fun renderAudio(target: File, onProgress: (Float) -> Unit) {
-        val options = RenderOptions(useProxies = false, heightLimit = null, includeVideo = false)
+    suspend fun renderAudio(target: File, range: ExportRange, onProgress: (Float) -> Unit) {
+        val options = RenderOptions(
+            useProxies = false,
+            heightLimit = null,
+            startUs = range.startUs,
+            endUs = range.endUs,
+            includeVideo = false,
+        )
         renderTo(options, target, null, onProgress)
     }
 

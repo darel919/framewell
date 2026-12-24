@@ -2,6 +2,7 @@ package app.framewell.ui.export
 
 import app.framewell.engine.Interchange
 import app.framewell.export.ExportPreset
+import app.framewell.export.ExportRange
 
 sealed interface ExportRequest {
     data class Render(
@@ -9,6 +10,7 @@ sealed interface ExportRequest {
         val audioOnly: Boolean,
         val videoBitrate: Int = preset.videoBitrate,
         val saveToFolder: Boolean = false,
+        val range: ExportRange? = null,
     ) : ExportRequest
 
     data class Timeline(val format: Interchange) : ExportRequest

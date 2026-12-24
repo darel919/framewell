@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="delivery_presets_note">Preset Instagram Reels, Stories, dan TikTok hanya muncul untuk sekuens 9:16 yang minimal sebesar ukurannya.</string>
+    <string name="delivery_provisional_label">%1$s, sementara</string>
+    <string name="delivery_size">%1$d × %2$d</string>
+    <string name="delivery_custom_title">Ukuran kustom</string>
+    <string name="delivery_custom_short_edge">Sisi pendek (px)</string>
+    <string name="delivery_custom_hint">Masukkan sisi pendek dalam piksel. Keluaran mengikuti rasio sekuens.</string>
+    <string name="delivery_custom_output">Keluaran %1$d × %2$d</string>
+    <string name="delivery_custom_error_number">Masukkan jumlah piksel bulat.</string>
+    <string name="delivery_custom_error_even">Gunakan jumlah piksel genap.</string>
+    <string name="delivery_custom_error_range">Masukkan %1$d sampai %2$d piksel.</string>
+    <string name="delivery_custom_error_sequence">Ukuran kustom tidak pernah diperbesar. Sisi pendek sekuens adalah %1$d px.</string>
+    <string name="delivery_custom_error_encoder">Encoder perangkat ini tidak bisa membuat %1$d × %2$d pada 30 fps.</string>
+    <string name="delivery_range_title">Rentang</string>
+    <string name="delivery_range_in">Masuk (detik)</string>
+    <string name="delivery_range_out">Keluar (detik)</string>
+    <string name="delivery_range_use_selection">Pakai klip terpilih</string>
+    <string name="delivery_range_whole">Seluruh sekuens</string>
+    <string name="delivery_range_error_number">Masukkan detik, misalnya 12,5.</string>
+    <string name="delivery_range_error_bounds">Jaga rentang tetap di dalam sekuens.</string>
+    <string name="delivery_range_error_order">Keluar harus setelah Masuk.</string>
+    <string name="delivery_range_too_short">Rentang lebih pendek dari satu bingkai.</string>
+    <string name="delivery_range_invalid">Rentang tersimpan tidak lagi sesuai dengan sekuens. Mulai ekspor lagi.</string>
+    <string name="delivery_preset_unavailable">%1$s tidak bisa diekspor dari sekuens ini di perangkat ini.</string>
+    <string name="delivery_timeline_empty">Linimasa kosong.</string>
+</resources>

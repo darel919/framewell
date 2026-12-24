@@ -149,6 +149,7 @@ class ExportService : Service() {
             destination: Uri?,
             audioOnly: Boolean = false,
             videoBitrate: Int = preset.videoBitrate,
+            range: ExportRange? = null,
         ) {
             check(!ExportStatus.busy) { "An export is already running." }
             require(destination != null || !audioOnly) { "Audio-only exports need a folder." }
@@ -160,6 +161,8 @@ class ExportService : Service() {
                 destination = destination?.toString(),
                 audioOnly = audioOnly,
                 videoBitrate = videoBitrate,
+                startUs = range?.startUs ?: 0L,
+                endUs = range?.endUs,
             )
             PendingExportStore(context).save(job)
             startInForeground(context)

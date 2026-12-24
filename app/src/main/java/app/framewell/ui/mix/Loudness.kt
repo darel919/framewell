@@ -22,6 +22,7 @@ import app.framewell.engine.NativeCore
 import app.framewell.model.Clip
 import app.framewell.model.Media
 import app.framewell.ui.feedback.launchReporting
+import app.framewell.ui.inspector.editClip
 import app.framewell.ui.viewer.decodeAudioWindow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -29,6 +30,7 @@ import kotlinx.coroutines.withContext
 private const val MICROS_PER_SECOND = 1_000_000L
 private const val LOUDNESS_SAMPLE_RATE = 48_000
 private const val MAX_LOUDNESS_SECONDS = 300L
+private const val NORMALIZE_TARGET_LUFS = -14f
 
 @Composable
 fun LoudnessRow(clip: Clip, media: Media?, editor: EditorViewModel) {
@@ -58,7 +60,20 @@ fun LoudnessRow(clip: Clip, media: Media?, editor: EditorViewModel) {
             Text(
                 text = if (value.isFinite()) stringResource(R.string.mix_lufs_value, value) else stringResource(R.string.mix_lufs_none),
             )
+            NormalizeButton(clip, measuredLufs = value, editor = editor)
         }
+    }
+}
+
+@Composable
+private fun NormalizeButton(clip: Clip, measuredLufs: Float, editor: EditorViewModel) {
+    val gainDb = NORMALIZE_TARGET_LUFS - measuredLufs
+    Spacer(Modifier.width(8.dp))
+    TextButton(
+        onClick = { editor.editClip(clip.id) { it.copy(gainDb = gainDb) } },
+        enabled = gainDb in CLIP_GAIN_RANGE,
+    ) {
+        Text(stringResource(R.string.mix_normalize_loudness))
     }
 }
 

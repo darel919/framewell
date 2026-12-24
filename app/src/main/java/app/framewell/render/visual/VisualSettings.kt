@@ -16,4 +16,5 @@ internal class VisualSettings(
     val adjustment: Boolean,
     val fade: (Long) -> Float,
     val opaque: Boolean,
+    val straightInput: Boolean = false,
 )

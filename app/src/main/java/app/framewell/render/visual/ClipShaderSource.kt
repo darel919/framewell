@@ -39,6 +39,7 @@ uniform float uTransitionMode;
 uniform float uTransitionProgress;
 uniform float uActive;
 uniform float uOpaque;
+uniform float uStraightInput;
 varying vec2 vTexSamplingCoord;
 
 vec2 chromaOf(vec3 c) {
@@ -122,7 +123,8 @@ void main() {
     vec2 inside = step(cropLo, uv) * step(uv, cropHi);
 
     vec4 texel = texture2D(uTexSampler, clamp(uv, 0.0, 1.0));
-    vec3 source = texel.a > 0.0 ? texel.rgb / texel.a : vec3(0.0);
+    vec3 unpremultiplied = texel.a > 0.0 ? texel.rgb / texel.a : vec3(0.0);
+    vec3 source = mix(unpremultiplied, texel.rgb, uStraightInput);
     vec3 rgb = source;
     float alpha = texel.a * inside.x * inside.y;
 
