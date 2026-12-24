@@ -75,7 +75,7 @@ class TimelineActions(
     fun deleteSelection(ripple: Boolean) {
         val ids = selectedUnlockedClips().map { it.id }
         if (ids.isEmpty()) return
-        dispatch(removeCommands(ids, ripple))
+        dispatch(if (ripple) rippleDeleteCommands(editor.state.value.view, ids) else removeCommands(ids, ripple = false))
         ts.selectedIds = emptySet()
         editor.selectClip(null)
     }

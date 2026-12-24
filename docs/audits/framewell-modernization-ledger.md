@@ -36,7 +36,7 @@ Counts: PASS 0 · FAIL 33 · BLOCKED 1 · NOT STARTED 6 · total 40.
 1. `blendMode` is persisted and has no effect on output.
 2. `ui/inspector/AutoColorSection.kt` `applyGrade` overwrites the clip's lift, gamma and gain.
 3. `export/DestinationCopier.kt` opens the SAF destination with mode `wt`. A kill mid-copy leaves a visible partial file.
-4. Ripple delete shifts only its own track: linked clips on other tracks and markers stay put. Silence removal handles both.
+4. Ripple delete leaves sequence markers in place. Ripple trim shifts only its own track.
 
 ## Ledger
 
