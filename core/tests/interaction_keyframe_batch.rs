@@ -1,6 +1,8 @@
 use framewell_core::edit::{Command, History, Scope, TimelineEdit, apply};
 use framewell_core::interaction::call;
-use framewell_core::model::{Clip, FIRST_SEQUENCE_ID, Keyframe, Project, Track, TrackKind};
+use framewell_core::model::{
+    Clip, FIRST_SEQUENCE_ID, Keyframe, Media, MediaKind, Project, Track, TrackKind,
+};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
@@ -22,6 +24,7 @@ fn keyed_clip() -> Clip {
     let keys = vec![key(0, 0.0), key(1_000_000, 1.0), key(2_000_000, 2.0)];
     Clip {
         id: "c".into(),
+        media_id: Some("m".into()),
         duration_us: 2_000_000,
         keyframes: BTreeMap::from([(PROPERTY.to_string(), keys)]),
         ..Clip::default()
@@ -29,7 +32,16 @@ fn keyed_clip() -> Clip {
 }
 
 fn project_with(clip: Clip) -> Project {
-    let mut project = Project::default();
+    let mut project = Project {
+        media: vec![Media {
+            id: "m".into(),
+            name: "m".into(),
+            kind: MediaKind::Video,
+            duration_us: 4_000_000,
+            ..Media::default()
+        }],
+        ..Default::default()
+    };
     project.sequences[0].tracks = vec![Track {
         id: "v".into(),
         kind: TrackKind::Video,
