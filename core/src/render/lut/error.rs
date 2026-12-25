@@ -7,7 +7,6 @@ pub enum LutError {
     MissingSize,
     SizeOutOfRange { size: usize },
     UnsupportedKeyword { line: usize },
-    UnsupportedDomain { line: usize },
     DegenerateDomain,
     Malformed { line: usize },
     EntryCount { expected: usize, found: usize },
@@ -26,10 +25,6 @@ impl fmt::Display for LutError {
             Self::UnsupportedKeyword { line } => write!(
                 f,
                 "line {line}: unsupported keyword, only 3D .cube LUTs are accepted"
-            ),
-            Self::UnsupportedDomain { line } => write!(
-                f,
-                "line {line}: DOMAIN_MIN must be 0 0 0 and DOMAIN_MAX 1 1 1"
             ),
             Self::DegenerateDomain => {
                 write!(

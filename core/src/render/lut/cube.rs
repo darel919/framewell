@@ -2,14 +2,8 @@ use super::{Lut3d, LutDomain, LutError, MAX_CUBE_BYTES, MAX_SIZE, MIN_SIZE};
 
 const BOM: char = '\u{feff}';
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum DomainPolicy {
-    UnitOnly,
-    Declared,
-}
-
 pub fn parse_cube(text: &str) -> Result<Lut3d, LutError> {
-    let lut = parse_text(text, DomainPolicy::UnitOnly)?;
+    let lut = over_unit_domain(parse_cube_with_domain(text)?);
     Ok(if lut.size == MAX_SIZE {
         halve(&lut)
     } else {
@@ -18,14 +12,10 @@ pub fn parse_cube(text: &str) -> Result<Lut3d, LutError> {
 }
 
 pub fn parse_cube_with_domain(text: &str) -> Result<Lut3d, LutError> {
-    parse_text(text, DomainPolicy::Declared)
-}
-
-fn parse_text(text: &str, policy: DomainPolicy) -> Result<Lut3d, LutError> {
     if text.len() > MAX_CUBE_BYTES {
         return Err(LutError::TooLarge { bytes: text.len() });
     }
-    let mut parser = CubeParser::new(policy);
+    let mut parser = CubeParser::new();
     for (index, raw) in text.trim_start_matches(BOM).lines().enumerate() {
         parser.line(raw.trim(), index + 1)?;
     }
@@ -33,16 +23,14 @@ fn parse_text(text: &str, policy: DomainPolicy) -> Result<Lut3d, LutError> {
 }
 
 struct CubeParser {
-    policy: DomainPolicy,
     size: Option<usize>,
     rgb: Vec<f32>,
     domain: LutDomain,
 }
 
 impl CubeParser {
-    fn new(policy: DomainPolicy) -> Self {
+    fn new() -> Self {
         Self {
-            policy,
             size: None,
             rgb: Vec::new(),
             domain: LutDomain::UNIT,
@@ -71,23 +59,15 @@ impl CubeParser {
     }
 
     fn set_domain_min(&mut self, rest: &str, line_no: usize) -> Result<(), LutError> {
-        let values = self.domain_bound(rest, 0.0, line_no)?;
+        let values = parse_triple(rest, line_no)?;
         self.domain.min = values;
         Ok(())
     }
 
     fn set_domain_max(&mut self, rest: &str, line_no: usize) -> Result<(), LutError> {
-        let values = self.domain_bound(rest, 1.0, line_no)?;
+        let values = parse_triple(rest, line_no)?;
         self.domain.max = values;
         Ok(())
-    }
-
-    fn domain_bound(&self, rest: &str, unit: f32, line_no: usize) -> Result<[f32; 3], LutError> {
-        let values = parse_triple(rest, line_no)?;
-        if self.policy == DomainPolicy::UnitOnly && values != [unit; 3] {
-            return Err(LutError::UnsupportedDomain { line: line_no });
-        }
-        Ok(values)
     }
 
     fn set_size(&mut self, rest: &str, line_no: usize) -> Result<(), LutError> {
@@ -132,6 +112,27 @@ impl CubeParser {
             rgb: self.rgb,
             domain: self.domain,
         })
+    }
+}
+
+fn over_unit_domain(lut: Lut3d) -> Lut3d {
+    if lut.domain == LutDomain::UNIT {
+        return lut;
+    }
+    let step = 1.0 / (lut.size - 1) as f32;
+    let mut rgb = Vec::with_capacity(expected_entries(lut.size) * 3);
+    for blue in 0..lut.size {
+        for green in 0..lut.size {
+            for red in 0..lut.size {
+                let input = [red, green, blue].map(|index| index as f32 * step);
+                rgb.extend(lut.apply(input));
+            }
+        }
+    }
+    Lut3d {
+        size: lut.size,
+        rgb,
+        domain: LutDomain::UNIT,
     }
 }
 

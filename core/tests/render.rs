@@ -100,15 +100,6 @@ fn cube_parses_entries_with_red_varying_fastest() {
 }
 
 #[test]
-fn cube_rejects_non_unit_domain() {
-    let text = IDENTITY_CUBE.replace("DOMAIN_MAX 1 1 1", "DOMAIN_MAX 2 2 2");
-    assert!(matches!(
-        parse_cube(&text),
-        Err(LutError::UnsupportedDomain { .. })
-    ));
-}
-
-#[test]
 fn cube_rejects_sizes_outside_two_to_sixty_five() {
     for size in [1, 66] {
         let text = format!("LUT_3D_SIZE {size}\n");
