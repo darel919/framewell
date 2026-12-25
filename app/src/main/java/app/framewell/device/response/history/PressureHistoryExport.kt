@@ -13,11 +13,9 @@ internal data class PressureHistoryRecord(
 )
 
 internal object PressureHistoryExport {
-    private val relativePath = Regex("(?<![\\w:/.~-])(?:[\\w.~-]+/)+[\\w.~-]+\\.\\w{1,5}\\b")
-
     fun export(records: List<PressureHistoryRecord>): String {
         val lines = listOf("Pressure history: ${records.size} records") + records.map(::line)
-        return redact(lines.joinToString("\n"))
+        return Redactor.redactReport(lines.joinToString("\n"))
     }
 
     private fun line(record: PressureHistoryRecord): String {
@@ -30,6 +28,4 @@ internal object PressureHistoryExport {
             record.note,
         ).filter { it.isNotBlank() }.joinToString(" | ")
     }
-
-    private fun redact(text: String): String = relativePath.replace(Redactor.redact(text), "<path>")
 }

@@ -1,10 +1,14 @@
 use super::run;
-use super::{ABSOLUTE_PREFIX, ABSOLUTE_TAIL, DOCUMENT_PREFIX, EXTENSION_TAIL, STORAGE_PREFIX};
+use super::{
+    ABSOLUTE_PREFIX, ABSOLUTE_TAIL, DOCUMENT_PREFIX, EXTENSION_TAIL, RELATIVE_PATH,
+    RELATIVE_PREFIX, STORAGE_PREFIX,
+};
 use regex_lite::Regex;
 
 const PATH: &str = "<path>";
 const PATH_BOUNDARY: &str = ":/.~-";
 const DOCUMENT_BOUNDARY: &str = ".-";
+const RELATIVE_BOUNDARY: &str = ":/.~-";
 
 pub fn redact_storage(text: &str) -> String {
     replace_candidates(text, &STORAGE_PREFIX, storage_end)
@@ -16,6 +20,10 @@ pub fn redact_documents(text: &str) -> String {
 
 pub fn redact_absolute(text: &str) -> String {
     replace_candidates(text, &ABSOLUTE_PREFIX, absolute_end)
+}
+
+pub fn redact_relative(text: &str) -> String {
+    replace_candidates(text, &RELATIVE_PREFIX, relative_end)
 }
 
 fn replace_candidates(
@@ -79,6 +87,15 @@ fn absolute_end(text: &str, start: usize, body: usize) -> Option<usize> {
     ABSOLUTE_TAIL
         .find(&text[body..])
         .map(|found| body + found.end())
+}
+
+fn relative_end(text: &str, start: usize, _body: usize) -> Option<usize> {
+    if follows_word_or(text, start, RELATIVE_BOUNDARY) {
+        return None;
+    }
+    RELATIVE_PATH
+        .find(&text[start..])
+        .map(|found| start + found.end())
 }
 
 fn extension_or_run(text: &str, body: usize) -> usize {

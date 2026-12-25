@@ -79,3 +79,17 @@ fn ordinary_diagnostic_text_is_unchanged() {
     assert_eq!(redact("Export finished in 12 s"), "Export finished in 12 s");
     assert_eq!(redact("Frame 12/24 rendered"), "Frame 12/24 rendered");
 }
+
+#[test]
+fn reports_also_redact_relative_paths_and_keep_plain_text() {
+    let report = "Proxy /storage/emulated/0/DCIM/clip one.mp4 queued\n\
+                  Export from content://media/external/video/media/42 paused, cache clips/intro.mp4";
+
+    let redacted = call(json!({ "op": "redactReport", "text": report }))
+        .expect("the redaction request is well formed");
+
+    assert_eq!(
+        redacted,
+        "Proxy <path> queued\nExport from <content-uri> paused, cache <path>",
+    );
+}

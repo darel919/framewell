@@ -30,6 +30,14 @@ static ABSOLUTE_TAIL: LazyLock<Regex> = LazyLock::new(|| {
     ))
 });
 
+static RELATIVE_PREFIX: LazyLock<Regex> = LazyLock::new(|| compile(r"[\w.~-]+/"));
+static RELATIVE_PATH: LazyLock<Regex> =
+    LazyLock::new(|| compile(r"^(?:[\w.~-]+/)+[\w.~-]+\.\w{1,5}\b"));
+
+pub fn redact_report(text: &str) -> String {
+    paths::redact_relative(&redact(text))
+}
+
 pub fn redact(text: &str) -> String {
     let text = replace_all(text, &CONTENT_URI, "<content-uri>");
     let text = replace_all(&text, &FILE_URI, "<file-uri>");
