@@ -9,6 +9,8 @@ pub mod scope;
 mod split;
 pub mod transform;
 
+pub mod blend;
+pub mod composite;
 pub use curve::curve_lut;
 pub use keyframe::keyframe_value;
 pub use lut::{Lut3d, LutError, parse_cube};
