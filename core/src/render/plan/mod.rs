@@ -33,6 +33,7 @@ pub struct VisualPlan {
     pub grain: Option<GrainPlan>,
     pub transition: TransitionPlan,
     pub transition_out: TransitionPlan,
+    pub grade: bool,
     pub retime: bool,
     pub effect_pass: bool,
 }
@@ -98,6 +99,7 @@ pub fn visual_plan(request: VisualRequest) -> VisualPlan {
             .flatten(),
         transition,
         transition_out,
+        grade: request.effects,
         retime,
         effect_pass: effect_pass(&request, retime),
     }

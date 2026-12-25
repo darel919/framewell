@@ -20,6 +20,7 @@ fun ScrubSync(ts: TimelineState, preview: PreviewViewModel, actions: TimelineAct
 }
 
 private suspend fun followPlayhead(ts: TimelineState, timeUs: Long) {
+    if (ts.isScrubEcho(timeUs)) return
     val target = ts.scrollForUs(timeUs)
     if (abs(target - ts.scroll.value) >= 1) ts.scrollProgrammatically(target)
 }
@@ -27,6 +28,9 @@ private suspend fun followPlayhead(ts: TimelineState, timeUs: Long) {
 private fun scrolled(ts: TimelineState, preview: PreviewViewModel, actions: TimelineActions, scrollPx: Int) {
     if (ts.isFollowing(scrollPx)) return
     if (preview.playing.value) preview.pause()
-    val centre = ts.centreUs()
-    if (abs(centre - preview.positionUs.value) >= ts.spanPxToUs(1f)) actions.seek(centre)
+    val target = actions.clampToTimeline(ts.centreUs())
+    if (abs(target - preview.positionUs.value) >= ts.spanPxToUs(1f)) {
+        ts.expectScrubEcho(target)
+        actions.seek(target)
+    }
 }

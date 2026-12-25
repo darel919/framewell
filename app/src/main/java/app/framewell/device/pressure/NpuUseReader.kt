@@ -7,6 +7,7 @@ import app.framewell.ml.RouteSelection
 
 internal object NpuUseReader {
     fun read(selection: RouteSelection?, timing: InferenceTiming?, nowMs: Long): Reading<Float> {
+        if (selection == null) return Reading.Unavailable(NO_ROUTE_REPORTED)
         if ((selection as? RouteSelection.Selected)?.routeUsed != InferenceRoute.Npu) {
             return Reading.Unavailable(NO_NPU_ROUTE)
         }
@@ -14,6 +15,7 @@ internal object NpuUseReader {
         return Reading.Available(busyPercent)
     }
 
+    private const val NO_ROUTE_REPORTED = "no ML session has reported an NPU route"
     private const val NO_NPU_ROUTE = "no NPU route"
     private const val NO_INFERENCE_TIMING = "no NPU inference timing yet"
 }

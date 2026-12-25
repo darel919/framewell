@@ -322,6 +322,14 @@
   {
     "scope": "timeline",
     "sequenceId": "sequence-main",
+    "op": "moveClip",
+    "clipId": "clip-1",
+    "trackId": "track-video",
+    "startUs": 2000000
+  },
+  {
+    "scope": "timeline",
+    "sequenceId": "sequence-main",
     "op": "split",
     "clipId": "clip-2",
     "atUs": 5000000
@@ -530,6 +538,13 @@
     "op": "setClipConform",
     "clipId": "clip-1",
     "mode": "interpretAtSequenceRate"
+  },
+  {
+    "scope": "timeline",
+    "sequenceId": "sequence-main",
+    "op": "setSourceProfile",
+    "clipId": "clip-1",
+    "profile": "appleLog2"
   },
   {
     "scope": "timeline",

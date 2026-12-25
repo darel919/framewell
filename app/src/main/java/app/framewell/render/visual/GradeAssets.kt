@@ -30,6 +30,10 @@ internal class GradeAssets {
             if (paths.isNotEmpty()) withContext(Dispatchers.IO) { paths.forEach(::load) }
         }
 
+        fun trimMemory(retainedPercent: Int) {
+            luts.trimToSize((luts.maxSize().toLong() * retainedPercent / 100).toInt())
+        }
+
         private fun load(path: String): CubeLut? {
             val file = File(path)
             if (!file.isFile) {

@@ -1,5 +1,5 @@
 use framewell_core::model::Keyframe;
-use framewell_core::pressure::{PressureInput, PressureLevel, PressureMonitor};
+use framewell_core::pressure::{PressureInput, PressureLevel, PressureMonitor, SignalReading};
 use framewell_core::render::{LutError, curve_lut, keyframe_value, parse_cube};
 
 const IDENTITY_CUBE: &str = concat!(
@@ -221,6 +221,8 @@ fn idle() -> PressureInput {
         battery_drain_pct_per_hour: 0.0,
         battery_pct: 100.0,
         charging: true,
+        gpu: SignalReading::default(),
+        npu: SignalReading::default(),
     }
 }
 
@@ -251,7 +253,7 @@ fn critically_low_unplugged_battery_pauses() {
         ..idle()
     };
     assert_eq!(
-        PressureMonitor::default().update(unplugged).level,
+        PressureMonitor::default().update(unplugged.clone()).level,
         PressureLevel::Pause
     );
     let plugged = PressureInput {
@@ -274,7 +276,7 @@ fn minutes_to_failure_follows_drain_only_when_unplugged() {
     };
     assert_eq!(
         PressureMonitor::default()
-            .update(draining)
+            .update(draining.clone())
             .minutes_to_failure,
         Some(120.0)
     );
@@ -300,15 +302,15 @@ fn levels_rise_immediately_and_fall_only_ten_points_below_threshold() {
     };
     let cpu_idle = PressureInput {
         cpu_load: 0.0,
-        ..hot
+        ..hot.clone()
     };
     let half_memory = PressureInput {
         mem_available_fraction: 0.5,
-        ..cpu_idle
+        ..cpu_idle.clone()
     };
 
     assert_eq!(
-        PressureMonitor::default().update(hot).level,
+        PressureMonitor::default().update(hot.clone()).level,
         PressureLevel::Reduce
     );
 
@@ -324,7 +326,10 @@ fn levels_rise_immediately_and_fall_only_ten_points_below_threshold() {
     );
     assert_eq!(monitor.update(hot).level, PressureLevel::Pause);
     assert_eq!(monitor.update(cpu_idle).level, PressureLevel::Reduce);
-    assert_eq!(monitor.update(half_memory).level, PressureLevel::Reduce);
+    assert_eq!(
+        monitor.update(half_memory.clone()).level,
+        PressureLevel::Reduce
+    );
 
     let pressure = monitor.update(PressureInput {
         mem_available_fraction: 1.0,

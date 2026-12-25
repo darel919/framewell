@@ -31,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -52,7 +53,9 @@ import kotlin.math.roundToInt
 private val ROW_MARGIN: Dp = 3.dp
 private val CLIP_CORNER: Dp = 6.dp
 private val TRIM_HANDLE_WIDTH: Dp = 12.dp
+private val TRIM_TOUCH_WIDTH: Dp = 48.dp
 private val TRIM_GRIP_WIDTH: Dp = 3.dp
+private const val TRIM_HANDLES_PER_CLIP = 3
 private val SELECTED_BORDER: Dp = 2.dp
 private val IDLE_BORDER: Dp = 1.dp
 private val LABEL_MARGIN: Dp = 4.dp
@@ -96,6 +99,7 @@ fun ClipView(
                 onBegin = { drags.beginMove(clip, rowIndex, geometry, ts.tool) },
                 onDelta = { drags.drag(it.x, it.y) },
                 onEnd = drags::finish,
+                onCancel = drags::cancel,
             ),
     ) {
         ClipBody(clip, track, media, frame, widthPx)
@@ -113,6 +117,13 @@ private fun BoxScope.ClipTrimHandles(
 ) {
     TrimHandle(Edge.start, clip, rowIndex, geometry, drags)
     TrimHandle(Edge.end, clip, rowIndex, geometry, drags)
+}
+
+private fun Modifier.trimTouchWidth(): Modifier = layout { measurable, constraints ->
+    val shared = constraints.maxWidth / TRIM_HANDLES_PER_CLIP
+    val width = shared.coerceIn(TRIM_HANDLE_WIDTH.roundToPx(), TRIM_TOUCH_WIDTH.roundToPx())
+    val placeable = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
+    layout(placeable.width, placeable.height) { placeable.place(0, 0) }
 }
 
 private fun Modifier.clipPlacement(ts: TimelineState, frame: ClipFrame, lift: Float, height: Dp, width: Dp): Modifier =
@@ -195,11 +206,12 @@ private fun BoxScope.TrimHandle(
     drags: ClipDragController,
 ) {
     val grip = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f)
+    val alignment = if (edge == Edge.start) Alignment.CenterStart else Alignment.CenterEnd
     Box(
         modifier = Modifier
-            .align(if (edge == Edge.start) Alignment.CenterStart else Alignment.CenterEnd)
+            .align(alignment)
             .fillMaxHeight()
-            .width(TRIM_HANDLE_WIDTH)
+            .trimTouchWidth()
             .trimGestures(
                 onBegin = { drags.beginTrim(clip, edge, rowIndex, geometry) },
                 onDelta = { dx -> drags.drag(dx, 0f) },
@@ -209,10 +221,17 @@ private fun BoxScope.TrimHandle(
     ) {
         Box(
             modifier = Modifier
-                .align(Alignment.Center)
-                .width(TRIM_GRIP_WIDTH)
-                .fillMaxHeight(GRIP_FRACTION)
-                .background(grip, CircleShape),
-        )
+                .align(alignment)
+                .fillMaxHeight()
+                .width(TRIM_HANDLE_WIDTH),
+        ) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .width(TRIM_GRIP_WIDTH)
+                    .fillMaxHeight(GRIP_FRACTION)
+                    .background(grip, CircleShape),
+            )
+        }
     }
 }

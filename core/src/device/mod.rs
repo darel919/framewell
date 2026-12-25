@@ -4,7 +4,7 @@ mod level;
 mod pressure;
 
 use benchmark::{MatchRequest, ProfileRequest, TriggerRequest};
-use cache::{BudgetRequest, CleanupInput, IdleRequest, ReleaseRequest};
+use cache::{CleanupInput, ReleaseRequest};
 use pressure::{
     ConfidenceRequest, CpuShareRequest, GpuShareRequest, StepRequest, cpu_share, gpu_frame_share,
 };
@@ -19,8 +19,6 @@ enum Request {
     ProfileMatches(MatchRequest),
     TimeToFailure(ConfidenceRequest),
     ResponseStep(StepRequest),
-    CacheBudget(BudgetRequest),
-    IdleCacheRelease(IdleRequest),
     CacheCleanup(CleanupInput),
     CacheRelease(ReleaseRequest),
     CpuShare(CpuShareRequest),
@@ -38,15 +36,6 @@ pub fn call(request: Value) -> Result<Value, String> {
         }
         Request::ResponseStep(request) => {
             json!(pressure::step_responses(request.state, request.level))
-        }
-        Request::CacheBudget(request) => {
-            json!(cache::budget_bytes(
-                request.total_ram_bytes,
-                request.app_memory_limit_bytes
-            ))
-        }
-        Request::IdleCacheRelease(request) => {
-            json!(cache::should_release_idle(request.last_edit_age_ms))
         }
         Request::CacheCleanup(input) => json!(cache::plan_cleanup(input)),
         Request::CacheRelease(request) => json!(cache::retained_percent(&request)),

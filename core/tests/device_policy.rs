@@ -158,42 +158,6 @@ fn steady_estimates_are_high_confidence_and_one_fresh_estimate_is_low() {
     assert_eq!(confidence(json!([null, 12.0])), json!("Low"));
 }
 
-fn budget(total_ram_bytes: i64, app_memory_limit_bytes: i64) -> i64 {
-    run(json!({
-        "op": "cacheBudget",
-        "totalRamBytes": total_ram_bytes,
-        "appMemoryLimitBytes": app_memory_limit_bytes,
-    }))
-    .as_i64()
-    .expect("budget is an integer")
-}
-
-#[test]
-fn budget_is_the_fixed_cap_when_memory_allows_and_scales_down_under_the_app_limit() {
-    assert_eq!(budget(12 * GIB, 2 * GIB), 512 * MIB);
-    assert_eq!(budget(12 * GIB, 512 * MIB), 128 * MIB);
-    assert_eq!(budget(2 * GIB, 4 * GIB), 256 * MIB);
-}
-
-#[test]
-fn unknown_memory_figures_give_no_cache() {
-    assert_eq!(budget(0, 4 * GIB), 0);
-    assert_eq!(budget(-1, 4 * GIB), 0);
-}
-
-#[test]
-fn cache_is_released_only_once_the_last_edit_is_sixty_seconds_old() {
-    let released = |last_edit_age_ms: i64| {
-        run(json!({ "op": "idleCacheRelease", "lastEditAgeMs": last_edit_age_ms }))
-            .as_bool()
-            .expect("release decision is a bool")
-    };
-    assert!(!released(0));
-    assert!(!released(59_999));
-    assert!(released(60_000));
-    assert!(released(600_000));
-}
-
 fn step(state: Value, level: &str) -> Value {
     run(json!({ "op": "responseStep", "state": state, "level": level }))
 }

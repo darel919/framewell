@@ -155,6 +155,14 @@
     <string name="pressure_reduce">Tekanan perangkat: tinggi, pratinjau dikurangi</string>
     <string name="pressure_pause">Tekanan perangkat: kritis</string>
     <string name="pressure_minutes">%1$s · sekitar %2$d menit tersisa</string>
+    <string name="pressure_cause">%1$s · penyebab: %2$s</string>
+    <string name="pressure_signal_thermal">Suhu</string>
+    <string name="pressure_signal_memory">Memori</string>
+    <string name="pressure_signal_cpu">CPU</string>
+    <string name="pressure_signal_battery">Baterai</string>
+    <string name="pressure_signal_gpu">GPU</string>
+    <string name="pressure_signal_npu">NPU</string>
+    <string name="pressure_unavailable">%1$s tidak tersedia (%2$s)</string>
     <string name="benchmark_title">Benchmark perangkat</string>
     <string name="benchmark_rerun">Jalankan lagi</string>
     <string name="benchmark_measuring">Mengukur…</string>

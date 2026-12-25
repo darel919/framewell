@@ -6,13 +6,9 @@ import androidx.media3.common.util.GlProgram
 import androidx.media3.common.util.GlUtil
 import androidx.media3.common.util.Size
 import androidx.media3.effect.BaseGlShaderProgram
-import app.framewell.render.health.EffectHealth
-import app.framewell.render.health.guardEffect
+import app.framewell.render.health.EffectFaults
 
-internal class ClipVisualShaderProgram(
-    private val settings: VisualSettings,
-    private val health: EffectHealth,
-) : BaseGlShaderProgram(false, 1) {
+internal class ClipVisualShaderProgram(private val settings: VisualSettings) : BaseGlShaderProgram(false, 1) {
     private var program: GlProgram? = null
     private var curveTexture = 0
     private var lutTexture = 0
@@ -20,21 +16,25 @@ internal class ClipVisualShaderProgram(
     private var inputWidth = 0
     private var inputHeight = 0
     private val passthrough = PassthroughProgram()
-    private val passLog = EffectPassLog(settings.clipId, settings.stageId)
+    private val passLog = EffectPassLog(settings.clip.id, settings.stageId)
+    private val faults by lazy { EffectFaults(settings.clip) }
     private val geometryOnly by lazy { settings.geometryOnly() }
 
     override fun configure(inputWidth: Int, inputHeight: Int): Size {
         this.inputWidth = inputWidth
         this.inputHeight = inputHeight
-        if (program == null) program = guarded(settings.stageId) { createResources() }
+        if (program == null) program = faults.guard(PROGRAM_STAGE) { createResources() }
         return Size(settings.output.width, settings.output.height)
     }
 
     override fun drawFrame(inputTexId: Int, presentationTimeUs: Long) {
         val built = program
-        val drawn = built?.let { guarded(settings.stageId) { drawEffect(it, settings, inputTexId, presentationTimeUs) } }
-            ?: built?.let { guarded(GEOMETRY_ONLY_STAGE) { drawEffect(it, geometryOnly, inputTexId, presentationTimeUs) } }
-        if (drawn == null) guarded(PASSTHROUGH_STAGE) { passthrough.draw(inputTexId) } else passLog.frameDrawn()
+        val drawn = built?.let {
+            faults.guard(settings.stageId) { drawEffect(it, settings, inputTexId, presentationTimeUs) }
+        } ?: built?.let {
+            faults.guard(GEOMETRY_ONLY_STAGE) { drawEffect(it, geometryOnly, inputTexId, presentationTimeUs) }
+        }
+        if (drawn == null) faults.guard(PASSTHROUGH_STAGE) { passthrough.draw(inputTexId) } else passLog.frameDrawn()
     }
 
     override fun release() {
@@ -49,8 +49,6 @@ internal class ClipVisualShaderProgram(
             throw VideoFrameProcessingException.from(e)
         }
     }
-
-    private fun <T> guarded(stage: String, block: () -> T): T? = guardEffect(health, settings.clipId, stage, block)
 
     private fun drawEffect(program: GlProgram, settings: VisualSettings, inputTexId: Int, presentationTimeUs: Long) {
         val clipTimeUs = settings.timing.clipTimeUs(presentationTimeUs)

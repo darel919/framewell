@@ -11,12 +11,18 @@ pub enum Request {
         fallback_active: bool,
         adjustment_layers_above: Vec<Clip>,
     },
-    FaultReason {
+    RecordFault {
+        clip: Box<Clip>,
+        stage: String,
         message: Option<String>,
         kind: String,
     },
+    FaultedStages {
+        clip: Box<Clip>,
+    },
     UnavailableSpans {
         project: Box<Project>,
+        fallback_active: bool,
     },
     OverlayTrack {
         project: Box<Project>,
@@ -42,10 +48,22 @@ pub fn call(request: Request) -> Result<Value, String> {
             fallback_active,
             &adjustment_layers_above,
         )),
-        Request::FaultReason { message, kind } => {
-            json!(effect_health::fault_reason(message.as_deref(), &kind))
-        }
-        Request::UnavailableSpans { project } => json!(effect_spans::unavailable_spans(&project)?),
+        Request::RecordFault {
+            clip,
+            stage,
+            message,
+            kind,
+        } => json!(effect_health::record_fault(
+            &clip,
+            &stage,
+            message.as_deref(),
+            &kind,
+        )),
+        Request::FaultedStages { clip } => json!(effect_health::faulted_stages(&clip)),
+        Request::UnavailableSpans {
+            project,
+            fallback_active,
+        } => json!(effect_spans::unavailable_spans(&project, fallback_active)?),
         Request::OverlayTrack {
             project,
             clip,

@@ -10,9 +10,10 @@ import kotlinx.serialization.json.put
 @Serializable
 internal data class UnavailableSpan(val startUs: Long, val endUs: Long, val effects: List<String>)
 
-internal fun unavailableSpans(project: Project): List<UnavailableSpan> {
+internal fun loadUnavailableSpans(project: Project, fallbackActive: Boolean): List<UnavailableSpan> {
     val reply = askCore("playback", "unavailableSpans") {
         put("project", CoreJson.format.encodeToJsonElement(Project.serializer(), project))
+        put("fallbackActive", fallbackActive)
     }
     return CoreJson.format.decodeFromJsonElement(ListSerializer(UnavailableSpan.serializer()), reply)
 }

@@ -18,10 +18,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -30,7 +28,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.framewell.R
 import app.framewell.editor.EditorViewModel
-import app.framewell.render.health.unavailableSpans
 import app.framewell.ui.viewer.guides.GuideOverlay
 import app.framewell.ui.viewer.overlay.TitleOverlay
 
@@ -47,12 +44,11 @@ fun ViewerPanel(
     val playhead by preview.positionUs.collectAsStateWithLifecycle()
     val frameTiming by preview.frameTiming.collectAsStateWithLifecycle()
     val simplified by preview.simplified.collectAsStateWithLifecycle()
-    val disabledEffects by preview.disabledEffectCount.collectAsStateWithLifecycle()
+    val unavailable by preview.unavailableSpans.collectAsStateWithLifecycle()
     val player by preview.activePlayer.collectAsStateWithLifecycle()
     val guides by preview.guides.collectAsStateWithLifecycle()
     LaunchedEffect(editor) { preview.bind(editor) }
     val project = state.view
-    val unavailable = remember(project, simplified) { if (simplified) unavailableSpans(project) else emptyList() }
     val pictureRatio = pictureAspectRatio(project.width, project.height)
     Column(modifier = modifier.fillMaxSize()) {
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
@@ -64,7 +60,6 @@ fun ViewerPanel(
             GuideOverlay(guides, project.width, project.height)
             TitleOverlay(editor = editor, preview = preview, modifier = Modifier.fillMaxSize())
             if (simplified) SimplifiedNotice(Modifier.align(Alignment.TopStart).padding(8.dp))
-            if (disabledEffects > 0) DisabledEffectsNotice(disabledEffects, Modifier.align(Alignment.BottomStart).padding(8.dp))
             if (isEffectsUnavailableAt(unavailable, playhead)) EffectsUnavailableNotice(Modifier.align(Alignment.BottomEnd).padding(8.dp))
             if (frameTiming.dropping) DroppingFramesDot(Modifier.align(Alignment.TopEnd).padding(12.dp))
         }
@@ -90,22 +85,6 @@ private fun SimplifiedNotice(modifier: Modifier) {
     ) {
         Text(
             text = stringResource(R.string.viewer_simplified_preview),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.error,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-        )
-    }
-}
-
-@Composable
-private fun DisabledEffectsNotice(count: Int, modifier: Modifier) {
-    Surface(
-        modifier = modifier.semantics { liveRegion = LiveRegionMode.Polite },
-        shape = RoundedCornerShape(6.dp),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
-    ) {
-        Text(
-            text = pluralStringResource(R.plurals.viewer_effects_disabled, count, count),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.error,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),

@@ -83,7 +83,7 @@ fun TimelineRuler(ts: TimelineState, actions: TimelineActions, width: Dp) {
 
 private fun Modifier.seekGestures(ts: TimelineState, actions: TimelineActions, scope: CoroutineScope): Modifier = this
     .pointerInput(ts) {
-        detectTapGestures(onPress = { actions.seek(ts.pxToUs(it.x)) })
+        detectTapGestures(onTap = { actions.seek(ts.pxToUs(it.x)) })
     }
     .pointerInput(ts) {
         detectDragGestures(

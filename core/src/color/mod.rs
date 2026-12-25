@@ -1,5 +1,6 @@
 pub mod autocorrect;
 pub mod gamut;
+pub mod input;
 pub mod log2;
 pub mod rec709;
 pub mod source;

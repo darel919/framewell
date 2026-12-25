@@ -14,6 +14,7 @@ pub mod plan;
 pub mod requests;
 pub mod retime;
 pub mod scope;
+pub mod software;
 mod split;
 pub mod transform;
 

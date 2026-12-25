@@ -2,6 +2,7 @@ package app.framewell.device.response.cache
 
 import app.framewell.device.deviceCall
 import app.framewell.media.ThumbnailCache
+import app.framewell.render.visual.GradeAssets
 import kotlinx.serialization.Serializable
 
 internal object CacheRelease {
@@ -14,6 +15,7 @@ internal object CacheRelease {
     private fun release(event: ReleaseEvent, trimLevel: Int = 0) {
         val retainedPercent = deviceCall<ReleaseRequest, Int>("cacheRelease", ReleaseRequest(event, trimLevel))
         ThumbnailCache.trimMemory(retainedPercent)
+        GradeAssets.trimMemory(retainedPercent)
     }
 }
 

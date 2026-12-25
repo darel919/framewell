@@ -2,6 +2,7 @@ mod blend;
 mod frame;
 mod grain;
 mod layer;
+mod motion;
 mod sample;
 mod shade;
 mod stack;
@@ -9,5 +10,5 @@ mod transition;
 
 pub use frame::Frame;
 pub use layer::{Layer, Output};
-pub use stack::compose;
+pub use stack::{compose, compose_onto};
 pub use transition::{ActiveTransition, progress_at};

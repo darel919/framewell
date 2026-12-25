@@ -104,7 +104,7 @@ fn a_clip_with_an_effect_that_cannot_run_in_fallback_gets_a_span() {
         ..title(0, 1000)
     };
     let project = project_with(vec![track("v1", vec![faded])]);
-    let spans = run(json!({"op": "unavailableSpans", "project": project}));
+    let spans = run(json!({"op": "unavailableSpans", "project": project, "fallbackActive": true}));
     assert_eq!(
         spans,
         json!([{"startUs": 0, "endUs": 1000, "effects": ["opacity"]}])
@@ -115,7 +115,7 @@ fn a_clip_with_an_effect_that_cannot_run_in_fallback_gets_a_span() {
 fn a_plain_clip_has_no_span_to_label() {
     let project = project_with(vec![track("v1", vec![title(0, 1000)])]);
     assert_eq!(
-        run(json!({"op": "unavailableSpans", "project": project})),
+        run(json!({"op": "unavailableSpans", "project": project, "fallbackActive": true})),
         json!([])
     );
 }

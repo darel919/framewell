@@ -1,5 +1,6 @@
 package app.framewell.render.visual
 
+import app.framewell.model.Clip
 import app.framewell.render.OutputFormat
 
 internal class VisualSettings(
@@ -11,23 +12,28 @@ internal class VisualSettings(
     val adjustment: Boolean,
     val fade: (Long) -> Float,
     val opaque: Boolean,
-    val clipId: String,
+    val clip: Clip,
     val stageId: String,
+    private val geometryPlan: Lazy<VisualPlan>,
     val straightInput: Boolean = false,
 ) {
-    fun geometryOnly(): VisualSettings = VisualSettings(
-        motion = motion,
-        timing = timing,
-        plan = plan.geometryOnly(),
-        grade = GradeSettings.identity(),
-        output = output,
-        adjustment = adjustment,
-        fade = fade,
-        opaque = opaque,
-        clipId = clipId,
-        stageId = GEOMETRY_ONLY_STAGE,
-        straightInput = straightInput,
-    )
+    fun geometryOnly(): VisualSettings {
+        val geometry = geometryPlan.value
+        return VisualSettings(
+            motion = motion,
+            timing = timing,
+            plan = geometry,
+            grade = if (geometry.grade) grade else GradeSettings.identity(),
+            output = output,
+            adjustment = adjustment,
+            fade = fade,
+            opaque = opaque,
+            clip = clip,
+            stageId = GEOMETRY_ONLY_STAGE,
+            geometryPlan = lazyOf(geometry),
+            straightInput = straightInput,
+        )
+    }
 }
 
 internal const val GEOMETRY_ONLY_STAGE = "geometryOnly"

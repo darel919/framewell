@@ -28,12 +28,14 @@ fun Modifier.clipBodyGestures(
     onBegin: () -> Unit,
     onDelta: (Offset) -> Unit,
     onEnd: () -> Unit,
+    onCancel: () -> Unit,
 ): Modifier {
     val tap by rememberUpdatedState(onTap)
     val longPress by rememberUpdatedState(onLongPress)
     val begin by rememberUpdatedState(onBegin)
     val delta by rememberUpdatedState(onDelta)
     val end by rememberUpdatedState(onEnd)
+    val cancel by rememberUpdatedState(onCancel)
     val isSelected by rememberUpdatedState(selected)
     val slop = LocalViewConfiguration.current.touchSlop
     val press = remember { LongPressFlag() }
@@ -51,7 +53,7 @@ fun Modifier.clipBodyGestures(
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
                 press.fired = false
-                clipDrag(down, slop, { clipDragMoves(editable, isSelected, press.fired) }, begin, delta, end)
+                clipDrag(down, slop, { clipDragMoves(editable, isSelected, press.fired) }, begin, delta, end, cancel)
             }
         }
 }
@@ -63,11 +65,16 @@ private suspend fun AwaitPointerEventScope.clipDrag(
     onBegin: () -> Unit,
     onDelta: (Offset) -> Unit,
     onEnd: () -> Unit,
+    onCancel: () -> Unit,
 ) {
     var moving = false
     var last = down.position
     while (true) {
-        val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: return
+        val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id }
+        if (change == null) {
+            if (moving) onCancel()
+            return
+        }
         if (!change.pressed) {
             if (moving) onEnd()
             return

@@ -2,35 +2,45 @@ use super::case::Rgba;
 use framewell_core::model::BlendMode;
 
 pub fn composite(backdrop: Rgba, source: Rgba, mode: BlendMode) -> Rgba {
-    let (backdrop_alpha, source_alpha) = (backdrop[3], source[3]);
-    let alpha = source_alpha + backdrop_alpha - source_alpha * backdrop_alpha;
-    if alpha <= 0.0 {
+    let (alpha_backdrop, alpha_source) = (backdrop[3], source[3]);
+    let alpha_result = alpha_source + alpha_backdrop * (1.0 - alpha_source);
+    if alpha_result <= 0.0 {
         return [0.0; 4];
     }
+    let share = alpha_source / alpha_result;
     let channel = |index: usize| {
         let (cb, cs) = (backdrop[index], source[index]);
-        let blended = blend(mode, cb, cs);
-        (source_alpha * (1.0 - backdrop_alpha) * cs
-            + (1.0 - source_alpha) * backdrop_alpha * cb
-            + source_alpha * backdrop_alpha * blended)
-            / alpha
+        let blended = separable(mode, cb, cs);
+        let source_side = (1.0 - alpha_backdrop) * cs + alpha_backdrop * blended;
+        (1.0 - share) * cb + share * source_side
     };
-    [channel(0), channel(1), channel(2), alpha]
+    [channel(0), channel(1), channel(2), alpha_result]
 }
 
-fn blend(mode: BlendMode, cb: f32, cs: f32) -> f32 {
+fn separable(mode: BlendMode, backdrop: f32, source: f32) -> f32 {
     match mode {
-        BlendMode::Normal => cs,
-        BlendMode::Add => (cb + cs).min(1.0),
-        BlendMode::Multiply => cb * cs,
-        BlendMode::Screen => screen(cb, cs),
-        BlendMode::Overlay if cb <= 0.5 => 2.0 * cb * cs,
-        BlendMode::Overlay => screen(cs, 2.0 * cb - 1.0),
+        BlendMode::Normal => source,
+        BlendMode::Multiply => multiply(backdrop, source),
+        BlendMode::Screen => screen(backdrop, source),
+        BlendMode::Overlay => hard_light(source, backdrop),
+        BlendMode::Add => (backdrop + source).min(1.0),
     }
 }
 
-fn screen(first: f32, second: f32) -> f32 {
-    first + second - first * second
+fn multiply(backdrop: f32, source: f32) -> f32 {
+    backdrop * source
+}
+
+fn screen(backdrop: f32, source: f32) -> f32 {
+    backdrop + source - backdrop * source
+}
+
+fn hard_light(base: f32, blend: f32) -> f32 {
+    if blend <= 0.5 {
+        multiply(base, 2.0 * blend)
+    } else {
+        screen(base, 2.0 * blend - 1.0)
+    }
 }
 
 pub fn scaled_alpha(rgba: Rgba, opacity: f32) -> Rgba {

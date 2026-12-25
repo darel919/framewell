@@ -46,6 +46,7 @@ internal val MARKER_PALETTE: List<Long> = listOf(
 
 internal val MARKER_ROW_HEIGHT: Dp = 24.dp
 private val MARKER_DOT = 10.dp
+private val MARKER_TOUCH: Dp = 48.dp
 private const val VISIBLE_MARGIN_PX = 200f
 
 @Composable
@@ -73,13 +74,7 @@ private fun MarkerTag(marker: Marker, x: Float, actions: TimelineActions) {
         Row(
             modifier = Modifier
                 .height(MARKER_ROW_HEIGHT)
-                .markerActions(seekLabel, optionsLabel, { actions.seek(marker.timeUs) }, { menuOpen = true })
-                .pointerInput(marker.id) {
-                    detectTapGestures(
-                        onTap = { actions.seek(marker.timeUs) },
-                        onLongPress = { menuOpen = true },
-                    )
-                },
+                .markerActions(seekLabel, optionsLabel, { actions.seek(marker.timeUs) }, { menuOpen = true }),
         ) {
             Box(Modifier.size(MARKER_DOT).background(color, CircleShape))
             Text(
@@ -90,8 +85,24 @@ private fun MarkerTag(marker: Marker, x: Float, actions: TimelineActions) {
                 modifier = Modifier.padding(start = 4.dp),
             )
         }
+        MarkerTouchTarget(marker, actions, onLongPress = { menuOpen = true })
         MarkerMenu(marker, actions, expanded = menuOpen, onDone = { menuOpen = false })
     }
+}
+
+@Composable
+private fun MarkerTouchTarget(marker: Marker, actions: TimelineActions, onLongPress: () -> Unit) {
+    Box(
+        Modifier
+            .offset(x = MARKER_DOT / 2 - MARKER_TOUCH / 2, y = -MARKER_TOUCH / 2)
+            .size(MARKER_TOUCH)
+            .pointerInput(marker.id) {
+                detectTapGestures(
+                    onTap = { actions.seek(marker.timeUs) },
+                    onLongPress = { onLongPress() },
+                )
+            },
+    )
 }
 
 private fun Modifier.markerActions(

@@ -42,6 +42,7 @@ class TimelineState(val scroll: ScrollState) {
     var busy by mutableStateOf(false)
     private var pendingScrollPx: Int? = null
     private var followedScrollPx = 0
+    private var scrubEchoUs: Long? = null
 
     fun usToPx(us: Long): Float = spanPx(us) + leadPx
 
@@ -60,8 +61,10 @@ class TimelineState(val scroll: ScrollState) {
     }
 
     fun zoomAroundCentre(factor: Float) {
+        val next = (pxPerSecond * factor).coerceIn(MIN_PX_PER_SECOND, MAX_PX_PER_SECOND)
+        if (next == pxPerSecond) return
         val centre = centreUs()
-        pxPerSecond = (pxPerSecond * factor).coerceIn(MIN_PX_PER_SECOND, MAX_PX_PER_SECOND)
+        pxPerSecond = next
         pendingScrollPx = scrollForUs(centre)
     }
 
@@ -78,6 +81,12 @@ class TimelineState(val scroll: ScrollState) {
     fun scrollForUs(timeUs: Long): Int = (usToPx(timeUs) - viewportPx / 2f).roundToInt().coerceAtLeast(0)
 
     fun isFollowing(scrollPx: Int): Boolean = scrollPx == followedScrollPx
+
+    fun expectScrubEcho(timeUs: Long) {
+        scrubEchoUs = timeUs
+    }
+
+    fun isScrubEcho(timeUs: Long): Boolean = timeUs == scrubEchoUs
 
     suspend fun scrollProgrammatically(targetPx: Int) {
         followedScrollPx = targetPx.coerceAtLeast(0)

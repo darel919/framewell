@@ -186,8 +186,4 @@
     <string name="mix_voiceover_record">Record voiceover</string>
     <string name="mix_voiceover_stop">Stop recording</string>
     <string name="mix_wet">Mix</string>
-    <plurals name="viewer_effects_disabled">
-        <item quantity="one">%d effect disabled after an error</item>
-        <item quantity="other">%d effects disabled after an error</item>
-    </plurals>
 </resources>

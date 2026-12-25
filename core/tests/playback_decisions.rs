@@ -120,19 +120,28 @@ fn adjustment_layers_above_add_their_effects() {
 
 #[test]
 fn a_fault_reason_is_the_message_or_the_failure_kind_when_the_message_is_blank() {
-    let reason = |message: Value| {
+    let clip = Clip {
+        id: "reason-clip".into(),
+        ..clip(0, 1000)
+    };
+    let reason = |stage: &str, message: Value| {
         run(json!({
-            "op": "faultReason",
+            "op": "recordFault",
+            "clip": clip,
+            "stage": stage,
             "message": message,
             "kind": "IllegalStateException",
         }))
     };
     assert_eq!(
-        reason(json!("Shader failed to compile")),
+        reason("shader", json!("Shader failed to compile")),
         json!("Shader failed to compile")
     );
-    assert_eq!(reason(json!("  ")), json!("IllegalStateException"));
-    assert_eq!(reason(Value::Null), json!("IllegalStateException"));
+    assert_eq!(reason("blank", json!("  ")), json!("IllegalStateException"));
+    assert_eq!(
+        reason("missing", Value::Null),
+        json!("IllegalStateException")
+    );
 }
 
 fn overlay(project: &Project, inserted: &Clip) -> Value {

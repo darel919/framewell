@@ -1,7 +1,7 @@
 use framewell_core::edit::{Command, History, Scope, TimelineEdit, apply};
 use framewell_core::interaction::call;
 use framewell_core::model::{
-    Clip, FIRST_SEQUENCE_ID, Keyframe, Media, MediaKind, Project, Track, TrackKind,
+    Clip, Easing, FIRST_SEQUENCE_ID, Keyframe, Media, MediaKind, Project, Track, TrackKind,
 };
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -88,6 +88,19 @@ fn preset_on_a_selection_is_one_edit_and_one_undo_restores_every_key() {
         .expect("the preset is one undo step");
     project = history.commit(step);
     assert_eq!(project.sequences[0].tracks, before.sequences[0].tracks);
+}
+
+#[test]
+fn hold_preset_holds_each_selected_segment_and_keeps_the_handles() {
+    let edits = ease_edits(&keyed_clip(), &[0, 1], json!("Hold"));
+    let [TimelineEdit::UpdateClip { clip }] = edits.as_slice() else {
+        panic!("hold is one clip update");
+    };
+    let keys = &clip.keyframes[PROPERTY];
+    assert_eq!(keys[0].out_easing, Easing::Hold);
+    assert_eq!(keys[1].out_easing, Easing::Hold);
+    assert_eq!(keys[2].out_easing, Easing::Bezier);
+    assert_eq!((keys[0].out_x, keys[0].out_y), (1.0 / 3.0, 1.0 / 3.0));
 }
 
 #[test]

@@ -148,6 +148,7 @@ private fun Modifier.pinchZoom(ts: TimelineState): Modifier = pointerInput(ts) {
             val event = awaitPointerEvent(PointerEventPass.Initial)
             val pressed = event.changes.filter { it.pressed }
             previousSpan = if (pressed.size == 2) {
+                event.changes.forEach { it.consume() }
                 pinchStep(ts, pressed[0].position, pressed[1].position, previousSpan)
             } else {
                 0f

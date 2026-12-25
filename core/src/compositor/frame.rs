@@ -1,8 +1,11 @@
+use crate::model::ColourTags;
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Frame {
     width: usize,
     height: usize,
     pixels: Vec<[f32; 4]>,
+    colour: Option<ColourTags>,
 }
 
 impl Frame {
@@ -12,6 +15,7 @@ impl Frame {
             width,
             height,
             pixels,
+            colour: None,
         })
     }
 
@@ -30,7 +34,23 @@ impl Frame {
             width,
             height,
             pixels,
+            colour: None,
         }
+    }
+
+    pub fn with_colour(self, colour: Option<ColourTags>) -> Self {
+        Self { colour, ..self }
+    }
+
+    pub fn colour(&self) -> Option<ColourTags> {
+        self.colour
+    }
+
+    pub fn flattened_onto_black(&self) -> Self {
+        Self::from_fn(self.width, self.height, |x, y| {
+            let [red, green, blue, alpha] = self.pixel(x, y);
+            [red * alpha, green * alpha, blue * alpha, 1.0]
+        })
     }
 
     pub fn width(&self) -> usize {

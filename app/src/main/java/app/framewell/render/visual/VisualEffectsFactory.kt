@@ -4,7 +4,6 @@ import androidx.media3.common.Effect
 import androidx.media3.effect.OverlayEffect
 import app.framewell.model.Track
 import app.framewell.render.RenderContext
-import app.framewell.render.health.EffectHealth
 import app.framewell.render.timeline.ClipSegment
 import app.framewell.render.timeline.GapSegment
 import app.framewell.render.timeline.GeneratorSegment
@@ -16,7 +15,6 @@ import app.framewell.render.visual.retime.MotionRetimeEffect
 internal class VisualEffectsFactory(private val context: RenderContext, visibleVideo: List<Track>, opaque: Boolean) {
     private val stages = StageSettings(context, GradeAssets(), opaque)
     private val layers = AdjustmentLayers.plan(context, visibleVideo)
-    val health = EffectHealth.shared
 
     fun compositionEffects(textTracks: List<Track>): List<Effect> {
         val texts = textTracks.mapNotNull { track -> textEffect(track)?.let { layers.layerOf(track) to it } }
@@ -46,7 +44,7 @@ internal class VisualEffectsFactory(private val context: RenderContext, visibleV
     }
 
     private fun clipPassEffects(settings: VisualSettings): List<Effect> =
-        if (settings.plan.effectPass) listOf(ClipVisualEffect(settings, health)) else emptyList()
+        if (settings.plan.effectPass) listOf(ClipVisualEffect(settings)) else emptyList()
 
     private fun retimeEffect(plan: VisualPlan, segment: ClipSegment): Effect? {
         if (!plan.retime) return null
@@ -58,5 +56,5 @@ internal class VisualEffectsFactory(private val context: RenderContext, visibleV
     }
 
     private fun adjustmentEffect(placed: PlacedAdjustment): Effect =
-        ClipVisualEffect(stages.adjustment(placed.clip, placed.straightInput), health)
+        ClipVisualEffect(stages.adjustment(placed.clip, placed.straightInput))
 }

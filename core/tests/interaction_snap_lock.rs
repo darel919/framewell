@@ -73,3 +73,11 @@ fn each_lock_ticks_once_and_snapping_off_never_ticks() {
     );
     assert_eq!(lock_events(false, &drag), vec![false; drag.len()]);
 }
+
+#[test]
+fn a_snap_held_past_the_clamp_does_not_tick_again() {
+    assert_eq!(
+        lock_events(true, &[-3_000_000, -3_950_000, -3_000_000, -3_950_000]),
+        vec![true, false, false, false]
+    );
+}

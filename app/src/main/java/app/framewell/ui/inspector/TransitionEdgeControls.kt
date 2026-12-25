@@ -56,9 +56,14 @@ internal fun TransitionEdgeControls(
         ValueSlider(
             label = stringResource(R.string.transition_seconds),
             value = usToSeconds(transition.durationUs),
-            range = 0f..maxSeconds,
+            range = MIN_TRANSITION_SECONDS..maxSeconds,
         ) { v ->
-            edit { c -> edge.write(c, edge.read(c)?.copy(durationUs = secondsToUs(v))) }
+            edit { c -> edge.write(c, edge.read(c)?.withDuration(secondsToUs(v), c.durationUs)) }
         }
     }
+}
+
+private fun Transition.withDuration(durationUs: Long, clipDurationUs: Long): Transition {
+    val clamped = TransitionChoice.of(this).build(copy(durationUs = durationUs), clipDurationUs)
+    return clamped?.let { copy(durationUs = it.durationUs) } ?: this
 }

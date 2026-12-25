@@ -128,6 +128,14 @@ fn choose(kind: Value, current_us: i64, clip_us: i64) -> Value {
 }
 
 #[test]
+fn a_transition_never_shrinks_below_the_minimum_length() {
+    assert_eq!(
+        choose(json!("crossDissolve"), 1, 4_000_000),
+        json!({ "kind": "crossDissolve", "durationUs": 100_000 })
+    );
+}
+
+#[test]
 fn an_edge_transition_takes_the_default_length_and_stops_at_the_clip_end() {
     assert_eq!(
         choose(json!("wipe"), 0, 4_000_000),

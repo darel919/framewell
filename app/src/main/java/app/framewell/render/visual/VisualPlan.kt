@@ -15,17 +15,10 @@ internal data class VisualPlan(
     val grain: GrainPlan? = null,
     val transition: TransitionPlan = TransitionPlan(),
     val transitionOut: TransitionPlan = TransitionPlan(),
+    val grade: Boolean,
     val retime: Boolean = false,
     val effectPass: Boolean = true,
-) {
-    fun geometryOnly(): VisualPlan = copy(
-        chromaKey = null,
-        mask = null,
-        grain = null,
-        transition = TransitionPlan(),
-        transitionOut = TransitionPlan(),
-    )
-}
+)
 
 @Serializable
 internal data class ChromaKeyPlan(

@@ -54,9 +54,7 @@ app/src/main/java/app/framewell/device/recording/HeadphoneMonitor.kt
 app/src/main/java/app/framewell/device/recording/LevelMeter.kt
 app/src/main/java/app/framewell/device/recording/RecordingFormat.kt
 app/src/main/java/app/framewell/device/recording/WavWriter.kt
-app/src/main/java/app/framewell/device/response/cache/CacheBudget.kt
 app/src/main/java/app/framewell/device/response/cache/CacheRelease.kt
-app/src/main/java/app/framewell/device/response/cache/IdleCacheRelease.kt
 app/src/main/java/app/framewell/device/response/history/PressureHistoryExport.kt
 app/src/main/java/app/framewell/device/response/policy/PressureResponse.kt
 app/src/main/java/app/framewell/device/response/policy/PressureResponsePolicy.kt
@@ -227,8 +225,7 @@ app/src/main/java/app/framewell/render/audio/ducking/DuckingNative.kt
 app/src/main/java/app/framewell/render/audio/ducking/DuckingWindow.kt
 app/src/main/java/app/framewell/render/audio/ducking/EnvelopeAccumulator.kt
 app/src/main/java/app/framewell/render/audio/ducking/TimedSource.kt
-app/src/main/java/app/framewell/render/health/EffectGuard.kt
-app/src/main/java/app/framewell/render/health/EffectHealth.kt
+app/src/main/java/app/framewell/render/health/EffectFaults.kt
 app/src/main/java/app/framewell/render/health/UnavailableEffects.kt
 app/src/main/java/app/framewell/render/scopes/ScopeAnalyzer.kt
 app/src/main/java/app/framewell/render/scopes/Scopes.kt

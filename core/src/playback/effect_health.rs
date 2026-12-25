@@ -1,4 +1,6 @@
 use crate::model::{Clip, ColorGrade, Transform};
+use std::collections::BTreeMap;
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 const OPACITY_KEY: &str = "opacity";
 
@@ -16,6 +18,13 @@ const USAGES: [Usage; 10] = [
     ("fade", has_fade),
     ("transition", has_transition),
 ];
+
+struct ClipFault {
+    clip: Clip,
+    stages: BTreeMap<String, String>,
+}
+
+static FAULTS: Mutex<BTreeMap<String, ClipFault>> = Mutex::new(BTreeMap::new());
 
 pub fn unavailable_effects(
     clip: &Clip,
@@ -35,7 +44,61 @@ pub fn unavailable_effects(
         .collect()
 }
 
-pub fn fault_reason(message: Option<&str>, kind: &str) -> String {
+pub fn record_fault(clip: &Clip, stage: &str, message: Option<&str>, kind: &str) -> Option<String> {
+    let mut faults = lock_faults();
+    let fault = fresh_entry(&mut faults, clip);
+    if fault.stages.contains_key(stage) {
+        return None;
+    }
+    let reason = fault_reason(message, kind);
+    fault.stages.insert(stage.to_owned(), reason.clone());
+    Some(reason)
+}
+
+pub fn faulted_stages(clip: &Clip) -> Vec<String> {
+    let mut faults = lock_faults();
+    live(&mut faults, clip).map_or_else(Vec::new, |fault| fault.stages.keys().cloned().collect())
+}
+
+pub fn is_faulted(clip: &Clip) -> bool {
+    let mut faults = lock_faults();
+    live(&mut faults, clip).is_some()
+}
+
+fn lock_faults() -> MutexGuard<'static, BTreeMap<String, ClipFault>> {
+    FAULTS.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn fresh_entry<'a>(faults: &'a mut BTreeMap<String, ClipFault>, clip: &Clip) -> &'a mut ClipFault {
+    let entry = faults
+        .entry(clip.id.clone())
+        .or_insert_with(|| ClipFault::new(clip));
+    if entry.clip != *clip {
+        *entry = ClipFault::new(clip);
+    }
+    entry
+}
+
+fn live<'a>(faults: &'a mut BTreeMap<String, ClipFault>, clip: &Clip) -> Option<&'a ClipFault> {
+    if faults
+        .get(&clip.id)
+        .is_some_and(|fault| fault.clip != *clip)
+    {
+        faults.remove(&clip.id);
+    }
+    faults.get(&clip.id)
+}
+
+impl ClipFault {
+    fn new(clip: &Clip) -> Self {
+        Self {
+            clip: clip.clone(),
+            stages: BTreeMap::new(),
+        }
+    }
+}
+
+fn fault_reason(message: Option<&str>, kind: &str) -> String {
     message
         .filter(|text| !text.trim().is_empty())
         .unwrap_or(kind)

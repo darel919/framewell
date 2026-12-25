@@ -1,8 +1,11 @@
 use super::grain::apply_grain;
 use super::layer::{Layer, Output};
+use super::motion::sampled_transform;
 use super::sample::sample;
 use super::transition::{ActiveTransition, progress_at};
-use crate::model::{BlendMode, Clip, Us};
+use crate::color::input::to_rec709;
+use crate::color::source::resolve;
+use crate::model::{BlendMode, Clip, SourceProfile, Transform, Us};
 use crate::render::Lut3d;
 use crate::render::grade::grade_pixel;
 use crate::render::grain::GrainAtlas;
@@ -20,6 +23,8 @@ pub struct Shading<'a> {
 pub struct Prepared<'a> {
     layer: Layer<'a>,
     canvas: Canvas,
+    transform: Transform,
+    profile: SourceProfile,
     grain: Option<GrainPlan>,
     outgoing: Option<ActiveTransition>,
 }
@@ -30,11 +35,15 @@ impl<'a> Prepared<'a> {
             input_aspect: layer.source.width() as f32 / layer.source.height() as f32,
             output_aspect: output.width as f32 / output.height as f32,
         };
+        let transform = sampled_transform(layer.clip, output.time_us - layer.clip.start_us);
+        let profile = resolve(layer.clip.source_profile, layer.source.colour());
         let grain = grain_plan(layer.clip.film_grain.as_ref(), output.height as Us);
         let outgoing = outgoing_transition(layer.clip, output.time_us);
         Self {
             layer,
             canvas,
+            transform,
+            profile,
             grain,
             outgoing,
         }
@@ -61,10 +70,10 @@ fn outgoing_transition(clip: &Clip, time_us: Us) -> Option<ActiveTransition> {
 pub fn pixel(prepared: &Prepared<'_>, shading: &Shading<'_>, x: usize, y: usize) -> [f32; 4] {
     let clip = prepared.layer.clip;
     let point = output_point(x, y, shading.output);
-    let Some(uv) = output_to_source(point, &clip.transform, prepared.canvas) else {
+    let Some(uv) = output_to_source(point, &prepared.transform, prepared.canvas) else {
         return [0.0; 4];
     };
-    let texel = sample(prepared.layer.source, uv);
+    let texel = to_rec709(prepared.profile, sample(prepared.layer.source, uv));
     let keyed = clip
         .chroma_key
         .as_ref()
@@ -79,7 +88,7 @@ pub fn pixel(prepared: &Prepared<'_>, shading: &Shading<'_>, x: usize, y: usize)
         let fragment = fragment_coord(x, y, shading.output.height);
         color = apply_grain(color, fragment, plan, shading.grain_layers, shading.grain);
     }
-    let alpha = keyed[3] * clip.transform.opacity;
+    let alpha = keyed[3] * prepared.transform.opacity;
     let coordinate_x = (x as f32 + 0.5) / shading.output.width as f32;
     let (color, alpha) = prepared
         .transitions()

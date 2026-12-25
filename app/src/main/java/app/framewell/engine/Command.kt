@@ -66,6 +66,7 @@ sealed interface Command {
     @Serializable @SerialName("overwriteClips") data class OverwriteClips(val atUs: Long, val placements: List<ClipPlacement>) : Command
     @Serializable @SerialName("slide") data class Slide(val clipId: String, val deltaUs: Long) : Command
     @Serializable @SerialName("trim") data class Trim(val clipId: String, val edge: Edge, val deltaUs: Long, val mode: TrimMode) : Command
+    @Serializable @SerialName("moveClip") data class MoveClip(val clipId: String, val trackId: String, val startUs: Long) : Command
     @Serializable @SerialName("slip") data class Slip(val clipId: String, val deltaUs: Long) : Command
     @Serializable @SerialName("setSpeed") data class SetSpeed(val clipId: String, val speed: Float) : Command
     @Serializable @SerialName("setClipConform") data class SetClipConform(val clipId: String, val mode: ConformMode) : Command

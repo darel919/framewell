@@ -1,5 +1,5 @@
 use crate::model::{Clip, ClipKind, Project, Track, TrackKind, Us};
-use crate::playback::effect_health::unavailable_effects;
+use crate::playback::effect_health::{is_faulted, unavailable_effects};
 use crate::playback::fallback::{Cover, bounds, covers};
 use crate::playback::tracks::active_tracks;
 use crate::reference::timeline::segment::Segment;
@@ -13,24 +13,32 @@ pub struct UnavailableSpan {
     pub effects: Vec<&'static str>,
 }
 
-pub fn unavailable_spans(project: &Project) -> Result<Vec<UnavailableSpan>, String> {
+pub fn unavailable_spans(
+    project: &Project,
+    fallback_active: bool,
+) -> Result<Vec<UnavailableSpan>, String> {
     let end_us = project
         .sequence(&project.active_sequence_id)
         .map_or(0, |sequence| sequence.duration_us());
     let tracks = active_tracks(project);
     let spans: Vec<UnavailableSpan> = covers(project, 0, end_us)?
         .iter()
-        .filter_map(|cover| unavailable_span(tracks, cover))
+        .filter_map(|cover| unavailable_span(tracks, cover, fallback_active))
         .collect();
     Ok(spans)
 }
 
-fn unavailable_span(tracks: &[Track], cover: &Cover) -> Option<UnavailableSpan> {
+fn unavailable_span(
+    tracks: &[Track],
+    cover: &Cover,
+    fallback_active: bool,
+) -> Option<UnavailableSpan> {
     let track_index = cover.track_index?;
     let clip = covered_clip(tracks, track_index, cover.segment)?;
     let [start_us, end_us] = bounds(cover.segment);
     let above = adjustments_above(tracks, track_index, start_us, end_us);
-    let effects = unavailable_effects(clip, true, &above);
+    let drawn_without_effects = fallback_active || is_faulted(clip) || above.iter().any(is_faulted);
+    let effects = unavailable_effects(clip, drawn_without_effects, &above);
     (!effects.is_empty()).then_some(UnavailableSpan {
         start_us,
         end_us,

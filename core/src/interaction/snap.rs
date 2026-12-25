@@ -34,8 +34,7 @@ impl Snapped {
     }
 
     pub fn limited_to(self, delta_us: Us) -> Self {
-        let lock_us = self.lock_us.filter(|_| delta_us == self.delta_us);
-        Self { delta_us, lock_us }
+        Self { delta_us, ..self }
     }
 }
 

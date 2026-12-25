@@ -156,6 +156,14 @@
     <string name="pressure_reduce">Device pressure: high, preview reduced</string>
     <string name="pressure_pause">Device pressure: critical</string>
     <string name="pressure_minutes">%1$s · about %2$d min left</string>
+    <string name="pressure_cause">%1$s · cause: %2$s</string>
+    <string name="pressure_signal_thermal">Temperature</string>
+    <string name="pressure_signal_memory">Memory</string>
+    <string name="pressure_signal_cpu">CPU</string>
+    <string name="pressure_signal_battery">Battery</string>
+    <string name="pressure_signal_gpu">GPU</string>
+    <string name="pressure_signal_npu">NPU</string>
+    <string name="pressure_unavailable">%1$s unavailable (%2$s)</string>
     <string name="benchmark_title">Device benchmark</string>
     <string name="benchmark_rerun">Run again</string>
     <string name="benchmark_measuring">Measuring…</string>

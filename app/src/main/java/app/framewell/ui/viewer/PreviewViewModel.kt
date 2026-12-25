@@ -3,7 +3,6 @@ package app.framewell.ui.viewer
 import android.app.Application
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
-import app.framewell.render.health.EffectHealth
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.Player
 import app.framewell.R
@@ -15,10 +14,14 @@ import app.framewell.model.Project
 import app.framewell.playback.PreviewController
 import app.framewell.preview.FrameTiming
 import app.framewell.render.RenderOptions
+import app.framewell.render.health.EffectFaults
+import app.framewell.render.health.UnavailableSpan
+import app.framewell.render.health.loadUnavailableSpans
 import app.framewell.ui.feedback.reportFailure
 import app.framewell.ui.viewer.guides.GuidePreferences
 import app.framewell.ui.viewer.guides.GuideSettings
 import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,11 +29,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class PreviewViewModel(application: Application) : AndroidViewModel(application) {
     private val controller = PreviewController(application, ::reportPlaybackFailure)
@@ -50,9 +53,8 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     val positionUs: StateFlow<Long> = controller.positionUs
     val frameTiming: StateFlow<FrameTiming> = controller.frameTiming
     val simplified: StateFlow<Boolean> = controller.simplified
-    val disabledEffectCount: StateFlow<Int> = EffectHealth.shared.faultFlow
-        .map { faults -> faults.map { it.clipId to it.effectId }.distinct().size }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, 0)
+    private val mutableUnavailable = MutableStateFlow<List<UnavailableSpan>>(emptyList())
+    internal val unavailableSpans: StateFlow<List<UnavailableSpan>> = mutableUnavailable.asStateFlow()
     val settings: StateFlow<PreviewSettings> = mutableSettings.asStateFlow()
     val guides: StateFlow<GuideSettings> = mutableGuides.asStateFlow()
 
@@ -82,6 +84,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         binding = viewModelScope.launch {
             val projects = editor.state.map { it.view }.distinctUntilChanged()
             launch { bindPreviewRate(projects) }
+            launch { bindUnavailableSpans(projects) }
             combine(projects, playing, mutableSettings, pressureScale(), deviceProfile) { project, isPlaying, settings, scale, profile ->
                 compose(project, isPlaying, settings, scale, profile)
             }
@@ -100,6 +103,16 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         }
             .distinctUntilChanged()
             .collect { controller.setPreviewFrameRate(it) }
+    }
+
+    private suspend fun bindUnavailableSpans(projects: Flow<Project>) {
+        combine(projects, controller.simplified, EffectFaults.reportCount) { project, fallback, _ ->
+            project to fallback
+        }
+            .mapLatest { (project, fallback) ->
+                withContext(Dispatchers.Default) { loadUnavailableSpans(project, fallback) }
+            }
+            .collect { mutableUnavailable.value = it }
     }
 
     fun togglePlayback() = if (playing.value) pause() else play()

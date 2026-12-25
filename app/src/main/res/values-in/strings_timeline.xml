@@ -186,7 +186,4 @@
     <string name="mix_voiceover_record">Rekam voice-over</string>
     <string name="mix_voiceover_stop">Hentikan rekaman</string>
     <string name="mix_wet">Campuran</string>
-    <plurals name="viewer_effects_disabled">
-        <item quantity="other">%d efek dinonaktifkan karena galat</item>
-    </plurals>
 </resources>

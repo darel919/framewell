@@ -64,16 +64,16 @@ class PressureSampler(context: Context) {
     }
 
     private fun sample(sensors: PressureSensors) {
-        val input = sensors.read()
+        val snapshot = sensors.read()
         val estimates = history.snapshot().takeLast(CONFIDENCE_WINDOW).map { it.pressure.minutesToFailure }
-        val core = PressureCore.evaluate(input)
+        val core = PressureCore.evaluate(snapshot)
         val pressure = core.copy(
             timeToFailureConfidence = TimeToFailureConfidence.of(estimates + core.minutesToFailure),
         )
         val atMs = SystemClock.elapsedRealtime()
         mutablePressure.value = pressure
         responseTracker.record(atMs, pressure)
-        history.add(PressureSample(atMs, input, pressure))
+        history.add(PressureSample(atMs, snapshot.input, pressure))
     }
 
     private companion object {
