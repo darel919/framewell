@@ -6,7 +6,6 @@ import java.util.zip.ZipInputStream
 
 internal class ArchiveExtraction(
     private val destination: File,
-    private val limits: ArchiveLimits,
     private val freeBytes: (File) -> Long,
 ) {
     private val extracted = linkedMapOf<String, CopiedEntry>()
@@ -16,40 +15,33 @@ internal class ArchiveExtraction(
     fun consume(zip: ZipInputStream) {
         while (true) {
             val entry = zip.nextEntry ?: return
-            if (entry.name == MANIFEST_NAME) readManifest(zip) else extract(zip, entry.name)
+            val allowance = ArchiveRules.allowEntry(entry.name, seenNames(), copiedBytes)
+            if (entry.name == MANIFEST_NAME) readManifest(zip, allowance) else extract(zip, entry.name, allowance)
         }
     }
 
-    fun finish(): ArchiveManifest {
-        val bytes = manifestBytes ?: throw ArchiveException(ArchiveFailure.notAnArchive)
-        val manifest = ArchiveJson.decode(bytes)
-        manifest.verify(extracted)
-        return manifest
-    }
+    fun finish(): List<ArchiveEntry> = ArchiveRules.verify(manifestBytes?.decodeToString(), extracted)
 
-    private fun readManifest(zip: ZipInputStream) {
-        if (manifestBytes != null) throw ArchiveException(ArchiveFailure.notAnArchive)
+    private fun seenNames(): List<String> = extracted.keys + listOfNotNull(MANIFEST_NAME.takeIf { manifestBytes != null })
+
+    private fun readManifest(zip: ZipInputStream, allowance: Allowance) {
         val buffer = ByteArrayOutputStream()
-        copyEntry(zip, buffer) { copied ->
-            if (copied > limits.maxManifestBytes) throw ArchiveException(ArchiveFailure.invalidManifest)
-        }
+        copyEntry(zip, buffer, allowance::admit)
         manifestBytes = buffer.toByteArray()
     }
 
-    private fun extract(zip: ZipInputStream, name: String) {
-        if (!ArchivePath.isKnown(name)) throw ArchiveException(ArchiveFailure.unsafeEntry)
-        if (name in extracted) throw ArchiveException(ArchiveFailure.notAnArchive)
-        if (extracted.size >= limits.maxEntries) throw ArchiveException(ArchiveFailure.tooManyEntries)
+    private fun extract(zip: ZipInputStream, name: String, allowance: Allowance) {
         val target = File(destination, name)
         target.parentFile?.mkdirs()
-        val copied = target.outputStream().use { output -> copyEntry(zip, output) { admit(it) } }
+        val copied = target.outputStream().use { output ->
+            copyEntry(zip, output) { entryBytes -> admit(allowance, entryBytes) }
+        }
         copiedBytes += copied.sizeBytes
         extracted[name] = copied
     }
 
-    private fun admit(entryBytes: Long) {
-        if (entryBytes > limits.maxEntryBytes) throw ArchiveException(ArchiveFailure.entryTooLarge)
-        if (copiedBytes + entryBytes > limits.maxTotalBytes) throw ArchiveException(ArchiveFailure.archiveTooLarge)
-        if (freeBytes(destination) < limits.reserveBytes) throw ArchiveException(ArchiveFailure.noSpace)
+    private fun admit(allowance: Allowance, entryBytes: Long) {
+        allowance.admit(entryBytes)
+        if (freeBytes(destination) < allowance.minFreeBytes) throw ArchiveException(ArchiveFailure.noSpace)
     }
 }

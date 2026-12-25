@@ -9,12 +9,11 @@ import java.util.zip.ZipInputStream
 
 class ArchiveReader(
     private val destination: File,
-    private val limits: ArchiveLimits = ArchiveLimits(),
     private val freeBytes: (File) -> Long = File::getUsableSpace,
 ) {
-    fun read(input: InputStream): ArchiveManifest {
+    fun read(input: InputStream): List<ArchiveEntry> {
         destination.mkdirs()
-        val extraction = ArchiveExtraction(destination, limits, freeBytes)
+        val extraction = ArchiveExtraction(destination, freeBytes)
         try {
             ZipInputStream(BufferedInputStream(input, COPY_BUFFER_BYTES)).use { extraction.consume(it) }
         } catch (error: ZipException) {

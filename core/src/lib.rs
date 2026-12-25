@@ -1,3 +1,4 @@
+pub mod archive;
 pub mod audio;
 pub mod base64;
 pub mod edit;

@@ -3,8 +3,6 @@ package app.framewell.portable
 import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
-import app.framewell.engine.ProjectSession
-import app.framewell.model.Project
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.InputStream
@@ -25,23 +23,15 @@ class ProjectArchiveExporter(private val context: Context) {
     }
 
     private suspend fun write(directory: File, destination: Uri, onProgress: (ArchiveProgress) -> Unit) {
-        val snapshot = snapshotOf(directory)
-        val planned = plannedSources(snapshot.project)
-        val total = snapshot.bytes.size.toLong() + planned.sumOf { it.sizeHint }
+        val planned = ArchiveRules.plan(directory)
+        val project = File(directory, PROJECT_NAME).readBytes()
+        val total = project.size.toLong() + planned.sumOf { it.sizeHint }
         val reporter = ProgressReporter(total, coroutineContext, onProgress)
         val output = openOrFail(ArchiveFailure.destinationUnwritable, null) {
             context.contentResolver.openOutputStream(destination, "wt")
         }
         ArchiveWriter(output, onCopied = reporter::update).use { writer ->
-            writer.write(listOf(projectSource(snapshot.bytes)) + planned.map { referenceSource(it) })
-        }
-    }
-
-    private suspend fun snapshotOf(directory: File): ExportSnapshot {
-        val file = File(directory, PROJECT_NAME)
-        if (!file.isFile) throw ArchiveException(ArchiveFailure.missingProject)
-        return ProjectSession.open(directory, "").use { session ->
-            ExportSnapshot(session.state.value.project, file.readBytes())
+            writer.write(listOf(projectSource(project)) + planned.map { referenceSource(it) })
         }
     }
 
@@ -61,8 +51,6 @@ class ProjectArchiveExporter(private val context: Context) {
             .onSuccess { removed -> if (!removed) context.recordArchiveWarning(PARTIAL_LEFT) }
             .onFailure { error -> context.recordArchiveWarning("$PARTIAL_LEFT: ${error::class.java.simpleName}") }
     }
-
-    private class ExportSnapshot(val project: Project, val bytes: ByteArray)
 
     private companion object {
         const val PARTIAL_LEFT = "A partial archive could not be removed"
