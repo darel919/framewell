@@ -11,6 +11,7 @@ pub mod transform;
 
 pub mod blend;
 pub mod composite;
+pub mod gpu;
 pub use curve::curve_lut;
 pub use keyframe::keyframe_value;
 pub use lut::{Lut3d, LutError, parse_cube};
