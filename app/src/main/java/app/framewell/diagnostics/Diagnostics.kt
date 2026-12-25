@@ -9,11 +9,14 @@ import app.framewell.device.installedBuildId
 import java.io.IOException
 import java.nio.file.Files
 import java.util.UUID
+import java.util.concurrent.Executors
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import kotlinx.serialization.SerializationException
@@ -30,6 +33,9 @@ class Diagnostics(
     private val crashFile = JsonFile(layout.crash, CrashMarker.serializer())
     private val lastExitFile = JsonFile(layout.lastExit, LastExit.serializer())
     private val breadcrumbFile = JsonFile(layout.breadcrumbs, Breadcrumbs.serializer())
+    private val writer: CoroutineDispatcher = Executors.newSingleThreadExecutor { task ->
+        Thread(task, WRITER_NAME).apply { isDaemon = true }
+    }.asCoroutineDispatcher()
     private val scope = CoroutineScope(
         SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, error ->
             log.record(LogLevel.ERROR, SUBSYSTEM, error.toString())
@@ -39,6 +45,7 @@ class Diagnostics(
         file = breadcrumbFile,
         initial = Breadcrumbs(buildId = installedBuildId(application), sessionId = sessionId),
         scope = scope,
+        writer = writer,
         log = log,
     )
     private val watchdog = HeartbeatWatchdog(log, scope)
@@ -55,10 +62,8 @@ class Diagnostics(
 
     fun start(exportPhases: Flow<ExportPhase>) {
         ring.recover(System.currentTimeMillis() - DiagnosticsPolicy.RETENTION_MILLIS)
-        val previous = guarded("Previous session read") { sessionFile.read() }
-        val previousBreadcrumbs = guarded("Previous breadcrumbs read") { breadcrumbFile.read() }
-        guarded("Session marker write") { sessionFile.write(session) }
-        breadcrumbs.begin()
+        val initial = session
+        scope.launch(writer) { beginSession(initial) }
         scope.launch { exportPhases.collect { phase -> breadcrumbs.update { it.copy(exportPhase = phase) } } }
         CrashHandler(crashFile, breadcrumbs).install()
         application.registerActivityLifecycleCallbacks(
@@ -69,6 +74,13 @@ class Diagnostics(
             ),
         )
         log.record(LogLevel.INFO, SUBSYSTEM, "Session started on ${Build.MODEL}, API ${Build.VERSION.SDK_INT}")
+    }
+
+    private fun beginSession(initial: SessionMarker) {
+        val previous = guarded("Previous session read") { sessionFile.read() }
+        val previousBreadcrumbs = guarded("Previous breadcrumbs read") { breadcrumbFile.read() }
+        guarded("Session marker write") { sessionFile.write(initial) }
+        breadcrumbs.begin()
         correlatePrevious(previous, previousBreadcrumbs)
     }
 
@@ -133,7 +145,11 @@ class Diagnostics(
     private fun markSession(clean: Boolean) {
         if (session.clean == clean) return
         session = session.copy(clean = clean)
-        guarded("Session marker write") { sessionFile.write(session) }
+        persistSession(session)
+    }
+
+    private fun persistSession(marker: SessionMarker) {
+        scope.launch(writer) { guarded("Session marker write") { sessionFile.write(marker) } }
     }
 
     private inline fun <T> guarded(description: String, block: () -> T): T? = try {
@@ -153,5 +169,6 @@ class Diagnostics(
     private companion object {
         const val SUBSYSTEM = "diagnostics"
         const val LIFECYCLE = "lifecycle"
+        const val WRITER_NAME = "framewell-diagnostics-state"
     }
 }

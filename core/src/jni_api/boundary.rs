@@ -8,6 +8,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 const EXCEPTION: &str = "app/framewell/engine/CoreException";
 const INTERNAL_ERROR: &str = "The editing core hit an internal error";
 const UNNAMED_PANIC: &str = "the panic carried no message";
+const MAX_PANIC_DETAIL_CHARS: usize = 256;
 
 pub fn guarded<R>(
     env: &mut JNIEnv,
@@ -31,8 +32,20 @@ fn panic_message(payload: &(dyn Any + Send)) -> String {
         .downcast_ref::<&str>()
         .copied()
         .or_else(|| payload.downcast_ref::<String>().map(String::as_str))
-        .unwrap_or(UNNAMED_PANIC);
+        .map(single_line_detail)
+        .filter(|detail| !detail.is_empty())
+        .unwrap_or_else(|| UNNAMED_PANIC.to_owned());
     format!("{INTERNAL_ERROR}: {detail}")
+}
+
+fn single_line_detail(text: &str) -> String {
+    text.split(|ch: char| ch.is_whitespace() || ch.is_control())
+        .filter(|word| !word.is_empty())
+        .flat_map(|word| word.chars().chain(std::iter::once(' ')))
+        .take(MAX_PANIC_DETAIL_CHARS)
+        .collect::<String>()
+        .trim_end()
+        .to_owned()
 }
 
 pub fn read_string(env: &mut JNIEnv, value: &JString) -> Result<String, String> {
@@ -111,5 +124,18 @@ mod tests {
             panic_message(payload.as_ref()),
             "The editing core hit an internal error: the panic carried no message",
         );
+    }
+
+    #[test]
+    fn oversized_multi_line_panic_message_is_flattened_and_bounded() {
+        let text = format!("line one\nline two\t{}", "x".repeat(10_000));
+        let payload = payload_of(move || panic!("{text}"));
+        let prefix = "The editing core hit an internal error: ";
+        let lead = "line one line two ";
+        let expected = format!(
+            "{prefix}{lead}{}",
+            "x".repeat(MAX_PANIC_DETAIL_CHARS - lead.len())
+        );
+        assert_eq!(panic_message(payload.as_ref()), expected);
     }
 }

@@ -1,45 +1,45 @@
 package app.framewell.diagnostics
 
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 
 internal class BreadcrumbStore(
     private val file: JsonFile<Breadcrumbs>,
     initial: Breadcrumbs,
-    scope: CoroutineScope,
+    private val scope: CoroutineScope,
+    private val writer: CoroutineDispatcher,
     private val log: DiagnosticLog,
 ) {
-    private val pending = Channel<Breadcrumbs>(Channel.CONFLATED)
+    private val persistQueued = AtomicBoolean(false)
 
     @Volatile
     var current: Breadcrumbs = initial
         private set
 
-    init {
-        scope.launch(Dispatchers.IO) {
-            for (snapshot in pending) persist(snapshot)
-        }
-    }
-
-    fun begin() {
-        synchronized(this) { pending.trySend(current) }
-    }
+    fun begin() = schedulePersist()
 
     fun update(transform: (Breadcrumbs) -> Breadcrumbs) {
         synchronized(this) {
             val next = transform(current)
             if (next == current) return
             current = next
-            pending.trySend(next)
+        }
+        schedulePersist()
+    }
+
+    private fun schedulePersist() {
+        if (persistQueued.compareAndSet(false, true)) {
+            scope.launch(writer) { persistLatest() }
         }
     }
 
-    private fun persist(snapshot: Breadcrumbs) {
+    private fun persistLatest() {
+        persistQueued.set(false)
         try {
-            file.write(snapshot)
+            file.write(current)
         } catch (failure: IOException) {
             log.record(LogLevel.ERROR, SUBSYSTEM, "Breadcrumbs not persisted: $failure")
         }

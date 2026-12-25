@@ -4,90 +4,92 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.framewell.R
 import app.framewell.editor.EditorState
 import app.framewell.editor.EditorViewModel
-import app.framewell.engine.Command
 import app.framewell.model.Clip
 import app.framewell.model.ClipKind
+import app.framewell.model.Project
 import app.framewell.model.TextStyle
-import app.framewell.ui.time.formatUs
 import app.framewell.ui.viewer.PreviewViewModel
 import app.framewell.ui.viewer.snapToFrameUs
 
 private const val DEFAULT_CAPTION_US = 2_000_000L
 
-private data class CaptionEntry(val clip: Clip)
-
 @Composable
 fun CaptionsPanel(editor: EditorViewModel, preview: PreviewViewModel, modifier: Modifier = Modifier) {
     val state by editor.state.collectAsStateWithLifecycle()
-    val captions = remember(state) { captionEntries(state) }
     val defaultText = stringResource(R.string.caption_default_text)
+    val listState = rememberCaptionListState()
+    val edits = remember(editor, preview) { CaptionEdits(editor, preview) }
     val transfer: CaptionTransferViewModel = viewModel()
-    val review by transfer.review.collectAsStateWithLifecycle()
     val transferActions = rememberCaptionTransfer(editor, preview, transfer)
-    var draft by remember { mutableStateOf<Clip?>(null) }
+    val captions = remember(state) { captionEntries(state) }
+    val captionIds = remember(captions) { captions.map { it.clip.id }.toSet() }
+    val selectedIds = remember(captionIds, listState.selected) { listState.selected.intersect(captionIds) }
+    val visible = remember(captions, listState.query) { captions.filter { matchesCaptionQuery(it.clip, listState.query) } }
+    val splittable = rememberSplittableIds(captions, preview, state.view.frameRate)
     Column(modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         CaptionsHeader(
-            onAdd = {
-                editor.insertOverlay(newCaption(snapToFrameUs(preview.positionUs.value, state.view.frameRate), defaultText))
-            },
+            onAdd = { edits.addAtPlayhead(defaultText) },
             transfer = transferActions,
+            listState = listState,
+            hasCaptions = captions.isNotEmpty(),
+            onShiftAll = { listState.shiftTargets = captionIds },
         )
+        CaptionBars(listState, selectedIds)
         CaptionList(
-            captions = captions,
+            captions = visible,
+            listState = listState,
+            splittableIds = splittable,
             modifier = Modifier.weight(1f),
             onSelect = { editor.selectClip(it.clip.id) },
-            onEdit = { draft = it.clip },
-            onDelete = { editor.apply(Command.RemoveClip(it.clip.id, ripple = false)) },
+            onEdit = { listState.editing = it.clip },
+            onSplit = { edits.splitAtPlayhead(it.clip.id) },
+            onDelete = { edits.delete(it.clip.id) },
         )
     }
-    draft?.let { current ->
-        CaptionEditorDialog(
-            initial = current,
-            onSave = { clip ->
-                editor.apply(Command.UpdateClip(clip))
-                draft = null
-            },
-            onDismiss = { draft = null },
-        )
-    }
-    review?.let { CaptionImportFlow(it, transfer, editor) }
+    CaptionDialogs(editor, edits, transfer, listState, state.view)
 }
 
 @Composable
-private fun CaptionsHeader(onAdd: () -> Unit, transfer: CaptionTransferActions) {
+private fun CaptionsHeader(
+    onAdd: () -> Unit,
+    transfer: CaptionTransferActions,
+    listState: CaptionListState,
+    hasCaptions: Boolean,
+    onShiftAll: () -> Unit,
+) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
             stringResource(R.string.captions_title),
             modifier = Modifier.weight(1f),
             style = MaterialTheme.typography.titleMedium,
         )
-        CaptionTransferMenu(transfer)
+        CaptionOptionsMenu(
+            transfer = transfer,
+            hasCaptions = hasCaptions,
+            onSearch = listState::openSearch,
+            onSelect = listState::startSelecting,
+            onShiftAll = onShiftAll,
+        )
         Button(onClick = onAdd) {
             Icon(Icons.Filled.Add, contentDescription = null)
             Text(stringResource(R.string.captions_add), modifier = Modifier.padding(start = 8.dp))
@@ -96,42 +98,57 @@ private fun CaptionsHeader(onAdd: () -> Unit, transfer: CaptionTransferActions) 
 }
 
 @Composable
-private fun CaptionList(
-    captions: List<CaptionEntry>,
-    modifier: Modifier,
-    onSelect: (CaptionEntry) -> Unit,
-    onEdit: (CaptionEntry) -> Unit,
-    onDelete: (CaptionEntry) -> Unit,
-) {
-    LazyColumn(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(captions, key = { it.clip.id }) { entry ->
-            CaptionRow(
-                entry = entry,
-                onSelect = { onSelect(entry) },
-                onEdit = { onEdit(entry) },
-                onDelete = { onDelete(entry) },
-            )
-        }
+private fun CaptionBars(listState: CaptionListState, selectedIds: Set<String>) {
+    if (listState.searching) CaptionSearchField(listState)
+    if (listState.selecting) {
+        CaptionSelectionBar(
+            count = selectedIds.size,
+            onShift = { listState.shiftTargets = selectedIds },
+            onDone = listState::stopSelecting,
+        )
     }
 }
 
 @Composable
-private fun CaptionRow(entry: CaptionEntry, onSelect: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit) {
-    val emptyLabel = stringResource(R.string.caption_empty_text)
-    val content = entry.clip.text?.content.orEmpty().ifBlank { emptyLabel }
-    Card(onClick = onSelect, modifier = Modifier.fillMaxWidth()) {
-        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    stringResource(R.string.caption_timing, formatUs(entry.clip.startUs), formatUs(entry.clip.endUs)),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(content, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            }
-            CaptionMenu(onEdit = onEdit, onDelete = onDelete)
-        }
+private fun CaptionDialogs(
+    editor: EditorViewModel,
+    edits: CaptionEdits,
+    transfer: CaptionTransferViewModel,
+    listState: CaptionListState,
+    view: Project,
+) {
+    val review by transfer.review.collectAsStateWithLifecycle()
+    listState.editing?.let { current ->
+        CaptionEditorDialog(
+            initial = current,
+            onSave = { clip ->
+                edits.update(clip)
+                listState.editing = null
+            },
+            onDismiss = { listState.editing = null },
+        )
     }
+    review?.let { CaptionImportFlow(it, transfer, editor) }
+    listState.shiftTargets?.let { ids ->
+        CaptionShiftDialog(
+            view = view,
+            clipIds = ids,
+            onApply = { moves ->
+                edits.shift(moves)
+                listState.shiftTargets = null
+            },
+            onDismiss = { listState.shiftTargets = null },
+        )
+    }
+}
+
+@Composable
+private fun rememberSplittableIds(captions: List<CaptionEntry>, preview: PreviewViewModel, frameRate: Float): Set<String> {
+    val playhead = preview.positionUs.collectAsStateWithLifecycle()
+    val splittable = remember(captions, frameRate) {
+        derivedStateOf { splittableCaptionIds(captions.map { it.clip }, snapToFrameUs(playhead.value, frameRate)) }
+    }
+    return splittable.value
 }
 
 private fun captionEntries(state: EditorState): List<CaptionEntry> = captionClips(state.view).map(::CaptionEntry)

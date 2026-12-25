@@ -43,3 +43,11 @@ internal fun captionCommands(plan: CaptionPlan): List<Command> {
     }
     return addTracks + removals + additions
 }
+
+internal fun splitCaptionCommand(clip: Clip, playheadUs: Long): Command.Split? =
+    if (canSplitAt(clip, playheadUs)) Command.Split(clip.id, playheadUs) else null
+
+internal fun splittableCaptionIds(clips: List<Clip>, playheadUs: Long): Set<String> =
+    clips.filter { canSplitAt(it, playheadUs) }.mapTo(mutableSetOf()) { it.id }
+
+private fun canSplitAt(clip: Clip, playheadUs: Long): Boolean = playheadUs > clip.startUs && playheadUs < clip.endUs

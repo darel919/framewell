@@ -25,7 +25,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 
-enum class CaptionStart { sequenceStart, playhead }
+enum class CaptionStart { sequenceStart, playhead, custom }
 
 data class CaptionImportReview(
     val fileName: String,
@@ -34,11 +34,12 @@ data class CaptionImportReview(
     val existingCaptions: Int,
     val playheadUs: Long,
     val start: CaptionStart = CaptionStart.sequenceStart,
+    val customOffsetText: String = "0",
     val mode: CaptionMode = CaptionMode.merge,
     val confirmingReplace: Boolean = false,
     val committing: Boolean = false,
 ) {
-    val offsetUs: Long get() = if (start == CaptionStart.sequenceStart) 0L else playheadUs
+    val offsetUs: Long? get() = importOffsetUs(start, playheadUs, customOffsetText)
 }
 
 class CaptionTransferViewModel(application: Application) : AndroidViewModel(application) {
@@ -55,6 +56,9 @@ class CaptionTransferViewModel(application: Application) : AndroidViewModel(appl
 
     fun selectStart(start: CaptionStart) = mutableReview.update { it?.copy(start = start) }
 
+    fun setCustomOffset(seconds: String) =
+        mutableReview.update { it?.copy(start = CaptionStart.custom, customOffsetText = seconds) }
+
     fun selectMode(mode: CaptionMode) = mutableReview.update { it?.copy(mode = mode) }
 
     fun askReplace() = mutableReview.update { it?.copy(confirmingReplace = true) }
@@ -67,6 +71,7 @@ class CaptionTransferViewModel(application: Application) : AndroidViewModel(appl
 
     fun commit(editor: EditorViewModel) {
         val review = mutableReview.value ?: return
+        val offsetUs = review.offsetUs ?: return
         if (review.committing) return
         mutableReview.value = review.copy(committing = true)
         viewModelScope.launchReporting(getApplication(), editor, R.string.captions_import_failed) {
@@ -77,7 +82,7 @@ class CaptionTransferViewModel(application: Application) : AndroidViewModel(appl
                     return@launchReporting
                 }
                 val plan = withContext(Dispatchers.IO) {
-                    planCaptions(CaptionPlanRequest(review.parsed.cues, review.offsetUs, review.mode, captionTracks(target)))
+                    planCaptions(CaptionPlanRequest(review.parsed.cues, offsetUs, review.mode, captionTracks(target)))
                 }
                 editor.applyAllTo(review.sequenceId, captionCommands(plan))
                 mutableReview.value = null

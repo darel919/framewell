@@ -3,24 +3,20 @@ package app.framewell.ui.captions
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.framewell.R
 import app.framewell.editor.EditorViewModel
@@ -39,6 +35,7 @@ fun CaptionImportFlow(review: CaptionImportReview, transfer: CaptionTransferView
         CaptionImportDialog(
             review = review,
             onStart = transfer::selectStart,
+            onCustomOffset = transfer::setCustomOffset,
             onMode = transfer::selectMode,
             onImport = { if (review.mode == CaptionMode.replace) transfer.askReplace() else transfer.commit(editor) },
             onDismiss = transfer::dismiss,
@@ -50,6 +47,7 @@ fun CaptionImportFlow(review: CaptionImportReview, transfer: CaptionTransferView
 private fun CaptionImportDialog(
     review: CaptionImportReview,
     onStart: (CaptionStart) -> Unit,
+    onCustomOffset: (String) -> Unit,
     onMode: (CaptionMode) -> Unit,
     onImport: () -> Unit,
     onDismiss: () -> Unit,
@@ -66,12 +64,12 @@ private fun CaptionImportDialog(
                 Text(stringResource(R.string.captions_import_file, review.fileName))
                 Text(readySummary(count))
                 ReportIssues(review.parsed.report)
-                StartChoices(review, onStart)
+                StartChoices(review, onStart, onCustomOffset)
                 if (review.existingCaptions > 0) ModeChoices(review, onMode)
             }
         },
         confirmButton = {
-            TextButton(onClick = onImport, enabled = count > 0 && !review.committing) {
+            TextButton(onClick = onImport, enabled = count > 0 && !review.committing && review.offsetUs != null) {
                 Text(stringResource(R.string.captions_import_action))
             }
         },
@@ -105,7 +103,7 @@ private fun ReportIssues(report: SubtitleReport) {
 }
 
 @Composable
-private fun StartChoices(review: CaptionImportReview, onStart: (CaptionStart) -> Unit) {
+private fun StartChoices(review: CaptionImportReview, onStart: (CaptionStart) -> Unit, onCustomOffset: (String) -> Unit) {
     Text(stringResource(R.string.captions_import_start_title), style = MaterialTheme.typography.labelLarge)
     RadioChoice(
         label = stringResource(R.string.captions_import_start_sequence),
@@ -116,6 +114,27 @@ private fun StartChoices(review: CaptionImportReview, onStart: (CaptionStart) ->
         label = stringResource(R.string.captions_import_start_playhead, formatClock(review.playheadUs)),
         selected = review.start == CaptionStart.playhead,
         onSelect = { onStart(CaptionStart.playhead) },
+    )
+    RadioChoice(
+        label = stringResource(R.string.captions_import_start_custom),
+        selected = review.start == CaptionStart.custom,
+        onSelect = { onStart(CaptionStart.custom) },
+    )
+    if (review.start == CaptionStart.custom) CustomOffsetField(review, onCustomOffset)
+}
+
+@Composable
+private fun CustomOffsetField(review: CaptionImportReview, onCustomOffset: (String) -> Unit) {
+    val invalid = review.offsetUs == null
+    OutlinedTextField(
+        value = review.customOffsetText,
+        onValueChange = onCustomOffset,
+        label = { Text(stringResource(R.string.captions_import_offset_label)) },
+        isError = invalid,
+        supportingText = { if (invalid) Text(stringResource(R.string.caption_start_error)) },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth(),
     )
 }
 
@@ -129,20 +148,6 @@ private fun ModeChoices(review: CaptionImportReview, onMode: (CaptionMode) -> Un
             selected = review.mode == mode,
             onSelect = { onMode(mode) },
         )
-    }
-}
-
-@Composable
-private fun RadioChoice(label: String, selected: Boolean, onSelect: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .selectable(selected = selected, role = Role.RadioButton, onClick = onSelect),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        RadioButton(selected = selected, onClick = null)
-        Text(label, modifier = Modifier.padding(start = 4.dp))
     }
 }
 

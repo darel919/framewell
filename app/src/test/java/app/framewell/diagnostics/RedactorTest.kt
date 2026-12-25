@@ -47,7 +47,22 @@ class RedactorTest {
     }
 
     @Test
+    fun extensionlessMultiWordStoragePathsAreRedactedInFull() {
+        assertEquals(
+            "Could not open <path>. Retrying in 5 s",
+            Redactor.redact("Could not open /storage/emulated/0/My Videos/clip one. Retrying in 5 s"),
+        )
+    }
+
+    @Test
+    fun storageDocumentIdsAreRedactedAndOrdinaryColonTextIsKept() {
+        assertEquals("Clip <path> failed", Redactor.redact("Clip primary:DCIM/Camera roll/x.mov failed"))
+        assertEquals("Track primary: 2 ready", Redactor.redact("Track primary: 2 ready"))
+    }
+
+    @Test
     fun ordinaryDiagnosticTextIsUnchanged() {
         assertEquals("Export finished in 12 s", Redactor.redact("Export finished in 12 s"))
+        assertEquals("Frame 12/24 rendered", Redactor.redact("Frame 12/24 rendered"))
     }
 }

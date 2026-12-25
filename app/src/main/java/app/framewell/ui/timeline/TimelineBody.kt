@@ -69,6 +69,7 @@ fun TimelineBody(
                     TrackRows(project, selectedTrackId, ts, drags, actions, vertical, contentWidth)
                 }
             }
+            RangeOverlay(ts)
             PlayheadLine(ts, preview)
         }
     }

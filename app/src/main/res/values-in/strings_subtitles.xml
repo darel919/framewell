@@ -1,6 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="captions_transfer_options">Impor dan ekspor keterangan</string>
+    <string name="captions_tools_options">Alat keterangan</string>
+    <string name="captions_search_action">Cari keterangan…</string>
+    <string name="captions_search_label">Cari teks keterangan</string>
+    <string name="captions_search_close">Tutup pencarian</string>
+    <string name="captions_select_action">Pilih keterangan</string>
+    <string name="captions_select_done">Selesai</string>
+    <string name="captions_selected">%1$d dipilih</string>
+    <string name="captions_shift_all_menu">Geser semua keterangan…</string>
+    <string name="captions_shift_selected_action">Geser yang dipilih…</string>
+    <string name="captions_shift_title">Geser keterangan</string>
+    <plurals name="captions_shift_count">
+        <item quantity="other">Menggeser %1$d keterangan</item>
+    </plurals>
+    <string name="captions_shift_later">Lebih lambat</string>
+    <string name="captions_shift_earlier">Lebih cepat</string>
+    <string name="captions_shift_amount_label">Jumlah (dtk)</string>
+    <string name="captions_shift_apply">Geser</string>
+    <string name="captions_shift_before_start">Ada keterangan yang mulai sebelum 0:00.</string>
+    <string name="captions_shift_overlap">Ada keterangan yang tumpang tindih dengan keterangan lain di trek yang sama.</string>
+    <string name="captions_shift_missing">Keterangan yang dipilih sudah tidak ada. Pilih keterangan lagi.</string>
+    <string name="captions_shift_locked">Trek %1$s terkunci.</string>
+    <string name="caption_split_action">Pisah di posisi pemutaran</string>
     <string name="captions_import_menu">Impor subtitel…</string>
     <string name="captions_export_srt_menu">Ekspor SRT…</string>
     <string name="captions_export_vtt_menu">Ekspor WebVTT…</string>
@@ -20,6 +41,8 @@
     <string name="captions_import_start_title">Mulai pada</string>
     <string name="captions_import_start_sequence">Awal urutan</string>
     <string name="captions_import_start_playhead">Posisi pemutaran (%1$s)</string>
+    <string name="captions_import_start_custom">Offset kustom</string>
+    <string name="captions_import_offset_label">Offset (dtk)</string>
     <plurals name="captions_existing">
         <item quantity="other">CC1 sudah memiliki %1$d keterangan</item>
     </plurals>

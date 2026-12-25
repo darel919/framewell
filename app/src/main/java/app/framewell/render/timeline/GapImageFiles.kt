@@ -19,8 +19,9 @@ internal class GapImageFiles(context: Context) {
 
     fun generator(generator: Generator, width: Int, height: Int): Uri =
         image("generator-v$PATTERN_REVISION-${generatorKey(generator)}-${width}x$height", width, height) {
-            val row = TestPattern.row(generator, width)
-            for (y in 0 until height) it.setPixels(row, 0, width, 0, y, width, 1)
+            for (y in 0 until height) {
+                it.setPixels(TestPattern.row(generator, width, height, y), 0, width, 0, y, width, 1)
+            }
         }
 
     private fun generatorKey(generator: Generator): String = when (generator.pattern) {
@@ -48,6 +49,6 @@ internal class GapImageFiles(context: Context) {
 
     private companion object {
         const val PNG_QUALITY = 100
-        const val PATTERN_REVISION = 1
+        const val PATTERN_REVISION = 2
     }
 }

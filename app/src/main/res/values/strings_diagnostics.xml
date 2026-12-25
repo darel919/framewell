@@ -28,6 +28,6 @@
     <string name="diagnostics_export_paused">An export was paused when the session ended.</string>
     <string name="diagnostics_export_blocked">An export was waiting for missing media when the session ended.</string>
     <string name="diagnostics_export_last_failed">The last export had failed when the session ended.</string>
-    <string name="diagnostics_reopen_detail">Framewell did not reopen the last project automatically because the previous session crashed or stopped responding.</string>
+    <string name="diagnostics_reopen_detail">Framewell did not reopen the last project automatically because the previous session crashed, stopped responding or repeatedly ran out of memory.</string>
     <string name="diagnostics_reopen_project">Reopen last project</string>
 </resources>

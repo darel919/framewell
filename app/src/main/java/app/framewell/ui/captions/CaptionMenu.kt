@@ -16,7 +16,7 @@ import app.framewell.R
 import app.framewell.ui.viewer.TipIconButton
 
 @Composable
-fun CaptionMenu(onEdit: () -> Unit, onDelete: () -> Unit) {
+fun CaptionMenu(onEdit: () -> Unit, splittable: Boolean, onSplit: () -> Unit, onDelete: () -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     Box {
         TipIconButton(
@@ -30,6 +30,14 @@ fun CaptionMenu(onEdit: () -> Unit, onDelete: () -> Unit) {
                 onClick = {
                     expanded = false
                     onEdit()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.caption_split_action)) },
+                enabled = splittable,
+                onClick = {
+                    expanded = false
+                    onSplit()
                 },
             )
             DropdownMenuItem(

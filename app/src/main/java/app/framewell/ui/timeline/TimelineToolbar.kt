@@ -77,6 +77,8 @@ fun TimelineToolbar(
         toggleItems(ts) +
         listOf(markerColorItem(ts)) +
         contextItems(state, ts, actions) +
+        rangeItems(ts, actions) +
+        attributeItems(state, ts, actions) +
         audioToolItems(state.view, state.selectedClip) { audioTool = it }
     Column(modifier.padding(horizontal = 4.dp)) {
         AdaptiveToolbar(items)

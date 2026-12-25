@@ -2,7 +2,9 @@ package app.framewell.ui.timeline
 
 import android.content.Context
 import android.net.Uri
+import androidx.annotation.StringRes
 import app.framewell.R
+import app.framewell.audio.analysis.TimeRange
 import app.framewell.editor.EditorViewModel
 import app.framewell.editor.UserMessage
 import app.framewell.engine.Command
@@ -47,6 +49,13 @@ class TimelineActions(
             TimelineAction.TrimEnd -> trimToPlayhead(Edge.end)
             TimelineAction.AddMarker -> addMarker()
             TimelineAction.MatchFrame -> editor.state.value.selectedClip?.let { matchFrame(it) }
+            TimelineAction.RangeIn -> setRangeIn()
+            TimelineAction.RangeOut -> setRangeOut()
+            TimelineAction.ClearRange -> clearRange()
+            TimelineAction.SelectInRange -> selectInRange()
+            TimelineAction.RippleDeleteRange -> rippleDeleteRange()
+            TimelineAction.CopyAttributes -> copyAttributes()
+            TimelineAction.PasteAttributes -> openPasteAttributes()
         }
     }
 
@@ -127,6 +136,60 @@ class TimelineActions(
 
     fun removeMarker(markerId: String) = editor.apply(Command.RemoveMarker(markerId))
 
+    fun setRangeIn() {
+        ts.rangeMarks = ts.rangeMarks.withIn(playheadUs)
+    }
+
+    fun setRangeOut() {
+        ts.rangeMarks = ts.rangeMarks.withOut(playheadUs)
+    }
+
+    fun clearRange() {
+        ts.rangeMarks = RangeMarks()
+    }
+
+    fun selectInRange() {
+        val span = completeRange() ?: return
+        val clips = clipsInRange(project, span)
+        ts.selectedIds = expandLinked(project, clips.mapTo(HashSet()) { it.id }, ts.linkedSelection)
+        editor.selectClip(clips.firstOrNull()?.id)
+    }
+
+    fun rippleDeleteRange() {
+        val span = completeRange() ?: return
+        when (val plan = rangeDeletePlan(project, span)) {
+            is RangeDeletePlan.Ready -> applyRangeDelete(plan.commands)
+            is RangeDeletePlan.Refused -> editor.post(
+                UserMessage.Blocker(context.getString(R.string.timeline_range_refused_title), context.getString(plan.reason.messageRes())),
+            )
+        }
+    }
+
+    fun copyAttributes() {
+        val clip = editor.state.value.selectedClip
+        if (clip == null) {
+            editor.post(UserMessage.Toast(context.getString(R.string.timeline_attributes_no_clip)))
+            return
+        }
+        ts.attributeClipboard = clip
+        editor.post(UserMessage.Toast(context.getString(R.string.timeline_attributes_copied, clip.name)))
+    }
+
+    fun openPasteAttributes() {
+        when {
+            ts.attributeClipboard == null -> editor.post(UserMessage.Toast(context.getString(R.string.timeline_attributes_no_source)))
+            selectedUnlockedClips().isEmpty() -> editor.post(UserMessage.Toast(context.getString(R.string.timeline_attributes_no_target)))
+            else -> ts.attributeChooserOpen = true
+        }
+    }
+
+    internal fun pasteAttributes(groups: Set<AttributeGroup>) {
+        val source = ts.attributeClipboard ?: return
+        ts.attributeChooserOpen = false
+        val targets = selectedUnlockedClips().mapTo(HashSet()) { it.id }
+        dispatch(attributePasteCommands(project, targets, source, groups))
+    }
+
     fun insertTitle() {
         val name = context.getString(R.string.timeline_title_default)
         insertOverlay(ClipKind.title, name, TextStyle(content = name))
@@ -203,5 +266,24 @@ class TimelineActions(
         editor.applyAll(commands)
     }
 
+    private fun completeRange(): TimeRange? = ts.rangeMarks.span() ?: run {
+        editor.post(UserMessage.Toast(context.getString(R.string.timeline_range_incomplete)))
+        null
+    }
+
+    private fun applyRangeDelete(commands: List<Command>) {
+        dispatch(commands)
+        ts.selectedIds = emptySet()
+        ts.rangeMarks = RangeMarks()
+        editor.selectClip(null)
+    }
+
     private fun Long.scaledBy(factor: Float): Long = (this * factor).toLong()
+}
+
+@StringRes
+private fun RangeRefusal.messageRes(): Int = when (this) {
+    RangeRefusal.LockedLink -> R.string.timeline_range_refused_locked
+    RangeRefusal.MisalignedLink -> R.string.timeline_range_refused_misaligned
+    RangeRefusal.KeyframedStart -> R.string.timeline_range_refused_keyframed
 }

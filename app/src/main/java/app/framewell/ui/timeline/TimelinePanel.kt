@@ -60,6 +60,7 @@ fun TimelinePanel(editor: EditorViewModel, preview: PreviewViewModel, modifier: 
             drags = drags,
             modifier = Modifier.weight(1f),
         )
+        AttributePasteHost(ts, actions)
     }
 }
 

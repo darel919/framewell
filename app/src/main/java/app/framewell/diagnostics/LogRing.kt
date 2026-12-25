@@ -16,7 +16,11 @@ internal class LogRing(private val directory: File) {
     private val worker: ExecutorService = Executors.newSingleThreadExecutor { task ->
         Thread(task, WORKER_NAME).apply { isDaemon = true }
     }
-    private var active = newestSegment()
+    private var active = segments.first()
+
+    init {
+        worker.execute { active = newestSegment() }
+    }
 
     fun recover(cutoffMillis: Long) {
         worker.execute { guardedIo { repairAll(cutoffMillis) } }

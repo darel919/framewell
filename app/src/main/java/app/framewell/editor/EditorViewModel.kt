@@ -11,7 +11,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.framewell.FramewellApp
 import app.framewell.diagnostics.LogLevel
-import app.framewell.diagnostics.isAppFault
+import app.framewell.diagnostics.reopensAutomatically
 import app.framewell.engine.Command
 import app.framewell.engine.ProjectCommand
 import app.framewell.engine.Interchange
@@ -73,7 +73,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
 
     private suspend fun restoreLastProject() {
         val last = library.lastOpen ?: return
-        if (diagnostics.awaitPreviousExit()?.cause?.isAppFault == true) {
+        if (diagnostics.awaitPreviousExit()?.reopensAutomatically == false) {
             mutableState.update { it.copy(recoverableDirectory = last) }
         } else {
             reopen(last)

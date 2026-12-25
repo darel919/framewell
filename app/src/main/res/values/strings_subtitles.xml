@@ -1,6 +1,28 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="captions_transfer_options">Import and export captions</string>
+    <string name="captions_tools_options">Caption tools</string>
+    <string name="captions_search_action">Search captions…</string>
+    <string name="captions_search_label">Search caption text</string>
+    <string name="captions_search_close">Close search</string>
+    <string name="captions_select_action">Select captions</string>
+    <string name="captions_select_done">Done</string>
+    <string name="captions_selected">%1$d selected</string>
+    <string name="captions_shift_all_menu">Shift all captions…</string>
+    <string name="captions_shift_selected_action">Shift selected…</string>
+    <string name="captions_shift_title">Shift captions</string>
+    <plurals name="captions_shift_count">
+        <item quantity="one">Shifting %1$d caption</item>
+        <item quantity="other">Shifting %1$d captions</item>
+    </plurals>
+    <string name="captions_shift_later">Later</string>
+    <string name="captions_shift_earlier">Earlier</string>
+    <string name="captions_shift_amount_label">Amount (s)</string>
+    <string name="captions_shift_apply">Shift</string>
+    <string name="captions_shift_before_start">A caption would start before 0:00.</string>
+    <string name="captions_shift_overlap">A caption would overlap another caption on the same track.</string>
+    <string name="captions_shift_missing">A selected caption no longer exists. Select captions again.</string>
+    <string name="captions_shift_locked">Track %1$s is locked.</string>
+    <string name="caption_split_action">Split at playhead</string>
     <string name="captions_import_menu">Import subtitles…</string>
     <string name="captions_export_srt_menu">Export SRT…</string>
     <string name="captions_export_vtt_menu">Export WebVTT…</string>
@@ -23,6 +45,8 @@
     <string name="captions_import_start_title">Start at</string>
     <string name="captions_import_start_sequence">Sequence start</string>
     <string name="captions_import_start_playhead">Playhead (%1$s)</string>
+    <string name="captions_import_start_custom">Custom offset</string>
+    <string name="captions_import_offset_label">Offset (s)</string>
     <plurals name="captions_existing">
         <item quantity="one">CC1 already has %1$d caption</item>
         <item quantity="other">CC1 already has %1$d captions</item>
