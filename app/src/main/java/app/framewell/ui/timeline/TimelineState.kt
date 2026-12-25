@@ -53,12 +53,6 @@ class TimelineState(val scroll: ScrollState) {
 
     fun takePendingScroll(): Int? = pendingScrollPx.also { pendingScrollPx = null }
 
-    fun fitTo(durationUs: Long) {
-        if (viewportPx <= 0 || durationUs <= 0L) return
-        pxPerSecond = (viewportPx * MICROS_PER_SECOND / durationUs).coerceIn(MIN_PX_PER_SECOND, MAX_PX_PER_SECOND)
-        pendingScrollPx = 0
-    }
-
     private fun zoomBy(factor: Float) {
         pxPerSecond = (pxPerSecond * factor).coerceIn(MIN_PX_PER_SECOND, MAX_PX_PER_SECOND)
     }

@@ -29,9 +29,6 @@ import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.SyncAlt
 import androidx.compose.material.icons.filled.Title
 import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.ZoomIn
-import androidx.compose.material.icons.filled.ZoomOut
-import androidx.compose.material.icons.filled.ZoomOutMap
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -57,8 +54,6 @@ import app.framewell.ui.controls.AdaptiveToolbar
 import app.framewell.ui.controls.ToolbarItem
 import kotlinx.coroutines.launch
 
-private const val ZOOM_STEP = 1.25f
-
 @Composable
 fun TimelineToolbar(
     state: EditorState,
@@ -71,7 +66,6 @@ fun TimelineToolbar(
     val items = editItems(actions) +
         toolItems(ts) +
         insertItems(actions) { choosingGenerator = true } +
-        zoomItems(state.view, ts) +
         toggleItems(ts) +
         listOf(markerColorItem(ts)) +
         contextItems(state, ts, actions) +
@@ -149,13 +143,6 @@ private fun insertItems(actions: TimelineActions, onGenerator: () -> Unit): List
     ToolbarItem(Icons.Filled.MusicNote, stringResource(R.string.timeline_add_audio_track), { actions.addTrack(TrackKind.audio) }),
     ToolbarItem(Icons.Filled.Tune, stringResource(R.string.timeline_insert_adjustment), actions::insertAdjustment),
     ToolbarItem(Icons.Filled.Palette, stringResource(R.string.generator_insert), onGenerator),
-)
-
-@Composable
-private fun zoomItems(project: Project, ts: TimelineState): List<ToolbarItem> = listOf(
-    ToolbarItem(Icons.Filled.ZoomIn, stringResource(R.string.timeline_zoom_in), { ts.zoomAround(ZOOM_STEP, ts.viewportPx / 2f) }),
-    ToolbarItem(Icons.Filled.ZoomOut, stringResource(R.string.timeline_zoom_out), { ts.zoomAround(1f / ZOOM_STEP, ts.viewportPx / 2f) }),
-    ToolbarItem(Icons.Filled.ZoomOutMap, stringResource(R.string.timeline_zoom_fit), { ts.fitTo(project.durationUs) }),
 )
 
 @Composable

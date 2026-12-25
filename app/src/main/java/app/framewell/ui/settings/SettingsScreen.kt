@@ -44,6 +44,7 @@ fun SettingsScreen(editor: EditorViewModel, onBack: () -> Unit, modifier: Modifi
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             item { ThemeSection() }
+            item { SnapFeedbackSection() }
             item { BenchmarkSection(editor) }
             item { StorageSection(editor) }
             item { RecoverySection(editor) }

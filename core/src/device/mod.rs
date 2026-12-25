@@ -4,7 +4,7 @@ mod level;
 mod pressure;
 
 use benchmark::{MatchRequest, ProfileRequest, TriggerRequest};
-use cache::{BudgetRequest, CleanupInput, IdleRequest};
+use cache::{BudgetRequest, CleanupInput, IdleRequest, ReleaseRequest};
 use pressure::{ConfidenceRequest, StepRequest};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -20,6 +20,7 @@ enum Request {
     CacheBudget(BudgetRequest),
     IdleCacheRelease(IdleRequest),
     CacheCleanup(CleanupInput),
+    CacheRelease(ReleaseRequest),
 }
 
 pub fn call(request: Value) -> Result<Value, String> {
@@ -44,5 +45,6 @@ pub fn call(request: Value) -> Result<Value, String> {
             json!(cache::should_release_idle(request.last_edit_age_ms))
         }
         Request::CacheCleanup(input) => json!(cache::plan_cleanup(input)),
+        Request::CacheRelease(request) => json!(cache::retained_percent(&request)),
     })
 }

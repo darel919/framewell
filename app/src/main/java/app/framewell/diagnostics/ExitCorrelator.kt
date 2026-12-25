@@ -29,6 +29,8 @@ internal class ExitCorrelator(
         )
         val earlier = readOrNull("Last exit") { lastExit.read() }
         persistTrace(trace)
+        val sessionBreadcrumbs =
+            crash?.breadcrumbs ?: previousBreadcrumbs?.takeIf { it.sessionId == previous.sessionId }
         val result = LastExit(
             cause = cause,
             sessionId = previous.sessionId,
@@ -39,8 +41,9 @@ internal class ExitCorrelator(
             importance = info?.importance,
             description = Redactor.redact(info?.description.orEmpty()),
             hasTrace = trace != null,
-            breadcrumbs = crash?.breadcrumbs ?: previousBreadcrumbs?.takeIf { it.sessionId == previous.sessionId },
+            breadcrumbs = sessionBreadcrumbs,
             consecutiveLowMemoryExits = nextLowMemoryStreak(cause, earlier),
+            consecutiveAppFaults = nextAppFaultStreak(cause, earlier, sessionBreadcrumbs?.openedProject == true),
         )
         lastExit.write(result)
         log.record(LogLevel.INFO, SUBSYSTEM, "Previous session ended: ${cause.name}")

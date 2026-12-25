@@ -16,18 +16,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.framewell.R
-import app.framewell.editor.EditorViewModel
 import app.framewell.model.Keyframe
 import app.framewell.render.visual.Animatable
 import app.framewell.ui.timeline.keyframes.BezierCurveEditor
 import app.framewell.ui.timeline.keyframes.KeyframeContext
 import app.framewell.ui.timeline.keyframes.KeyframeIconButton
+import app.framewell.ui.timeline.keyframes.applyEase
 import app.framewell.ui.timeline.keyframes.deleteKey
 import app.framewell.ui.timeline.keyframes.easeOf
 import app.framewell.ui.timeline.keyframes.holds
 import app.framewell.ui.timeline.keyframes.segmentStarts
-import app.framewell.ui.timeline.keyframes.setEase
-import app.framewell.ui.timeline.keyframes.setHold
+import app.framewell.ui.timeline.keyframes.toCoreCurve
 import app.framewell.ui.viewer.formatClock
 
 @Composable
@@ -66,10 +65,13 @@ private fun SelectedKeyEditor(context: KeyframeContext, property: Animatable, ke
     }
     EasePresetRow(
         active = EasePreset.of(keys[primary], handles),
-        onSelect = { context.editor.applyPreset(clipId, property, segments, it) },
+        onSelect = { context.editor.applyEase(clipId, property, selected, it.toCorePreset()) },
     )
     if (selected.size == 1 && !keys[primary].holds()) {
-        BezierCurveEditor(handles = handles, onCommit = { context.editor.setEase(clipId, property, segments, it) })
+        BezierCurveEditor(
+            handles = handles,
+            onCommit = { context.editor.applyEase(clipId, property, selected, it.toCoreCurve()) },
+        )
     }
     if (selected.size == 1) {
         Text(stringResource(R.string.keyframes_select_more_hint), style = MaterialTheme.typography.bodySmall)
@@ -99,9 +101,4 @@ private fun SelectionHeader(context: KeyframeContext, property: Animatable, keys
             }
         }
     }
-}
-
-private fun EditorViewModel.applyPreset(clipId: String, property: Animatable, indices: Set<Int>, preset: EasePreset) {
-    val handles = preset.handles
-    if (handles == null) setHold(clipId, property, indices) else setEase(clipId, property, indices, handles)
 }

@@ -25,7 +25,7 @@ data class ClipFrame(
 )
 
 @Serializable
-data class DragPreview(val group: Set<String>, val frames: List<ClipFrame>)
+data class DragPreview(val group: Set<String>, val frames: List<ClipFrame>, val snapLocked: Boolean = false)
 
 fun frameOf(clip: Clip, trackId: String, drag: DragPreview?): ClipFrame =
     drag?.frames?.firstOrNull { it.clipId == clip.id }

@@ -4,7 +4,7 @@ use super::{Begin, Grab, Preview, Tool};
 use crate::edit::{Edge, TimelineEdit};
 use crate::interaction::commands;
 use crate::interaction::selection;
-use crate::interaction::snap::{snap_delta, snap_points};
+use crate::interaction::snap::{Snapped, snap_delta, snap_points};
 use crate::interaction::view;
 use crate::model::{Clip, Project, Track, TrackKind, Us};
 use std::collections::HashSet;
@@ -41,6 +41,8 @@ pub struct Session {
     span: Option<SlideSpan>,
     snap: Option<Snap>,
     delta_us: Us,
+    lock_us: Option<Us>,
+    lock_event: bool,
     target: String,
 }
 
@@ -101,15 +103,20 @@ impl Session {
             span,
             snap,
             delta_us: 0,
+            lock_us: None,
+            lock_event: false,
             target: String::new(),
         };
         session.update(0, None);
+        session.lock_event = false;
         Some(session)
     }
 
     pub fn update(&mut self, raw_us: Us, hovered: Option<&str>) {
-        let (delta_us, target) = self.outcome(raw_us, hovered);
-        self.delta_us = delta_us;
+        let (snapped, target) = self.outcome(raw_us, hovered);
+        self.delta_us = snapped.delta_us;
+        self.lock_event = snapped.lock_us.is_some() && snapped.lock_us != self.lock_us;
+        self.lock_us = snapped.lock_us;
         self.target = target;
     }
 
@@ -123,6 +130,7 @@ impl Session {
                 self.delta_us,
                 &self.target,
             ),
+            snap_locked: self.lock_event,
         }
     }
 
@@ -160,38 +168,41 @@ impl Session {
         )
     }
 
-    fn outcome(&self, raw_us: Us, hovered: Option<&str>) -> (Us, String) {
-        let delta_us = match self.kind {
+    fn outcome(&self, raw_us: Us, hovered: Option<&str>) -> (Snapped, String) {
+        let snapped = match self.kind {
             Kind::Move | Kind::Slide => self.body_delta(raw_us),
-            Kind::Slip => raw_us,
+            Kind::Slip => Snapped::unlocked(raw_us),
             Kind::Trim(edge) => self.trim_delta(edge, raw_us),
         };
-        (delta_us, self.target_for(hovered))
+        (snapped, self.target_for(hovered))
     }
 
-    fn body_delta(&self, raw_us: Us) -> Us {
+    fn body_delta(&self, raw_us: Us) -> Snapped {
         let clip = &self.primary;
         let snapped = self.snapped(&[clip.start_us + raw_us, clip.end_us() + raw_us], raw_us);
-        match (self.kind, &self.span) {
-            (Kind::Slide, Some(span)) => span.clamp(snapped),
-            (Kind::Move, _) => snapped.max(-self.earliest_start()),
-            _ => snapped,
-        }
+        let limited = match (self.kind, &self.span) {
+            (Kind::Slide, Some(span)) => span.clamp(snapped.delta_us),
+            (Kind::Move, _) => snapped.delta_us.max(-self.earliest_start()),
+            _ => snapped.delta_us,
+        };
+        snapped.limited_to(limited)
     }
 
-    fn trim_delta(&self, edge: Edge, raw_us: Us) -> Us {
+    fn trim_delta(&self, edge: Edge, raw_us: Us) -> Snapped {
         let edge_us = match edge {
             Edge::Start => self.primary.start_us,
             Edge::End => self.primary.end_us(),
         };
         let snapped = self.snapped(&[edge_us + raw_us], raw_us);
-        frames::clamp_trim(&self.primary, edge, snapped)
+        let limited = frames::clamp_trim(&self.primary, edge, snapped.delta_us);
+        snapped.limited_to(limited)
     }
 
-    fn snapped(&self, edges: &[Us], raw_us: Us) -> Us {
-        self.snap.as_ref().map_or(raw_us, |snap| {
-            snap_delta(edges, &snap.points, raw_us, snap.threshold_us)
-        })
+    fn snapped(&self, edges: &[Us], raw_us: Us) -> Snapped {
+        self.snap.as_ref().map_or_else(
+            || Snapped::unlocked(raw_us),
+            |snap| snap_delta(edges, &snap.points, raw_us, snap.threshold_us),
+        )
     }
 
     fn earliest_start(&self) -> Us {

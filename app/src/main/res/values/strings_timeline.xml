@@ -61,9 +61,6 @@
     <string name="timeline_track_taller">Taller track</string>
     <string name="timeline_trim_end">Trim end to playhead</string>
     <string name="timeline_trim_start">Trim start to playhead</string>
-    <string name="timeline_zoom_fit">Fit timeline</string>
-    <string name="timeline_zoom_in">Zoom in</string>
-    <string name="timeline_zoom_out">Zoom out</string>
     <string name="timeline_attributes_audio">Audio gain, pan and effects</string>
     <string name="timeline_attributes_color">Color grade</string>
     <string name="timeline_attributes_confirm">Paste</string>

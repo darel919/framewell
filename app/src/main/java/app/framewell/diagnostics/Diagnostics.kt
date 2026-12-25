@@ -93,7 +93,7 @@ class Diagnostics(
     fun lastExit(): LastExit? = guarded("Last exit read") { lastExitFile.read() }
 
     fun projectOpened(projectId: String, sequenceId: String) {
-        breadcrumbs.update { it.copy(projectId = projectId, sequenceId = sequenceId, revision = 0L) }
+        breadcrumbs.update { it.copy(projectId = projectId, sequenceId = sequenceId, revision = 0L, openedProject = true) }
     }
 
     fun projectAcknowledged(sequenceId: String) {

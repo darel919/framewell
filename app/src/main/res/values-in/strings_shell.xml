@@ -16,6 +16,8 @@
     <string name="settings_detail">Buka pengaturan</string>
     <string name="settings_back_name">Kembali</string>
     <string name="settings_back_detail">Kembali ke layar sebelumnya</string>
+    <string name="settings_snap_feedback_title">Getaran saat menempel</string>
+    <string name="settings_snap_feedback_summary">Bergetar sebentar saat tepi klip menempel ke titik penempelan. Mengikuti pengaturan umpan balik sentuh sistem.</string>
     <string name="close_project_name">Tutup proyek</string>
     <string name="close_project_detail">Kembali ke pustaka proyek</string>
     <string name="undo_name">Urungkan</string>

@@ -16,6 +16,8 @@
     <string name="settings_detail">Open settings</string>
     <string name="settings_back_name">Back</string>
     <string name="settings_back_detail">Return to the previous screen</string>
+    <string name="settings_snap_feedback_title">Snap tick</string>
+    <string name="settings_snap_feedback_summary">Give one short tick when a clip edge snaps to a point. Follows the system touch feedback setting.</string>
     <string name="close_project_name">Close project</string>
     <string name="close_project_detail">Return to the project library</string>
     <string name="undo_name">Undo</string>

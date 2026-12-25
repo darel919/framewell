@@ -2,6 +2,7 @@ package app.framewell
 
 import android.app.Application
 import app.framewell.device.LaunchBenchmark
+import app.framewell.device.response.cache.CacheRelease
 import app.framewell.diagnostics.Diagnostics
 import app.framewell.diagnostics.ExportPhase
 import app.framewell.export.ExportService
@@ -18,12 +19,22 @@ import kotlinx.coroutines.launch
 class FramewellApp : Application() {
     private val foregroundState = MutableStateFlow(false)
     val foreground: StateFlow<Boolean> = foregroundState.asStateFlow()
-    val diagnostics by lazy { Diagnostics(this) { foregroundState.value = it } }
+    val diagnostics by lazy { Diagnostics(this, this::onForegroundChanged) }
 
     override fun onCreate() {
         super.onCreate()
         diagnostics.start(ExportService.state.map { it.phase() })
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { LaunchBenchmark(this@FramewellApp).runIfAllowed() }
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        CacheRelease.memoryTrimmed(level)
+    }
+
+    private fun onForegroundChanged(foreground: Boolean) {
+        foregroundState.value = foreground
+        if (!foreground) CacheRelease.backgrounded()
     }
 }
 

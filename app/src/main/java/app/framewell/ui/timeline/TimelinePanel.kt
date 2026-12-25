@@ -16,9 +16,11 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.framewell.editor.EditorViewModel
+import app.framewell.ui.settings.SnapFeedbackPreferences
 import app.framewell.ui.viewer.PreviewViewModel
 
 private val SNAP_DISTANCE = 8.dp
@@ -26,12 +28,14 @@ private val SNAP_DISTANCE = 8.dp
 @Composable
 fun TimelinePanel(editor: EditorViewModel, preview: PreviewViewModel, modifier: Modifier = Modifier) {
     val context = LocalContext.current.applicationContext
+    val view = LocalView.current
     val state by editor.state.collectAsStateWithLifecycle()
     val ts = rememberTimelineState()
     val snapThresholdPx = with(LocalDensity.current) { SNAP_DISTANCE.toPx() }
     val actions = remember(editor, preview, ts) { TimelineActions(context, editor, preview, ts) }
-    val drags = remember(editor, preview, ts, snapThresholdPx) {
-        ClipDragController(editor, preview, ts, snapThresholdPx)
+    val snapFeedback = remember(view, context) { SnapFeedback(view, SnapFeedbackPreferences(context)) }
+    val drags = remember(editor, preview, ts, snapThresholdPx, snapFeedback) {
+        ClipDragController(editor, preview, ts, snapThresholdPx, snapFeedback)
     }
     val focus = remember { FocusRequester() }
     LaunchedEffect(editor) { preview.bind(editor) }

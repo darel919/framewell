@@ -61,9 +61,6 @@
     <string name="timeline_track_taller">Trek lebih tinggi</string>
     <string name="timeline_trim_end">Potong akhir ke playhead</string>
     <string name="timeline_trim_start">Potong awal ke playhead</string>
-    <string name="timeline_zoom_fit">Sesuaikan linimasa</string>
-    <string name="timeline_zoom_in">Perbesar</string>
-    <string name="timeline_zoom_out">Perkecil</string>
     <string name="timeline_attributes_audio">Gain, pan, dan efek audio</string>
     <string name="timeline_attributes_color">Grading warna</string>
     <string name="timeline_attributes_confirm">Tempel</string>

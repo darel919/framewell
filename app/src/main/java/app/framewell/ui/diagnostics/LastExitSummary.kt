@@ -68,7 +68,7 @@ private fun exportPhaseLabel(phase: ExportPhase): Int? = when (phase) {
 }
 
 @StringRes
-private fun causeLabel(cause: ExitCause): Int = when (cause) {
+internal fun causeLabel(cause: ExitCause): Int = when (cause) {
     ExitCause.CLEAN_SHUTDOWN -> R.string.diagnostics_cause_clean
     ExitCause.JAVA_CRASH -> R.string.diagnostics_cause_java_crash
     ExitCause.NATIVE_CRASH -> R.string.diagnostics_cause_native_crash

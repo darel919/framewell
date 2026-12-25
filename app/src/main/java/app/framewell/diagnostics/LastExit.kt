@@ -21,7 +21,17 @@ data class LastExit(
     val hasTrace: Boolean,
     val breadcrumbs: Breadcrumbs? = null,
     val consecutiveLowMemoryExits: Int = 0,
+    val consecutiveAppFaults: Int = 0,
 )
+
+internal fun nextAppFaultStreak(cause: ExitCause, earlier: LastExit?, openedProject: Boolean): Int =
+    askCore("diagnostics", "nextAppFaultStreak") {
+        put("cause", cause.name)
+        put("openedProject", openedProject)
+        earlier?.let { prior ->
+            put("earlier", buildJsonObject { put("consecutiveAppFaults", prior.consecutiveAppFaults) })
+        }
+    }.jsonPrimitive.int
 
 internal fun nextLowMemoryStreak(cause: ExitCause, earlier: LastExit?): Int =
     askCore("diagnostics", "nextLowMemoryStreak") {
@@ -39,6 +49,6 @@ internal fun nextLowMemoryStreak(cause: ExitCause, earlier: LastExit?): Int =
 
 internal val LastExit.reopensAutomatically: Boolean
     get() = askCore("diagnostics", "reopensAutomatically") {
-        put("cause", cause.name)
         put("consecutiveLowMemoryExits", consecutiveLowMemoryExits)
+        put("consecutiveAppFaults", consecutiveAppFaults)
     }.jsonPrimitive.boolean

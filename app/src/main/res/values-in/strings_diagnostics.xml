@@ -28,6 +28,9 @@
     <string name="diagnostics_export_paused">Ekspor dijeda saat sesi berakhir.</string>
     <string name="diagnostics_export_blocked">Ekspor menunggu media yang hilang saat sesi berakhir.</string>
     <string name="diagnostics_export_last_failed">Ekspor terakhir gagal sebelum sesi berakhir.</string>
-    <string name="diagnostics_reopen_detail">Framewell tidak membuka kembali proyek terakhir secara otomatis karena sesi sebelumnya crash, berhenti merespons, atau berulang kali kehabisan memori.</string>
+    <string name="diagnostics_reopen_detail">Framewell tidak membuka kembali proyek terakhir secara otomatis karena beberapa sesi terakhir berulang kali crash, berhenti merespons, atau kehabisan memori.</string>
     <string name="diagnostics_reopen_project">Buka kembali proyek terakhir</string>
+    <string name="launch_exit_title">Framewell berhenti pada sesi terakhir</string>
+    <string name="launch_exit_reopened">Proyek terakhir Anda telah dibuka kembali.</string>
+    <string name="launch_exit_ok">OK</string>
 </resources>

@@ -8,6 +8,7 @@ const REASON_USER_REQUESTED: i32 = 10;
 const REASON_USER_STOPPED: i32 = 11;
 const USER_STOPPED_API_LEVEL: i32 = 34;
 const LOW_MEMORY_EXITS_BEFORE_HOLD: i32 = 2;
+const APP_FAULTS_BEFORE_HOLD: i32 = 2;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
@@ -47,9 +48,27 @@ pub struct Streak {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Reopen {
+struct AppFaultEarlier {
+    #[serde(default)]
+    consecutive_app_faults: i32,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppFaultStreak {
     cause: ExitCause,
+    #[serde(default)]
+    opened_project: bool,
+    #[serde(default)]
+    earlier: Option<AppFaultEarlier>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Reopen {
     consecutive_low_memory_exits: i32,
+    #[serde(default)]
+    consecutive_app_faults: i32,
 }
 
 pub fn classify(evidence: &Evidence) -> ExitCause {
@@ -94,9 +113,24 @@ impl Streak {
     }
 }
 
+impl AppFaultStreak {
+    pub fn next_count(self) -> i32 {
+        let earlier_faults = self
+            .earlier
+            .map_or(0, |earlier| earlier.consecutive_app_faults);
+        if is_app_fault(self.cause) {
+            earlier_faults + 1
+        } else if self.opened_project {
+            0
+        } else {
+            earlier_faults
+        }
+    }
+}
+
 impl Reopen {
     pub fn reopens(&self) -> bool {
-        !is_app_fault(self.cause)
-            && self.consecutive_low_memory_exits < LOW_MEMORY_EXITS_BEFORE_HOLD
+        self.consecutive_low_memory_exits < LOW_MEMORY_EXITS_BEFORE_HOLD
+            && self.consecutive_app_faults < APP_FAULTS_BEFORE_HOLD
     }
 }

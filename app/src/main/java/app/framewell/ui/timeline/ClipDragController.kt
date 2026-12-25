@@ -10,6 +10,7 @@ class ClipDragController(
     private val preview: PreviewViewModel,
     private val ts: TimelineState,
     private val snapThresholdPx: Float,
+    private val snapFeedback: SnapFeedback,
 ) {
     private var session: Session? = null
 
@@ -26,7 +27,9 @@ class ClipDragController(
         val current = session ?: return
         current.dxPx += dxPx
         current.dyPx += dyPx
-        ts.drag = updateDrag(ts.pxToUs(current.dxPx), hoveredTrackId(current))
+        val update = updateDrag(ts.pxToUs(current.dxPx), hoveredTrackId(current))
+        ts.drag = update
+        if (update?.snapLocked == true) snapFeedback.onSnapLock()
     }
 
     fun finish() {

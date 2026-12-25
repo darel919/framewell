@@ -58,13 +58,18 @@ class ThumbnailCache(private val context: Context) {
 
     private data class ThumbnailKey(val mediaId: String, val timeUs: Long)
 
-    private companion object {
-        const val THUMBNAIL_HEIGHT = 240
-        const val JPEG_QUALITY = 85
-        const val MEMORY_DIVISOR = 16L
+    companion object {
+        private const val THUMBNAIL_HEIGHT = 240
+        private const val JPEG_QUALITY = 85
+        private const val MEMORY_DIVISOR = 16L
+        private const val PERCENT = 100L
 
-        val memory = object : LruCache<ThumbnailKey, Bitmap>((Runtime.getRuntime().maxMemory() / MEMORY_DIVISOR).toInt()) {
+        private val memory = object : LruCache<ThumbnailKey, Bitmap>((Runtime.getRuntime().maxMemory() / MEMORY_DIVISOR).toInt()) {
             override fun sizeOf(key: ThumbnailKey, value: Bitmap): Int = value.byteCount
+        }
+
+        fun trimMemory(retainedPercent: Int) {
+            memory.trimToSize((memory.maxSize() * retainedPercent.toLong() / PERCENT).toInt())
         }
     }
 }

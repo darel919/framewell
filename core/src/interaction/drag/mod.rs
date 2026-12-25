@@ -90,6 +90,7 @@ impl Frame {
 pub struct Preview {
     group: Vec<String>,
     frames: Vec<Frame>,
+    snap_locked: bool,
 }
 
 pub fn begin(begin: Begin) -> Option<Preview> {
