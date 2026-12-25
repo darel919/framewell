@@ -30,7 +30,7 @@ list_entries() {
 current_violations() {
   local file
   while IFS= read -r file; do
-    if grep -qxF -- "$file" "$ALLOWLIST"; then
+    if grep -qxF -- "$file" "$ALLOWLIST" && ! grep -qE "$MEDIA3" "$file"; then
       continue
     fi
     if is_violation "$file"; then
@@ -118,6 +118,9 @@ self_test() {
   expect_result pass "Media3 import under render/ listed as pending" "$fixture"
   printf '%s\n' "$render_dir/TempMedia3Import.kt" "$ui_dir/Clean.kt" > "$fixture/$PENDING"
   expect_result fail "pending entry that no longer violates" "$fixture"
+  : > "$fixture/$PENDING"
+  printf '%s\n' "$render_dir/TempMedia3Import.kt" > "$fixture/$ALLOWLIST"
+  expect_result fail "Media3 import in an allowlisted file" "$fixture"
   expect_result pass "repository tree" "$root"
 }
 
