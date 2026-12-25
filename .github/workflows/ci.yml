@@ -30,6 +30,15 @@ jobs:
         run: cargo fmt --check
       - name: Clippy
         run: cargo clippy --all-targets --locked -- -D warnings
+      - name: Generate golden references
+        run: cargo test --locked --test golden_frames
+        env:
+          FRAMEWELL_GOLDEN_REGENERATE: "1"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: golden-references
+          path: core/tests/golden/*.txt
       - name: Test
         run: cargo test --locked
 
