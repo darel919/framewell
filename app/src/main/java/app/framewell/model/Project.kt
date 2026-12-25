@@ -105,6 +105,8 @@ data class Media(
     val offline: Boolean = false,
     val binId: String? = null,
     val keywords: List<String> = emptyList(),
+    @OptIn(ExperimentalSerializationApi::class)
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
     val colour: MediaColour? = null,
 )
 
@@ -162,6 +164,8 @@ data class Clip(
     val color: ColorGrade = ColorGrade(),
     val lutPath: String? = null,
     val lutIntensity: Float = 1f,
+    @OptIn(ExperimentalSerializationApi::class)
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
     val sourceProfile: SourceProfile = SourceProfile.auto,
     val filmGrain: FilmGrain? = null,
     val chromaKey: ChromaKey? = null,
