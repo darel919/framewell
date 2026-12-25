@@ -2,6 +2,7 @@ mod effect_health;
 mod fallback;
 mod frame_timing;
 mod overlay;
+mod stack;
 mod tracks;
 
 use crate::model::{Clip, Project, Us};
@@ -38,11 +39,25 @@ enum Request {
         clip: Box<Clip>,
         selected_track_id: Option<String>,
     },
+    LayerStack {
+        project: Box<Project>,
+        window_start_us: Us,
+        window_end_us: Us,
+    },
 }
 
 pub fn call(request: Value) -> Result<Value, String> {
     let request: Request = serde_json::from_value(request).map_err(|e| e.to_string())?;
     Ok(match request {
+        Request::LayerStack {
+            project,
+            window_start_us,
+            window_end_us,
+        } => json!(stack::layer_stack(
+            &project,
+            window_start_us,
+            window_end_us
+        )?),
         Request::FallbackCovers {
             project,
             window_start_us,

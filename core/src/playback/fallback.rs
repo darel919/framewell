@@ -14,9 +14,9 @@ pub struct Cover {
     pub segment: Segment,
 }
 
-struct Layer {
-    track_index: usize,
-    segments: Vec<Segment>,
+pub(super) struct Layer {
+    pub(super) track_index: usize,
+    pub(super) segments: Vec<Segment>,
 }
 
 pub fn covers(
@@ -36,7 +36,7 @@ pub fn covers(
     Ok(intervals.collect())
 }
 
-fn collect_layers(
+pub(super) fn collect_layers(
     project: &Project,
     window_start_us: Us,
     window_end_us: Us,
@@ -73,7 +73,7 @@ fn topmost(layers: &[Layer], from_us: Us, to_us: Us) -> Cover {
         })
 }
 
-fn covering(layer: &Layer, from_us: Us, to_us: Us) -> Option<Cover> {
+pub(super) fn covering(layer: &Layer, from_us: Us, to_us: Us) -> Option<Cover> {
     layer
         .segments
         .iter()
