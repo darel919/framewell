@@ -22,7 +22,7 @@ internal class ArchiveExtraction(
 
     fun finish(): List<ArchiveEntry> = ArchiveRules.verify(manifestBytes?.decodeToString(), extracted)
 
-    private fun seenNames(): List<String> = extracted.keys + listOfNotNull(MANIFEST_NAME.takeIf { manifestBytes != null })
+    private fun seenNames(): List<String> = extracted.keys.toList() + listOfNotNull(MANIFEST_NAME.takeIf { manifestBytes != null })
 
     private fun readManifest(zip: ZipInputStream, allowance: Allowance) {
         val buffer = ByteArrayOutputStream()
