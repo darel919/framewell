@@ -11,17 +11,21 @@ internal class LiteRtEngine(context: Context) : MlEngine<CompiledModel>, AutoClo
     private val environment = lazy { Environment.create(appContext) }
 
     override fun availability(route: InferenceRoute): Reading<Unit> =
-        if (route.accelerator() in environment.value.availableAccelerators) {
+        if (route.accelerator() in environment.value.getAvailableAccelerators()) {
             Reading.Available(Unit)
         } else {
             Reading.Unavailable("LiteRT offers no ${route.tag} accelerator on this device")
         }
 
-    override fun compile(route: InferenceRoute, modelPath: String): CompiledModel = CompiledModel.create(
-        modelPath,
-        CompiledModel.Options(route.accelerator()).disableAutoFallbackToCpu(),
-        environment.value,
-    )
+    override fun compile(route: InferenceRoute, modelPath: String): CompiledModel {
+        val options = CompiledModel.Options(route.accelerator())
+        val model = CompiledModel.create(modelPath, options, environment.value)
+        if (route != InferenceRoute.Cpu && !model.isNonCpuFullyAccelerated()) {
+            model.close()
+            error("Model does not run fully on ${route.tag}")
+        }
+        return model
+    }
 
     override fun close() {
         if (environment.isInitialized()) environment.value.close()

@@ -137,7 +137,7 @@ Generators (`docs/generators.md`, Known gaps):
 | Graphics: merge the GLES-only build as an interim step, or hold until Vulkan lands. | CT-0.3 (decision for Darrell) |
 | Audit ledger location: keep `docs/audits` in the repo, or move it out. | CT-0.2 (decision for Darrell) |
 | Huawei NPU runtime is not built. Gate 7 is blocked. | `docs/device-gates.md:281-283`; CT-7.1, CT-7.2 |
-| ML inference: no LiteRT or tflite code, no GPU or CPU fallback per model, and no report path. | Appendix B ML-1, ML-3, ML-4 |
+| ML inference: the LiteRT runner (`ml/MlRunner.kt`, `ml/LiteRtEngine.kt`) has no model and no feature calls it, so no path is shown in the UI. NPU, GPU and CPU runs are unverified on any device. No NPU vendor libraries are bundled. | CT-7.5, CT-7.6 |
 
 ## 9. Device evidence conflicts
 

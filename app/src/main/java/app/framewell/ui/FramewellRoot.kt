@@ -1,5 +1,6 @@
 package app.framewell.ui
 
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,12 +21,13 @@ import app.framewell.editor.EditorViewModel
 import app.framewell.ui.editor.EditorScreen
 import app.framewell.ui.feedback.MessageHost
 import app.framewell.ui.library.LibraryScreen
+import app.framewell.ui.portable.ProjectFileImports
 import app.framewell.ui.settings.SettingsScreen
 import app.framewell.ui.theme.FramewellTheme
 import app.framewell.ui.update.UpdatePrompt
 
 @Composable
-fun FramewellRoot() {
+fun FramewellRoot(incomingProjectFile: Uri?, onProjectFileAccepted: () -> Unit) {
     FramewellTheme {
         val editor: EditorViewModel = viewModel()
         val state by editor.state.collectAsStateWithLifecycle()
@@ -41,6 +43,7 @@ fun FramewellRoot() {
             }
             SnackbarHost(snackbars, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
             MessageHost(editor, snackbars)
+            ProjectFileImports(editor, incomingProjectFile, onProjectFileAccepted)
             UpdatePrompt(editor)
         }
     }

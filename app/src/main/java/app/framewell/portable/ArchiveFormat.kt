@@ -9,6 +9,8 @@ const val MANIFEST_NAME = "manifest.json"
 const val PROJECT_NAME = "project.json"
 const val MEDIA_DIRECTORY = "media"
 const val LUT_DIRECTORY = "luts"
+const val PROJECT_FILE_EXTENSION = "fpf"
+const val PROJECT_FILE_MIME = "application/vnd.framewell.project"
 
 @Serializable
 enum class EntryKind { project, media, lut }

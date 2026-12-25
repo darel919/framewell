@@ -31,7 +31,6 @@ import app.framewell.editor.EditorViewModel
 import app.framewell.library.ProjectSummary
 import app.framewell.ui.controls.IconActionButton
 import app.framewell.ui.portable.ArchiveMenu
-import app.framewell.ui.portable.ArchiveProgressDialog
 import app.framewell.ui.portable.rememberArchiveActions
 
 @Composable
@@ -66,7 +65,6 @@ fun LibraryScreen(editor: EditorViewModel, onOpenSettings: () -> Unit, modifier:
             onDismiss = { creating = false },
         )
     }
-    ArchiveProgressDialog(archives.task, archives.cancel)
 }
 
 @Composable

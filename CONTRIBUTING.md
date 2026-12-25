@@ -16,5 +16,3 @@ Fix commits that are missing it:
 
 - Last commit: `git commit --amend -s --no-edit`
 - Several commits: `git rebase --signoff <base-branch>`, then push the rewritten branch.
-
-The `DCO` check runs on every pull request. It fails when any commit in the pull request lacks a `Signed-off-by:` line with a name and email address. Merge commits are not checked.
