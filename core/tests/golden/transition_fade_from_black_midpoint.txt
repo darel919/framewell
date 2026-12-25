@@ -1,0 +1,5 @@
+framewell-golden transition_fade_from_black_midpoint 4 4 tolerance 1
+0d5933ff 73264cff 0d5933ff 73264cff
+73264cff 0d5933ff 73264cff 0d5933ff
+0d5933ff 73264cff 0d5933ff 73264cff
+73264cff 0d5933ff 73264cff 0d5933ff

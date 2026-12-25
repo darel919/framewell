@@ -1,0 +1,5 @@
+framewell-golden mask_rectangle_inverted 4 4 tolerance 1
+0f0f0fff 282828ff 414141ff 5b5b5bff
+404040ff 555580ff aa5580ff 8d8d8dff
+727272ff 55aa80ff aaaa80ff bfbfbfff
+a4a4a4ff bebebeff d7d7d7ff f0f0f0ff
