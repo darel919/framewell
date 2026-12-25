@@ -1,32 +1,37 @@
 package app.framewell.ml
 
-internal class InferenceTiming(
-    private val startedAtMs: Long,
-    private val windowMs: Long = WINDOW_MS,
-) {
-    private val runs = mutableListOf<InferenceRun>()
+import app.framewell.engine.CoreJson
+import app.framewell.engine.askCore
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.put
+import kotlinx.serialization.serializer
+
+internal class InferenceTiming(private val startedAtMs: Long) {
+    private var runs: List<InferenceRun> = emptyList()
 
     @Synchronized
     fun record(startMs: Long, endMs: Long) {
-        if (endMs <= startMs) return
-        runs += InferenceRun(startMs, endMs)
-        runs.removeAll { run -> run.endMs <= endMs - windowMs }
+        runs = askCore("diagnostics", "timingRecord") {
+            put("runs", encodeRuns(runs))
+            put("startMs", startMs)
+            put("endMs", endMs)
+        }.let { CoreJson.format.decodeFromJsonElement(runsSerializer, it) }
     }
 
     @Synchronized
-    fun busyPercent(nowMs: Long): Float? {
-        val windowStartMs = maxOf(startedAtMs, nowMs - windowMs)
-        val spanMs = nowMs - windowStartMs
-        if (spanMs <= 0L) return null
-        val busyMs = runs.sumOf { run -> run.overlapMs(windowStartMs, nowMs) }
-        return (busyMs.toFloat() / spanMs * PERCENT).coerceIn(0f, PERCENT)
-    }
+    fun busyPercent(nowMs: Long): Float? = askCore("diagnostics", "timingBusy") {
+        put("runs", encodeRuns(runs))
+        put("startedAtMs", startedAtMs)
+        put("nowMs", nowMs)
+    }.let { CoreJson.format.decodeFromJsonElement(serializer<Float?>(), it) }
 }
 
-private data class InferenceRun(val startMs: Long, val endMs: Long) {
-    fun overlapMs(fromMs: Long, toMs: Long): Long =
-        (minOf(endMs, toMs) - maxOf(startMs, fromMs)).coerceAtLeast(0L)
-}
+@Serializable
+internal data class InferenceRun(val startMs: Long, val endMs: Long)
 
-private const val WINDOW_MS = 60_000L
-private const val PERCENT = 100f
+private val runsSerializer = ListSerializer(InferenceRun.serializer())
+
+private fun encodeRuns(runs: List<InferenceRun>): JsonElement =
+    CoreJson.format.encodeToJsonElement(runsSerializer, runs)

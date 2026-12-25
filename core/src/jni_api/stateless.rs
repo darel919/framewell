@@ -51,6 +51,9 @@ enum Call {
     Export(Value),
     Device(Value),
     Reference(Value),
+    Media(Value),
+    Diagnostics(Value),
+    Playback(Value),
 }
 
 pub fn call(request: &str) -> Result<Value, String> {
@@ -92,6 +95,9 @@ pub fn call(request: &str) -> Result<Value, String> {
             Call::Export(request) => crate::export::call(request)?,
             Call::Device(request) => crate::device::call(request)?,
             Call::Reference(request) => crate::reference::call(request)?,
+            Call::Media(request) => crate::media::call(request)?,
+            Call::Diagnostics(request) => crate::diagnostics::call(request)?,
+            Call::Playback(request) => crate::playback::call(request)?,
             Call::GrainAtlas => {
                 let atlas = GrainAtlas::generate();
                 json!({

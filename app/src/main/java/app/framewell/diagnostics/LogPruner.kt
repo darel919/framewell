@@ -1,5 +1,7 @@
 package app.framewell.diagnostics
 
+import app.framewell.engine.CoreJson
+import app.framewell.engine.askCore
 import app.framewell.media.publishFrom
 import java.io.BufferedWriter
 import java.io.File
@@ -7,16 +9,21 @@ import java.io.FileOutputStream
 import java.io.OutputStreamWriter
 import java.io.RandomAccessFile
 import java.nio.file.Files
-import kotlinx.serialization.SerializationException
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+
+@Serializable
+internal enum class LineFate { RETAINED, EXPIRED, MALFORMED }
 
 internal object LogPruner {
     private const val REPAIR_SUFFIX = ".repair"
 
-    fun retains(line: String, cutoffMillis: Long): Boolean = try {
-        diagnosticsJson.decodeFromString<LogRecord>(line).time >= cutoffMillis
-    } catch (malformed: SerializationException) {
-        false
-    }
+    fun fate(line: String, cutoffMillis: Long): LineFate = askCore("diagnostics", "lineFate") {
+        put("line", line)
+        put("cutoffMs", cutoffMillis)
+    }.let { CoreJson.format.decodeFromJsonElement(LineFate.serializer(), it) }
 
     fun repair(segment: File, cutoffMillis: Long) {
         if (!segment.isFile) return
@@ -24,18 +31,24 @@ internal object LogPruner {
         val temp = File(segment.path + REPAIR_SUFFIX)
         try {
             val dropped = copyRetained(segment, temp, cutoffMillis)
-            if (dropped > 0 || !terminated) segment.publishFrom(temp)
+            if (publishes(dropped, terminated)) segment.publishFrom(temp)
         } finally {
             Files.deleteIfExists(temp.toPath())
         }
     }
+
+    private fun publishes(dropped: Int, terminated: Boolean): Boolean =
+        askCore("diagnostics", "repairPublishes") {
+            put("dropped", dropped)
+            put("terminated", terminated)
+        }.jsonPrimitive.boolean
 
     private fun copyRetained(source: File, target: File, cutoffMillis: Long): Int {
         var dropped = 0
         BufferedWriter(OutputStreamWriter(FileOutputStream(target), Charsets.UTF_8)).use { out ->
             source.bufferedReader().useLines { lines ->
                 lines.forEach { line ->
-                    if (retains(line, cutoffMillis)) out.write("$line\n") else dropped++
+                    if (fate(line, cutoffMillis) == LineFate.RETAINED) out.write("$line\n") else dropped++
                 }
             }
         }

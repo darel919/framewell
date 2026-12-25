@@ -61,7 +61,7 @@ class Diagnostics(
     private var session = SessionMarker(sessionId, Process.myPid(), System.currentTimeMillis(), clean = false)
 
     fun start(exportPhases: Flow<ExportPhase>) {
-        ring.recover(System.currentTimeMillis() - DiagnosticsPolicy.RETENTION_MILLIS)
+        ring.recover(DiagnosticsPolicy.cutoffAt(System.currentTimeMillis()))
         val initial = session
         scope.launch(writer) { beginSession(initial) }
         scope.launch { exportPhases.collect { phase -> breadcrumbs.update { it.copy(exportPhase = phase) } } }

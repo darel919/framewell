@@ -9,15 +9,6 @@ import org.junit.Test
 
 class NpuUseReaderTest {
     @Test
-    fun reportsNpuBusyShareWhenNpuIsTheSelectedRoute() {
-        val timing = InferenceTiming(startedAtMs = 0L, windowMs = 10_000L)
-        timing.record(startMs = 0L, endMs = 5_000L)
-        val selection = RouteSelection.Selected(InferenceRoute.Npu, emptyList())
-
-        assertEquals(Reading.Available(50f), NpuUseReader.read(selection, timing, nowMs = 10_000L))
-    }
-
-    @Test
     fun reportsNoNpuRouteWhenInferenceRunsOnAnotherRoute() {
         val timing = InferenceTiming(startedAtMs = 0L)
         val selection = RouteSelection.Selected(InferenceRoute.Gpu, emptyList())

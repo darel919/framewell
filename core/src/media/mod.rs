@@ -1,0 +1,40 @@
+pub mod proxy;
+pub mod source;
+
+use proxy::{layout, queue, segments};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use source::{reachability, relink};
+
+#[derive(Deserialize)]
+#[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase")]
+enum Request {
+    PlanSegments { duration_us: i64 },
+    ProxyNames,
+    SegmentName { index: usize },
+    StaleNames { names: Vec<String> },
+    QueueHead { queue: String },
+    QueueAdd { queue: String, job: queue::Job },
+    QueueReplace { queue: String, job: queue::Job },
+    QueueRemove { queue: String, media_id: String },
+    OfflineSources { probes: Vec<reachability::Probe> },
+    RelinkNeedsContentHash(relink::Query),
+    RelinkMatches(relink::Query),
+}
+
+pub fn call(request: Value) -> Result<Value, String> {
+    let request: Request = serde_json::from_value(request).map_err(|e| e.to_string())?;
+    Ok(match request {
+        Request::PlanSegments { duration_us } => json!(segments::plan(duration_us)?),
+        Request::ProxyNames => json!(layout::NAMES),
+        Request::SegmentName { index } => json!(layout::segment_name(index)),
+        Request::StaleNames { names } => json!(layout::stale_names(names)),
+        Request::QueueHead { queue } => json!(queue::head(&queue)),
+        Request::QueueAdd { queue, job } => json!(queue::add(&queue, job)?),
+        Request::QueueReplace { queue, job } => json!(queue::replace(&queue, job)?),
+        Request::QueueRemove { queue, media_id } => json!(queue::remove(&queue, &media_id)?),
+        Request::OfflineSources { probes } => json!(reachability::offline_keys(probes)),
+        Request::RelinkNeedsContentHash(query) => json!(relink::needs_content_hash(&query)),
+        Request::RelinkMatches(query) => json!(relink::matches(&query)),
+    })
+}

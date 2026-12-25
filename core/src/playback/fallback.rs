@@ -1,0 +1,132 @@
+use crate::model::{Project, Us};
+use crate::reference::timeline::segment::Segment;
+use crate::reference::timeline::segmenter::track_segments;
+use crate::reference::timeline::selection::{TrackList, track_list};
+use serde::Serialize;
+
+use super::tracks::active_tracks;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Cover {
+    pub track_index: Option<usize>,
+    #[serde(flatten)]
+    pub segment: Segment,
+}
+
+struct Layer {
+    track_index: usize,
+    segments: Vec<Segment>,
+}
+
+pub fn covers(
+    project: &Project,
+    window_start_us: Us,
+    window_end_us: Us,
+) -> Result<Vec<Cover>, String> {
+    let layers = collect_layers(project, window_start_us, window_end_us)?;
+    let mut cuts: Vec<Us> = layers
+        .iter()
+        .flat_map(|layer| layer.segments.iter().flat_map(|&segment| bounds(segment)))
+        .collect();
+    cuts.extend([window_start_us, window_end_us]);
+    cuts.sort_unstable();
+    cuts.dedup();
+    let intervals = cuts.windows(2).map(|p| topmost(&layers, p[0], p[1]));
+    Ok(intervals.collect())
+}
+
+fn collect_layers(
+    project: &Project,
+    window_start_us: Us,
+    window_end_us: Us,
+) -> Result<Vec<Layer>, String> {
+    let tracks = active_tracks(project);
+    let mut layers = Vec::new();
+    for track_index in track_list(project, TrackList::VisibleVideo) {
+        let segments = track_segments(
+            project,
+            &tracks[track_index].id,
+            window_start_us,
+            window_end_us,
+        )?;
+        layers.push(Layer {
+            track_index,
+            segments,
+        });
+    }
+    Ok(layers)
+}
+
+fn topmost(layers: &[Layer], from_us: Us, to_us: Us) -> Cover {
+    layers
+        .iter()
+        .rev()
+        .find_map(|layer| covering(layer, from_us, to_us))
+        .unwrap_or(Cover {
+            track_index: None,
+            segment: Segment::Gap {
+                start_us: from_us,
+                end_us: to_us,
+                black: true,
+            },
+        })
+}
+
+fn covering(layer: &Layer, from_us: Us, to_us: Us) -> Option<Cover> {
+    layer
+        .segments
+        .iter()
+        .find(|&&segment| spans(segment, from_us, to_us))
+        .map(|&segment| Cover {
+            track_index: Some(layer.track_index),
+            segment: retimed(segment, from_us, to_us),
+        })
+}
+
+fn spans(segment: Segment, from_us: Us, to_us: Us) -> bool {
+    let [start_us, end_us] = bounds(segment);
+    !matches!(segment, Segment::Gap { .. }) && start_us <= from_us && end_us >= to_us
+}
+
+fn bounds(segment: Segment) -> [Us; 2] {
+    match segment {
+        Segment::Clip {
+            start_us, end_us, ..
+        } => [start_us, end_us],
+        Segment::Title {
+            start_us, end_us, ..
+        } => [start_us, end_us],
+        Segment::Generator {
+            start_us, end_us, ..
+        } => [start_us, end_us],
+        Segment::Gap {
+            start_us, end_us, ..
+        } => [start_us, end_us],
+    }
+}
+
+fn retimed(segment: Segment, from_us: Us, to_us: Us) -> Segment {
+    match segment {
+        Segment::Clip { clip_index, .. } => Segment::Clip {
+            start_us: from_us,
+            end_us: to_us,
+            clip_index,
+        },
+        Segment::Title { clip_index, .. } => Segment::Title {
+            start_us: from_us,
+            end_us: to_us,
+            clip_index,
+        },
+        Segment::Generator { clip_index, .. } => Segment::Generator {
+            start_us: from_us,
+            end_us: to_us,
+            clip_index,
+        },
+        Segment::Gap { .. } => Segment::Gap {
+            start_us: from_us,
+            end_us: to_us,
+            black: true,
+        },
+    }
+}

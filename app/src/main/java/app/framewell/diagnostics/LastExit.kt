@@ -1,6 +1,12 @@
 package app.framewell.diagnostics
 
+import app.framewell.engine.askCore
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 
 @Serializable
 data class LastExit(
@@ -17,11 +23,22 @@ data class LastExit(
     val consecutiveLowMemoryExits: Int = 0,
 )
 
-internal fun nextLowMemoryStreak(cause: ExitCause, earlier: LastExit?): Int = when {
-    cause != ExitCause.LOW_MEMORY -> 0
-    earlier != null && earlier.cause == ExitCause.LOW_MEMORY -> earlier.consecutiveLowMemoryExits + 1
-    else -> 1
-}
+internal fun nextLowMemoryStreak(cause: ExitCause, earlier: LastExit?): Int =
+    askCore("diagnostics", "nextLowMemoryStreak") {
+        put("cause", cause.name)
+        earlier?.let { prior ->
+            put(
+                "earlier",
+                buildJsonObject {
+                    put("cause", prior.cause.name)
+                    put("consecutiveLowMemoryExits", prior.consecutiveLowMemoryExits)
+                },
+            )
+        }
+    }.jsonPrimitive.int
 
 internal val LastExit.reopensAutomatically: Boolean
-    get() = !cause.isAppFault && consecutiveLowMemoryExits < DiagnosticsPolicy.LOW_MEMORY_EXITS_BEFORE_HOLD
+    get() = askCore("diagnostics", "reopensAutomatically") {
+        put("cause", cause.name)
+        put("consecutiveLowMemoryExits", consecutiveLowMemoryExits)
+    }.jsonPrimitive.boolean

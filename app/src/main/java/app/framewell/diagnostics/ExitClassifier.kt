@@ -1,8 +1,10 @@
 package app.framewell.diagnostics
 
-import android.app.ApplicationExitInfo
-import android.os.Build
+import app.framewell.engine.CoreJson
+import app.framewell.engine.askCore
+import kotlinx.serialization.Serializable
 
+@Serializable
 internal data class ExitEvidence(
     val uncaughtMarker: Boolean,
     val reason: Int?,
@@ -10,17 +12,6 @@ internal data class ExitEvidence(
     val apiLevel: Int,
 )
 
-internal fun classifyExit(evidence: ExitEvidence): ExitCause = when {
-    evidence.reason == ApplicationExitInfo.REASON_CRASH -> ExitCause.JAVA_CRASH
-    evidence.reason == ApplicationExitInfo.REASON_CRASH_NATIVE -> ExitCause.NATIVE_CRASH
-    evidence.reason == ApplicationExitInfo.REASON_ANR -> ExitCause.ANR
-    evidence.reason == ApplicationExitInfo.REASON_LOW_MEMORY -> ExitCause.LOW_MEMORY
-    isUserStop(evidence.reason, evidence.apiLevel) -> ExitCause.USER_STOPPED
-    evidence.uncaughtMarker -> ExitCause.JAVA_CRASH
-    evidence.cleanShutdown -> ExitCause.CLEAN_SHUTDOWN
-    else -> ExitCause.UNKNOWN
-}
-
-private fun isUserStop(reason: Int?, apiLevel: Int): Boolean =
-    reason == ApplicationExitInfo.REASON_USER_REQUESTED ||
-        (apiLevel >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && reason == ApplicationExitInfo.REASON_USER_STOPPED)
+internal fun classifyExit(evidence: ExitEvidence): ExitCause = askCore("diagnostics", "classifyExit") {
+    put("evidence", CoreJson.format.encodeToJsonElement(ExitEvidence.serializer(), evidence))
+}.let { CoreJson.format.decodeFromJsonElement(ExitCause.serializer(), it) }

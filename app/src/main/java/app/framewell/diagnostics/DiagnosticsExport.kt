@@ -7,9 +7,7 @@ import java.io.OutputStreamWriter
 import java.io.Writer
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
-import kotlinx.serialization.SerializationException
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 
 @Serializable
@@ -35,7 +33,7 @@ internal class DiagnosticsExport(
     fun writeTo(output: OutputStream) {
         ZipOutputStream(output).use { zip ->
             val now = System.currentTimeMillis()
-            val skipped = zip.entry(LOGS_ENTRY) { writeRecentLogs(it, now - DiagnosticsPolicy.RETENTION_MILLIS) }
+            val skipped = zip.entry(LOGS_ENTRY) { writeRecentLogs(it, DiagnosticsPolicy.cutoffAt(now)) }
             zip.entry(SUMMARY_ENTRY) { it.write(diagnosticsJson.encodeToString(summaryFor(now, skipped))) }
             zip.copyIfPresent(CRASH_ENTRY, layout.crash)
             zip.copyIfPresent(TRACE_ENTRY, layout.exitTrace)
@@ -56,20 +54,13 @@ internal class DiagnosticsExport(
     private fun writeRecentLogs(writer: Writer, cutoff: Long): Int = ring.readLines { lines ->
         var skipped = 0
         lines.forEach { line ->
-            val record = decodeOrNull(line)
-            if (record == null) {
-                skipped++
-            } else if (record.time >= cutoff) {
-                writer.append(line).append('\n')
+            when (LogPruner.fate(line, cutoff)) {
+                LineFate.RETAINED -> writer.append(line).append('\n')
+                LineFate.EXPIRED -> Unit
+                LineFate.MALFORMED -> skipped++
             }
         }
         skipped
-    }
-
-    private fun decodeOrNull(line: String): LogRecord? = try {
-        diagnosticsJson.decodeFromString<LogRecord>(line)
-    } catch (error: SerializationException) {
-        null
     }
 
     private fun ZipOutputStream.copyIfPresent(name: String, file: File) {

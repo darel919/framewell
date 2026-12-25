@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.core.net.toUri
 import app.framewell.FramewellApp
 import app.framewell.media.source.SourceReachability
+import app.framewell.media.source.offlineSources
 import app.framewell.model.Media
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -40,9 +41,10 @@ class SourceMonitor(private val context: Context) {
     }.distinctUntilChanged()
 
     private suspend fun offlineIds(sources: Map<String, String>): Set<String> = coroutineScope {
-        sources.map { (key, uri) ->
-            async { key.takeIf { !SourceReachability.isOnline(context, uri.toUri()) } }
-        }.awaitAll().filterNotNullTo(mutableSetOf())
+        val probes = sources.map { (key, uri) ->
+            async { key to SourceReachability.isOnline(context, uri.toUri()) }
+        }.awaitAll()
+        offlineSources(probes)
     }
 
     private companion object {

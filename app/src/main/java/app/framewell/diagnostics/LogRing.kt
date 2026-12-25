@@ -46,7 +46,7 @@ internal class LogRing(private val directory: File) {
 
     private fun repairAll(cutoffMillis: Long) {
         segments.filter(File::isFile).forEach { segment ->
-            if (segment.lastModified() < cutoffMillis) {
+            if (DiagnosticsPolicy.segmentExpired(segment.lastModified(), cutoffMillis)) {
                 Files.deleteIfExists(segment.toPath())
             } else {
                 LogPruner.repair(segment, cutoffMillis)
@@ -58,7 +58,7 @@ internal class LogRing(private val directory: File) {
     private fun write(line: String) {
         val bytes = "$line\n".toByteArray(Charsets.UTF_8)
         directory.mkdirs()
-        if (active.length() + bytes.size > DiagnosticsPolicy.SEGMENT_BYTES) rotate()
+        if (DiagnosticsPolicy.rotates(active.length(), bytes.size.toLong())) rotate()
         FileOutputStream(active, true).use { it.write(bytes) }
     }
 

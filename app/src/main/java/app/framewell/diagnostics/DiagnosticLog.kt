@@ -12,8 +12,12 @@ internal class DiagnosticLog(private val ring: LogRing, private val sessionId: S
             level = level,
             thread = Thread.currentThread().name,
             subsystem = subsystem,
-            message = Redactor.redact(message.take(DiagnosticsPolicy.MAX_MESSAGE_CHARS)),
+            message = Redactor.redact(message.take(MAX_MESSAGE_CHARS)),
         )
         ring.append(diagnosticsJson.encodeToString(record))
+    }
+
+    private companion object {
+        const val MAX_MESSAGE_CHARS = 4_000
     }
 }
