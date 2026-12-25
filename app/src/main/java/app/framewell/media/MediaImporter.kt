@@ -50,6 +50,7 @@ class MediaImporter(private val context: Context) {
             height = probed.height,
             frameRate = probed.frameRate,
             hasAudio = probed.hasAudio,
+            colour = probed.videoFacts?.colour(),
         )
     }
 

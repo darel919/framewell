@@ -1,3 +1,4 @@
+use crate::model::{ColourStandard, ColourTags, ColourTransfer};
 use serde::Deserialize;
 
 const UNKNOWN: &str = "unknown";
@@ -49,6 +50,25 @@ pub fn describe(request: TrackRequest) -> String {
         colour_tag(request.colour_transfer, transfer_label),
         colour_tag(request.colour_range, range_label),
     )
+}
+
+pub fn tags(request: &TrackRequest) -> Option<ColourTags> {
+    if request.colour_standard.is_none() && request.colour_transfer.is_none() {
+        return None;
+    }
+    Some(ColourTags {
+        standard: match request.colour_standard.map(standard_label) {
+            Some("BT709") => ColourStandard::Bt709,
+            Some("BT2020") => ColourStandard::Bt2020,
+            _ => ColourStandard::Other,
+        },
+        transfer: match request.colour_transfer.map(transfer_label) {
+            Some("SDR") => ColourTransfer::Sdr,
+            Some("HLG") => ColourTransfer::Hlg,
+            Some("PQ") => ColourTransfer::Pq,
+            _ => ColourTransfer::Other,
+        },
+    })
 }
 
 fn optional<T: ToString>(value: Option<T>) -> String {

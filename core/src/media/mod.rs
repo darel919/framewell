@@ -21,6 +21,7 @@ enum Request {
     RelinkNeedsContentHash(relink::Query),
     RelinkMatches(relink::Query),
     DescribeVideoTrack(track::TrackRequest),
+    VideoTrackColour(track::TrackRequest),
 }
 
 pub fn call(request: Value) -> Result<Value, String> {
@@ -38,5 +39,6 @@ pub fn call(request: Value) -> Result<Value, String> {
         Request::RelinkNeedsContentHash(query) => json!(relink::needs_content_hash(&query)),
         Request::RelinkMatches(query) => json!(relink::matches(&query)),
         Request::DescribeVideoTrack(request) => json!(track::describe(request)),
+        Request::VideoTrackColour(request) => json!(track::tags(&request)),
     })
 }

@@ -42,3 +42,23 @@ fn logs_unknown_and_untagged_fields_when_the_track_gives_none() {
          colourStandard=untagged colourTransfer=untagged colourRange=untagged"
     );
 }
+
+#[test]
+fn colour_tags_are_stored_only_when_the_track_carries_them() {
+    let tags = |standard: Option<i32>, transfer: Option<i32>| {
+        call(json!({
+            "op": "videoTrackColour",
+            "mime": "video/hevc",
+            "profile": 2,
+            "colourStandard": standard,
+            "colourTransfer": transfer,
+            "colourRange": null,
+        }))
+        .expect("media request succeeds")
+    };
+    assert_eq!(
+        tags(Some(6), Some(7)),
+        json!({ "standard": "BT2020", "transfer": "HLG" })
+    );
+    assert_eq!(tags(None, None), Value::Null);
+}
