@@ -1,7 +1,7 @@
 mod common;
 
 use common::{ANY, Case, Expect, case, clip, linked, locked, project, run, track};
-use framewell_core::edit::{ClipPlacement, Command, EditError, apply};
+use framewell_core::edit::{ClipPlacement, Command, EditError, TimelineEdit, apply};
 use framewell_core::model::{Project, TrackKind};
 
 fn standard() -> Project {
@@ -46,17 +46,23 @@ fn placed(track_id: &str, clip_id: &str, media_id: &str, duration_ms: i64) -> Cl
 }
 
 fn insert(at_ms: i64, placements: Vec<ClipPlacement>) -> Command {
-    Command::InsertClips {
-        at_us: at_ms * 1_000,
-        placements,
-    }
+    Command::timeline(
+        common::SEQUENCE,
+        TimelineEdit::InsertClips {
+            at_us: at_ms * 1_000,
+            placements,
+        },
+    )
 }
 
 fn overwrite(at_ms: i64, placements: Vec<ClipPlacement>) -> Command {
-    Command::OverwriteClips {
-        at_us: at_ms * 1_000,
-        placements,
-    }
+    Command::timeline(
+        common::SEQUENCE,
+        TimelineEdit::OverwriteClips {
+            at_us: at_ms * 1_000,
+            placements,
+        },
+    )
 }
 
 fn insert_cases() -> Vec<Case> {
@@ -106,7 +112,7 @@ fn insert_cases() -> Vec<Case> {
         ),
         case(
             "insert into a locked target is refused",
-            project(vec![locked(standard().tracks.remove(0))]),
+            project(vec![locked(standard().sequences[0].tracks.remove(0))]),
             insert(1000, vec![placed("v1", "n", "video", 1000)]),
             Expect::Error(EditError::TrackLocked {
                 track_id: "v1".into(),
@@ -131,7 +137,7 @@ fn insert_cases() -> Vec<Case> {
         case(
             "a locked track that is not targeted does not block the insert",
             {
-                let mut tracks = standard().tracks;
+                let mut tracks = standard().sequences.remove(0).tracks;
                 tracks[0].locked = true;
                 project(tracks)
             },
@@ -164,7 +170,7 @@ fn insert_cases() -> Vec<Case> {
         case(
             "a linked partner on a locked track refuses the insert",
             {
-                let mut tracks = linked_pair().tracks;
+                let mut tracks = linked_pair().sequences.remove(0).tracks;
                 tracks[1].locked = true;
                 project(tracks)
             },
@@ -324,7 +330,7 @@ fn overwrite_cases() -> Vec<Case> {
         ),
         case(
             "overwrite into a locked target is refused",
-            project(vec![locked(standard().tracks.remove(0))]),
+            project(vec![locked(standard().sequences[0].tracks.remove(0))]),
             overwrite(1000, vec![placed("v1", "n", "video", 1000)]),
             Expect::Error(EditError::TrackLocked {
                 track_id: "v1".into(),
@@ -361,7 +367,7 @@ fn ripple_keeps_linked_halves_paired() {
     .unwrap();
 
     let link_of = |track_id: &str| -> Vec<Option<String>> {
-        project
+        project.sequences[0]
             .tracks
             .iter()
             .find(|t| t.id == track_id)
@@ -377,14 +383,14 @@ fn ripple_keeps_linked_halves_paired() {
 
 #[test]
 fn source_edit_commands_decode_from_the_wire_format() {
-    let insert_json = r#"{"op":"insertClips","atUs":1000000,"placements":[{"trackId":"v1","clip":{"id":"n","mediaId":"video","durationUs":1000000}}]}"#;
-    let slide_json = r#"{"op":"slide","clipId":"b","deltaUs":500000}"#;
+    let insert_json = r#"{"scope":"timeline","sequenceId":"sequence-main","op":"insertClips","atUs":1000000,"placements":[{"trackId":"v1","clip":{"id":"n","mediaId":"video","durationUs":1000000}}]}"#;
+    let slide_json = r#"{"scope":"timeline","sequenceId":"sequence-main","op":"slide","clipId":"b","deltaUs":500000}"#;
     let mut project = standard();
 
     apply(&mut project, serde_json::from_str(insert_json).unwrap()).unwrap();
     apply(&mut project, serde_json::from_str(slide_json).unwrap()).unwrap();
 
-    let start_of_b = project.tracks[0]
+    let start_of_b = project.sequences[0].tracks[0]
         .clips
         .iter()
         .find(|c| c.id == "b")

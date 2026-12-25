@@ -2,22 +2,27 @@ use super::EditError;
 use super::rules::{
     ensure_clear, ensure_unlocked, fit_fades, locate_clip, source_span, validate_clip,
 };
-use crate::model::{Clip, Media, Project, Track, Us};
+use crate::model::{Clip, Media, Project, Sequence, Track, Us};
 
-pub fn slide(project: &mut Project, clip_id: &str, delta_us: Us) -> Result<(), EditError> {
-    for id in slide_group(project, clip_id)? {
-        slide_one(project, &id, delta_us)?;
+pub fn slide(
+    project: &Project,
+    sequence: &mut Sequence,
+    clip_id: &str,
+    delta_us: Us,
+) -> Result<(), EditError> {
+    for id in slide_group(sequence, clip_id)? {
+        slide_one(project, sequence, &id, delta_us)?;
     }
     Ok(())
 }
 
-fn slide_group(project: &Project, clip_id: &str) -> Result<Vec<String>, EditError> {
-    let (track_index, index) = locate_clip(project, clip_id)?;
-    let clip = &project.tracks[track_index].clips[index];
+fn slide_group(sequence: &Sequence, clip_id: &str) -> Result<Vec<String>, EditError> {
+    let (track_index, index) = locate_clip(sequence, clip_id)?;
+    let clip = &sequence.tracks[track_index].clips[index];
     let mut group = vec![clip.id.clone()];
     if let Some(link) = clip.link_id.as_deref() {
         group.extend(
-            project
+            sequence
                 .tracks
                 .iter()
                 .flat_map(|track| &track.clips)
@@ -28,10 +33,15 @@ fn slide_group(project: &Project, clip_id: &str) -> Result<Vec<String>, EditErro
     Ok(group)
 }
 
-fn slide_one(project: &mut Project, clip_id: &str, delta_us: Us) -> Result<(), EditError> {
-    let (track_index, index) = locate_clip(project, clip_id)?;
-    let Project { media, tracks, .. } = project;
-    let track = &mut tracks[track_index];
+fn slide_one(
+    project: &Project,
+    sequence: &mut Sequence,
+    clip_id: &str,
+    delta_us: Us,
+) -> Result<(), EditError> {
+    let (track_index, index) = locate_clip(sequence, clip_id)?;
+    let media = &project.media;
+    let track = &mut sequence.tracks[track_index];
     ensure_unlocked(track)?;
     let left = left_neighbour(track, index);
     let right = right_neighbour(track, index);

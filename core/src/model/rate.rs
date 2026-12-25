@@ -1,4 +1,4 @@
-use super::{Project, Us};
+use super::{Sequence, Us};
 use serde::{Deserialize, Serialize};
 
 const MICROS_PER_SECOND: i128 = 1_000_000;
@@ -30,10 +30,10 @@ impl Rate {
         (num > 0 && den > 0).then_some(Self { num, den })
     }
 
-    pub fn of(project: &Project) -> Self {
+    pub fn of(sequence: &Sequence) -> Self {
         Self {
-            num: project.fps_num.max(1),
-            den: project.fps_den.max(1),
+            num: sequence.fps_num.max(1),
+            den: sequence.fps_den.max(1),
         }
     }
 

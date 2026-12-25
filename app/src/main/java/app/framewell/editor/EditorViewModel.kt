@@ -9,8 +9,11 @@ import android.net.Uri
 import androidx.annotation.StringRes
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import app.framewell.FramewellApp
 import app.framewell.diagnostics.LogLevel
+import app.framewell.diagnostics.isAppFault
 import app.framewell.engine.Command
+import app.framewell.engine.ProjectCommand
 import app.framewell.engine.Interchange
 import app.framewell.engine.ProjectReadOnlyException
 import app.framewell.engine.ProjectSession
@@ -37,6 +40,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -60,9 +64,25 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     init {
         viewModelScope.launch {
             refreshProjects()
-            library.lastOpen?.let { reopen(it) }
+            restoreLastProject()
         }
         viewModelScope.launch { ProxyService.completed.collect { refreshView() } }
+    }
+
+    private val diagnostics get() = (getApplication<Application>() as FramewellApp).diagnostics
+
+    private suspend fun restoreLastProject() {
+        val last = library.lastOpen ?: return
+        if (diagnostics.awaitPreviousExit()?.cause?.isAppFault == true) {
+            mutableState.update { it.copy(recoverableDirectory = last) }
+        } else {
+            reopen(last)
+        }
+    }
+
+    fun reopenRecoverable() {
+        val directory = state.value.recoverableDirectory ?: return
+        viewModelScope.launch { reopen(directory) }
     }
 
     private suspend fun reopen(directory: File) = runReporting(R.string.editor_reopen_failed) {
@@ -94,15 +114,26 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch { refreshProjects() }
     }
 
-    fun apply(command: Command) = guarded(R.string.editor_edit_failed) { session?.apply(command) }
+    fun apply(command: Command): Job {
+        val sequenceId = state.value.view.sequenceId
+        return guarded(R.string.editor_edit_failed) { session?.apply(sequenceId, command) }
+    }
+
+    fun applyProject(command: ProjectCommand) = guarded(R.string.editor_edit_failed) { session?.applyProject(command) }
 
     fun applyAll(commands: List<Command>) {
         if (commands.isNotEmpty()) apply(commands.singleOrNull() ?: Command.Batch(commands))
     }
 
-    fun undo() = guarded(R.string.editor_undo_failed) { session?.undo() }
+    fun undo() {
+        val sequenceId = state.value.view.sequenceId
+        guarded(R.string.editor_undo_failed) { session?.undo(sequenceId) }
+    }
 
-    fun redo() = guarded(R.string.editor_redo_failed) { session?.redo() }
+    fun redo() {
+        val sequenceId = state.value.view.sequenceId
+        guarded(R.string.editor_redo_failed) { session?.redo(sequenceId) }
+    }
 
     fun placeSource(edit: SourceEdit) = guarded(R.string.editor_add_clip_failed) {
         applyAll(sourceEditCommands(getApplication(), state.value.view, state.value.selectedTrackId, edit))
@@ -133,17 +164,19 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     fun addMedia(media: Media) = guarded(R.string.editor_add_media_failed) { register(media) }
 
     fun insertOverlay(clip: Clip) = guarded(R.string.editor_add_clip_failed) {
-        val track = overlayTrack(state.value.view, clip, state.value.selectedTrackId) ?: addTrack(TrackKind.video, R.string.timeline_track_video)
+        val sequenceId = state.value.view.sequenceId
+        val track = overlayTrack(state.value.view, clip, state.value.selectedTrackId)
+            ?: addTrack(sequenceId, TrackKind.video, R.string.timeline_track_video)
         val identified = clip.copy(id = UUID.randomUUID().toString())
-        session?.apply(Command.AddClip(track.id, identified))
+        session?.apply(sequenceId, Command.AddClip(track.id, identified))
         selectClip(identified.id)
         selectTrack(track.id)
     }
 
-    private suspend fun addTrack(kind: TrackKind, nameRes: Int): Track {
+    private suspend fun addTrack(sequenceId: String, kind: TrackKind, nameRes: Int): Track {
         val command = newTrackCommand(kind, nameRes)
-        session?.apply(command)
-        return state.mapNotNull { next -> next.view.tracks.firstOrNull { it.id == command.id } }.first()
+        session?.apply(sequenceId, command)
+        return state.mapNotNull { next -> next.view.sequences.firstOrNull { it.id == sequenceId }?.tracks?.firstOrNull { it.id == command.id } }.first()
     }
 
     private fun newTrackCommand(kind: TrackKind, nameRes: Int): Command.AddTrack {
@@ -154,6 +187,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
 
     fun insertIntoTimeline(mediaId: String, sourceInUs: Long = 0, durationUs: Long? = null) = guarded(R.string.editor_add_clip_failed) {
         val project = state.value.view
+        val sequenceId = project.sequenceId
         val media = project.mediaById(mediaId) ?: return@guarded
         val kind = if (media.kind == MediaKind.audio) TrackKind.audio else TrackKind.video
         val selected = project.tracks.firstOrNull { it.id == state.value.selectedTrackId && it.kind == kind && !it.locked }
@@ -165,10 +199,10 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         val length = durationUs ?: media.durationUs.takeIf { it > 0 }?.minus(sourceInUs) ?: STILL_DURATION_US
         val start = track.clips.maxOfOrNull { it.endUs } ?: 0L
         val clip = Clip(mediaId = media.id, name = media.name, startUs = start, durationUs = length, sourceInUs = sourceInUs)
-        if (kind == TrackKind.video && media.hasAudio) addLinked(track, clip) else session?.apply(Command.AddClip(track.id, clip))
+        if (kind == TrackKind.video && media.hasAudio) addLinked(sequenceId, track, clip) else session?.apply(sequenceId, Command.AddClip(track.id, clip))
     }
 
-    private suspend fun addLinked(videoTrack: Track, clip: Clip) {
+    private suspend fun addLinked(sequenceId: String, videoTrack: Track, clip: Clip) {
         val free = freeAudioTrack(clip)
         val newTrack = if (free == null) newTrackCommand(TrackKind.audio, R.string.timeline_track_audio) else null
         val audioTrackId = free?.id ?: requireNotNull(newTrack).id
@@ -176,7 +210,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         val picture = clip.copy(linkId = linkId, detachedAudio = true)
         val sound = clip.copy(linkId = linkId)
         val clips = listOf(Command.AddClip(videoTrack.id, picture), Command.AddClip(audioTrackId, sound))
-        session?.apply(Command.Batch(listOfNotNull(newTrack) + clips))
+        session?.apply(sequenceId, Command.Batch(listOfNotNull(newTrack) + clips))
     }
 
     private fun freeAudioTrack(clip: Clip): Track? = state.value.view.tracks.firstOrNull { track ->
@@ -193,12 +227,13 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
             post(UserMessage.Blocker(localized(R.string.editor_relink_wrong_type_title), localized(media.kind.replacementHint(), media.name)))
             return@guarded
         }
-        session?.apply(Command.UpdateMedia(replacement.copy(id = media.id, binId = media.binId, keywords = media.keywords)))
+        session?.applyProject(ProjectCommand.UpdateMedia(replacement.copy(id = media.id, binId = media.binId, keywords = media.keywords)))
         if (!exact) post(UserMessage.Toast(localized(R.string.editor_relink_different_file, media.name)))
     }
 
     fun exportInterchange(format: Interchange, destination: Uri) = guarded(R.string.editor_export_failed) {
-        val text = session?.export(format) ?: return@guarded
+        val sequenceId = state.value.view.sequenceId
+        val text = session?.export(format, sequenceId) ?: return@guarded
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             val stream = getApplication<Application>().contentResolver.openOutputStream(destination, "wt")
                 ?: throw java.io.IOException(localized(R.string.editor_destination_unwritable))
@@ -221,7 +256,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
 
     private suspend fun register(media: Media) {
         val identified = media.copy(id = UUID.randomUUID().toString())
-        session?.apply(Command.AddMedia(identified))
+        session?.applyProject(ProjectCommand.AddMedia(identified))
         val directory = state.value.directory ?: return
         if (identified.kind == MediaKind.video) ProxyService.enqueue(getApplication(), directory, identified)
     }
@@ -237,11 +272,15 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         session = opened
         library.lastOpen = directory
         mutableState.value = EditorState(directory = directory, projects = state.value.projects)
+        diagnostics.projectOpened(directory.name, opened.state.value.project.sequenceId)
         sessionJobs = listOf(
             viewModelScope.launch {
                 combine(opened.state, overlay.offline, ::Pair).collect { (snapshot, offline) -> publish(snapshot, offline) }
             },
             viewModelScope.launch { overlay.watch { opened.state.value.project.media } },
+            viewModelScope.launch {
+                opened.state.drop(1).collect { diagnostics.projectAcknowledged(it.project.sequenceId) }
+            },
         )
         if (opened.state.value.restoredFromBackup) {
             post(UserMessage.Blocker(localized(R.string.editor_restored_title), localized(R.string.editor_restored_detail)))
@@ -276,6 +315,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         sessionJobs = emptyList()
         session?.close()
         session = null
+        diagnostics.projectClosed()
     }
 
     private fun guarded(@StringRes title: Int, block: suspend () -> Unit): Job = viewModelScope.launch { runReporting(title, block) }
@@ -289,7 +329,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
             post(UserMessage.Blocker(localized(title), localized(R.string.editor_read_only_refused)))
         } catch (error: Exception) {
             val key = getApplication<Application>().resources.getResourceEntryName(title)
-            (getApplication<Application>() as app.framewell.FramewellApp).diagnostics.record(LogLevel.ERROR, "editor", "$key: $error")
+            diagnostics.record(LogLevel.ERROR, "editor", "$key: $error")
             post(UserMessage.Blocker(localized(title), error.message ?: localized(R.string.error_unexpected)))
         }
     }

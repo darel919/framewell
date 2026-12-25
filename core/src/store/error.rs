@@ -8,6 +8,8 @@ pub enum StoreError {
     Schema(serde_json::Error),
     TooLarge,
     Corrupt(&'static str),
+    Migration(&'static str),
+    Invalid(&'static str),
     NotFound,
     MissingBackup,
     ReadOnly,
@@ -23,7 +25,11 @@ impl StoreError {
     }
 
     pub(super) fn is_unusable_backup(&self) -> bool {
-        self.is_missing_or_corrupt() || matches!(self, Self::Schema(_))
+        self.is_missing_or_corrupt()
+            || matches!(
+                self,
+                Self::Schema(_) | Self::Migration(_) | Self::Invalid(_)
+            )
     }
 }
 
@@ -35,6 +41,8 @@ impl fmt::Display for StoreError {
             Self::Schema(error) => write!(f, "project data does not match the format: {error}"),
             Self::TooLarge => f.write_str("project file is larger than 64 MiB"),
             Self::Corrupt(reason) => write!(f, "project file is corrupt: {reason}"),
+            Self::Migration(reason) => write!(f, "project could not be migrated: {reason}"),
+            Self::Invalid(reason) => write!(f, "project data is invalid: {reason}"),
             Self::NotFound => f.write_str("no project found"),
             Self::MissingBackup => f.write_str("the selected backup is missing or damaged"),
             Self::ReadOnly => f.write_str("project was saved by a newer version and is read-only"),

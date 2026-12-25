@@ -56,7 +56,8 @@ internal class ExportPipeline(
         if (job.audioOnly && !audioNeeded) return ExportState.Failed("The timeline has no audio to export.")
         GradeAssets.preload(GradeAssets.uncached(project))
         val spans = if (job.audioOnly) emptyList() else planChunks(range, preset.frameRate)
-        val plan = Plan(project, preset, snapshot.workspace, range, spans, audioNeeded)
+        val raster = if (job.audioOnly) null else checkNotNull(preset.outputFor(project)) { "The preset does not fit the sequence." }
+        val plan = Plan(project, preset, snapshot.workspace, range, spans, audioNeeded, raster)
         return render(plan)
     }
 
@@ -193,12 +194,19 @@ internal class ExportPipeline(
         val range: ExportRange,
         val spans: List<ChunkSpan>,
         val audioNeeded: Boolean,
+        val raster: OutputSize?,
     ) {
         val frames: Long get() = spans.sumOf { expectedFrames(it.endUs - it.startUs, preset.frameRate) }
         val units: Int get() = spans.size + (if (audioNeeded) 1 else 0) + 1
 
         fun audioFile(): File? = if (audioNeeded) workspace.audio else null
 
-        fun expectation(): OutputExpectation = OutputExpectation(preset.frameRate, range.durationUs, frames, audioNeeded)
+        fun expectation(): OutputExpectation = OutputExpectation(
+            rate = preset.frameRate,
+            durationUs = range.durationUs,
+            frames = frames,
+            hasAudio = audioNeeded,
+            raster = raster,
+        )
     }
 }

@@ -18,6 +18,24 @@ Kotlin sources live in `app/src/main/java/app/framewell/`. Read-only for module 
 
 `pressure.input`: `thermalStatus` 0..6, `thermalHeadroom?`, `cpuLoad` 0..1, `memAvailableFraction`, `lowMemory`, `batteryDrainPctPerHour`, `batteryPct`, `charging`. `level` is `Nominal|Warn|Reduce|Pause`.
 
+## Project session requests
+
+The open project session takes one JSON request per call.
+
+| request `type` | fields | result |
+|---|---|---|
+| `command` | `command`: a scope-tagged `Command` | state |
+| `undo` | `sequenceId` | state |
+| `redo` | `sequenceId` | state |
+| `state` | none | state |
+| `export` | `format`: `edl`, `otio` or `fcpxml`; `sequenceId` | the exported text |
+
+- `command` for timeline edits: `{"scope":"timeline","sequenceId":"sequence-main","op":"addTrack","kind":"audio","name":"A2"}`. Project-level edits use `"scope":"project"` and omit `sequenceId`: `{"scope":"project","op":"switchSequence","sequenceId":"sequence-edit"}`. Every timeline command names its target sequence. An unknown id is an error, never a fallback to the active sequence.
+- `undo` and `redo` take the sequence the user is editing. Switching sequences is not undoable.
+- state: `{project, canUndo, canRedo, restoredFromBackup, readOnly}`. `canUndo` and `canRedo` refer to the active sequence. `project` carries `activeSequenceId` and `sequences`, each with its `revision`.
+- `export` fails with `sequence '<id>' not found` for an unknown `sequenceId`. Async work (export, proxy, analysis, caption import, silence removal) must capture the sequence id when it is submitted and must not read the selected sequence when it finishes.
+- Read-only projects (saved by a newer format) reject `command`, `undo` and `redo`.
+
 ## Public API each package provides
 
 - `media`: `MediaImporter(context).import(uri: Uri, projectDir: File): Media` (suspend; throws `ImportException` with a user message); `ProxyService.enqueue(context, projectDir: File, media: Media)` and `ProxyService.completed: SharedFlow<Pair<String, String>>` (mediaId, proxy path); `ThumbnailCache(context).thumbnail(media: Media, timeUs: Long): Bitmap?` (suspend); `WaveformCache(context).peaks(media: Media): FloatArray` (suspend); `SourceMonitor(context).watch(media: () -> List<Media>): Flow<Set<String>>` (offline media ids); `Relinker(context).matches(media: Media, uri: Uri): Boolean` (suspend).

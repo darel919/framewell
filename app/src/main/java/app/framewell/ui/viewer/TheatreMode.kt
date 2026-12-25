@@ -27,6 +27,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.framewell.editor.EditorViewModel
 import app.framewell.model.Project
 import app.framewell.ui.theme.FramewellDark
+import app.framewell.ui.viewer.guides.GuideOverlay
 import kotlinx.coroutines.delay
 
 private const val CONTROLS_HIDE_MS = 3_000L
@@ -58,6 +59,7 @@ private fun TheatreScreen(
     val player by preview.activePlayer.collectAsStateWithLifecycle()
     val playing by preview.playing.collectAsStateWithLifecycle()
     val playhead by preview.positionUs.collectAsStateWithLifecycle()
+    val guides by preview.guides.collectAsStateWithLifecycle()
     val scrubSource = remember { MutableInteractionSource() }
     val scrubbing by scrubSource.collectIsDraggedAsState()
     var wakeCount by remember { mutableIntStateOf(0) }
@@ -72,6 +74,7 @@ private fun TheatreScreen(
             player = player,
             modifier = Modifier.align(Alignment.Center).aspectRatio(pictureAspectRatio(project.width, project.height)),
         )
+        GuideOverlay(guides, project.width, project.height)
         if (controlsShown) {
             TheatreControls(
                 timecode = formatTimecode(playhead, project.frameRate),

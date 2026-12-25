@@ -6,6 +6,15 @@
     <string name="monitor_theatre">Theatre mode</string>
     <string name="monitor_theatre_exit">Exit theatre mode</string>
     <string name="monitor_scrub">Playhead position</string>
+    <string name="guide_menu">Guides</string>
+    <string name="guide_safe_zone_none">No safe zone</string>
+    <string name="guide_safe_zone_generic">Generic safe zone</string>
+    <string name="guide_safe_zone_reels">Instagram Reels safe zone</string>
+    <string name="guide_safe_zone_tiktok">TikTok safe zone</string>
+    <string name="guide_provisional_zone">%1$s (provisional, data v%2$d)</string>
+    <string name="guide_center">Center guides</string>
+    <string name="guide_caption_safe">Caption safe area</string>
+    <string name="guide_cover_crop">Cover crop 9:16</string>
     <string name="feedback_acknowledge">Got it</string>
     <string name="failure_detail">%1$s\n\n%2$s</string>
     <string name="failure_next_step_retry">Try again. If it keeps failing, restart Framewell.</string>

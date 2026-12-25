@@ -10,5 +10,10 @@
     <string name="check_off_grid">Pemeriksaan ekspor gagal: bingkai pada %1$.2f dtk meleset %2$.1f ms dari slotnya. Setengah bingkai adalah %3$.1f ms.</string>
     <string name="check_duration">Pemeriksaan ekspor gagal: panjang video %1$.2f dtk, tetapi timeline %2$.2f dtk.</string>
     <string name="check_audio_missing">Pemeriksaan ekspor gagal: trek audio tidak ada.</string>
-    <string name="check_av_mismatch">Pemeriksaan ekspor gagal: audio dan video berbeda %1$.0f ms. Batasnya %2$.0f ms.</string>
+    <string name="check_raster">Pemeriksaan ekspor gagal: video berukuran %1$dx%2$d, seharusnya %3$dx%4$d.</string>
+    <string name="check_audio_channels">Pemeriksaan ekspor gagal: audio memiliki %1$d kanal, seharusnya %2$d.</string>
+    <string name="check_audio_start">Pemeriksaan ekspor gagal: audio mulai %1$+.0f ms dari video. Batasnya %2$.0f ms.</string>
+    <string name="check_audio_end">Pemeriksaan ekspor gagal: audio berakhir %1$+.0f ms dari video. Batasnya %2$.0f ms.</string>
+    <string name="check_audio_gap">Pemeriksaan ekspor gagal: audio terputus selama %1$.0f ms pada %2$.2f dtk.</string>
+    <string name="check_audio_order">Pemeriksaan ekspor gagal: stempel waktu audio berulang atau mundur pada %1$.3f dtk.</string>
 </resources>

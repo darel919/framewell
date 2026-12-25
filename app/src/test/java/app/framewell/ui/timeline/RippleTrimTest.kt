@@ -6,7 +6,7 @@ import app.framewell.engine.Edge
 import app.framewell.engine.TrimMode
 import app.framewell.model.Clip
 import app.framewell.model.Marker
-import app.framewell.model.Project
+import app.framewell.model.timelineProject
 import app.framewell.model.Track
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -25,7 +25,7 @@ class RippleTrimTest {
             id = "a",
             clips = listOf(Clip(id = "a2", startUs = 2_000_000L, durationUs = 3_000_000L, linkId = "pair")),
         )
-        val project = Project(tracks = listOf(video, audio), markers = listOf(Marker(id = "m", timeUs = 3_000_000L)))
+        val project = timelineProject(listOf(video, audio), listOf(Marker(id = "m", timeUs = 3_000_000L)))
 
         val commands = trimCommands(project, listOf("v1"), Edge.end, 1_000_000L, TrimMode.ripple)
 

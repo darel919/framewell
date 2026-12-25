@@ -27,18 +27,31 @@ enum class TrimMode { normal, ripple, roll }
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable
 @JsonClassDiscriminator("op")
+sealed interface ProjectCommand {
+    @Serializable @SerialName("setProjectName") data class SetProjectName(val name: String) : ProjectCommand
+
+    @Serializable @SerialName("addMedia") data class AddMedia(val media: Media) : ProjectCommand
+    @Serializable @SerialName("updateMedia") data class UpdateMedia(val media: Media) : ProjectCommand
+    @Serializable @SerialName("removeMedia") data class RemoveMedia(val mediaId: String) : ProjectCommand
+    @Serializable @SerialName("addBin") data class AddBin(val bin: Bin) : ProjectCommand
+    @Serializable @SerialName("updateBin") data class UpdateBin(val bin: Bin) : ProjectCommand
+    @Serializable @SerialName("removeBin") data class RemoveBin(val binId: String) : ProjectCommand
+
+    @Serializable @SerialName("addSequence")
+    data class AddSequence(val name: String, val fpsNum: Int, val fpsDen: Int, val width: Int, val height: Int) : ProjectCommand
+    @Serializable @SerialName("duplicateSequence") data class DuplicateSequence(val sequenceId: String, val name: String) : ProjectCommand
+    @Serializable @SerialName("renameSequence") data class RenameSequence(val sequenceId: String, val name: String) : ProjectCommand
+    @Serializable @SerialName("removeSequence") data class RemoveSequence(val sequenceId: String) : ProjectCommand
+    @Serializable @SerialName("switchSequence") data class SwitchSequence(val sequenceId: String) : ProjectCommand
+}
+
+@OptIn(ExperimentalSerializationApi::class)
+@Serializable
+@JsonClassDiscriminator("op")
 sealed interface Command {
-    @Serializable @SerialName("setProjectSettings")
-    data class SetProjectSettings(val name: String, val fpsNum: Int, val fpsDen: Int, val width: Int, val height: Int) : Command
-
     @Serializable @SerialName("setSequenceRate") data class SetSequenceRate(val fpsNum: Int, val fpsDen: Int) : Command
+    @Serializable @SerialName("setSequenceRaster") data class SetSequenceRaster(val width: Int, val height: Int) : Command
 
-    @Serializable @SerialName("addMedia") data class AddMedia(val media: Media) : Command
-    @Serializable @SerialName("updateMedia") data class UpdateMedia(val media: Media) : Command
-    @Serializable @SerialName("removeMedia") data class RemoveMedia(val mediaId: String) : Command
-    @Serializable @SerialName("addBin") data class AddBin(val bin: Bin) : Command
-    @Serializable @SerialName("updateBin") data class UpdateBin(val bin: Bin) : Command
-    @Serializable @SerialName("removeBin") data class RemoveBin(val binId: String) : Command
     @Serializable @SerialName("addTrack") data class AddTrack(val kind: TrackKind, val name: String, val id: String = "") : Command
     @Serializable @SerialName("updateTrack") data class UpdateTrack(val track: Track) : Command
     @Serializable @SerialName("removeTrack") data class RemoveTrack(val trackId: String) : Command
@@ -59,10 +72,4 @@ sealed interface Command {
     @Serializable @SerialName("addMarkers") data class AddMarkers(val markers: List<Marker>) : Command
     @Serializable @SerialName("updateMarker") data class UpdateMarker(val marker: Marker) : Command
     @Serializable @SerialName("removeMarker") data class RemoveMarker(val markerId: String) : Command
-    @Serializable @SerialName("addSequence")
-    data class AddSequence(val name: String, val fpsNum: Int, val fpsDen: Int, val width: Int, val height: Int) : Command
-    @Serializable @SerialName("duplicateSequence") data class DuplicateSequence(val name: String) : Command
-    @Serializable @SerialName("switchSequence") data class SwitchSequence(val sequenceId: String) : Command
-    @Serializable @SerialName("renameSequence") data class RenameSequence(val sequenceId: String, val name: String) : Command
-    @Serializable @SerialName("removeSequence") data class RemoveSequence(val sequenceId: String) : Command
 }

@@ -13,4 +13,5 @@ data class LastExit(
     val importance: Int?,
     val description: String,
     val hasTrace: Boolean,
+    val breadcrumbs: Breadcrumbs? = null,
 )

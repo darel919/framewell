@@ -1,8 +1,9 @@
 use framewell_core::edit::{Command, EditError, apply};
-use framewell_core::model::{Clip, Media, MediaKind, Project, Track, TrackKind, Us};
+use framewell_core::model::{Clip, Media, MediaKind, Project, Sequence, Track, TrackKind, Us};
 use std::collections::HashSet;
 
 pub const ANY: &str = "*";
+pub const SEQUENCE: &str = "sequence-main";
 
 pub type Span = (&'static str, i64, i64, i64);
 
@@ -77,13 +78,17 @@ pub fn project(tracks: Vec<Track>) -> Project {
             media("video", MediaKind::Video),
             media("audio", MediaKind::Audio),
         ],
-        tracks,
+        sequences: vec![Sequence {
+            id: SEQUENCE.into(),
+            tracks,
+            ..Sequence::default()
+        }],
         ..Project::default()
     }
 }
 
 fn layout(project: &Project, track_id: &str) -> Vec<(String, i64, i64, i64)> {
-    let track = project
+    let track = project.sequences[0]
         .tracks
         .iter()
         .find(|t| t.id == track_id)
@@ -104,7 +109,7 @@ fn layout(project: &Project, track_id: &str) -> Vec<(String, i64, i64, i64)> {
 
 fn assert_well_formed(project: &Project, name: &str) {
     let mut ids = HashSet::new();
-    for track in &project.tracks {
+    for track in &project.sequences[0].tracks {
         for pair in track.clips.windows(2) {
             assert!(
                 pair[0].start_us <= pair[1].start_us,

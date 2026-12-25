@@ -1,6 +1,7 @@
-use framewell_core::edit::{Command, EditError, History, apply};
+use framewell_core::edit::{Command, EditError, History, Scope, TimelineEdit, apply};
 use framewell_core::model::{
-    Clip, ClipKind, ConformMode, Marker, Media, MediaKind, Project, Rate, Track, TrackKind,
+    Clip, ClipKind, ConformMode, FIRST_SEQUENCE_ID, Marker, Media, MediaKind, Project, Rate,
+    Sequence, Track, TrackKind,
 };
 
 const NTSC_FILM: (u32, u32) = (24_000, 1_001);
@@ -44,35 +45,45 @@ fn clip(id: &str, start_us: i64, duration_us: i64) -> Clip {
 
 fn project(fps: (u32, u32), media: Media, clips: Vec<Clip>) -> Project {
     Project {
-        fps_num: fps.0,
-        fps_den: fps.1,
-        media: vec![media],
-        tracks: vec![Track {
-            id: "v1".into(),
-            kind: TrackKind::Video,
-            clips,
-            ..Track::default()
+        sequences: vec![Sequence {
+            id: FIRST_SEQUENCE_ID.into(),
+            fps_num: fps.0,
+            fps_den: fps.1,
+            tracks: vec![Track {
+                id: "v1".into(),
+                kind: TrackKind::Video,
+                clips,
+                ..Track::default()
+            }],
+            ..Sequence::default()
         }],
+        media: vec![media],
         ..Project::default()
     }
 }
 
 fn clips(project: &Project) -> &[Clip] {
-    &project.tracks[0].clips
+    &project.sequences[0].tracks[0].clips
 }
 
 fn set_rate(fps: (u32, u32)) -> Command {
-    Command::SetSequenceRate {
-        fps_num: fps.0,
-        fps_den: fps.1,
-    }
+    Command::timeline(
+        FIRST_SEQUENCE_ID,
+        TimelineEdit::SetSequenceRate {
+            fps_num: fps.0,
+            fps_den: fps.1,
+        },
+    )
 }
 
 fn interpret(clip_id: &str) -> Command {
-    Command::SetClipConform {
-        clip_id: clip_id.into(),
-        mode: ConformMode::InterpretAtSequenceRate,
-    }
+    Command::timeline(
+        FIRST_SEQUENCE_ID,
+        TimelineEdit::SetClipConform {
+            clip_id: clip_id.into(),
+            mode: ConformMode::InterpretAtSequenceRate,
+        },
+    )
 }
 
 #[test]
@@ -108,14 +119,14 @@ fn rate_change_keeps_adjacent_clips_touching_and_undoable() {
         media(Some((24, 1))),
         vec![clip("a", 0, 1_000_000), clip("b", 1_000_000, 2_500_000)],
     );
-    project.markers.push(Marker {
+    project.sequences[0].markers.push(Marker {
         id: "mk".into(),
         time_us: 500_000,
         ..Marker::default()
     });
     let before = project.clone();
     let mut history = History::new(8);
-    history.record(before.clone());
+    history.record(Scope::Sequence(FIRST_SEQUENCE_ID.into()), before.clone());
 
     apply(&mut project, set_rate(NTSC_VIDEO)).expect("rate change applies");
 
@@ -126,11 +137,16 @@ fn rate_change_keeps_adjacent_clips_touching_and_undoable() {
     assert_eq!(first.end_us(), second.start_us, "no gap or overlap");
     assert_eq!(second.start_us, 1_001_000);
     assert_eq!(second.end_us(), 3_503_500);
-    assert_eq!(project.markers[0].time_us, 500_500);
-    assert_eq!((project.fps_num, project.fps_den), NTSC_VIDEO);
+    assert_eq!(project.sequences[0].markers[0].time_us, 500_500);
+    assert_eq!(
+        (project.sequences[0].fps_num, project.sequences[0].fps_den),
+        NTSC_VIDEO
+    );
 
-    assert!(history.undo(&mut project));
-    assert_eq!(project, before);
+    assert!(undo(&mut history, &mut project));
+    let mut expected = before;
+    expected.sequences[0].revision = project.sequences[0].revision;
+    assert_eq!(project, expected);
 }
 
 #[test]
@@ -162,10 +178,13 @@ fn interpreting_a_25_fps_clip_on_24_fps_sets_speed_and_returns_to_real_time() {
         ConformMode::InterpretAtSequenceRate
     );
 
-    let real_time = Command::SetClipConform {
-        clip_id: "a".into(),
-        mode: ConformMode::RealTime,
-    };
+    let real_time = Command::timeline(
+        FIRST_SEQUENCE_ID,
+        TimelineEdit::SetClipConform {
+            clip_id: "a".into(),
+            mode: ConformMode::RealTime,
+        },
+    );
     apply(&mut project, real_time).expect("real time applies");
     let restored = &clips(&project)[0];
     assert_eq!(restored.speed, 1.0);
@@ -228,14 +247,30 @@ fn leaving_interpret_restores_the_manual_speed() {
     let mut doubled = clip("a", 0, 1_000_000);
     doubled.speed = 2.0;
     let mut project = project((24, 1), media(Some((25, 1))), vec![doubled]);
-    let real_time = Command::SetClipConform {
-        clip_id: "a".into(),
-        mode: ConformMode::RealTime,
-    };
+    let real_time = Command::timeline(
+        FIRST_SEQUENCE_ID,
+        TimelineEdit::SetClipConform {
+            clip_id: "a".into(),
+            mode: ConformMode::RealTime,
+        },
+    );
 
     apply(&mut project, interpret("a")).expect("interpret applies");
     apply(&mut project, real_time).expect("real time applies");
 
     assert_eq!(clips(&project)[0].speed, 2.0);
     assert_eq!(clips(&project)[0].duration_us, 1_000_000);
+}
+
+fn undo(history: &mut History, project: &mut Project) -> bool {
+    match history
+        .prepare_undo(project, FIRST_SEQUENCE_ID)
+        .expect("undo prepares")
+    {
+        Some(step) => {
+            *project = history.commit(step);
+            true
+        }
+        None => false,
+    }
 }

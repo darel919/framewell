@@ -8,5 +8,6 @@ internal class DiagnosticsLayout(filesDir: File) {
     val session = File(root, "session.json")
     val crash = File(root, "crash.json")
     val lastExit = File(root, "last-exit.json")
+    val breadcrumbs = File(root, "breadcrumbs.json")
     val exitTrace = File(root, "exit-trace.txt")
 }

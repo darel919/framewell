@@ -1,23 +1,27 @@
-use framewell_core::edit::{Command, Edge, EditError, TrimMode, apply};
+use framewell_core::edit::{Command, Edge, EditError, TimelineEdit, TrimMode, apply};
 use framewell_core::model::{
-    Clip, ClipKind, Generator, GeneratorPattern, Keyframe, Media, MediaKind, Project, Track,
-    TrackKind,
+    Clip, ClipKind, FIRST_SEQUENCE_ID, Generator, GeneratorPattern, Keyframe, Media, MediaKind,
+    Project, Sequence, Track, TrackKind,
 };
 use serde_json::json;
 use std::collections::BTreeMap;
 
 fn project(track_kind: TrackKind) -> Project {
     Project {
+        sequences: vec![Sequence {
+            id: FIRST_SEQUENCE_ID.into(),
+            tracks: vec![Track {
+                id: "t1".into(),
+                kind: track_kind,
+                ..Track::default()
+            }],
+            ..Sequence::default()
+        }],
         media: vec![Media {
             id: "m1".into(),
             kind: MediaKind::Video,
             duration_us: 10_000_000,
             ..Media::default()
-        }],
-        tracks: vec![Track {
-            id: "t1".into(),
-            kind: track_kind,
-            ..Track::default()
         }],
         ..Project::default()
     }
@@ -36,10 +40,13 @@ fn generator_clip(id: &str) -> Clip {
 fn add(project: &mut Project, clip: Clip) -> Result<(), EditError> {
     apply(
         project,
-        Command::AddClip {
-            track_id: "t1".into(),
-            clip,
-        },
+        Command::timeline(
+            FIRST_SEQUENCE_ID,
+            TimelineEdit::AddClip {
+                track_id: "t1".into(),
+                clip,
+            },
+        ),
     )
 }
 
@@ -108,10 +115,10 @@ fn generator_rules_reject_wrong_track_missing_generator_and_media_references() {
         add(&mut video, media_with_generator),
         Err(EditError::Invalid("only generator clips carry a generator"))
     );
-    assert!(video.tracks[0].clips.is_empty());
+    assert!(video.sequences[0].tracks[0].clips.is_empty());
 
     add(&mut video, generator_clip("g5")).unwrap();
-    assert_eq!(video.tracks[0].clips.len(), 1);
+    assert_eq!(video.sequences[0].tracks[0].clips.len(), 1);
 }
 
 #[test]
@@ -133,11 +140,11 @@ fn generator_clips_duplicate_as_new_clips_with_the_same_pattern() {
     let copy = Clip {
         id: String::new(),
         start_us: 5_000_000,
-        ..video.tracks[0].clips[0].clone()
+        ..video.sequences[0].tracks[0].clips[0].clone()
     };
     add(&mut video, copy).unwrap();
 
-    let clips = &video.tracks[0].clips;
+    let clips = &video.sequences[0].tracks[0].clips;
     assert_eq!(clips.len(), 2);
     assert_ne!(clips[0].id, clips[1].id);
     assert!(clips.iter().all(|c| c.generator == Some(grey_ramp)));
@@ -159,24 +166,30 @@ fn generator_clips_trim_and_split_keeping_pattern_and_splitting_keyframes() {
 
     apply(
         &mut video,
-        Command::Trim {
-            clip_id: "g1".into(),
-            edge: Edge::End,
-            delta_us: -1_000_000,
-            mode: TrimMode::Normal,
-        },
+        Command::timeline(
+            FIRST_SEQUENCE_ID,
+            TimelineEdit::Trim {
+                clip_id: "g1".into(),
+                edge: Edge::End,
+                delta_us: -1_000_000,
+                mode: TrimMode::Normal,
+            },
+        ),
     )
     .unwrap();
     apply(
         &mut video,
-        Command::Split {
-            clip_id: "g1".into(),
-            at_us: 2_000_000,
-        },
+        Command::timeline(
+            FIRST_SEQUENCE_ID,
+            TimelineEdit::Split {
+                clip_id: "g1".into(),
+                at_us: 2_000_000,
+            },
+        ),
     )
     .unwrap();
 
-    let clips = &video.tracks[0].clips;
+    let clips = &video.sequences[0].tracks[0].clips;
     assert_eq!(clips.len(), 2);
     assert_eq!(clips[1].start_us, 2_000_000);
     for clip in clips {

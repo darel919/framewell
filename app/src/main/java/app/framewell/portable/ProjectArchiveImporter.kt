@@ -41,14 +41,15 @@ class ProjectArchiveImporter(private val context: Context, private val library: 
 
     private suspend fun rebase(directory: File, manifest: ArchiveManifest) {
         ProjectSession.open(directory, "").use { session ->
-            val commands = rebaseCommands(
+            val plan = rebasePlan(
                 session.state.value.project,
                 mediaReferences(manifest, directory),
                 lutReferences(manifest, directory),
             )
-            if (commands.isNotEmpty()) {
+            if (!plan.isEmpty) {
                 if (session.state.value.readOnly) throw ArchiveException(ArchiveFailure.projectReadOnly)
-                session.apply(Command.Batch(commands))
+                plan.media.forEach { session.applyProject(it) }
+                plan.timelines.forEach { (sequenceId, commands) -> session.apply(sequenceId, Command.Batch(commands)) }
             }
             enqueueProxies(directory, session.state.value.project.media)
         }

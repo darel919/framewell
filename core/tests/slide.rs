@@ -1,14 +1,17 @@
 mod common;
 
 use common::{Case, Expect, case, clip, linked, locked, project, run, track};
-use framewell_core::edit::{Command, EditError};
+use framewell_core::edit::{Command, EditError, TimelineEdit};
 use framewell_core::model::{Project, TrackKind};
 
 fn slide(clip_id: &str, delta_ms: i64) -> Command {
-    Command::Slide {
-        clip_id: clip_id.into(),
-        delta_us: delta_ms * 1_000,
-    }
+    Command::timeline(
+        common::SEQUENCE,
+        TimelineEdit::Slide {
+            clip_id: clip_id.into(),
+            delta_us: delta_ms * 1_000,
+        },
+    )
 }
 
 fn three_clips(speed: f32) -> Project {
@@ -169,7 +172,7 @@ fn slide_cases() -> Vec<Case> {
         ),
         case(
             "slide on a locked track is refused",
-            project(vec![locked(three_clips(1.0).tracks.remove(0))]),
+            project(vec![locked(three_clips(1.0).sequences[0].tracks.remove(0))]),
             slide("b", 500),
             Expect::Error(EditError::TrackLocked {
                 track_id: "v1".into(),

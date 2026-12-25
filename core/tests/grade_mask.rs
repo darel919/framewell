@@ -1,37 +1,42 @@
-use framewell_core::edit::{Command, EditError, History, apply};
+use framewell_core::edit::{Command, EditError, History, Scope, TimelineEdit, apply};
 use framewell_core::model::{
-    Clip, ClipKind, GradeMask, MaskShape, Media, MediaKind, Project, Track, TrackKind,
+    Clip, ClipKind, FIRST_SEQUENCE_ID, GradeMask, MaskShape, Media, MediaKind, Project, Sequence,
+    Track, TrackKind,
 };
 use serde_json::{Value, json};
 
 fn project() -> Project {
     Project {
+        sequences: vec![Sequence {
+            id: FIRST_SEQUENCE_ID.into(),
+            tracks: vec![Track {
+                id: "v1".into(),
+                kind: TrackKind::Video,
+                clips: vec![Clip {
+                    id: "c1".into(),
+                    kind: ClipKind::Media,
+                    media_id: Some("m1".into()),
+                    duration_us: 4_000_000,
+                    ..Clip::default()
+                }],
+                ..Track::default()
+            }],
+            ..Sequence::default()
+        }],
         media: vec![Media {
             id: "m1".into(),
             kind: MediaKind::Video,
             duration_us: 10_000_000,
             ..Media::default()
         }],
-        tracks: vec![Track {
-            id: "v1".into(),
-            kind: TrackKind::Video,
-            clips: vec![Clip {
-                id: "c1".into(),
-                kind: ClipKind::Media,
-                media_id: Some("m1".into()),
-                duration_us: 4_000_000,
-                ..Clip::default()
-            }],
-            ..Track::default()
-        }],
         ..Project::default()
     }
 }
 
 fn update_with(project: &Project, mask: GradeMask) -> Command {
-    let mut clip = project.tracks[0].clips[0].clone();
+    let mut clip = project.sequences[0].tracks[0].clips[0].clone();
     clip.mask = Some(mask);
-    Command::UpdateClip { clip }
+    Command::timeline(FIRST_SEQUENCE_ID, TimelineEdit::UpdateClip { clip })
 }
 
 fn wire(clip: &Clip) -> Value {
@@ -128,16 +133,22 @@ fn setting_a_mask_through_update_clip_is_undoable() {
     let mut project = project();
     let before = project.clone();
     let mut history = History::new(4);
-    history.record(before.clone());
     let mask = GradeMask {
         shape: MaskShape::Ellipse,
         ..GradeMask::default()
     };
 
     let command = update_with(&project, mask);
+    history.record(Scope::Sequence(FIRST_SEQUENCE_ID.into()), before.clone());
     apply(&mut project, command).expect("mask applies");
-    assert_eq!(project.tracks[0].clips[0].mask, Some(mask));
+    assert_eq!(project.sequences[0].tracks[0].clips[0].mask, Some(mask));
 
-    assert!(history.undo(&mut project));
-    assert_eq!(project, before);
+    let step = history
+        .prepare_undo(&project, FIRST_SEQUENCE_ID)
+        .expect("undo prepares")
+        .expect("a step to undo");
+    project = history.commit(step);
+    let mut expected = before;
+    expected.sequences[0].revision = project.sequences[0].revision;
+    assert_eq!(project, expected);
 }

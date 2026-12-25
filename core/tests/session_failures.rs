@@ -5,10 +5,9 @@ use framewell_core::jni_api::session::Session;
 use serde_json::json;
 
 const STATE: &str = r#"{"type":"state"}"#;
-const UNDO: &str = r#"{"type":"undo"}"#;
-const ADD_AUDIO_TRACK: &str =
-    r#"{"type":"command","command":{"op":"addTrack","kind":"audio","name":"A2"}}"#;
-const BATCH_WITH_MISSING_CLIP: &str = r#"{"type":"command","command":{"op":"batch","commands":[{"op":"addTrack","kind":"audio","name":"A2"},{"op":"removeClip","clipId":"missing","ripple":false}]}}"#;
+const UNDO: &str = r#"{"type":"undo","sequenceId":"sequence-main"}"#;
+const ADD_AUDIO_TRACK: &str = r#"{"type":"command","command":{"scope":"timeline","sequenceId":"sequence-main","op":"addTrack","kind":"audio","name":"A2"}}"#;
+const BATCH_WITH_MISSING_CLIP: &str = r#"{"type":"command","command":{"scope":"timeline","sequenceId":"sequence-main","op":"batch","commands":[{"op":"addTrack","kind":"audio","name":"A2"},{"op":"removeClip","clipId":"missing","ripple":false}]}}"#;
 
 fn scratch(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("framewell-session-{}-{name}", std::process::id()));

@@ -11,7 +11,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.framewell.R
+import app.framewell.diagnostics.Breadcrumbs
 import app.framewell.diagnostics.ExitCause
+import app.framewell.diagnostics.ExportPhase
 import app.framewell.diagnostics.LastExit
 
 @Composable
@@ -42,7 +44,27 @@ private fun ExitDetails(lastExit: LastExit) {
         if (lastExit.description.isNotBlank()) {
             Text(lastExit.description, style = MaterialTheme.typography.bodySmall, maxLines = 3)
         }
+        lastExit.breadcrumbs?.let { BreadcrumbDetails(it) }
     }
+}
+
+@Composable
+private fun BreadcrumbDetails(crumbs: Breadcrumbs) {
+    val style = MaterialTheme.typography.bodySmall
+    Text(stringResource(R.string.diagnostics_last_build, crumbs.buildId), style = style)
+    if (crumbs.projectId != null) {
+        Text(stringResource(R.string.diagnostics_last_revision, crumbs.revision), style = style)
+    }
+    exportPhaseLabel(crumbs.exportPhase)?.let { Text(stringResource(it), style = style) }
+}
+
+@StringRes
+private fun exportPhaseLabel(phase: ExportPhase): Int? = when (phase) {
+    ExportPhase.RUNNING -> R.string.diagnostics_export_running
+    ExportPhase.PAUSED -> R.string.diagnostics_export_paused
+    ExportPhase.BLOCKED -> R.string.diagnostics_export_blocked
+    ExportPhase.FAILED -> R.string.diagnostics_export_last_failed
+    ExportPhase.IDLE, ExportPhase.DONE -> null
 }
 
 @StringRes

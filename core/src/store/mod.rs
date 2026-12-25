@@ -63,10 +63,7 @@ impl ProjectStore {
 
     pub fn open(dir: &Path) -> Result<(Self, Project, OpenReport), StoreError> {
         match envelope::load(&project_path(dir)) {
-            Ok(envelope) => {
-                keep_older_original(dir, &envelope)?;
-                Ok(Self::opened(dir, envelope, false))
-            }
+            Ok(envelope) => Self::from_envelope(dir, envelope, false),
             Err(damage) if damage.is_missing_or_corrupt() => restore(dir, damage),
             Err(error) => Err(error),
         }
@@ -93,17 +90,25 @@ impl ProjectStore {
         }
     }
 
-    fn opened(
+    fn from_envelope(
         dir: &Path,
         envelope: Envelope,
         restored_from_backup: bool,
-    ) -> (Self, Project, OpenReport) {
+    ) -> Result<(Self, Project, OpenReport), StoreError> {
         let read_only = envelope.format_version > FORMAT_VERSION;
+        let migrating = envelope.format_version < FORMAT_VERSION;
+        if migrating {
+            keep_older_original(dir, &envelope)?;
+        }
+        let mut store = Self::at(dir, read_only);
+        if migrating {
+            store.save(&envelope.project)?;
+        }
         let report = OpenReport {
             restored_from_backup,
             read_only,
         };
-        (Self::at(dir, read_only), envelope.project, report)
+        Ok((store, envelope.project, report))
     }
 }
 
@@ -137,7 +142,7 @@ fn restore(
     };
     file::rename_if_present(&project_path(dir), &dir.join(CORRUPT_FILE))?;
     file::write_atomic(&project_path(dir), &backup.bytes)?;
-    Ok(ProjectStore::opened(dir, backup, true))
+    ProjectStore::from_envelope(dir, backup, true)
 }
 
 fn keep_older_original(dir: &Path, envelope: &Envelope) -> Result<(), StoreError> {

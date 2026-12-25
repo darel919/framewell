@@ -2,7 +2,7 @@ use super::EditError;
 use super::clip;
 use super::command::ClipPlacement;
 use super::rules::position_of;
-use crate::model::{Project, Us};
+use crate::model::{Project, Sequence, Us};
 
 pub fn ensure_edit_point(at_us: Us) -> Result<(), EditError> {
     if at_us < 0 {
@@ -12,7 +12,7 @@ pub fn ensure_edit_point(at_us: Us) -> Result<(), EditError> {
 }
 
 pub fn plan(
-    project: &Project,
+    sequence: &Sequence,
     placements: &[ClipPlacement],
 ) -> Result<(Vec<usize>, Us), EditError> {
     let Some(first) = placements.first() else {
@@ -27,7 +27,7 @@ pub fn plan(
     }
     let mut tracks = Vec::with_capacity(placements.len());
     for placement in placements {
-        let index = position_of(&project.tracks, "track", &placement.track_id, |t| {
+        let index = position_of(&sequence.tracks, "track", &placement.track_id, |t| {
             t.id.as_str()
         })?;
         if tracks.contains(&index) {
@@ -40,28 +40,30 @@ pub fn plan(
 
 pub fn place(
     project: &mut Project,
+    sequence: &mut Sequence,
     at_us: Us,
     placements: Vec<ClipPlacement>,
 ) -> Result<(), EditError> {
     for ClipPlacement { track_id, mut clip } in placements {
         clip.start_us = at_us;
-        clip::add(project, &track_id, clip)?;
+        clip::add(project, sequence, &track_id, clip)?;
     }
     Ok(())
 }
 
 pub fn split_straddler(
     project: &mut Project,
+    sequence: &mut Sequence,
     track_index: usize,
     at_us: Us,
 ) -> Result<(), EditError> {
-    let straddler = project.tracks[track_index]
+    let straddler = sequence.tracks[track_index]
         .clips
         .iter()
         .find(|c| c.start_us < at_us && at_us < c.end_us())
         .map(|c| c.id.clone());
     match straddler {
-        Some(clip_id) => clip::split(project, &clip_id, at_us),
+        Some(clip_id) => clip::split(project, sequence, &clip_id, at_us),
         None => Ok(()),
     }
 }

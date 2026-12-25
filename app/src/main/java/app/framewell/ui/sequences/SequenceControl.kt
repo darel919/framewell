@@ -18,7 +18,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.framewell.editor.EditorState
 import app.framewell.editor.EditorViewModel
-import app.framewell.engine.Command
+import app.framewell.engine.ProjectCommand
 
 private val MaxChipWidth = 200.dp
 
@@ -38,7 +38,7 @@ fun SequenceControl(state: EditorState, editor: EditorViewModel, modifier: Modif
             expanded = menuOpen,
             entries = sequenceEntries(state.view),
             onDismiss = { menuOpen = false },
-            onSwitch = { id -> if (id != state.view.sequenceId) editor.apply(Command.SwitchSequence(id)) },
+            onSwitch = { id -> if (id != state.view.sequenceId) editor.applyProject(ProjectCommand.SwitchSequence(id)) },
             onAction = { action = it },
         )
     }

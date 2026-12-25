@@ -6,4 +6,5 @@ object DiagnosticsPolicy {
     const val MAX_LOG_BYTES = 20L * 1024 * 1024
     const val SEGMENT_BYTES = MAX_LOG_BYTES / 2
     const val MAX_MESSAGE_CHARS = 4_000
+    const val MAX_CRASH_MESSAGE_CHARS = 512
 }

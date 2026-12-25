@@ -23,13 +23,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.framewell.R
-import app.framewell.engine.Command
+import app.framewell.engine.ProjectCommand
 import app.framewell.ui.controls.ChoiceChips
 
 private val SizeOptions: List<FrameSize?> = FrameSize.entries + null
 
 @Composable
-fun CreateSequenceDialog(defaultName: String, onConfirm: (Command) -> Unit, onDismiss: () -> Unit) {
+fun CreateSequenceDialog(defaultName: String, onConfirm: (ProjectCommand) -> Unit, onDismiss: () -> Unit) {
     var name by rememberSaveable { mutableStateOf(defaultName) }
     var size by rememberSaveable { mutableStateOf<FrameSize?>(FrameSize.Landscape) }
     var rate by rememberSaveable { mutableStateOf(FrameRate.Fps30) }
@@ -126,10 +126,10 @@ private fun addSequenceCommand(
     rate: FrameRate,
     width: String,
     height: String,
-): Command.AddSequence? {
+): ProjectCommand.AddSequence? {
     val trimmed = name.trim()
     val w = size?.width ?: parseSide(width)
     val h = size?.height ?: parseSide(height)
     if (trimmed.isEmpty() || w == null || h == null) return null
-    return Command.AddSequence(trimmed, rate.num, rate.den, w, h)
+    return ProjectCommand.AddSequence(trimmed, rate.num, rate.den, w, h)
 }

@@ -2,7 +2,7 @@ package app.framewell.model
 
 import kotlinx.serialization.Serializable
 
-const val FORMAT_VERSION = 2
+const val FORMAT_VERSION = 3
 const val FIRST_SEQUENCE_ID = "sequence-main"
 
 @Serializable
@@ -31,19 +31,21 @@ data class Project(
     val formatVersion: Int = FORMAT_VERSION,
     val id: String = "",
     val name: String = "Untitled",
-    val fpsNum: Int = 30,
-    val fpsDen: Int = 1,
-    val width: Int = 1920,
-    val height: Int = 1080,
     val media: List<Media> = emptyList(),
     val bins: List<Bin> = emptyList(),
-    val tracks: List<Track> = emptyList(),
-    val markers: List<Marker> = emptyList(),
-    val sequenceId: String = FIRST_SEQUENCE_ID,
-    val sequenceName: String = "Sequence 1",
-    val sequences: List<Sequence> = emptyList(),
+    val activeSequenceId: String = FIRST_SEQUENCE_ID,
+    val sequences: List<Sequence> = listOf(Sequence()),
     val nextId: Long = 1,
 ) {
+    val activeSequence: Sequence get() = sequences.first { it.id == activeSequenceId }
+    val sequenceId: String get() = activeSequence.id
+    val sequenceName: String get() = activeSequence.name
+    val fpsNum: Int get() = activeSequence.fpsNum
+    val fpsDen: Int get() = activeSequence.fpsDen
+    val width: Int get() = activeSequence.width
+    val height: Int get() = activeSequence.height
+    val tracks: List<Track> get() = activeSequence.tracks
+    val markers: List<Marker> get() = activeSequence.markers
     val durationUs: Long get() = tracks.maxOfOrNull { track -> track.clips.maxOfOrNull { it.endUs } ?: 0L } ?: 0L
     val frameRate: Float get() = fpsNum.toFloat() / fpsDen.coerceAtLeast(1)
     val rate: Rate get() = Rate(fpsNum, fpsDen)
@@ -51,34 +53,24 @@ data class Project(
     fun clipById(id: String?): Clip? = tracks.firstNotNullOfOrNull { track -> track.clips.firstOrNull { it.id == id } }
     fun trackOfClip(clipId: String): Track? = tracks.firstOrNull { track -> track.clips.any { it.id == clipId } }
 
-    fun showing(id: String): Project? {
-        if (id == sequenceId) return this
-        val sequence = sequences.firstOrNull { it.id == id } ?: return null
-        val active = Sequence(sequenceId, sequenceName, fpsNum, fpsDen, width, height, tracks, markers)
-        return copy(
-            sequences = sequences.filterNot { it.id == id } + active,
-            fpsNum = sequence.fpsNum,
-            fpsDen = sequence.fpsDen,
-            width = sequence.width,
-            height = sequence.height,
-            tracks = sequence.tracks,
-            markers = sequence.markers,
-            sequenceId = sequence.id,
-            sequenceName = sequence.name,
-        )
+    fun showing(id: String): Project? = when {
+        id == activeSequenceId -> this
+        sequences.any { it.id == id } -> copy(activeSequenceId = id)
+        else -> null
     }
 }
 
 @Serializable
 data class Sequence(
-    val id: String = "",
-    val name: String = "",
+    val id: String = FIRST_SEQUENCE_ID,
+    val name: String = "Sequence 1",
     val fpsNum: Int = 30,
     val fpsDen: Int = 1,
     val width: Int = 1920,
     val height: Int = 1080,
     val tracks: List<Track> = emptyList(),
     val markers: List<Marker> = emptyList(),
+    val revision: Long = 0,
 )
 
 @Serializable

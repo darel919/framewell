@@ -4,7 +4,7 @@ import app.framewell.engine.ClipMove
 import app.framewell.engine.Command
 import app.framewell.model.Clip
 import app.framewell.model.Marker
-import app.framewell.model.Project
+import app.framewell.model.timelineProject
 import app.framewell.model.Track
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -24,7 +24,7 @@ class RippleDeleteTest {
 
     @Test
     fun laterLinkedClipsOnOtherTracksFollowTheRipple() {
-        val commands = rippleDeleteCommands(Project(tracks = listOf(video, audio)), listOf("v1"))
+        val commands = rippleDeleteCommands(timelineProject(listOf(video, audio)), listOf("v1"))
 
         assertEquals(
             listOf(Command.RemoveClip("v1", ripple = true), Command.MoveClips(listOf(ClipMove("a2", "a", 0L)))),
@@ -48,7 +48,7 @@ class RippleDeleteTest {
             Marker(id = "far", timeUs = 6_000_000L),
         )
 
-        val commands = rippleDeleteCommands(Project(tracks = listOf(head, headAudio), markers = markers), listOf("v1", "a1"))
+        val commands = rippleDeleteCommands(timelineProject(listOf(head, headAudio), markers), listOf("v1", "a1"))
 
         assertEquals(
             listOf(
@@ -79,7 +79,7 @@ class RippleDeleteTest {
             ),
         )
 
-        val commands = rippleDeleteCommands(Project(tracks = listOf(pictures, sound)), listOf("v1", "a0"))
+        val commands = rippleDeleteCommands(timelineProject(listOf(pictures, sound)), listOf("v1", "a0"))
 
         assertEquals(Command.MoveClips(listOf(ClipMove("a2", "a", 0L))), commands.last())
     }

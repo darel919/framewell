@@ -10,5 +10,10 @@
     <string name="check_off_grid">Export check failed: the frame at %1$.2f s is %2$.1f ms off its slot. Half a frame is %3$.1f ms.</string>
     <string name="check_duration">Export check failed: the video is %1$.2f s long, but the timeline is %2$.2f s.</string>
     <string name="check_audio_missing">Export check failed: the audio track is missing.</string>
-    <string name="check_av_mismatch">Export check failed: audio and video differ by %1$.0f ms. The limit is %2$.0f ms.</string>
+    <string name="check_raster">Export check failed: the video is %1$dx%2$d, expected %3$dx%4$d.</string>
+    <string name="check_audio_channels">Export check failed: the audio has %1$d channels, expected %2$d.</string>
+    <string name="check_audio_start">Export check failed: the audio starts %1$+.0f ms from the video. The limit is %2$.0f ms.</string>
+    <string name="check_audio_end">Export check failed: the audio ends %1$+.0f ms from the video. The limit is %2$.0f ms.</string>
+    <string name="check_audio_gap">Export check failed: the audio has a %1$.0f ms gap at %2$.2f s.</string>
+    <string name="check_audio_order">Export check failed: audio timestamps repeat or go backwards at %1$.3f s.</string>
 </resources>

@@ -1,5 +1,5 @@
-use framewell_core::edit::{Command, EditError, apply};
-use framewell_core::model::{Marker, Project};
+use framewell_core::edit::{Command, EditError, TimelineEdit, apply};
+use framewell_core::model::{FIRST_SEQUENCE_ID, Marker, Project, Sequence};
 
 fn marker(id: &str, color_argb: u32) -> Marker {
     Marker {
@@ -13,20 +13,27 @@ fn marker(id: &str, color_argb: u32) -> Marker {
 #[test]
 fn recoloring_a_marker_keeps_its_slot_and_other_fields() {
     let mut project = Project {
-        markers: vec![marker("m1", 0xFF3B82F6), marker("m2", 0xFF22C55E)],
+        sequences: vec![Sequence {
+            id: FIRST_SEQUENCE_ID.into(),
+            markers: vec![marker("m1", 0xFF3B82F6), marker("m2", 0xFF22C55E)],
+            ..Sequence::default()
+        }],
         ..Project::default()
     };
 
     apply(
         &mut project,
-        Command::UpdateMarker {
-            marker: marker("m1", 0xFFEF4444),
-        },
+        Command::timeline(
+            FIRST_SEQUENCE_ID,
+            TimelineEdit::UpdateMarker {
+                marker: marker("m1", 0xFFEF4444),
+            },
+        ),
     )
     .unwrap();
 
     assert_eq!(
-        project.markers,
+        project.sequences[0].markers,
         vec![marker("m1", 0xFFEF4444), marker("m2", 0xFF22C55E)]
     );
 }
@@ -34,21 +41,28 @@ fn recoloring_a_marker_keeps_its_slot_and_other_fields() {
 #[test]
 fn recoloring_an_unknown_marker_is_rejected_and_leaves_markers_unchanged() {
     let mut project = Project {
-        markers: vec![marker("m1", 0xFF3B82F6)],
+        sequences: vec![Sequence {
+            id: FIRST_SEQUENCE_ID.into(),
+            markers: vec![marker("m1", 0xFF3B82F6)],
+            ..Sequence::default()
+        }],
         ..Project::default()
     };
 
     assert_eq!(
         apply(
             &mut project,
-            Command::UpdateMarker {
-                marker: marker("missing", 0xFFEF4444),
-            },
+            Command::timeline(
+                FIRST_SEQUENCE_ID,
+                TimelineEdit::UpdateMarker {
+                    marker: marker("missing", 0xFFEF4444),
+                }
+            ),
         ),
         Err(EditError::NotFound {
             entity: "marker",
             id: "missing".into()
         })
     );
-    assert_eq!(project.markers, vec![marker("m1", 0xFF3B82F6)]);
+    assert_eq!(project.sequences[0].markers, vec![marker("m1", 0xFF3B82F6)]);
 }

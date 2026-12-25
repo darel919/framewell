@@ -2,9 +2,13 @@ package app.framewell
 
 import android.app.Application
 import app.framewell.diagnostics.Diagnostics
+import app.framewell.diagnostics.ExportPhase
+import app.framewell.export.ExportService
+import app.framewell.export.ExportState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
 
 class FramewellApp : Application() {
     private val foregroundState = MutableStateFlow(false)
@@ -13,6 +17,15 @@ class FramewellApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        diagnostics.start()
+        diagnostics.start(ExportService.state.map { it.phase() })
     }
+}
+
+private fun ExportState.phase(): ExportPhase = when (this) {
+    ExportState.Idle -> ExportPhase.IDLE
+    is ExportState.Running -> ExportPhase.RUNNING
+    is ExportState.Paused -> ExportPhase.PAUSED
+    is ExportState.Blocked -> ExportPhase.BLOCKED
+    is ExportState.Failed -> ExportPhase.FAILED
+    is ExportState.Done -> ExportPhase.DONE
 }

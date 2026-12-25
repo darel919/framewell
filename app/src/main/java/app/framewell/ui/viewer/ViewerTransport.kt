@@ -36,6 +36,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.framewell.R
 import app.framewell.ui.controls.OverflowMenu
 import app.framewell.ui.controls.ToolbarItem
+import app.framewell.ui.viewer.guides.GuideMenu
+import app.framewell.ui.viewer.guides.GuideSettings
+import app.framewell.ui.viewer.guides.guideItems
 
 private val FullTransportWidth = 720.dp
 
@@ -43,6 +46,7 @@ private val FullTransportWidth = 720.dp
 fun ViewerTransport(preview: PreviewViewModel, timecode: String, onTheatre: () -> Unit, modifier: Modifier = Modifier) {
     val playing by preview.playing.collectAsStateWithLifecycle()
     val settings by preview.settings.collectAsStateWithLifecycle()
+    val guides by preview.guides.collectAsStateWithLifecycle()
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val full = maxWidth >= FullTransportWidth
         Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -60,13 +64,17 @@ fun ViewerTransport(preview: PreviewViewModel, timecode: String, onTheatre: () -
                 modifier = Modifier.padding(horizontal = 8.dp),
             )
             Spacer(Modifier.weight(1f))
-            if (full) FullControls(preview, settings, onTheatre) else OverflowMenu(compactItems(preview, settings, onTheatre))
+            if (full) {
+                FullControls(preview, settings, guides, onTheatre)
+            } else {
+                OverflowMenu(compactItems(preview, settings, guides, onTheatre))
+            }
         }
     }
 }
 
 @Composable
-private fun FullControls(preview: PreviewViewModel, settings: PreviewSettings, onTheatre: () -> Unit) {
+private fun FullControls(preview: PreviewViewModel, settings: PreviewSettings, guides: GuideSettings, onTheatre: () -> Unit) {
     VolumeControl(volume = settings.volume, onChange = preview::setVolume)
     TipIconButton(
         icon = Icons.Filled.Hearing,
@@ -80,10 +88,16 @@ private fun FullControls(preview: PreviewViewModel, settings: PreviewSettings, o
         onClick = onTheatre,
     )
     ScaleMenu(scale = settings.scale, onSelect = preview::setScale)
+    GuideMenu(guideItems(guides, preview::setGuides))
 }
 
 @Composable
-private fun compactItems(preview: PreviewViewModel, settings: PreviewSettings, onTheatre: () -> Unit): List<ToolbarItem> {
+private fun compactItems(
+    preview: PreviewViewModel,
+    settings: PreviewSettings,
+    guides: GuideSettings,
+    onTheatre: () -> Unit,
+): List<ToolbarItem> {
     val controls = listOf(
         ToolbarItem(
             Icons.Filled.VolumeUp,
@@ -102,7 +116,7 @@ private fun compactItems(preview: PreviewViewModel, settings: PreviewSettings, o
             selected = option == settings.scale,
         )
     }
-    return controls + scales
+    return controls + scales + guideItems(guides, preview::setGuides)
 }
 
 @Composable

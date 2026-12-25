@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.framewell.R
 import app.framewell.editor.EditorViewModel
+import app.framewell.ui.viewer.guides.GuideOverlay
 import app.framewell.ui.viewer.overlay.TitleOverlay
 
 private val PictureBorderWidth = 1.dp
@@ -44,6 +45,7 @@ fun ViewerPanel(
     val dropping by preview.droppingFrames.collectAsStateWithLifecycle()
     val simplified by preview.simplified.collectAsStateWithLifecycle()
     val player by preview.activePlayer.collectAsStateWithLifecycle()
+    val guides by preview.guides.collectAsStateWithLifecycle()
     LaunchedEffect(editor) { preview.bind(editor) }
     val project = state.view
     val pictureRatio = pictureAspectRatio(project.width, project.height)
@@ -54,6 +56,7 @@ fun ViewerPanel(
                 modifier = Modifier.align(Alignment.Center).aspectRatio(pictureRatio),
             )
             PictureFrame(Modifier.align(Alignment.Center).aspectRatio(pictureRatio))
+            GuideOverlay(guides, project.width, project.height)
             TitleOverlay(editor = editor, preview = preview, modifier = Modifier.fillMaxSize())
             if (simplified) SimplifiedNotice(Modifier.align(Alignment.TopStart).padding(8.dp))
             if (dropping) DroppingFramesDot(Modifier.align(Alignment.TopEnd).padding(12.dp))

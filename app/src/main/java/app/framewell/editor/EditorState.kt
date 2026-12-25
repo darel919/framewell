@@ -16,6 +16,7 @@ data class EditorState(
     val busy: Boolean = false,
     val projects: List<ProjectSummary> = emptyList(),
     val sourceMatch: SourceMatch? = null,
+    val recoverableDirectory: File? = null,
 ) {
     val isOpen: Boolean get() = directory != null
     val selectedClip: Clip? get() = view.clipById(selectedClipId)

@@ -1,12 +1,11 @@
 use serde_json::{Value, json};
 
-use crate::model::{Project, TrackKind};
+use crate::model::{Project, Rate, Sequence, TrackKind};
 
 use super::timeline::{ClipView, Timeline, TrackView};
-use crate::model::Rate;
 
-pub fn to_otio(project: &Project) -> String {
-    let timeline = Timeline::new(project);
+pub fn to_otio(project: &Project, sequence: &Sequence) -> String {
+    let timeline = Timeline::new(project, sequence);
     let tracks: Vec<Value> = timeline
         .tracks
         .iter()

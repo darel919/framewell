@@ -1,25 +1,33 @@
 use super::EditError;
-use super::rules::{ensure_unlocked, fit_fades, validate_clip};
-use crate::model::{Clip, Keyframe, Project, Rate, Us};
+use super::rules::{ensure_frame_format, ensure_unlocked, fit_fades, validate_clip};
+use crate::model::{Clip, Keyframe, Project, Rate, Sequence, Us};
 use std::collections::BTreeMap;
 
 pub fn set_sequence_rate(
-    project: &mut Project,
+    project: &Project,
+    sequence: &mut Sequence,
     fps_num: u32,
     fps_den: u32,
 ) -> Result<(), EditError> {
     let target =
         Rate::new(fps_num, fps_den).ok_or(EditError::Invalid("frame rate must be positive"))?;
-    if !Rate::of(project).same_as(target) {
-        requantize(project, target)?;
+    if !Rate::of(sequence).same_as(target) {
+        requantize(project, sequence, target)?;
     }
-    project.fps_num = fps_num;
-    project.fps_den = fps_den;
+    sequence.fps_num = fps_num;
+    sequence.fps_den = fps_den;
     Ok(())
 }
 
-fn requantize(project: &mut Project, target: Rate) -> Result<(), EditError> {
-    for track in &mut project.tracks {
+pub fn set_raster(sequence: &mut Sequence, width: u32, height: u32) -> Result<(), EditError> {
+    ensure_frame_format(sequence.fps_num, sequence.fps_den, width, height)?;
+    sequence.width = width;
+    sequence.height = height;
+    Ok(())
+}
+
+fn requantize(project: &Project, sequence: &mut Sequence, target: Rate) -> Result<(), EditError> {
+    for track in &mut sequence.tracks {
         if track.clips.is_empty() {
             continue;
         }
@@ -28,10 +36,10 @@ fn requantize(project: &mut Project, target: Rate) -> Result<(), EditError> {
             snap_clip(clip, target)?;
         }
     }
-    for marker in &mut project.markers {
+    for marker in &mut sequence.markers {
         marker.time_us = target.snap(marker.time_us);
     }
-    ensure_clips_fit(project)
+    ensure_clips_fit(project, sequence)
 }
 
 fn snap_clip(clip: &mut Clip, target: Rate) -> Result<(), EditError> {
@@ -65,8 +73,8 @@ fn scale_round(value: Us, from: Us, to: Us) -> Us {
     i64::try_from(numerator.div_euclid(denominator)).unwrap_or(i64::MAX)
 }
 
-fn ensure_clips_fit(project: &Project) -> Result<(), EditError> {
-    project.tracks.iter().try_for_each(|track| {
+fn ensure_clips_fit(project: &Project, sequence: &Sequence) -> Result<(), EditError> {
+    sequence.tracks.iter().try_for_each(|track| {
         track
             .clips
             .iter()

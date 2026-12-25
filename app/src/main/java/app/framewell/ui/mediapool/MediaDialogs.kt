@@ -13,7 +13,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import app.framewell.R
 import app.framewell.editor.EditorViewModel
-import app.framewell.engine.Command
+import app.framewell.engine.ProjectCommand
 import app.framewell.model.Bin
 import app.framewell.model.Media
 import app.framewell.ui.feedback.ConfirmDialog
@@ -31,7 +31,7 @@ fun MediaPoolDialogs(editor: EditorViewModel, dialogs: MediaDialogs) {
         KeywordsDialog(
             media = media,
             onSave = { keywords ->
-                editor.apply(Command.UpdateMedia(media.copy(keywords = keywords)))
+                editor.applyProject(ProjectCommand.UpdateMedia(media.copy(keywords = keywords)))
                 dialogs.keywordsFor = null
             },
             onDismiss = { dialogs.keywordsFor = null },
@@ -43,7 +43,7 @@ fun MediaPoolDialogs(editor: EditorViewModel, dialogs: MediaDialogs) {
             text = stringResource(R.string.media_remove_detail, media.name),
             confirmLabel = stringResource(R.string.action_remove),
             onConfirm = {
-                editor.apply(Command.RemoveMedia(media.id))
+                editor.applyProject(ProjectCommand.RemoveMedia(media.id))
                 dialogs.removing = null
             },
             onDismiss = { dialogs.removing = null },
@@ -53,7 +53,7 @@ fun MediaPoolDialogs(editor: EditorViewModel, dialogs: MediaDialogs) {
         NewBinDialog(
             smart = smart,
             onConfirm = { name, query ->
-                editor.apply(Command.AddBin(Bin(name = name, smartQuery = query)))
+                editor.applyProject(ProjectCommand.AddBin(Bin(name = name, smartQuery = query)))
                 dialogs.newBinSmart = null
             },
             onDismiss = { dialogs.newBinSmart = null },
@@ -63,7 +63,7 @@ fun MediaPoolDialogs(editor: EditorViewModel, dialogs: MediaDialogs) {
         RenameBinDialog(
             bin = bin,
             onConfirm = { name ->
-                editor.apply(Command.UpdateBin(bin.copy(name = name)))
+                editor.applyProject(ProjectCommand.UpdateBin(bin.copy(name = name)))
                 dialogs.renamingBin = null
             },
             onDismiss = { dialogs.renamingBin = null },

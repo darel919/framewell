@@ -22,4 +22,12 @@
     <string name="diagnostics_cleared">Logs cleared.</string>
     <string name="diagnostics_clear_failed">Logs could not be cleared</string>
     <string name="diagnostics_load_failed">The previous session could not be read</string>
+    <string name="diagnostics_last_build">Build %1$s.</string>
+    <string name="diagnostics_last_revision">Project changes saved before the stop: %1$d.</string>
+    <string name="diagnostics_export_running">An export was running when the session ended.</string>
+    <string name="diagnostics_export_paused">An export was paused when the session ended.</string>
+    <string name="diagnostics_export_blocked">An export was waiting for missing media when the session ended.</string>
+    <string name="diagnostics_export_last_failed">The last export had failed when the session ended.</string>
+    <string name="diagnostics_reopen_detail">Framewell did not reopen the last project automatically because the previous session crashed or stopped responding.</string>
+    <string name="diagnostics_reopen_project">Reopen last project</string>
 </resources>

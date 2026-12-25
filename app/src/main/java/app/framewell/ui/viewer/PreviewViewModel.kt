@@ -15,6 +15,8 @@ import app.framewell.model.Project
 import app.framewell.playback.PreviewController
 import app.framewell.render.RenderOptions
 import app.framewell.ui.feedback.reportFailure
+import app.framewell.ui.viewer.guides.GuidePreferences
+import app.framewell.ui.viewer.guides.GuideSettings
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,6 +33,8 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     private val sampler = PressureSampler(application)
     private val benchmark = DeviceBenchmark(application)
     private val mutableSettings = MutableStateFlow(PreviewSettings())
+    private val guidePreferences = GuidePreferences(application)
+    private val mutableGuides = MutableStateFlow(guidePreferences.settings)
     private val deviceProfile = MutableStateFlow<DeviceProfile?>(null)
     private val playheads = SequencePlayheads()
     private var boundEditor: EditorViewModel? = null
@@ -43,6 +47,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     val droppingFrames: StateFlow<Boolean> = controller.droppingFrames
     val simplified: StateFlow<Boolean> = controller.simplified
     val settings: StateFlow<PreviewSettings> = mutableSettings.asStateFlow()
+    val guides: StateFlow<GuideSettings> = mutableGuides.asStateFlow()
 
     init {
         sampler.start(viewModelScope)
@@ -92,6 +97,11 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     fun toggleDim() = mutableSettings.update { it.copy(dimmed = !it.dimmed) }
 
     fun setEffectsDisabled(disabled: Boolean) = mutableSettings.update { it.copy(effectsDisabled = disabled) }
+
+    fun setGuides(guides: GuideSettings) {
+        guidePreferences.settings = guides
+        mutableGuides.value = guides
+    }
 
     private fun reportPlaybackFailure(error: Throwable) {
         boundEditor?.let { editor ->

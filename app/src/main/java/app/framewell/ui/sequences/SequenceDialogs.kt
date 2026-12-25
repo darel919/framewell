@@ -6,12 +6,17 @@ import app.framewell.R
 import app.framewell.editor.EditorState
 import app.framewell.editor.EditorViewModel
 import app.framewell.engine.Command
+import app.framewell.engine.ProjectCommand
 import app.framewell.ui.feedback.ConfirmDialog
 
 @Composable
 fun SequenceDialogs(action: SequenceAction?, state: EditorState, editor: EditorViewModel, onDone: () -> Unit) {
     val view = state.view
-    val commit: (Command) -> Unit = { command ->
+    val commit: (ProjectCommand) -> Unit = { command ->
+        editor.applyProject(command)
+        onDone()
+    }
+    val changeRate: (Command) -> Unit = { command ->
         editor.apply(command)
         onDone()
     }
@@ -26,7 +31,7 @@ fun SequenceDialogs(action: SequenceAction?, state: EditorState, editor: EditorV
             title = R.string.sequence_duplicate_title,
             initialName = stringResource(R.string.sequence_copy_name, view.sequenceName),
             confirmLabel = R.string.action_create,
-            onConfirm = { commit(Command.DuplicateSequence(it)) },
+            onConfirm = { commit(ProjectCommand.DuplicateSequence(view.sequenceId, it)) },
             onDismiss = onDone,
         )
         SequenceAction.Rename -> NameSequenceDialog(
@@ -34,20 +39,20 @@ fun SequenceDialogs(action: SequenceAction?, state: EditorState, editor: EditorV
             initialName = view.sequenceName,
             confirmLabel = R.string.action_save,
             onConfirm = { name ->
-                if (name == view.sequenceName) onDone() else commit(Command.RenameSequence(view.sequenceId, name))
+                if (name == view.sequenceName) onDone() else commit(ProjectCommand.RenameSequence(view.sequenceId, name))
             },
             onDismiss = onDone,
         )
         SequenceAction.ChangeRate -> SequenceRateDialog(
             current = view.rate,
-            onConfirm = commit,
+            onConfirm = changeRate,
             onDismiss = onDone,
         )
         SequenceAction.Delete -> ConfirmDialog(
             title = stringResource(R.string.sequence_delete_title, view.sequenceName),
             text = stringResource(R.string.sequence_delete_detail),
             confirmLabel = stringResource(R.string.sequence_delete_action),
-            onConfirm = { commit(Command.RemoveSequence(view.sequenceId)) },
+            onConfirm = { commit(ProjectCommand.RemoveSequence(view.sequenceId)) },
             onDismiss = onDone,
         )
     }

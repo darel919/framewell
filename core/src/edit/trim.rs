@@ -4,18 +4,19 @@ use super::rules::{
     ensure_clear, ensure_unlocked, fit_fades, locate_clip, shift_clips_from, source_span,
     validate_clip,
 };
-use crate::model::{Clip, Media, Project, Track, Us};
+use crate::model::{Clip, Media, Project, Sequence, Track, Us};
 
 pub fn trim(
-    project: &mut Project,
+    project: &Project,
+    sequence: &mut Sequence,
     clip_id: &str,
     edge: Edge,
     delta_us: Us,
     mode: TrimMode,
 ) -> Result<(), EditError> {
-    let (track_index, index) = locate_clip(project, clip_id)?;
-    let Project { media, tracks, .. } = project;
-    let track = &mut tracks[track_index];
+    let (track_index, index) = locate_clip(sequence, clip_id)?;
+    let media = &project.media;
+    let track = &mut sequence.tracks[track_index];
     ensure_unlocked(track)?;
     match mode {
         TrimMode::Normal => trim_single(media, track, index, edge, delta_us, false),

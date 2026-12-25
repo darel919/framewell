@@ -37,11 +37,20 @@ internal object OutputProbe {
             if (track == audio) audioTimes.add(extractor.sampleTime)
             extractor.advance()
         }
-        return OutputTimeline(videoTimes.toArray(), audioTimes.toArray(), sampleRateOf(extractor, audio))
+        return OutputTimeline(
+            videoUs = videoTimes.toArray(),
+            audioUs = audioTimes.toArray(),
+            audioSampleRate = intOf(extractor, audio, MediaFormat.KEY_SAMPLE_RATE),
+            audioChannels = intOf(extractor, audio, MediaFormat.KEY_CHANNEL_COUNT),
+            raster = OutputSize(
+                width = intOf(extractor, video, MediaFormat.KEY_WIDTH),
+                height = intOf(extractor, video, MediaFormat.KEY_HEIGHT),
+            ),
+        )
     }
 
-    private fun sampleRateOf(extractor: MediaExtractor, audio: Int?): Int =
-        audio?.let { extractor.getTrackFormat(it).getInteger(MediaFormat.KEY_SAMPLE_RATE, 0) } ?: 0
+    private fun intOf(extractor: MediaExtractor, track: Int?, key: String): Int =
+        track?.let { extractor.getTrackFormat(it).getInteger(key, 0) } ?: 0
 }
 
 internal fun MediaExtractor.trackOfMime(prefix: String): Int? = (0 until trackCount).firstOrNull { index ->

@@ -1,8 +1,6 @@
 use std::collections::HashMap;
 
-use crate::model::{Clip, Media, Project, Track};
-
-use crate::model::Rate;
+use crate::model::{Clip, Media, Project, Rate, Sequence, Track};
 
 #[derive(Debug, Clone, Copy)]
 pub struct Source<'a> {
@@ -22,27 +20,27 @@ pub struct TrackView<'a> {
 }
 
 pub struct Timeline<'a> {
-    pub project: &'a Project,
+    pub sequence: &'a Sequence,
     pub rate: Rate,
     pub tracks: Vec<TrackView<'a>>,
 }
 
 impl<'a> Timeline<'a> {
-    pub fn new(project: &'a Project) -> Self {
+    pub fn new(project: &'a Project, sequence: &'a Sequence) -> Self {
         let sources: HashMap<&str, Source<'a>> = project
             .media
             .iter()
             .enumerate()
             .map(|(index, media)| (media.id.as_str(), Source { index, media }))
             .collect();
-        let tracks = project
+        let tracks = sequence
             .tracks
             .iter()
             .map(|track| track_view(track, &sources))
             .collect();
         Self {
-            project,
-            rate: Rate::of(project),
+            sequence,
+            rate: Rate::of(sequence),
             tracks,
         }
     }

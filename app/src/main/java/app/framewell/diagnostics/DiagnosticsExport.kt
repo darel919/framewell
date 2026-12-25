@@ -21,12 +21,14 @@ internal data class DiagnosticsSummary(
     val skippedLogLines: Int,
     val device: DeviceSnapshot,
     val lastExit: LastExit?,
+    val breadcrumbs: Breadcrumbs,
 )
 
 internal class DiagnosticsExport(
     private val application: Application,
     private val layout: DiagnosticsLayout,
     private val ring: LogRing,
+    private val breadcrumbs: BreadcrumbStore,
     private val sessionId: String,
     private val lastExit: JsonFile<LastExit>,
 ) {
@@ -48,6 +50,7 @@ internal class DiagnosticsExport(
         skippedLogLines = skipped,
         device = deviceSnapshot(application),
         lastExit = lastExit.read(),
+        breadcrumbs = breadcrumbs.current,
     )
 
     private fun writeRecentLogs(writer: Writer, cutoff: Long): Int = ring.readLines { lines ->

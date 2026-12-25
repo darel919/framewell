@@ -1,15 +1,16 @@
 use super::EditError;
 use super::clip;
 use super::rules::{INTERPRET_NEEDS_MEDIA, INTERPRET_NEEDS_RATE, locate_clip, not_found};
-use crate::model::{ClipKind, ConformMode, Project, Rate};
+use crate::model::{ClipKind, ConformMode, Project, Rate, Sequence};
 
 pub fn set_clip_conform(
     project: &mut Project,
+    sequence: &mut Sequence,
     clip_id: &str,
     mode: ConformMode,
 ) -> Result<(), EditError> {
-    let (track, index) = locate_clip(project, clip_id)?;
-    let clip = &project.tracks[track].clips[index];
+    let (track, index) = locate_clip(sequence, clip_id)?;
+    let clip = &sequence.tracks[track].clips[index];
     let interpreting = clip.conform_mode == ConformMode::InterpretAtSequenceRate;
     let (speed, restore) = match mode {
         ConformMode::RealTime if interpreting => (clip.speed_before_conform.unwrap_or(1.0), None),
@@ -20,15 +21,19 @@ pub fn set_clip_conform(
             } else {
                 Some(clip.speed)
             };
-            (interpreted_speed(project, clip_id)?, restore)
+            (interpreted_speed(project, sequence, clip_id)?, restore)
         }
     };
-    clip::retime(project, clip_id, speed, mode, restore)
+    clip::retime(project, sequence, clip_id, speed, mode, restore)
 }
 
-fn interpreted_speed(project: &Project, clip_id: &str) -> Result<f32, EditError> {
-    let (track, index) = locate_clip(project, clip_id)?;
-    let clip = &project.tracks[track].clips[index];
+fn interpreted_speed(
+    project: &Project,
+    sequence: &Sequence,
+    clip_id: &str,
+) -> Result<f32, EditError> {
+    let (track, index) = locate_clip(sequence, clip_id)?;
+    let clip = &sequence.tracks[track].clips[index];
     if clip.kind != ClipKind::Media {
         return Err(EditError::Invalid(INTERPRET_NEEDS_MEDIA));
     }
@@ -44,5 +49,5 @@ fn interpreted_speed(project: &Project, clip_id: &str) -> Result<f32, EditError>
     let source = media
         .frame_rate
         .ok_or(EditError::Invalid(INTERPRET_NEEDS_RATE))?;
-    Ok(Rate::of(project).speed_for(source) as f32)
+    Ok(Rate::of(sequence).speed_for(source) as f32)
 }

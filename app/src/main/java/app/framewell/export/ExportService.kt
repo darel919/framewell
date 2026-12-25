@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.IBinder
 import android.util.Log
+import app.framewell.FramewellApp
 import app.framewell.R
 import app.framewell.device.PressureSampler
 import java.io.File
@@ -170,6 +171,7 @@ class ExportService : Service() {
                 return
             }
             PendingExportStore(context).save(job)
+            (context.applicationContext as FramewellApp).diagnostics.exportStarted(job.jobId, sequenceId)
             startInForeground(context)
         }
 

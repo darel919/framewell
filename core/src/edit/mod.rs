@@ -1,10 +1,12 @@
 mod clip;
 mod command;
 mod conform;
+mod duplicate;
 mod history;
 mod insert;
 mod library;
 mod linked;
+mod marker;
 mod ops;
 mod overwrite;
 mod placement;
@@ -12,12 +14,13 @@ mod rate;
 mod rules;
 mod sequence;
 mod slide;
+mod track;
 mod trim;
 
 use std::fmt;
 
-pub use command::{ClipMove, ClipPlacement, Command, Edge, TrimMode};
-pub use history::History;
+pub use command::{ClipMove, ClipPlacement, Command, Edge, ProjectEdit, TimelineEdit, TrimMode};
+pub use history::{History, Scope, Step};
 pub use ops::apply;
 
 #[derive(Debug, Clone, PartialEq, Eq)]

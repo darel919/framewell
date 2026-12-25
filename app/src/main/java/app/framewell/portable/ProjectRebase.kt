@@ -1,31 +1,29 @@
 package app.framewell.portable
 
 import app.framewell.engine.Command
+import app.framewell.engine.ProjectCommand
 import app.framewell.model.Media
 import app.framewell.model.Project
 import app.framewell.model.Track
 
-internal fun rebaseCommands(
+internal class RebasePlan(val media: List<ProjectCommand>, val timelines: Map<String, List<Command>>) {
+    val isEmpty: Boolean get() = media.isEmpty() && timelines.isEmpty()
+}
+
+internal fun rebasePlan(
     project: Project,
     mediaRefs: Map<String, String>,
     lutRefs: Map<String, String>,
-): List<Command> = mediaCommands(project, mediaRefs) + lutCommands(project, lutRefs)
+): RebasePlan = RebasePlan(
+    media = mediaCommands(project, mediaRefs),
+    timelines = project.sequences
+        .associate { sequence -> sequence.id to sequence.tracks.flatMap { lutTrackCommands(it, lutRefs) } }
+        .filterValues { it.isNotEmpty() },
+)
 
-private fun mediaCommands(project: Project, refs: Map<String, String>): List<Command> = project.media.mapNotNull { media ->
+private fun mediaCommands(project: Project, refs: Map<String, String>): List<ProjectCommand> = project.media.mapNotNull { media ->
     val rebased: Media = media.copy(uri = refs.resolve(media.uri), proxyPath = null)
-    if (rebased == media) null else Command.UpdateMedia(rebased)
-}
-
-private fun lutCommands(project: Project, refs: Map<String, String>): List<Command> {
-    val active = project.sequenceId
-    val visits = (listOf(active to project.tracks) + project.sequences.map { it.id to it.tracks })
-        .map { (sequenceId, tracks) -> sequenceId to tracks.flatMap { lutTrackCommands(it, refs) } }
-        .filter { (_, commands) -> commands.isNotEmpty() }
-    if (visits.isEmpty()) return emptyList()
-    val switched = visits.flatMap { (sequenceId, commands) ->
-        listOf<Command>(Command.SwitchSequence(sequenceId)) + commands
-    }
-    return switched + Command.SwitchSequence(active)
+    if (rebased == media) null else ProjectCommand.UpdateMedia(rebased)
 }
 
 private fun lutTrackCommands(track: Track, refs: Map<String, String>): List<Command> {

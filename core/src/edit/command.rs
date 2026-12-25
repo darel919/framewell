@@ -1,3 +1,4 @@
+use super::history::Scope;
 use crate::model::{Bin, Clip, ConformMode, Marker, Media, Track, TrackKind, Us};
 use serde::{Deserialize, Serialize};
 
@@ -32,18 +33,42 @@ pub struct ClipPlacement {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "scope",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 pub enum Command {
-    SetSequenceRate {
-        fps_num: u32,
-        fps_den: u32,
+    Project(ProjectEdit),
+    Timeline {
+        sequence_id: String,
+        #[serde(flatten)]
+        edit: Box<TimelineEdit>,
     },
-    SetProjectSettings {
+}
+
+impl Command {
+    pub fn timeline(sequence_id: impl Into<String>, edit: TimelineEdit) -> Self {
+        Self::Timeline {
+            sequence_id: sequence_id.into(),
+            edit: Box::new(edit),
+        }
+    }
+
+    pub fn undo_scope(&self) -> Option<Scope> {
+        match self {
+            Self::Project(ProjectEdit::SwitchSequence { .. }) => None,
+            Self::Project(_) => Some(Scope::Project),
+            Self::Timeline { sequence_id, .. } => Some(Scope::Sequence(sequence_id.clone())),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum ProjectEdit {
+    SetProjectName {
         name: String,
-        fps_num: u32,
-        fps_den: u32,
-        width: u32,
-        height: u32,
     },
     AddMedia {
         media: Media,
@@ -63,11 +88,39 @@ pub enum Command {
     RemoveBin {
         bin_id: String,
     },
-    MoveClips {
-        moves: Vec<ClipMove>,
+    AddSequence {
+        name: String,
+        fps_num: u32,
+        fps_den: u32,
+        width: u32,
+        height: u32,
     },
-    AddMarkers {
-        markers: Vec<Marker>,
+    DuplicateSequence {
+        sequence_id: String,
+        name: String,
+    },
+    RenameSequence {
+        sequence_id: String,
+        name: String,
+    },
+    RemoveSequence {
+        sequence_id: String,
+    },
+    SwitchSequence {
+        sequence_id: String,
+    },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum TimelineEdit {
+    SetSequenceRate {
+        fps_num: u32,
+        fps_den: u32,
+    },
+    SetSequenceRaster {
+        width: u32,
+        height: u32,
     },
     AddTrack {
         #[serde(default)]
@@ -86,7 +139,7 @@ pub enum Command {
         clip: Clip,
     },
     Batch {
-        commands: Vec<Command>,
+        commands: Vec<TimelineEdit>,
     },
     UpdateClip {
         clip: Clip,
@@ -99,6 +152,9 @@ pub enum Command {
         clip_id: String,
         track_id: String,
         start_us: Us,
+    },
+    MoveClips {
+        moves: Vec<ClipMove>,
     },
     Split {
         clip_id: String,
@@ -137,30 +193,13 @@ pub enum Command {
     AddMarker {
         marker: Marker,
     },
+    AddMarkers {
+        markers: Vec<Marker>,
+    },
     UpdateMarker {
         marker: Marker,
     },
     RemoveMarker {
         marker_id: String,
-    },
-    AddSequence {
-        name: String,
-        fps_num: u32,
-        fps_den: u32,
-        width: u32,
-        height: u32,
-    },
-    DuplicateSequence {
-        name: String,
-    },
-    SwitchSequence {
-        sequence_id: String,
-    },
-    RenameSequence {
-        sequence_id: String,
-        name: String,
-    },
-    RemoveSequence {
-        sequence_id: String,
     },
 }

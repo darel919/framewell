@@ -1,17 +1,63 @@
-use serde_json::Value;
+use serde_json::{Map, Value, json};
 
-use crate::model::FORMAT_VERSION;
+use crate::model::{FIRST_SEQUENCE_ID, FORMAT_VERSION};
 
 type Step = fn(Value) -> Value;
 
-const STEPS: [Step; FORMAT_VERSION as usize - 1] = [keep_shape];
+const STEPS: [Step; FORMAT_VERSION as usize - 1] = [keep_shape, sequences_from_timeline];
+
+const TIMELINE_FIELDS: [&str; 6] = ["fpsNum", "fpsDen", "width", "height", "tracks", "markers"];
 
 fn keep_shape(value: Value) -> Value {
     value
 }
 
+fn sequences_from_timeline(mut value: Value) -> Value {
+    let Some(fields) = value.as_object_mut() else {
+        return value;
+    };
+    let stored = fields.remove("sequences").unwrap_or_else(|| json!([]));
+    let Value::Array(stored) = stored else {
+        fields.insert("sequences".into(), stored);
+        return value;
+    };
+    let id = fields
+        .remove("sequenceId")
+        .unwrap_or_else(|| json!(FIRST_SEQUENCE_ID));
+    let active = active_sequence(fields, id.clone());
+    let mut sequences = vec![Value::Object(active)];
+    sequences.extend(stored);
+    fields.insert("activeSequenceId".into(), id);
+    fields.insert("sequences".into(), Value::Array(sequences));
+    value
+}
+
+fn active_sequence(fields: &mut Map<String, Value>, id: Value) -> Map<String, Value> {
+    let mut sequence = Map::new();
+    sequence.insert("id".into(), id);
+    sequence.insert(
+        "name".into(),
+        fields
+            .remove("sequenceName")
+            .unwrap_or_else(|| json!("Sequence 1")),
+    );
+    for key in TIMELINE_FIELDS {
+        if let Some(field) = fields.remove(key) {
+            sequence.insert(key.into(), field);
+        }
+    }
+    sequence
+}
+
 pub fn migrate(value: Value, from: u32) -> Value {
-    migrate_through(value, from, &STEPS)
+    if from >= FORMAT_VERSION {
+        return value;
+    }
+    let mut migrated = migrate_through(value, from, &STEPS);
+    if let Some(fields) = migrated.as_object_mut() {
+        fields.insert("formatVersion".into(), json!(FORMAT_VERSION));
+    }
+    migrated
 }
 
 fn migrate_through(value: Value, from: u32, steps: &[Step]) -> Value {

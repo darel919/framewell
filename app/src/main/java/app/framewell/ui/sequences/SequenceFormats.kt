@@ -6,7 +6,10 @@ import app.framewell.model.Rate
 
 enum class FrameSize(val width: Int, val height: Int, @StringRes val label: Int) {
     Landscape(1920, 1080, R.string.sequence_size_landscape),
+    Portrait720(720, 1280, R.string.sequence_size_portrait_720),
     Portrait(1080, 1920, R.string.sequence_size_portrait),
+    Portrait1440(1440, 2560, R.string.sequence_size_portrait_1440),
+    Portrait2160(2160, 3840, R.string.sequence_size_portrait_2160),
     Social(1080, 1350, R.string.sequence_size_social),
     Square(1080, 1080, R.string.sequence_size_square),
 }

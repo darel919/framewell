@@ -2,22 +2,25 @@ package app.framewell.export
 
 import app.framewell.model.Rate
 import kotlin.math.abs
-import kotlin.math.max
 
-internal const val AAC_ACCESS_UNIT_SAMPLES = 1024L
-private const val MICROS_PER_SECOND = 1_000_000L
+internal const val MICROS_PER_SECOND = 1_000_000L
+internal const val EXPORT_AUDIO_CHANNELS = 2
 
 internal data class OutputExpectation(
     val rate: Rate,
     val durationUs: Long,
     val frames: Long,
     val hasAudio: Boolean,
+    val raster: OutputSize?,
+    val audioChannels: Int = EXPORT_AUDIO_CHANNELS,
 )
 
 internal class OutputTimeline(
     val videoUs: LongArray,
     val audioUs: LongArray,
     val audioSampleRate: Int,
+    val audioChannels: Int,
+    val raster: OutputSize,
 )
 
 internal sealed interface IntegrityIssue {
@@ -29,18 +32,29 @@ internal sealed interface IntegrityIssue {
 
     data class Duration(val actualUs: Long, val plannedUs: Long) : IntegrityIssue
 
+    data class Raster(val found: OutputSize, val expected: OutputSize) : IntegrityIssue
+
     data object AudioMissing : IntegrityIssue
 
-    data class AvMismatch(val videoUs: Long, val audioUs: Long, val toleranceUs: Long) : IntegrityIssue
+    data class AudioChannels(val found: Int, val expected: Int) : IntegrityIssue
+
+    data class AudioStart(val offsetUs: Long, val limitUs: Long) : IntegrityIssue
+
+    data class AudioEnd(val offsetUs: Long, val limitUs: Long) : IntegrityIssue
+
+    data class AudioGap(val atUs: Long, val gapUs: Long) : IntegrityIssue
+
+    data class AudioOrder(val atUs: Long) : IntegrityIssue
 }
 
 internal object OutputIntegrity {
     fun firstIssue(expectation: OutputExpectation, timeline: OutputTimeline): IntegrityIssue? {
         val video = timeline.videoUs.sortedCopy()
         return countIssue(expectation, video)
+            ?: rasterIssue(expectation, timeline.raster)
             ?: timingIssue(expectation.rate, video)
             ?: durationIssue(expectation, video)
-            ?: audioIssue(expectation, timeline, video)
+            ?: AudioIntegrity.firstIssue(expectation, timeline, video)
     }
 
     private fun LongArray.sortedCopy(): LongArray = copyOf().also { it.sort() }
@@ -48,6 +62,11 @@ internal object OutputIntegrity {
     private fun countIssue(expectation: OutputExpectation, video: LongArray): IntegrityIssue? {
         val found = video.size.toLong()
         return if (found == expectation.frames) null else IntegrityIssue.FrameCount(found, expectation.frames)
+    }
+
+    private fun rasterIssue(expectation: OutputExpectation, found: OutputSize): IntegrityIssue? {
+        val expected = expectation.raster ?: return null
+        return if (found == expected) null else IntegrityIssue.Raster(found, expected)
     }
 
     private fun timingIssue(rate: Rate, video: LongArray): IntegrityIssue? {
@@ -70,19 +89,5 @@ internal object OutputIntegrity {
         val plannedScaled = expectation.durationUs * rate.num
         if (abs(actualScaled - plannedScaled) <= frameScaled) return null
         return IntegrityIssue.Duration(actualScaled / rate.num, expectation.durationUs)
-    }
-
-    private fun audioIssue(expectation: OutputExpectation, timeline: OutputTimeline, video: LongArray): IntegrityIssue? {
-        if (!expectation.hasAudio) return null
-        val audio = timeline.audioUs
-        if (audio.isEmpty() || timeline.audioSampleRate <= 0) return IntegrityIssue.AudioMissing
-        if (video.isEmpty()) return null
-        val frameUs = expectation.rate.timeUs(1L)
-        val accessUnitUs = AAC_ACCESS_UNIT_SAMPLES * MICROS_PER_SECOND / timeline.audioSampleRate
-        val videoUs = video.last() - video.first() + frameUs
-        val audioUs = audio.max() - audio.min() + accessUnitUs
-        val shortfall = audioUs < videoUs
-        val toleranceUs = if (shortfall) frameUs else max(frameUs, 2 * accessUnitUs)
-        return if (abs(videoUs - audioUs) <= toleranceUs) null else IntegrityIssue.AvMismatch(videoUs, audioUs, toleranceUs)
     }
 }

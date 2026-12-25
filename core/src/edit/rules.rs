@@ -1,6 +1,7 @@
 use super::EditError;
 use crate::model::{
-    Clip, ClipKind, ConformMode, GradeMask, Media, MediaKind, Project, Track, TrackKind, Us,
+    Clip, ClipKind, ConformMode, GradeMask, Media, MediaKind, Project, Sequence, Track, TrackKind,
+    Us,
 };
 
 pub const MIN_SPEED: f32 = 0.1;
@@ -41,8 +42,8 @@ pub fn position_of<T>(
         .ok_or_else(|| not_found(entity, id))
 }
 
-pub fn locate_clip(project: &Project, clip_id: &str) -> Result<(usize, usize), EditError> {
-    project
+pub fn locate_clip(sequence: &Sequence, clip_id: &str) -> Result<(usize, usize), EditError> {
+    sequence
         .tracks
         .iter()
         .enumerate()
@@ -55,8 +56,8 @@ pub fn locate_clip(project: &Project, clip_id: &str) -> Result<(usize, usize), E
         .ok_or_else(|| not_found("clip", clip_id))
 }
 
-pub fn clip_taken(project: &Project, id: &str) -> bool {
-    project
+pub fn clip_taken(sequence: &Sequence, id: &str) -> bool {
+    sequence
         .tracks
         .iter()
         .flat_map(|t| &t.clips)

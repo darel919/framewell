@@ -2,6 +2,7 @@ package app.framewell.export
 
 import app.framewell.model.Rate
 import app.framewell.model.Project
+import app.framewell.model.Sequence
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -37,5 +38,5 @@ class ExportGeometryTest {
         delivery = delivery,
     )
 
-    private fun sequence(width: Int, height: Int) = Project(width = width, height = height)
+    private fun sequence(width: Int, height: Int) = Project(sequences = listOf(Sequence(width = width, height = height)))
 }

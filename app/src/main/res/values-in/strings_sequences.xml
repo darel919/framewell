@@ -16,7 +16,10 @@
     <string name="sequence_frame_rate">Laju bingkai</string>
     <string name="sequence_size_custom">Kustom</string>
     <string name="sequence_size_landscape">16:9 · 1920 × 1080</string>
+    <string name="sequence_size_portrait_720">9:16 · 720 × 1280</string>
     <string name="sequence_size_portrait">9:16 · 1080 × 1920</string>
+    <string name="sequence_size_portrait_1440">9:16 · 1440 × 2560</string>
+    <string name="sequence_size_portrait_2160">9:16 · 2160 × 3840</string>
     <string name="sequence_size_social">4:5 · 1080 × 1350</string>
     <string name="sequence_size_square">1:1 · 1080 × 1080</string>
     <string name="sequence_width_label">Lebar</string>

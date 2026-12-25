@@ -22,4 +22,12 @@
     <string name="diagnostics_cleared">Log dihapus.</string>
     <string name="diagnostics_clear_failed">Log tidak dapat dihapus</string>
     <string name="diagnostics_load_failed">Sesi sebelumnya tidak dapat dibaca</string>
+    <string name="diagnostics_last_build">Build %1$s.</string>
+    <string name="diagnostics_last_revision">Perubahan proyek yang tersimpan sebelum berhenti: %1$d.</string>
+    <string name="diagnostics_export_running">Ekspor sedang berjalan saat sesi berakhir.</string>
+    <string name="diagnostics_export_paused">Ekspor dijeda saat sesi berakhir.</string>
+    <string name="diagnostics_export_blocked">Ekspor menunggu media yang hilang saat sesi berakhir.</string>
+    <string name="diagnostics_export_last_failed">Ekspor terakhir gagal sebelum sesi berakhir.</string>
+    <string name="diagnostics_reopen_detail">Framewell tidak membuka kembali proyek terakhir secara otomatis karena sesi sebelumnya crash atau berhenti merespons.</string>
+    <string name="diagnostics_reopen_project">Buka kembali proyek terakhir</string>
 </resources>

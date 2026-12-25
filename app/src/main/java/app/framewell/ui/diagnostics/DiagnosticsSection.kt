@@ -6,6 +6,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,6 +40,7 @@ fun DiagnosticsSection(editor: EditorViewModel) {
             style = MaterialTheme.typography.bodyMedium,
         )
         LastExitSummary(model.lastExit)
+        ReopenRecoverable(editor)
         OutlinedButton(onClick = { saveArchive.launch(SaveRequest(ARCHIVE_NAME, MIME_ZIP)) }) {
             Text(stringResource(R.string.diagnostics_export))
         }
@@ -54,6 +56,17 @@ fun DiagnosticsSection(editor: EditorViewModel) {
             },
             onDismiss = { confirmClear = false },
         )
+    }
+}
+
+@Composable
+private fun ReopenRecoverable(editor: EditorViewModel) {
+    val editorState by editor.state.collectAsState()
+    if (editorState.recoverableDirectory != null) {
+        Text(stringResource(R.string.diagnostics_reopen_detail), style = MaterialTheme.typography.bodyMedium)
+        OutlinedButton(onClick = editor::reopenRecoverable) {
+            Text(stringResource(R.string.diagnostics_reopen_project))
+        }
     }
 }
 

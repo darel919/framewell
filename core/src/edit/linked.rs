@@ -1,20 +1,20 @@
 use super::EditError;
 use super::rules::ensure_unlocked;
-use crate::model::{Clip, Project, Track};
+use crate::model::{Clip, Sequence, Track};
 use std::collections::{BTreeSet, HashSet};
 
 pub fn edit_reach(
-    project: &Project,
+    sequence: &Sequence,
     seeds: &[usize],
     touches: impl Fn(&Clip) -> bool,
 ) -> Result<Vec<usize>, EditError> {
     let mut reach: BTreeSet<usize> = seeds.iter().copied().collect();
     loop {
-        let linked = linked_ids(project, &reach, &touches);
-        let joined: Vec<usize> = (0..project.tracks.len())
+        let linked = linked_ids(sequence, &reach, &touches);
+        let joined: Vec<usize> = (0..sequence.tracks.len())
             .filter(|index| {
                 !reach.contains(index)
-                    && has_linked_touch(&project.tracks[*index], &linked, &touches)
+                    && has_linked_touch(&sequence.tracks[*index], &linked, &touches)
             })
             .collect();
         if joined.is_empty() {
@@ -23,19 +23,19 @@ pub fn edit_reach(
         reach.extend(joined);
     }
     for &index in &reach {
-        ensure_unlocked(&project.tracks[index])?;
+        ensure_unlocked(&sequence.tracks[index])?;
     }
     Ok(reach.into_iter().collect())
 }
 
 fn linked_ids<'a>(
-    project: &'a Project,
+    sequence: &'a Sequence,
     reach: &BTreeSet<usize>,
     touches: &impl Fn(&Clip) -> bool,
 ) -> HashSet<&'a str> {
     reach
         .iter()
-        .flat_map(|&index| &project.tracks[index].clips)
+        .flat_map(|&index| &sequence.tracks[index].clips)
         .filter(|clip| touches(clip))
         .filter_map(|clip| clip.link_id.as_deref())
         .collect()

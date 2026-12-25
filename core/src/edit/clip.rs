@@ -4,32 +4,39 @@ use super::rules::{
     clip_taken, ensure_clear, ensure_speed, ensure_unlocked, fit_fades, fresh_id, locate_clip,
     position_of, resolve_id, shift_clips_from, source_span, validate_clip,
 };
-use crate::model::{Clip, ConformMode, Keyframe, Project, Track, Us};
+use crate::model::{Clip, ConformMode, Keyframe, Project, Sequence, Track, Us};
 use crate::render::split_keys;
 use std::collections::BTreeMap;
 
 type Keyframes = BTreeMap<String, Vec<Keyframe>>;
 
-pub fn add(project: &mut Project, track_id: &str, mut clip: Clip) -> Result<(), EditError> {
-    let track = position_of(&project.tracks, "track", track_id, |t| t.id.as_str())?;
-    ensure_unlocked(&project.tracks[track])?;
-    clip.id = resolve_id(project, clip.id, "clip", clip_taken)?;
-    validate_clip(&project.media, &project.tracks[track], &clip)?;
-    insert(&mut project.tracks[track], clip)
+pub fn add(
+    project: &mut Project,
+    sequence: &mut Sequence,
+    track_id: &str,
+    mut clip: Clip,
+) -> Result<(), EditError> {
+    let track = position_of(&sequence.tracks, "track", track_id, |t| t.id.as_str())?;
+    ensure_unlocked(&sequence.tracks[track])?;
+    clip.id = resolve_id(project, clip.id, "clip", |_, candidate| {
+        clip_taken(sequence, candidate)
+    })?;
+    validate_clip(&project.media, &sequence.tracks[track], &clip)?;
+    insert(&mut sequence.tracks[track], clip)
 }
 
-pub fn update(project: &mut Project, clip: Clip) -> Result<(), EditError> {
-    let (track, index) = locate_clip(project, &clip.id)?;
-    ensure_unlocked(&project.tracks[track])?;
-    validate_clip(&project.media, &project.tracks[track], &clip)?;
-    project.tracks[track].clips.remove(index);
-    insert(&mut project.tracks[track], clip)
+pub fn update(project: &Project, sequence: &mut Sequence, clip: Clip) -> Result<(), EditError> {
+    let (track, index) = locate_clip(sequence, &clip.id)?;
+    ensure_unlocked(&sequence.tracks[track])?;
+    validate_clip(&project.media, &sequence.tracks[track], &clip)?;
+    sequence.tracks[track].clips.remove(index);
+    insert(&mut sequence.tracks[track], clip)
 }
 
-pub fn remove(project: &mut Project, clip_id: &str, ripple: bool) -> Result<(), EditError> {
-    let (track_index, index) = locate_clip(project, clip_id)?;
-    ensure_unlocked(&project.tracks[track_index])?;
-    let track = &mut project.tracks[track_index];
+pub fn remove(sequence: &mut Sequence, clip_id: &str, ripple: bool) -> Result<(), EditError> {
+    let (track_index, index) = locate_clip(sequence, clip_id)?;
+    ensure_unlocked(&sequence.tracks[track_index])?;
+    let track = &mut sequence.tracks[track_index];
     let removed = track.clips.remove(index);
     if ripple {
         shift_clips_from(track, removed.end_us(), -removed.duration_us);
@@ -37,7 +44,11 @@ pub fn remove(project: &mut Project, clip_id: &str, ripple: bool) -> Result<(), 
     Ok(())
 }
 
-pub fn move_all(project: &mut Project, moves: Vec<ClipMove>) -> Result<(), EditError> {
+pub fn move_all(
+    project: &Project,
+    sequence: &mut Sequence,
+    moves: Vec<ClipMove>,
+) -> Result<(), EditError> {
     let mut lifted = Vec::with_capacity(moves.len());
     for ClipMove {
         clip_id,
@@ -45,40 +56,58 @@ pub fn move_all(project: &mut Project, moves: Vec<ClipMove>) -> Result<(), EditE
         start_us,
     } in moves
     {
-        let (source, index) = locate_clip(project, &clip_id)?;
-        let target = position_of(&project.tracks, "track", &track_id, |t| t.id.as_str())?;
-        ensure_unlocked(&project.tracks[source])?;
-        ensure_unlocked(&project.tracks[target])?;
-        let mut clip = project.tracks[source].clips.remove(index);
+        let (source, index) = locate_clip(sequence, &clip_id)?;
+        let target = position_of(&sequence.tracks, "track", &track_id, |t| t.id.as_str())?;
+        ensure_unlocked(&sequence.tracks[source])?;
+        ensure_unlocked(&sequence.tracks[target])?;
+        let mut clip = sequence.tracks[source].clips.remove(index);
         clip.start_us = start_us;
         lifted.push((target, clip));
     }
     for (target, clip) in lifted {
-        validate_clip(&project.media, &project.tracks[target], &clip)?;
-        insert(&mut project.tracks[target], clip)?;
+        validate_clip(&project.media, &sequence.tracks[target], &clip)?;
+        insert(&mut sequence.tracks[target], clip)?;
     }
     Ok(())
 }
 
-pub fn slip(project: &mut Project, clip_id: &str, delta_us: Us) -> Result<(), EditError> {
-    revise(project, clip_id, |clip| {
+pub fn slip(
+    project: &Project,
+    sequence: &mut Sequence,
+    clip_id: &str,
+    delta_us: Us,
+) -> Result<(), EditError> {
+    revise(project, sequence, clip_id, |clip| {
         clip.source_in_us += source_span(delta_us, clip.speed)
     })
 }
 
-pub fn set_speed(project: &mut Project, clip_id: &str, speed: f32) -> Result<(), EditError> {
-    retime(project, clip_id, speed, ConformMode::RealTime, None)
+pub fn set_speed(
+    project: &Project,
+    sequence: &mut Sequence,
+    clip_id: &str,
+    speed: f32,
+) -> Result<(), EditError> {
+    retime(
+        project,
+        sequence,
+        clip_id,
+        speed,
+        ConformMode::RealTime,
+        None,
+    )
 }
 
 pub fn retime(
-    project: &mut Project,
+    project: &Project,
+    sequence: &mut Sequence,
     clip_id: &str,
     speed: f32,
     conform: ConformMode,
     speed_before_conform: Option<f32>,
 ) -> Result<(), EditError> {
     ensure_speed(speed)?;
-    revise(project, clip_id, |clip| {
+    revise(project, sequence, clip_id, |clip| {
         clip.duration_us = scaled_duration(clip.duration_us, clip.speed, speed);
         clip.speed = speed;
         clip.conform_mode = conform;
@@ -91,35 +120,43 @@ fn scaled_duration(duration_us: Us, from_speed: f32, to_speed: f32) -> Us {
     (duration_us as f64 * f64::from(from_speed) / f64::from(to_speed)).round() as Us
 }
 
-pub fn split(project: &mut Project, clip_id: &str, at_us: Us) -> Result<(), EditError> {
-    let (track_index, index) = locate_clip(project, clip_id)?;
-    ensure_unlocked(&project.tracks[track_index])?;
-    let clip = &project.tracks[track_index].clips[index];
+pub fn split(
+    project: &mut Project,
+    sequence: &mut Sequence,
+    clip_id: &str,
+    at_us: Us,
+) -> Result<(), EditError> {
+    let (track_index, index) = locate_clip(sequence, clip_id)?;
+    ensure_unlocked(&sequence.tracks[track_index])?;
+    let clip = &sequence.tracks[track_index].clips[index];
     let offset = at_us - clip.start_us;
     if offset <= 0 || offset >= clip.duration_us {
         return Err(EditError::Invalid("split point must be inside the clip"));
     }
-    let right_id = fresh_id(project, "clip", clip_taken);
-    let original = project.tracks[track_index].clips.remove(index);
+    let right_id = fresh_id(project, "clip", |_, candidate| {
+        clip_taken(sequence, candidate)
+    });
+    let original = sequence.tracks[track_index].clips.remove(index);
     let (left, right) = divide(original, offset, right_id);
-    validate_clip(&project.media, &project.tracks[track_index], &left)?;
-    validate_clip(&project.media, &project.tracks[track_index], &right)?;
-    let track = &mut project.tracks[track_index];
+    validate_clip(&project.media, &sequence.tracks[track_index], &left)?;
+    validate_clip(&project.media, &sequence.tracks[track_index], &right)?;
+    let track = &mut sequence.tracks[track_index];
     insert(track, left)?;
     insert(track, right)
 }
 
 fn revise(
-    project: &mut Project,
+    project: &Project,
+    sequence: &mut Sequence,
     clip_id: &str,
     edit: impl FnOnce(&mut Clip),
 ) -> Result<(), EditError> {
-    let (track_index, index) = locate_clip(project, clip_id)?;
-    ensure_unlocked(&project.tracks[track_index])?;
-    let mut clip = project.tracks[track_index].clips.remove(index);
+    let (track_index, index) = locate_clip(sequence, clip_id)?;
+    ensure_unlocked(&sequence.tracks[track_index])?;
+    let mut clip = sequence.tracks[track_index].clips.remove(index);
     edit(&mut clip);
-    validate_clip(&project.media, &project.tracks[track_index], &clip)?;
-    insert(&mut project.tracks[track_index], clip)
+    validate_clip(&project.media, &sequence.tracks[track_index], &clip)?;
+    insert(&mut sequence.tracks[track_index], clip)
 }
 
 fn insert(track: &mut Track, clip: Clip) -> Result<(), EditError> {
