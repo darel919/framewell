@@ -1,11 +1,12 @@
 package app.framewell.export
 
+import app.framewell.engine.CoreJson
 import app.framewell.model.Rate
-import kotlin.math.abs
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.nullable
 
-internal const val MICROS_PER_SECOND = 1_000_000L
-internal const val EXPORT_AUDIO_CHANNELS = 2
-
+@Serializable
 internal data class OutputExpectation(
     val rate: Rate,
     val durationUs: Long,
@@ -13,7 +14,6 @@ internal data class OutputExpectation(
     val hasAudio: Boolean,
     val raster: OutputSize?,
     val hdr: Boolean,
-    val audioChannels: Int = EXPORT_AUDIO_CHANNELS,
 )
 
 internal class OutputTimeline(
@@ -25,77 +25,74 @@ internal class OutputTimeline(
     val colour: ColourTags,
 )
 
+@Serializable
+private class TimelineFacts(
+    val audioSampleRate: Int,
+    val audioChannels: Int,
+    val raster: OutputSize,
+    val colour: ColourTags,
+)
+
+@Serializable
+private class IntegrityRequest(val expectation: OutputExpectation, val timeline: TimelineFacts)
+
+@Serializable
 internal sealed interface IntegrityIssue {
+    @Serializable
+    @SerialName("frameCount")
     data class FrameCount(val found: Long, val expected: Long) : IntegrityIssue
 
+    @Serializable
+    @SerialName("repeatedFrame")
     data class RepeatedFrame(val atUs: Long) : IntegrityIssue
 
+    @Serializable
+    @SerialName("offGridFrame")
     data class OffGridFrame(val atUs: Long, val offsetUs: Long, val frameUs: Long) : IntegrityIssue
 
+    @Serializable
+    @SerialName("duration")
     data class Duration(val actualUs: Long, val plannedUs: Long) : IntegrityIssue
 
+    @Serializable
+    @SerialName("raster")
     data class Raster(val found: OutputSize, val expected: OutputSize) : IntegrityIssue
 
+    @Serializable
+    @SerialName("colour")
     data class Colour(val issue: ColourIssue) : IntegrityIssue
 
+    @Serializable
+    @SerialName("audioMissing")
     data object AudioMissing : IntegrityIssue
 
+    @Serializable
+    @SerialName("audioChannels")
     data class AudioChannels(val found: Int, val expected: Int) : IntegrityIssue
 
+    @Serializable
+    @SerialName("audioStart")
     data class AudioStart(val offsetUs: Long, val limitUs: Long) : IntegrityIssue
 
+    @Serializable
+    @SerialName("audioEnd")
     data class AudioEnd(val offsetUs: Long, val limitUs: Long) : IntegrityIssue
 
+    @Serializable
+    @SerialName("audioGap")
     data class AudioGap(val atUs: Long, val gapUs: Long) : IntegrityIssue
 
+    @Serializable
+    @SerialName("audioOrder")
     data class AudioOrder(val atUs: Long) : IntegrityIssue
 }
 
 internal object OutputIntegrity {
     fun firstIssue(expectation: OutputExpectation, timeline: OutputTimeline): IntegrityIssue? {
-        val video = timeline.videoUs.sortedCopy()
-        return countIssue(expectation, video)
-            ?: rasterIssue(expectation, timeline.raster)
-            ?: colourIssue(expectation, timeline.colour)
-            ?: timingIssue(expectation.rate, video)
-            ?: durationIssue(expectation, video)
-            ?: AudioIntegrity.firstIssue(expectation, timeline, video)
-    }
-
-    private fun LongArray.sortedCopy(): LongArray = copyOf().also { it.sort() }
-
-    private fun countIssue(expectation: OutputExpectation, video: LongArray): IntegrityIssue? {
-        val found = video.size.toLong()
-        return if (found == expectation.frames) null else IntegrityIssue.FrameCount(found, expectation.frames)
-    }
-
-    private fun rasterIssue(expectation: OutputExpectation, found: OutputSize): IntegrityIssue? {
-        val expected = expectation.raster ?: return null
-        return if (found == expected) null else IntegrityIssue.Raster(found, expected)
-    }
-
-    private fun colourIssue(expectation: OutputExpectation, found: ColourTags): IntegrityIssue? =
-        ColourCheck.firstIssue(expectation.hdr, found)?.let(IntegrityIssue::Colour)
-
-    private fun timingIssue(rate: Rate, video: LongArray): IntegrityIssue? {
-        if (video.isEmpty()) return null
-        val anchor = video[0]
-        val frameUs = rate.timeUs(1L)
-        for (index in video.indices) {
-            if (index > 0 && video[index] == video[index - 1]) return IntegrityIssue.RepeatedFrame(video[index])
-            val offset = video[index] - (anchor + rate.timeUs(index.toLong()))
-            if (2L * rate.num * abs(offset) > MICROS_PER_SECOND * rate.den) return IntegrityIssue.OffGridFrame(video[index], offset, frameUs / 2)
-        }
-        return null
-    }
-
-    private fun durationIssue(expectation: OutputExpectation, video: LongArray): IntegrityIssue? {
-        if (video.isEmpty()) return null
-        val rate = expectation.rate
-        val frameScaled = MICROS_PER_SECOND * rate.den
-        val actualScaled = (video.last() - video.first()) * rate.num + frameScaled
-        val plannedScaled = expectation.durationUs * rate.num
-        if (abs(actualScaled - plannedScaled) <= frameScaled) return null
-        return IntegrityIssue.Duration(actualScaled / rate.num, expectation.durationUs)
+        val facts = TimelineFacts(timeline.audioSampleRate, timeline.audioChannels, timeline.raster, timeline.colour)
+        val request = IntegrityRequest(expectation, facts)
+        val json = CoreJson.format.encodeToString(IntegrityRequest.serializer(), request)
+        val response = ExportCore.firstOutputIssue(json, timeline.videoUs, timeline.audioUs)
+        return CoreJson.format.decodeFromJsonElement(IntegrityIssue.serializer().nullable, CoreJson.unwrap(response))
     }
 }

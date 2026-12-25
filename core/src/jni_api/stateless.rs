@@ -46,6 +46,9 @@ enum Call {
     },
     GrainAtlas,
     Archive(archive::Request),
+    Color(Value),
+    AudioTools(Value),
+    Export(Value),
 }
 
 pub fn call(request: &str) -> Result<Value, String> {
@@ -82,6 +85,9 @@ pub fn call(request: &str) -> Result<Value, String> {
                 json!(monitor.update(input))
             }
             Call::Archive(request) => archive::call(request)?,
+            Call::Color(request) => crate::color::call(request)?,
+            Call::AudioTools(request) => crate::audio_tools::call(request)?,
+            Call::Export(request) => crate::export::call(request)?,
             Call::GrainAtlas => {
                 let atlas = GrainAtlas::generate();
                 json!({

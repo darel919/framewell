@@ -1,7 +1,10 @@
 pub mod archive;
 pub mod audio;
+pub mod audio_tools;
 pub mod base64;
+pub mod color;
 pub mod edit;
+pub mod export;
 pub mod interchange;
 pub mod jni_api;
 pub mod model;

@@ -1,26 +1,30 @@
 package app.framewell.export
 
+import app.framewell.engine.CoreJson
+import app.framewell.engine.askCore
 import app.framewell.model.Project
-import app.framewell.render.OutputFormat
-import app.framewell.render.RenderOptions
-import kotlin.math.min
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.nullable
+import kotlinx.serialization.json.JsonObjectBuilder
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 
+@Serializable
 data class OutputSize(val width: Int, val height: Int)
 
 internal fun ExportPreset.outputFor(sequence: Project): OutputSize? {
-    if (!fitsSequence(sequence)) return null
-    val format = OutputFormat.of(sequence, RenderOptions(useProxies = false, heightLimit = heightLimit(sequence)))
-    return OutputSize(format.width, format.height)
+    val data = askCore("export", "outputSize", geometry(sequence))
+    return CoreJson.format.decodeFromJsonElement(OutputSize.serializer().nullable, data)
 }
 
-internal fun ExportPreset.heightLimit(sequence: Project): Int {
-    val shortSide = min(sequence.width, sequence.height).coerceAtLeast(1)
-    return ((sequence.height.toLong() * shortEdge + shortSide / 2) / shortSide).toInt()
-}
+internal fun ExportPreset.heightLimit(sequence: Project): Int =
+    askCore("export", "heightLimit", geometry(sequence)).jsonPrimitive.int
 
-private fun ExportPreset.fitsSequence(sequence: Project): Boolean {
-    if (!exact) return true
-    val shortSide = min(sequence.width, sequence.height)
-    if (shortSide < shortEdge) return false
-    return delivery?.matchesAspect(sequence.width, sequence.height) ?: true
+private fun ExportPreset.geometry(sequence: Project): JsonObjectBuilder.() -> Unit = {
+    put("sourceWidth", sequence.width)
+    put("sourceHeight", sequence.height)
+    put("shortEdge", shortEdge)
+    put("exact", exact)
+    put("deliveryTarget", delivery != null)
 }

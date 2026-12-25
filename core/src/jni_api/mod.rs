@@ -1,5 +1,8 @@
 mod audio;
+mod audio_tools;
 mod boundary;
+mod color;
+mod export;
 mod recovery;
 mod registry;
 pub mod session;
