@@ -159,6 +159,7 @@ pub struct ColorGrade {
     pub hue_degrees: f32,
     pub lightness: f32,
     pub curve: Vec<[f32; 2]>,
+    pub auto: Option<AutoCorrection>,
 }
 
 impl Default for ColorGrade {
@@ -171,6 +172,25 @@ impl Default for ColorGrade {
             hue_degrees: 0.0,
             lightness: 0.0,
             curve: Vec::new(),
+            auto: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct AutoCorrection {
+    pub lift: [f32; 3],
+    pub gamma: [f32; 3],
+    pub gain: [f32; 3],
+}
+
+impl Default for AutoCorrection {
+    fn default() -> Self {
+        Self {
+            lift: [0.0; 3],
+            gamma: [1.0; 3],
+            gain: [1.0; 3],
         }
     }
 }

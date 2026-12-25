@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="auto_colour_title">Warna otomatis</string>
-    <string name="auto_colour_note">Mengukur eksposur, titik hitam dan putih, serta white balance dari frame sampel, lalu mengganti lift, gamma, dan gain. Saturasi, hue, kecerahan, kurva, dan LUT tetap.</string>
+    <string name="auto_colour_note">Mengukur eksposur, titik hitam dan putih, serta white balance dari frame sampel. Hasilnya diterapkan sebelum lift, gamma, dan gain manual Anda, yang tetap seperti yang diatur. Saturasi, hue, kecerahan, kurva, dan LUT tetap.</string>
     <string name="auto_colour_strength">Kekuatan</string>
     <string name="auto_colour_action">Warna otomatis</string>
+    <string name="auto_colour_remove">Hapus warna otomatis</string>
     <string name="auto_colour_applied">Warna otomatis diterapkan. Urungkan untuk mengembalikan grade sebelumnya.</string>
     <string name="auto_colour_partial">Sebagian frame tidak dapat didekode; sisanya yang dipakai.</string>
     <string name="auto_colour_warning_low_light">Cahaya redup: koreksi dibatasi.</string>

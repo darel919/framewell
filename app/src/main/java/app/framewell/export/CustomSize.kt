@@ -2,6 +2,7 @@ package app.framewell.export
 
 import android.media.MediaFormat
 import app.framewell.model.Project
+import app.framewell.model.Rate
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -39,7 +40,7 @@ internal object CustomSize {
         id = "$PREFIX-$CODEC_TAG-$shortEdge-$FPS",
         label = "Custom H.264 $shortEdge px $FPS fps",
         shortEdge = shortEdge,
-        fps = FPS,
+        frameRate = Rate.whole(FPS),
         videoMime = MediaFormat.MIMETYPE_VIDEO_AVC,
         videoBitrate = (shortEdge * BITS_PER_SHORT_EDGE_PIXEL).roundToInt().coerceIn(MIN_BITRATE, MAX_BITRATE),
         videoBitrateRange = MIN_BITRATE..MAX_BITRATE,

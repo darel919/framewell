@@ -23,7 +23,7 @@ private fun ExportPreset.encoderIdentity(): String = listOf(
     id,
     videoMime,
     videoBitrate,
-    fps,
+    frameRate,
     hdr,
     shortEdge,
     delivery?.id,

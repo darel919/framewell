@@ -24,9 +24,9 @@ internal class TimelineRenderer(
             startUs = span.startUs,
             endUs = span.endUs,
             includeAudio = false,
-            exportFrameRate = preset.fps,
+            exportFrameRate = preset.frameRate,
         )
-        renderTo(options, target, expectedFrames(span.endUs - span.startUs, preset.fps), onProgress)
+        renderTo(options, target, expectedFrames(span.endUs - span.startUs, preset.frameRate), onProgress)
     }
 
     suspend fun renderAudio(target: File, range: ExportRange, onProgress: (Float) -> Unit) {

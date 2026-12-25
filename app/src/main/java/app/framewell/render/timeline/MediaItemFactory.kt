@@ -60,7 +60,7 @@ internal class MediaItemFactory(private val context: RenderContext) {
             .build()
         return EditedMediaItem.Builder(mediaItem)
             .setDurationUs(durationUs)
-            .setFrameRate(context.output.frameRate)
+            .setFrameRate(context.output.frameRate.nominal)
     }
 
     private fun withSpeed(builder: EditedMediaItem.Builder, clip: Clip): EditedMediaItem.Builder {

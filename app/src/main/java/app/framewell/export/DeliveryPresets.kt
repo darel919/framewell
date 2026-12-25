@@ -1,6 +1,7 @@
 package app.framewell.export
 
 import android.media.MediaFormat
+import app.framewell.model.Rate
 
 internal object DeliveryPresets {
     private val reels = DeliveryTarget("instagram-reels-v1", "Instagram Reels v1")
@@ -29,7 +30,7 @@ internal object DeliveryPresets {
             id = "${target.id}-$resolution-${rung.fps}",
             label = "${target.label} $resolution ${rung.fps} fps",
             shortEdge = rung.shortEdge,
-            fps = rung.fps,
+            frameRate = Rate.whole(rung.fps),
             videoMime = MediaFormat.MIMETYPE_VIDEO_AVC,
             videoBitrate = rung.defaultBitrate,
             videoBitrateRange = rung.minBitrate..rung.maxBitrate,

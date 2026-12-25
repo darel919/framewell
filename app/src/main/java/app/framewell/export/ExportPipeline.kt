@@ -55,7 +55,7 @@ internal class ExportPipeline(
         val audioNeeded = timelineHasAudio(project)
         if (job.audioOnly && !audioNeeded) return ExportState.Failed("The timeline has no audio to export.")
         GradeAssets.preload(GradeAssets.uncached(project))
-        val spans = if (job.audioOnly) emptyList() else planChunks(range)
+        val spans = if (job.audioOnly) emptyList() else planChunks(range, preset.frameRate)
         val plan = Plan(project, preset, snapshot.workspace, range, spans, audioNeeded)
         return render(plan)
     }
@@ -194,11 +194,11 @@ internal class ExportPipeline(
         val spans: List<ChunkSpan>,
         val audioNeeded: Boolean,
     ) {
-        val frames: Long get() = spans.sumOf { expectedFrames(it.endUs - it.startUs, preset.fps) }
+        val frames: Long get() = spans.sumOf { expectedFrames(it.endUs - it.startUs, preset.frameRate) }
         val units: Int get() = spans.size + (if (audioNeeded) 1 else 0) + 1
 
         fun audioFile(): File? = if (audioNeeded) workspace.audio else null
 
-        fun expectation(): OutputExpectation = OutputExpectation(preset.fps, range.durationUs, frames, audioNeeded)
+        fun expectation(): OutputExpectation = OutputExpectation(preset.frameRate, range.durationUs, frames, audioNeeded)
     }
 }

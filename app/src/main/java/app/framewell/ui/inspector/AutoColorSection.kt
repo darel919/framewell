@@ -5,6 +5,7 @@ import androidx.annotation.StringRes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -21,6 +22,7 @@ import app.framewell.color.autocorrect.AutoColorWarning
 import app.framewell.color.autocorrect.ColorCorrection
 import app.framewell.editor.EditorViewModel
 import app.framewell.editor.UserMessage
+import app.framewell.model.AutoCorrection
 import app.framewell.model.Clip
 import app.framewell.model.Media
 import app.framewell.ui.controls.ValueSlider
@@ -53,6 +55,12 @@ fun AutoColorSection(clip: Clip, media: Media?, editor: EditorViewModel) {
         ) {
             Text(stringResource(R.string.auto_colour_action))
         }
+        TextButton(
+            onClick = { clearAutoCorrection(editor, clip.id) },
+            enabled = clip.color.auto != null && !running,
+        ) {
+            Text(stringResource(R.string.auto_colour_remove))
+        }
     }
 }
 
@@ -74,7 +82,7 @@ private fun CoroutineScope.launchAutoColour(
             AutoColorOutcome.NoSignal ->
                 editor.post(blocker(context, R.string.auto_colour_skipped, R.string.auto_colour_no_signal))
             is AutoColorOutcome.Corrected -> {
-                applyGrade(editor, clip.id, outcome.correction.scaled(strength))
+                applyAutoCorrection(editor, clip.id, outcome.correction.scaled(strength))
                 val partial = sampled.pixels.size < sampled.requested
                 editor.post(UserMessage.Toast(summary(context, outcome.warnings, partial)))
             }
@@ -84,10 +92,14 @@ private fun CoroutineScope.launchAutoColour(
     }
 }
 
-private fun applyGrade(editor: EditorViewModel, clipId: String, correction: ColorCorrection) {
+private fun applyAutoCorrection(editor: EditorViewModel, clipId: String, correction: ColorCorrection) {
     editor.editClip(clipId) { clip ->
-        clip.copy(color = clip.color.copy(lift = correction.lift, gamma = correction.gamma, gain = correction.gain))
+        clip.copy(color = clip.color.copy(auto = AutoCorrection(correction.lift, correction.gamma, correction.gain)))
     }
+}
+
+private fun clearAutoCorrection(editor: EditorViewModel, clipId: String) {
+    editor.editClip(clipId) { clip -> clip.copy(color = clip.color.copy(auto = null)) }
 }
 
 private fun blocker(context: Context, @StringRes title: Int, @StringRes detail: Int): UserMessage.Blocker =

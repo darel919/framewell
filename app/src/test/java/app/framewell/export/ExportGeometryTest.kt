@@ -1,5 +1,6 @@
 package app.framewell.export
 
+import app.framewell.model.Rate
 import app.framewell.model.Project
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -28,7 +29,7 @@ class ExportGeometryTest {
         id = "test-$shortEdge",
         label = "Test",
         shortEdge = shortEdge,
-        fps = 30,
+        frameRate = Rate.whole(30),
         videoMime = "video/avc",
         videoBitrate = 8_000_000,
         videoBitrateRange = 4_000_000..12_000_000,

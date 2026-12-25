@@ -1,18 +1,20 @@
 package app.framewell.export
 
+import app.framewell.model.Rate
 import kotlin.math.max
 import kotlin.math.min
 
-internal const val CHUNK_DURATION_US = 10_000_000L
+private const val CHUNK_SECONDS = 10
 
 internal data class ChunkSpan(val index: Int, val startUs: Long, val endUs: Long) {
     fun playheadAt(fraction: Float): Long = startUs + ((endUs - startUs) * fraction).toLong()
 }
 
-internal fun planChunks(range: ExportRange): List<ChunkSpan> {
-    val count = max(0L, (range.durationUs + CHUNK_DURATION_US - 1) / CHUNK_DURATION_US).toInt()
+internal fun planChunks(range: ExportRange, rate: Rate): List<ChunkSpan> {
+    val chunkUs = rate.timeUs((CHUNK_SECONDS * rate.nominal).toLong())
+    val count = max(0L, (range.durationUs + chunkUs - 1) / chunkUs).toInt()
     return List(count) { index ->
-        val startUs = range.startUs + index * CHUNK_DURATION_US
-        ChunkSpan(index, startUs, min(startUs + CHUNK_DURATION_US, range.endUs))
+        val startUs = range.startUs + index * chunkUs
+        ChunkSpan(index, startUs, min(startUs + chunkUs, range.endUs))
     }
 }

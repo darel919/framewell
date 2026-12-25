@@ -28,6 +28,10 @@ uniform vec3 uKeyParams;
 uniform vec3 uLift;
 uniform vec3 uGamma;
 uniform vec3 uGain;
+uniform float uAutoEnabled;
+uniform vec3 uAutoLift;
+uniform vec3 uAutoGamma;
+uniform vec3 uAutoGain;
 uniform float uSaturation;
 uniform float uHue;
 uniform float uLightness;
@@ -73,11 +77,16 @@ vec3 hueRotate(vec3 c, float angle) {
     return toRgb * yiq;
 }
 
+vec3 liftGammaGain(vec3 c, vec3 lift, vec3 gamma, vec3 gain) {
+    vec3 lifted = gain * (c + lift * (1.0 - c));
+    return pow(max(lifted, vec3(0.0)), 1.0 / max(gamma, vec3(0.01)));
+}
+
 vec3 grade(vec3 c) {
-    vec3 lifted = uGain * (c + uLift * (1.0 - c));
-    vec3 gammaed = pow(max(lifted, vec3(0.0)), 1.0 / max(uGamma, vec3(0.01)));
-    float luma = dot(gammaed, vec3(0.299, 0.587, 0.114));
-    vec3 saturated = mix(vec3(luma), gammaed, uSaturation);
+    vec3 corrected = uAutoEnabled > 0.5 ? liftGammaGain(c, uAutoLift, uAutoGamma, uAutoGain) : c;
+    vec3 balanced = liftGammaGain(corrected, uLift, uGamma, uGain);
+    float luma = dot(balanced, vec3(0.299, 0.587, 0.114));
+    vec3 saturated = mix(vec3(luma), balanced, uSaturation);
     return hueRotate(saturated, uHue) + uLightness;
 }
 

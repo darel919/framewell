@@ -1,13 +1,12 @@
 package app.framewell.export
 
 import android.media.MediaExtractor
+import app.framewell.model.Rate
 import java.io.File
 
-private const val MICROS_PER_SECOND = 1_000_000L
 private const val VIDEO_MIME_PREFIX = "video/"
 
-internal fun expectedFrames(durationUs: Long, fps: Int): Long =
-    (durationUs * fps + MICROS_PER_SECOND - 1) / MICROS_PER_SECOND
+internal fun expectedFrames(durationUs: Long, rate: Rate): Long = rate.indexAtOrAfter(durationUs)
 
 internal fun requireEveryFrame(video: File, expected: Long) {
     val found = countVideoFrames(video)

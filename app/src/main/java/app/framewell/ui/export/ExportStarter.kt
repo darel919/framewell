@@ -17,6 +17,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.framewell.model.Rate
 import app.framewell.R
 import app.framewell.editor.EditorViewModel
 import app.framewell.editor.UserMessage
@@ -87,7 +88,7 @@ private fun ExportPreset.isDefault(): Boolean =
         delivery == null &&
         videoMime == MediaFormat.MIMETYPE_VIDEO_AVC &&
         shortEdge == DEFAULT_SHORT_EDGE &&
-        fps == DEFAULT_FPS
+        frameRate == Rate.whole(DEFAULT_FPS)
 
 private fun isRenderBusy(): Boolean {
     val state = ExportService.state.value

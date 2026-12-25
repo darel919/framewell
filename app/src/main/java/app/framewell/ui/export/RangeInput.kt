@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.saveable.listSaver
 import app.framewell.R
 import app.framewell.export.ExportRange
+import app.framewell.model.Rate
 import java.util.Locale
 import kotlin.math.roundToLong
 
@@ -43,8 +44,8 @@ internal data class RangeDraft(val inText: String = "", val outText: String = ""
     }
 }
 
-internal fun RangeInput.snapped(fps: Int, sequenceDurationUs: Long): RangeInput = when (this) {
-    is RangeInput.Span -> range.snappedTo(fps, sequenceDurationUs).let { snapped ->
+internal fun RangeInput.snapped(rate: Rate, sequenceDurationUs: Long): RangeInput = when (this) {
+    is RangeInput.Span -> range.snappedTo(rate, sequenceDurationUs).let { snapped ->
         if (snapped.durationUs > 0L) RangeInput.Span(snapped) else RangeInput.Invalid(R.string.delivery_range_too_short)
     }
     else -> this

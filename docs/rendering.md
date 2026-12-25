@@ -37,7 +37,7 @@ Known defects in the current code, not fixed here:
 1. Source decode (Media3). Retime runs only on export, via `MotionRetimeEffect`.
 2. Geometry: position, scale, rotation and crop. Pixels outside the frame or the crop get alpha 0.
 3. Chroma key: alpha from chroma distance, then spill suppression.
-4. Grade: lift, gamma, gain, saturation, hue and lightness.
+4. Grade: auto colour lift, gamma and gain first, then the manual lift, gamma and gain, saturation, hue and lightness.
 5. Curve, then LUT mixed by intensity.
 6. Film grain.
 7. Colour and alpha from the transition: fade-from-black multiplies colour, dissolve and wipe multiply alpha. Clip fade and clip opacity multiply alpha last.

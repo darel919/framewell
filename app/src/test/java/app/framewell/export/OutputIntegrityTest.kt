@@ -1,5 +1,6 @@
 package app.framewell.export
 
+import app.framewell.model.Rate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -62,7 +63,7 @@ class OutputIntegrityTest {
     }
 
     private fun expectation(frames: Long, durationUs: Long = frames * frameUs, hasAudio: Boolean = false) =
-        OutputExpectation(fps = fps, durationUs = durationUs, frames = frames, hasAudio = hasAudio)
+        OutputExpectation(rate = Rate.whole(fps), durationUs = durationUs, frames = frames, hasAudio = hasAudio)
 
     private fun timeline(video: LongArray, audio: LongArray = LongArray(0)) =
         OutputTimeline(videoUs = video, audioUs = audio, audioSampleRate = sampleRate)

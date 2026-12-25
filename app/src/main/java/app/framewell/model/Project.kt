@@ -189,6 +189,14 @@ data class ColorGrade(
     val hueDegrees: Float = 0f,
     val lightness: Float = 0f,
     val curve: List<List<Float>> = emptyList(),
+    val auto: AutoCorrection? = null,
+)
+
+@Serializable
+data class AutoCorrection(
+    val lift: List<Float> = listOf(0f, 0f, 0f),
+    val gamma: List<Float> = listOf(1f, 1f, 1f),
+    val gain: List<Float> = listOf(1f, 1f, 1f),
 )
 
 @Serializable

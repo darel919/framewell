@@ -2,10 +2,19 @@ package app.framewell.export
 
 import android.media.MediaFormat
 import app.framewell.model.Project
+import app.framewell.model.Rate
 import kotlin.math.roundToInt
 
 object ExportPresets {
-    private val frameRates = listOf(24, 25, 30, 60)
+    private val frameRates = listOf(
+        Rate(24000, 1001),
+        Rate.whole(24),
+        Rate.whole(25),
+        Rate(30000, 1001),
+        Rate.whole(30),
+        Rate(60000, 1001),
+        Rate.whole(60),
+    )
     private const val BASELINE_FPS = 30
 
     fun available(sequence: Project): List<ExportPreset> = EncoderCatalog.filterEncodable(candidates(), sequence)
@@ -17,22 +26,22 @@ object ExportPresets {
 
     private fun generic(): List<ExportPreset> = Codec.entries.flatMap { codec ->
         Resolution.entries.flatMap { resolution ->
-            frameRates.flatMap { fps ->
-                codec.hdrVariants.map { hdr -> preset(codec, resolution, fps, hdr) }
+            frameRates.flatMap { rate ->
+                codec.hdrVariants.map { hdr -> preset(codec, resolution, rate, hdr) }
             }
         }
     }
 
-    private fun preset(codec: Codec, resolution: Resolution, fps: Int, hdr: Boolean): ExportPreset {
+    private fun preset(codec: Codec, resolution: Resolution, rate: Rate, hdr: Boolean): ExportPreset {
         val name = if (hdr) "${codec.label} 10-bit HDR" else codec.label
         val hdrSuffix = if (hdr) "-hdr10" else ""
         return ExportPreset(
-            id = "${codec.id}-${resolution.id}-$fps$hdrSuffix",
-            label = "$name ${resolution.label} $fps fps",
+            id = "${codec.id}-${resolution.id}-${rate.label}$hdrSuffix",
+            label = "$name ${resolution.label} ${rate.label} fps",
             shortEdge = resolution.shortEdge,
-            fps = fps,
+            frameRate = rate,
             videoMime = codec.mime,
-            videoBitrate = bitrate(resolution, fps, codec, hdr),
+            videoBitrate = bitrate(resolution, rate.nominal, codec, hdr),
             videoBitrateRange = resolution.bitrateRange,
             hdr = hdr,
         )

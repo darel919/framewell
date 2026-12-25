@@ -70,7 +70,8 @@ class ExportService : Service() {
             val job = withContext(Dispatchers.IO) { pendingStore.load() }
             if (job != null) {
                 withContext(Dispatchers.IO) { removeStaleWorkspaces(this@ExportService, job) }
-                settle(ExportPipeline(this, job, sampler.pressure, wakeLock, this::publish).run())
+                val outcome = ExportPipeline(this, job, sampler.pressure, wakeLock, this::publish).run()
+                withContext(Dispatchers.IO) { settle(outcome) }
             }
         } finally {
             sampler.stop()
@@ -82,6 +83,7 @@ class ExportService : Service() {
     }
 
     private fun settle(outcome: ExportState) {
+        if (outcome is ExportState.Failed) pendingStore.load()?.let(::discardUnpublishedOutput)
         if (!outcome.keepsJob()) pendingStore.clear()
         publish(outcome)
     }

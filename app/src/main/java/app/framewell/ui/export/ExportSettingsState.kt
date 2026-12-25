@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 import app.framewell.export.CustomCheck
 import app.framewell.export.ExportPreset
 import app.framewell.model.Project
+import app.framewell.model.Rate
 
 private const val DEFAULT_FPS = 30
 
@@ -82,7 +83,7 @@ internal fun rememberExportSettings(starter: ExportStarter, sequence: Project): 
     val customCheck by rememberCustomCheck(choices.customText, sequence)
     val listed = starter.presets?.firstOrNull { it.id == choices.selectedId } ?: starter.defaultPreset
     val selected = if (choices.customOn) (customCheck as? CustomCheck.Valid)?.preset else listed
-    val input = choices.draft.parse(sequence.durationUs).snapped(selected?.fps ?: DEFAULT_FPS, sequence.durationUs)
+    val input = choices.draft.parse(sequence.durationUs).snapped(selected?.frameRate ?: Rate.whole(DEFAULT_FPS), sequence.durationUs)
     val bitrateOverride = rememberSaveable(selected?.id) { mutableStateOf<Int?>(null) }
     return ExportSettingsState(choices, selected, customCheck, input, bitrateOverride)
 }

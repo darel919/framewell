@@ -1,8 +1,9 @@
 package app.framewell.render
 
 import app.framewell.model.Project
+import app.framewell.model.Rate
 
-internal data class OutputFormat(val width: Int, val height: Int, val frameRate: Int) {
+internal data class OutputFormat(val width: Int, val height: Int, val frameRate: Rate) {
     companion object {
         fun of(project: Project, options: RenderOptions): OutputFormat {
             val limit = options.heightLimit
@@ -10,7 +11,7 @@ internal data class OutputFormat(val width: Int, val height: Int, val frameRate:
             return OutputFormat(
                 width = evenAtLeastTwo(project.width * scale),
                 height = evenAtLeastTwo(project.height * scale),
-                frameRate = options.exportFrameRate ?: Math.round(project.frameRate).coerceAtLeast(1),
+                frameRate = options.exportFrameRate ?: Rate.whole(Math.round(project.frameRate).coerceAtLeast(1)),
             )
         }
 

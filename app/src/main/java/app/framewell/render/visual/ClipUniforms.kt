@@ -45,15 +45,24 @@ internal fun GlProgram.bindChromaKey(key: ChromaKey?) {
 }
 
 internal fun GlProgram.bindGrade(grade: GradeSettings) {
-    setFloatsUniform("uLift", grade.lift)
-    setFloatsUniform("uGamma", grade.gamma)
-    setFloatsUniform("uGain", grade.gain)
+    bindAutoCorrection(grade.auto)
+    setFloatsUniform("uLift", grade.manual.lift)
+    setFloatsUniform("uGamma", grade.manual.gamma)
+    setFloatsUniform("uGain", grade.manual.gain)
     setFloatUniform("uSaturation", grade.saturation)
     setFloatUniform("uHue", grade.hueRadians)
     setFloatUniform("uLightness", grade.lightness)
     setFloatUniform("uCurveEnabled", if (grade.curve == null) DISABLED else ENABLED)
     setFloatUniform("uLutMix", if (grade.lut == null) DISABLED else grade.lutIntensity)
     setFloatUniform("uLutSize", (grade.lut?.size ?: 1).toFloat())
+}
+
+private fun GlProgram.bindAutoCorrection(auto: LiftGammaGain?) {
+    setFloatUniform("uAutoEnabled", if (auto == null) DISABLED else ENABLED)
+    if (auto == null) return
+    setFloatsUniform("uAutoLift", auto.lift)
+    setFloatsUniform("uAutoGamma", auto.gamma)
+    setFloatsUniform("uAutoGain", auto.gain)
 }
 
 internal fun GlProgram.bindGradeMask(mask: GradeMask?) {

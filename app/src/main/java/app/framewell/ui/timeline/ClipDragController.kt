@@ -122,7 +122,7 @@ class ClipDragController(
             val unchanged = drag.deltaUs == 0L && project.trackOfClip(drag.clipId)?.id == drag.trackId
             if (unchanged) emptyList() else moveCommands(project, drag.group, drag.clipId, drag.deltaUs, drag.trackId)
         }
-        is ClipDrag.Trim -> if (drag.deltaUs == 0L) emptyList() else trimCommands(drag.group, drag.edge, drag.deltaUs, mode)
+        is ClipDrag.Trim -> if (drag.deltaUs == 0L) emptyList() else trimCommands(project, drag.group, drag.edge, drag.deltaUs, mode)
         is ClipDrag.Slip -> if (drag.deltaUs == 0L) emptyList() else slipCommands(drag.group, drag.deltaUs)
         is ClipDrag.Slide -> if (drag.deltaUs == 0L) emptyList() else listOf(Command.Slide(drag.clipId, drag.deltaUs))
     }

@@ -4,14 +4,15 @@ import androidx.media3.common.GlObjectsProvider
 import androidx.media3.common.GlTextureInfo
 import androidx.media3.common.VideoFrameProcessingException
 import androidx.media3.effect.GlShaderProgram
+import app.framewell.model.Rate
 import java.util.concurrent.Executor
 
 internal class MotionRetimeShaderProgram(
-    frameRate: Int,
+    frameRate: Rate,
     private val startUs: Long,
     private val endUs: Long,
 ) : GlShaderProgram {
-    private val ticks = FrameTicks(frameRate)
+    private val ticks = frameRate
     private val pass = MotionInterpolator()
     private var nextTick = 0L
     private var previous: Frame? = null

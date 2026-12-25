@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.opengl.GLES20
 import androidx.media3.common.util.GlProgram
 import androidx.media3.common.util.GlUtil
+import app.framewell.model.Rate
 import app.framewell.model.Transform
 import app.framewell.render.OutputFormat
 import java.nio.ByteBuffer
@@ -36,7 +37,7 @@ internal class GradeScopePass {
     private fun draw(scratch: GlScratch, source: Bitmap, grade: GradeSettings): Bitmap {
         val width = source.width
         val height = source.height
-        val output = OutputFormat(width = width, height = height, frameRate = UNUSED_FRAME_RATE)
+        val output = OutputFormat(width = width, height = height, frameRate = Rate.whole(UNUSED_FRAME_RATE))
         val shader = readyProgram()
         val framebuffer = scratch.framebuffer(width, height)
         shader.use()

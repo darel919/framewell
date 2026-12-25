@@ -34,7 +34,7 @@ internal object EncoderCatalog {
         val capabilities = getCapabilitiesForType(preset.videoMime)
         val video = capabilities.videoCapabilities ?: return false
         val tenBitOk = !preset.hdr || capabilities.profileLevels.any { it.profile == tenBitProfile(preset.videoMime) }
-        val rateOk = video.areSizeAndRateSupported(output.width, output.height, preset.fps.toDouble())
+        val rateOk = video.areSizeAndRateSupported(output.width, output.height, preset.frameRate.perSecond())
         return tenBitOk && rateOk && video.bitrateRange.contains(preset.videoBitrate)
     }
 }
