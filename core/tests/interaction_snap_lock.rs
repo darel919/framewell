@@ -66,18 +66,15 @@ fn lock_events(snapping: bool, deltas: &[Us]) -> Vec<bool> {
 #[test]
 fn each_lock_ticks_once_and_snapping_off_never_ticks() {
     let drag: [Us; 5] = [-1_050_000, -1_020_000, -1_500_000, -1_010_000, -3_000_000];
+    let held_past_clamp: [Us; 4] = [-3_000_000, -3_950_000, -3_000_000, -3_950_000];
 
     assert_eq!(
         lock_events(true, &drag),
         vec![true, false, false, true, true]
     );
     assert_eq!(lock_events(false, &drag), vec![false; drag.len()]);
-}
-
-#[test]
-fn a_snap_held_past_the_clamp_does_not_tick_again() {
     assert_eq!(
-        lock_events(true, &[-3_000_000, -3_950_000, -3_000_000, -3_950_000]),
+        lock_events(true, &held_past_clamp),
         vec![true, false, false, false]
     );
 }

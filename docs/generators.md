@@ -82,6 +82,6 @@ Portrait rasters use the same fractions. The picture area is 3/4 of the width, s
 ## Verification
 
 - Annex B cross-check: an offline script converted the R′G′B′ codes with the BT.709 narrow-range formula. All 17 rows marked Annex B that the codes can represent matched exactly. The −2% row is the exception, since R′G′B′ cannot go below 0.
-- Unit tests: `app/src/test/java/app/framewell/render/generator/TestPatternTest.kt` (nine tests) and `app/src/test/java/app/framewell/model/GeneratorWireTest.kt` (two tests). They were compiled with the cached Kotlin 2.5.0 compiler and run with JUnit 4.13.2 outside Gradle. All 11 passed.
+- Unit tests: `core/src/reference/generator/tests.rs` covers the pattern pixels. `app/src/test/java/app/framewell/model/GeneratorWireTest.kt` covers the Kotlin wire names. CI runs both.
 - Wire format: the `Generator` schema did not change, so the core fixtures are unchanged. The generator round-trip tests in `core/tests/generator.rs` still cover the wire names.
 - Not run: the Gradle build, instrumented tests, device playback, export and encoder round trips.
