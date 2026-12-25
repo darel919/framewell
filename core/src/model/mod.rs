@@ -1,6 +1,7 @@
 mod audio;
 mod clip;
 mod integrity;
+mod legacy_fades;
 mod mask;
 mod media;
 mod rate;

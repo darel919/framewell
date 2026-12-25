@@ -65,8 +65,9 @@ fn bezier_handles_ease_in_out() {
             ..Keyframe::default()
         },
     ];
+    assert_close(keyframe_value(&keys, 250, 0.0), 0.129162);
     assert_close(keyframe_value(&keys, 500, 0.0), 0.5);
-    assert!(keyframe_value(&keys, 250, 0.0) < 0.2);
+    assert_close(keyframe_value(&keys, 750, 0.0), 0.870838);
 }
 
 #[test]
@@ -80,6 +81,7 @@ fn keyframes_survive_non_finite_and_out_of_range_handles() {
             out_y: f32::NAN,
             in_x: -3.0,
             in_y: f32::NAN,
+            ..Keyframe::default()
         },
         key(2_000, 2.0),
     ];

@@ -240,6 +240,14 @@ pub enum TransitionKind {
 pub struct Transition {
     pub kind: TransitionKind,
     pub duration_us: Us,
+    #[serde(skip_serializing_if = "is_false")]
+    pub outgoing: bool,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub parameters: BTreeMap<String, f32>,
+}
+
+fn is_false(value: &bool) -> bool {
+    !value
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -295,6 +303,20 @@ impl Default for Generator {
     }
 }
 
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub enum Easing {
+    #[default]
+    Bezier,
+    Hold,
+}
+
+impl Easing {
+    fn is_bezier(&self) -> bool {
+        matches!(self, Self::Bezier)
+    }
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Keyframe {
@@ -304,4 +326,6 @@ pub struct Keyframe {
     pub out_y: f32,
     pub in_x: f32,
     pub in_y: f32,
+    #[serde(skip_serializing_if = "Easing::is_bezier")]
+    pub out_easing: Easing,
 }

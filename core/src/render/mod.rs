@@ -1,8 +1,13 @@
+pub mod adjustment;
 mod curve;
+pub mod grade;
 pub mod grain;
+pub mod key;
 mod keyframe;
 mod lut;
+pub mod scope;
 mod split;
+pub mod transform;
 
 pub use curve::curve_lut;
 pub use keyframe::keyframe_value;
