@@ -20,6 +20,9 @@ pub use track::*;
 use serde::{Deserialize, Serialize};
 
 pub const FORMAT_VERSION: u32 = 4;
+pub mod renderer;
+pub use renderer::Requested;
+
 pub const FIRST_SEQUENCE_ID: &str = "sequence-main";
 
 pub type Us = i64;
@@ -35,6 +38,7 @@ pub struct Project {
     pub active_sequence_id: String,
     pub sequences: Vec<Sequence>,
     pub next_id: u64,
+    pub renderer: Requested,
 }
 
 impl Default for Project {
@@ -46,6 +50,7 @@ impl Default for Project {
             media: Vec::new(),
             bins: Vec::new(),
             active_sequence_id: FIRST_SEQUENCE_ID.into(),
+            renderer: Requested::Auto,
             sequences: vec![Sequence {
                 id: FIRST_SEQUENCE_ID.into(),
                 name: "Sequence 1".into(),

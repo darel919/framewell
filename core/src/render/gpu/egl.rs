@@ -31,6 +31,7 @@ pub struct EglContext {
     instance: Instance,
     display: egl::Display,
     context: egl::Context,
+    pbuffer: Option<egl::Surface>,
 }
 
 impl EglContext {
@@ -47,7 +48,7 @@ impl EglContext {
             .map_err(|error| EglError::Setup("bind_api", error.to_string()))?;
         let attributes = [
             egl::SURFACE_TYPE,
-            0,
+            egl::PBUFFER_BIT,
             egl::RENDERABLE_TYPE,
             egl::OPENGL_ES2_BIT,
             egl::NONE,
@@ -55,18 +56,37 @@ impl EglContext {
         let config = instance
             .choose_first_config(display, &attributes)
             .map_err(|error| EglError::Setup("choose_config", error.to_string()))?
-            .ok_or_else(|| EglError::Setup("choose_config", "no GLES 2 config".to_owned()))?;
+            .ok_or_else(|| {
+                EglError::Setup("choose_config", "no GLES 2 pbuffer config".to_owned())
+            })?;
         let context_attributes = [egl::CONTEXT_CLIENT_VERSION, 2, egl::NONE];
         let context = instance
             .create_context(display, config, None, &context_attributes)
             .map_err(|error| EglError::Setup("create_context", error.to_string()))?;
-        instance
-            .make_current(display, None, None, Some(context))
-            .map_err(|error| EglError::Setup("make_current", error.to_string()))?;
+        // Surfaceless is preferred. Android and some drivers only allow a 1x1 pbuffer.
+        let pbuffer = match instance.make_current(display, None, None, Some(context)) {
+            Ok(()) => None,
+            Err(surfaceless_error) => {
+                let size = [egl::WIDTH, 1, egl::HEIGHT, 1, egl::NONE];
+                let surface = instance
+                    .create_pbuffer_surface(display, config, &size)
+                    .map_err(|error| {
+                        EglError::Setup(
+                            "make_current",
+                            format!("surfaceless: {surfaceless_error}; pbuffer: {error}"),
+                        )
+                    })?;
+                instance
+                    .make_current(display, Some(surface), Some(surface), Some(context))
+                    .map_err(|error| EglError::Setup("make_current", error.to_string()))?;
+                Some(surface)
+            }
+        };
         Ok(Self {
             instance,
             display,
             context,
+            pbuffer,
         })
     }
 
@@ -106,6 +126,9 @@ impl Drop for EglContext {
     fn drop(&mut self) {
         let _ = self.instance.make_current(self.display, None, None, None);
         let _ = self.instance.destroy_context(self.display, self.context);
+        if let Some(surface) = self.pbuffer {
+            let _ = self.instance.destroy_surface(self.display, surface);
+        }
         let _ = self.instance.terminate(self.display);
     }
 }

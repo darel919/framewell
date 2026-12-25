@@ -132,6 +132,8 @@ fn a_v3_project_migrates_without_changing_any_clip() {
     assert_eq!(project.format_version, FORMAT_VERSION);
     let mut expected = legacy.clone();
     expected["formatVersion"] = json!(FORMAT_VERSION);
+    // Projects from before the renderer setting migrate to Auto. No clip changes.
+    expected["renderer"] = json!("auto");
     assert_eq!(to_value(&project), expected);
     assert_eq!(on_disk_format(&dir), json!(FORMAT_VERSION));
     let kept = fs::read(dir.join("project.v3.json")).expect("original kept");

@@ -9,6 +9,7 @@ pub mod scope;
 mod split;
 pub mod transform;
 
+pub mod backend;
 pub mod blend;
 pub mod composite;
 pub mod gpu;

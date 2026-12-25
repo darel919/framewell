@@ -675,5 +675,6 @@
       "revision": 0
     }
   ],
-  "nextId": 42
+  "nextId": 42,
+  "renderer": "auto"
 }
