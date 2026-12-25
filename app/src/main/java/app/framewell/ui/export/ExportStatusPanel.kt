@@ -72,6 +72,7 @@ private fun PausedStatus(reason: String, onCancel: () -> Unit, modifier: Modifie
     StatusSurface(modifier) {
         StatusTitle(stringResource(R.string.export_paused_title))
         Text(reason)
+        ResumeAction()
         CancelAction(onCancel)
     }
 }
@@ -136,6 +137,12 @@ private fun progressLine(state: ExportState.Running): String {
 @Composable
 private fun CancelAction(onCancel: () -> Unit) {
     TextButton(onClick = onCancel) { Text(stringResource(R.string.export_cancel)) }
+}
+
+@Composable
+private fun ResumeAction() {
+    val context = LocalContext.current
+    Button(onClick = { ExportService.resumePending(context) }) { Text(stringResource(R.string.export_resume)) }
 }
 
 @Composable

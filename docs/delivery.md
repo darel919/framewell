@@ -56,7 +56,7 @@ Bitrate ladder rungs come from the PRD engineering test ranges. They are not pla
 - In and out are entered in seconds (or taken from the selected clip). Empty In means 0, and empty Out means the sequence end.
 - Both ends snap to the sequence frame grid at the preset fps: In rounds up to the next frame, Out rounds up and is clamped to the sequence length.
 - A range shorter than one frame is rejected in the UI.
-- Chunks are planned from the range start in 10-second steps. Each chunk's frame count is checked against the render, and the final file is checked for count, timestamp grid, duration and A/V alignment. The output starts at 0 regardless of the range start.
+- Chunks are planned from the range start in 10-second steps. Each chunk's frame count is checked against the render, and the final file is checked for count, timestamp grid, duration, raster, stereo layout, audio gaps and A/V start and end alignment. The output starts at 0 regardless of the range start.
 - Range is stored in the pending job (`startUs`, `endUs`). Pending jobs without these fields resume as whole-sequence exports.
 - The workspace key includes the range for partial exports. Whole-sequence keys are unchanged.
 

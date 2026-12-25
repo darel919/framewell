@@ -86,6 +86,26 @@ fn legacy_projects_open_as_v3_keeping_the_active_timeline_and_inactive_sequences
 }
 
 #[test]
+fn an_existing_original_is_never_overwritten_by_a_later_migration() {
+    let legacy = fixture(V2);
+    let (dir, original) = stage("kept-original", &legacy, 2);
+    fs::write(dir.join("project.v2.json"), b"earlier original").expect("write earlier original");
+
+    let (_, project, _) = ProjectStore::open(&dir).expect("legacy project opens");
+
+    assert_migrated(&project, &legacy);
+    assert_eq!(
+        fs::read(dir.join("project.v2.json")).expect("read earlier original"),
+        b"earlier original"
+    );
+    assert_eq!(
+        fs::read(dir.join("project.v2-2.json")).expect("read kept original"),
+        original
+    );
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn legacy_project_failing_validation_is_refused_and_left_untouched() {
     let mut legacy = fixture(V2);
     legacy["sequences"][0]["id"] = json!("sequence-main");

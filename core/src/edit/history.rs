@@ -36,10 +36,48 @@ impl Entry {
     }
 }
 
+#[derive(Debug, Clone, Default)]
+struct Ledger {
+    entries: Vec<Entry>,
+    bytes: usize,
+}
+
+impl Ledger {
+    fn push(&mut self, entry: Entry) {
+        self.bytes += entry.bytes;
+        self.entries.push(entry);
+    }
+
+    fn remove(&mut self, index: usize) {
+        let entry = self.entries.remove(index);
+        self.bytes -= entry.bytes;
+    }
+
+    fn trim(&mut self, limit: usize, byte_budget: usize) {
+        while self.entries.len() > limit || self.bytes > byte_budget {
+            self.remove(0);
+        }
+    }
+
+    fn retain(&mut self, keep: impl Fn(&Entry) -> bool) {
+        self.entries.retain(keep);
+        self.bytes = self.entries.iter().map(|entry| entry.bytes).sum();
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Stack {
     Undo,
     Redo,
+}
+
+impl Stack {
+    fn opposite(self) -> Self {
+        match self {
+            Self::Undo => Self::Redo,
+            Self::Redo => Self::Undo,
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -60,9 +98,8 @@ impl Step {
 pub struct History {
     limit: usize,
     byte_budget: usize,
-    undo: Vec<Entry>,
-    undo_bytes: usize,
-    redo: Vec<Entry>,
+    undo: Ledger,
+    redo: Ledger,
 }
 
 impl History {
@@ -74,24 +111,29 @@ impl History {
         Self {
             limit,
             byte_budget,
-            undo: Vec::new(),
-            undo_bytes: 0,
-            redo: Vec::new(),
+            undo: Ledger::default(),
+            redo: Ledger::default(),
         }
     }
 
     pub fn can_undo(&self, sequence_id: &str) -> bool {
-        self.undo.iter().any(|entry| entry.visible_in(sequence_id))
+        self.undo
+            .entries
+            .iter()
+            .any(|entry| entry.visible_in(sequence_id))
     }
 
     pub fn can_redo(&self, sequence_id: &str) -> bool {
-        self.redo.iter().any(|entry| entry.visible_in(sequence_id))
+        self.redo
+            .entries
+            .iter()
+            .any(|entry| entry.visible_in(sequence_id))
     }
 
     pub fn record(&mut self, scope: Scope, before: Project) {
         self.redo.retain(|entry| entry.scope != scope);
         if let Some(entry) = Entry::of(scope, before) {
-            self.push_undo(entry);
+            self.push(Stack::Undo, entry);
         }
     }
 
@@ -118,7 +160,6 @@ impl History {
         };
         self.undo.retain(|entry| exists(&entry.scope));
         self.redo.retain(|entry| exists(&entry.scope));
-        self.undo_bytes = self.undo.iter().map(|entry| entry.bytes).sum();
     }
 
     pub fn commit(&mut self, step: Step) -> Project {
@@ -128,14 +169,8 @@ impl History {
             project,
             inverse,
         } = step;
-        let entry = self.stack_mut(from).remove(index);
-        match from {
-            Stack::Undo => {
-                self.undo_bytes -= entry.bytes;
-                self.redo.push(inverse);
-            }
-            Stack::Redo => self.push_undo(inverse),
-        }
+        self.stack_mut(from).remove(index);
+        self.push(from.opposite(), inverse);
         project
     }
 
@@ -145,14 +180,15 @@ impl History {
         current: &Project,
         sequence_id: &str,
     ) -> Result<Option<Step>, EditError> {
-        let stack = self.stack(from);
-        let Some(index) = stack
+        let ledger = self.stack(from);
+        let Some(index) = ledger
+            .entries
             .iter()
             .rposition(|entry| entry.visible_in(sequence_id))
         else {
             return Ok(None);
         };
-        let entry = &stack[index];
+        let entry = &ledger.entries[index];
         let mut project = current.clone();
         restore(&mut project, &entry.snapshot, &entry.scope)?;
         let inverse = Entry::of(entry.scope.clone(), current.clone())
@@ -165,30 +201,24 @@ impl History {
         }))
     }
 
-    fn push_undo(&mut self, entry: Entry) {
+    fn push(&mut self, stack: Stack, entry: Entry) {
         if self.limit == 0 {
             return;
         }
-        self.undo_bytes += entry.bytes;
-        self.undo.push(entry);
-        self.trim();
+        let (limit, byte_budget) = (self.limit, self.byte_budget);
+        let ledger = self.stack_mut(stack);
+        ledger.push(entry);
+        ledger.trim(limit, byte_budget);
     }
 
-    fn trim(&mut self) {
-        while self.undo.len() > self.limit || self.undo_bytes > self.byte_budget {
-            let oldest = self.undo.remove(0);
-            self.undo_bytes -= oldest.bytes;
-        }
-    }
-
-    fn stack(&self, stack: Stack) -> &Vec<Entry> {
+    fn stack(&self, stack: Stack) -> &Ledger {
         match stack {
             Stack::Undo => &self.undo,
             Stack::Redo => &self.redo,
         }
     }
 
-    fn stack_mut(&mut self, stack: Stack) -> &mut Vec<Entry> {
+    fn stack_mut(&mut self, stack: Stack) -> &mut Ledger {
         match stack {
             Stack::Undo => &mut self.undo,
             Stack::Redo => &mut self.redo,

@@ -48,7 +48,9 @@ fun AutoColorSection(clip: Clip, media: Media?, editor: EditorViewModel) {
             onClick = {
                 media?.let { source ->
                     running = true
-                    scope.launchAutoColour(context, editor, frames, clip, source, strength) { running = false }
+                    scope.launchAutoColour(context, editor, frames, editor.state.value.view.sequenceId, clip, source, strength) {
+                        running = false
+                    }
                 }
             },
             enabled = media != null && !running,
@@ -68,6 +70,7 @@ private fun CoroutineScope.launchAutoColour(
     context: Context,
     editor: EditorViewModel,
     frames: AutoColorFrames,
+    sequenceId: String,
     clip: Clip,
     media: Media,
     strength: Float,
@@ -82,7 +85,7 @@ private fun CoroutineScope.launchAutoColour(
             AutoColorOutcome.NoSignal ->
                 editor.post(blocker(context, R.string.auto_colour_skipped, R.string.auto_colour_no_signal))
             is AutoColorOutcome.Corrected -> {
-                applyAutoCorrection(editor, clip.id, outcome.correction.scaled(strength))
+                applyAutoCorrection(editor, sequenceId, clip.id, outcome.correction.scaled(strength))
                 val partial = sampled.pixels.size < sampled.requested
                 editor.post(UserMessage.Toast(summary(context, outcome.warnings, partial)))
             }
@@ -92,8 +95,8 @@ private fun CoroutineScope.launchAutoColour(
     }
 }
 
-private fun applyAutoCorrection(editor: EditorViewModel, clipId: String, correction: ColorCorrection) {
-    editor.editClip(clipId) { clip ->
+private fun applyAutoCorrection(editor: EditorViewModel, sequenceId: String, clipId: String, correction: ColorCorrection) {
+    editor.editClipIn(sequenceId, clipId) { clip ->
         clip.copy(color = clip.color.copy(auto = AutoCorrection(correction.lift, correction.gamma, correction.gain)))
     }
 }

@@ -6,6 +6,7 @@ mod migrate;
 pub mod relink;
 
 use std::fs;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -119,9 +120,6 @@ fn replace_primary(dir: &Path, bytes: &[u8], staged: Option<PathBuf>) -> Result<
         }
         return Err(error);
     }
-    if staged.is_some() {
-        backup::prune(dir)?;
-    }
     Ok(())
 }
 
@@ -149,8 +147,25 @@ fn keep_older_original(dir: &Path, envelope: &Envelope) -> Result<(), StoreError
     if envelope.format_version >= FORMAT_VERSION {
         return Ok(());
     }
-    let name = format!("project.v{}.json", envelope.format_version);
-    file::write_atomic(&dir.join(name), &envelope.bytes)
+    let mut attempt = 0;
+    loop {
+        let path = dir.join(original_name(envelope.format_version, attempt));
+        match fs::read(&path) {
+            Ok(existing) if existing == envelope.bytes => return Ok(()),
+            Ok(_) => attempt += 1,
+            Err(error) if error.kind() == ErrorKind::NotFound => {
+                return file::write_atomic(&path, &envelope.bytes);
+            }
+            Err(error) => return Err(error.into()),
+        }
+    }
+}
+
+fn original_name(format_version: u32, attempt: u32) -> String {
+    match attempt {
+        0 => format!("project.v{format_version}.json"),
+        n => format!("project.v{format_version}-{}.json", n + 1),
+    }
 }
 
 fn project_path(dir: &Path) -> PathBuf {

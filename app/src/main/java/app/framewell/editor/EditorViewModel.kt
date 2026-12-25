@@ -114,15 +114,28 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch { refreshProjects() }
     }
 
-    fun apply(command: Command): Job {
-        val sequenceId = state.value.view.sequenceId
-        return guarded(R.string.editor_edit_failed) { session?.apply(sequenceId, command) }
+    fun apply(command: Command): Job = applyTo(state.value.view.sequenceId, command)
+
+    fun applyTo(sequenceId: String, command: Command): Job {
+        val target = session
+        return guarded(R.string.editor_edit_failed) { target?.apply(sequenceId, command) }
     }
 
     fun applyProject(command: ProjectCommand) = guarded(R.string.editor_edit_failed) { session?.applyProject(command) }
 
-    fun applyAll(commands: List<Command>) {
-        if (commands.isNotEmpty()) apply(commands.singleOrNull() ?: Command.Batch(commands))
+    fun applyAll(commands: List<Command>) = applyAllTo(state.value.view.sequenceId, commands)
+
+    fun applyAllTo(sequenceId: String, commands: List<Command>) {
+        if (commands.isNotEmpty()) applyTo(sequenceId, commands.singleOrNull() ?: Command.Batch(commands))
+    }
+
+    fun editClipIn(sequenceId: String, clipId: String, change: (Clip) -> Clip) {
+        val clip = state.value.view.showing(sequenceId)?.clipById(clipId)
+        if (clip == null) {
+            post(UserMessage.Toast(localized(R.string.editor_target_missing)))
+            return
+        }
+        applyTo(sequenceId, Command.UpdateClip(change(clip)))
     }
 
     fun undo() {
@@ -135,8 +148,12 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         guarded(R.string.editor_redo_failed) { session?.redo(sequenceId) }
     }
 
-    fun placeSource(edit: SourceEdit) = guarded(R.string.editor_add_clip_failed) {
-        applyAll(sourceEditCommands(getApplication(), state.value.view, state.value.selectedTrackId, edit))
+    fun placeSource(edit: SourceEdit): Job {
+        val view = state.value.view
+        val selectedTrackId = state.value.selectedTrackId
+        return guarded(R.string.editor_add_clip_failed) {
+            applyAllTo(view.sequenceId, sourceEditCommands(getApplication(), view, selectedTrackId, edit))
+        }
     }
 
     fun matchSource(mediaId: String, positionUs: Long) = mutableState.update {

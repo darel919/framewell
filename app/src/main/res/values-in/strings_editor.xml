@@ -13,6 +13,7 @@
     <string name="editor_export_failed">File tidak dapat diekspor</string>
     <string name="editor_destination_unwritable">Tujuan tidak dapat ditulis</string>
     <string name="editor_saved">Tersimpan</string>
+    <string name="editor_target_missing">Sekuens atau klip itu sudah tidak ada, jadi perubahan tidak diterapkan.</string>
     <string name="editor_no_free_track_title">Tidak ada trek kosong</string>
     <string name="editor_no_free_track_video">Tambahkan atau buka kunci trek video, lalu coba lagi.</string>
     <string name="editor_no_free_track_audio">Tambahkan atau buka kunci trek audio, lalu coba lagi.</string>

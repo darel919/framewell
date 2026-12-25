@@ -32,10 +32,16 @@ fun GuideOverlay(guides: GuideSettings, projectWidth: Int, projectHeight: Int, m
 }
 
 private fun DrawScope.drawGuides(guides: GuideSettings, picture: Rect) {
-    guides.safeZone.insets?.let { drawFrame(insetRect(picture, it), SafeZoneColor) }
+    drawSafeZone(guides.safeZone, picture)
     if (guides.captionSafe) drawFrame(insetRect(picture, CaptionSafeInsets), CaptionSafeColor, CaptionSafeDash)
     if (guides.coverCrop) drawFrame(coverCropRect(picture, COVER_CROP_ASPECT), CoverCropColor)
     if (guides.centerGuides) drawCenter(picture)
+}
+
+private fun DrawScope.drawSafeZone(zone: SafeZone, picture: Rect) {
+    val insets = zone.insets ?: return
+    val frame = zone.frameAspect?.let { coverCropRect(picture, it) } ?: picture
+    drawFrame(insetRect(frame, insets), SafeZoneColor)
 }
 
 private fun DrawScope.drawFrame(rect: Rect, color: Color, pathEffect: PathEffect? = null) {

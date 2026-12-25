@@ -6,9 +6,12 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.lifecycle.lifecycleScope
+import app.framewell.diagnostics.isAppFault
 import app.framewell.export.ExportService
 import app.framewell.media.ProxyService
 import app.framewell.ui.FramewellRoot
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private val screenAwake by lazy { ScreenAwake(window) }
@@ -26,10 +29,18 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
         if (savedInstanceState == null) {
-            ExportService.resumePending(this)
+            resumeExportUnlessItCrashedTheApp()
             ProxyService.resume(this)
             ProxyService.enforceCacheLimit(this)
         }
         setContent { FramewellRoot() }
+    }
+
+    private fun resumeExportUnlessItCrashedTheApp() {
+        val diagnostics = (application as FramewellApp).diagnostics
+        lifecycleScope.launch {
+            val crashed = diagnostics.awaitPreviousExit()?.cause?.isAppFault == true
+            ExportService.resumeAfterLaunch(this@MainActivity, crashed)
+        }
     }
 }

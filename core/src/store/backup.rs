@@ -45,18 +45,17 @@ pub fn is_due(store_dir: &Path, interval: Duration) -> Result<bool, StoreError> 
 
 pub fn stage(store_dir: &Path, bytes: &[u8]) -> Result<PathBuf, StoreError> {
     let folder = store_dir.join(DIR_NAME);
-    let sequence = list(store_dir)?
-        .last()
-        .map_or(1, |backup| backup.sequence + 1);
+    let backups = list(store_dir)?;
+    let sequence = backups.last().map_or(1, |backup| backup.sequence + 1);
+    remove_oldest(backups, KEEP - 1)?;
     fs::create_dir_all(&folder)?;
     let path = folder.join(format!("{sequence:0width$}.json", width = DIGITS));
     file::write_atomic(&path, bytes)?;
     Ok(path)
 }
 
-pub fn prune(store_dir: &Path) -> Result<(), StoreError> {
-    let backups = list(store_dir)?;
-    let excess = backups.len().saturating_sub(KEEP);
+fn remove_oldest(backups: Vec<Backup>, keep: usize) -> Result<(), StoreError> {
+    let excess = backups.len().saturating_sub(keep);
     for stale in backups.into_iter().take(excess) {
         fs::remove_file(stale.path)?;
     }

@@ -23,17 +23,19 @@ import app.framewell.ui.controls.ValueSlider
 import app.framewell.ui.feedback.launchReporting
 import java.io.File
 
+private data class LutTarget(val sequenceId: String, val clipId: String)
+
 @Composable
 fun LutSection(clip: Clip, directory: File?, editor: EditorViewModel) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var pendingClipId by remember { mutableStateOf<String?>(null) }
+    var pendingTarget by remember { mutableStateOf<LutTarget?>(null) }
     val pickLut = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        val target = pendingClipId
+        val target = pendingTarget
         if (uri != null && target != null && directory != null) {
             scope.launchReporting(context, editor, R.string.lut_import_failed) {
                 val path = LutImporter.import(context, directory, uri)
-                editor.editClip(target) { it.copy(lutPath = path) }
+                editor.editClipIn(target.sequenceId, target.clipId) { it.copy(lutPath = path) }
             }
         }
     }
@@ -42,7 +44,7 @@ fun LutSection(clip: Clip, directory: File?, editor: EditorViewModel) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(
                 onClick = {
-                    pendingClipId = clip.id
+                    pendingTarget = LutTarget(editor.state.value.view.sequenceId, clip.id)
                     pickLut.launch(arrayOf("*/*"))
                 },
                 enabled = directory != null,

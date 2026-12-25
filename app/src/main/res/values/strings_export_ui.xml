@@ -17,6 +17,8 @@
     <string name="export_format_edl">EDL</string>
     <string name="export_format_otio">OTIO</string>
     <string name="export_format_fcpxml">FCPXML</string>
+    <string name="export_resume">Resume export</string>
+    <string name="export_paused_after_crash">The app crashed during the last session, so the export did not restart. Resume or cancel it.</string>
     <string name="export_cancel">Cancel export</string>
     <string name="export_open">Open file</string>
     <string name="export_running_title">Exporting</string>

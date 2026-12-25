@@ -15,6 +15,7 @@ import app.framewell.engine.SubtitleParse
 import app.framewell.engine.parseSubtitles
 import app.framewell.engine.planCaptions
 import app.framewell.engine.renderSidecar
+import app.framewell.model.Project
 import app.framewell.ui.feedback.launchReporting
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
@@ -28,6 +29,7 @@ enum class CaptionStart { sequenceStart, playhead }
 
 data class CaptionImportReview(
     val fileName: String,
+    val sequenceId: String,
     val parsed: SubtitleParse,
     val existingCaptions: Int,
     val playheadUs: Long,
@@ -44,8 +46,9 @@ class CaptionTransferViewModel(application: Application) : AndroidViewModel(appl
     val review: StateFlow<CaptionImportReview?> = mutableReview.asStateFlow()
 
     fun importFrom(editor: EditorViewModel, uri: Uri, playheadUs: Long) {
+        val view = editor.state.value.view
         viewModelScope.launchReporting(getApplication(), editor, R.string.captions_import_failed) {
-            val prepared = withContext(Dispatchers.IO) { prepareReview(getApplication(), editor, uri, playheadUs) }
+            val prepared = withContext(Dispatchers.IO) { prepareReview(getApplication(), view, uri, playheadUs) }
             mutableReview.value = prepared
         }
     }
@@ -68,10 +71,15 @@ class CaptionTransferViewModel(application: Application) : AndroidViewModel(appl
         mutableReview.value = review.copy(committing = true)
         viewModelScope.launchReporting(getApplication(), editor, R.string.captions_import_failed) {
             try {
-                val plan = withContext(Dispatchers.IO) {
-                    planCaptions(CaptionPlanRequest(review.parsed.cues, review.offsetUs, review.mode, captionTracks(editor.state.value.view)))
+                val target = editor.state.value.view.showing(review.sequenceId)
+                if (target == null) {
+                    editor.post(UserMessage.Toast(getApplication<Application>().getString(R.string.editor_target_missing)))
+                    return@launchReporting
                 }
-                editor.applyAll(captionCommands(plan))
+                val plan = withContext(Dispatchers.IO) {
+                    planCaptions(CaptionPlanRequest(review.parsed.cues, review.offsetUs, review.mode, captionTracks(target)))
+                }
+                editor.applyAllTo(review.sequenceId, captionCommands(plan))
                 mutableReview.value = null
             } finally {
                 mutableReview.update { it?.copy(committing = false, confirmingReplace = false) }
@@ -88,11 +96,11 @@ class CaptionTransferViewModel(application: Application) : AndroidViewModel(appl
         }
     }
 
-    private fun prepareReview(context: Context, editor: EditorViewModel, uri: Uri, playheadUs: Long): CaptionImportReview {
+    private fun prepareReview(context: Context, view: Project, uri: Uri, playheadUs: Long): CaptionImportReview {
         val source = readSubtitleSource(context, uri)
         val parsed = parseSubtitles(source.format, source.bytes)
-        val probe = planCaptions(CaptionPlanRequest(parsed.cues, 0L, CaptionMode.newTrack, captionTracks(editor.state.value.view)))
-        return CaptionImportReview(source.name, parsed, probe.existingCaptions, playheadUs)
+        val probe = planCaptions(CaptionPlanRequest(parsed.cues, 0L, CaptionMode.newTrack, captionTracks(view)))
+        return CaptionImportReview(source.name, view.sequenceId, parsed, probe.existingCaptions, playheadUs)
     }
 }
 

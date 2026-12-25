@@ -17,6 +17,8 @@
     <string name="export_format_edl">EDL</string>
     <string name="export_format_otio">OTIO</string>
     <string name="export_format_fcpxml">FCPXML</string>
+    <string name="export_resume">Lanjutkan ekspor</string>
+    <string name="export_paused_after_crash">Aplikasi mogok pada sesi terakhir, jadi ekspor tidak dimulai ulang. Lanjutkan atau batalkan.</string>
     <string name="export_cancel">Batalkan ekspor</string>
     <string name="export_open">Buka file</string>
     <string name="export_running_title">Mengekspor</string>

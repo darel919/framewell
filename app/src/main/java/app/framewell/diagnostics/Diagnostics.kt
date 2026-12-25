@@ -78,7 +78,7 @@ class Diagnostics(
         log.record(level, subsystem, message)
     }
 
-    fun lastExit(): LastExit? = lastExitFile.read()
+    fun lastExit(): LastExit? = guarded("Last exit read") { lastExitFile.read() }
 
     fun projectOpened(projectId: String, sequenceId: String) {
         breadcrumbs.update { it.copy(projectId = projectId, sequenceId = sequenceId, revision = 0L) }

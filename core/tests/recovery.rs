@@ -74,6 +74,30 @@ fn failed_save_leaves_the_project_and_backups_unchanged() {
 }
 
 #[test]
+fn save_fails_before_replacing_the_project_when_an_old_backup_cannot_be_removed() {
+    let dir = scratch("failed-prune");
+    let mut store = ProjectStore::create(&dir, &named("one")).expect("create");
+    store.backup_interval = Duration::ZERO;
+    let project_file = dir.join("project.json");
+    let project_before = fs::read(&project_file).expect("read project");
+    let backups = dir.join("backups");
+    fs::remove_dir_all(&backups).expect("clear the first backup");
+    fs::create_dir_all(&backups).expect("recreate backups folder");
+    fs::create_dir(backups.join("0000000001.json")).expect("oldest backup cannot be removed");
+    for sequence in 2..=20 {
+        fs::write(backups.join(format!("{sequence:010}.json")), b"old").expect("write backup");
+    }
+
+    assert!(store.save(&named("two")).is_err());
+
+    assert_eq!(
+        fs::read(&project_file).expect("reread project"),
+        project_before
+    );
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn restore_refuses_to_replace_a_newer_format_project() {
     let dir = scratch("newer");
     ProjectStore::create(&dir, &named("current")).expect("create");

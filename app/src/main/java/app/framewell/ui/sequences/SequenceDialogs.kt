@@ -17,7 +17,7 @@ fun SequenceDialogs(action: SequenceAction?, state: EditorState, editor: EditorV
         onDone()
     }
     val changeRate: (Command) -> Unit = { command ->
-        editor.apply(command)
+        editor.applyTo(view.sequenceId, command)
         onDone()
     }
     when (action) {

@@ -42,4 +42,4 @@ private fun lutSources(project: Project): List<PlannedSource> = project.clips()
         )
     }
 
-private fun Project.clips(): List<Clip> = (tracks + sequences.flatMap { it.tracks }).flatMap { it.clips }
+private fun Project.clips(): List<Clip> = sequences.flatMap { it.tracks }.flatMap { it.clips }

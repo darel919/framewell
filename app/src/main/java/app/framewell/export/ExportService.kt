@@ -185,6 +185,14 @@ class ExportService : Service() {
             context.startService(cancelIntent(context))
         }
 
+        fun resumeAfterLaunch(context: Context, crashed: Boolean) {
+            if (!crashed) {
+                resumePending(context)
+            } else if (!ExportStatus.busy && PendingExportStore(context).load() != null) {
+                ExportStatus.publish(ExportState.Paused(context.getString(R.string.export_paused_after_crash)))
+            }
+        }
+
         fun resumePending(context: Context) {
             if (ExportStatus.busy || PendingExportStore(context).load() == null) return
             startInForeground(context)

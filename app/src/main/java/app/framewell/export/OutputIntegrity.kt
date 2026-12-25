@@ -76,7 +76,7 @@ internal object OutputIntegrity {
         for (index in video.indices) {
             if (index > 0 && video[index] == video[index - 1]) return IntegrityIssue.RepeatedFrame(video[index])
             val offset = video[index] - (anchor + rate.timeUs(index.toLong()))
-            if (2L * rate.num * abs(offset) > MICROS_PER_SECOND * rate.den) return IntegrityIssue.OffGridFrame(video[index], offset, frameUs)
+            if (2L * rate.num * abs(offset) > MICROS_PER_SECOND * rate.den) return IntegrityIssue.OffGridFrame(video[index], offset, frameUs / 2)
         }
         return null
     }

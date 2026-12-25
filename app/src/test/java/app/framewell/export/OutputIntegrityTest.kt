@@ -39,7 +39,7 @@ class OutputIntegrityTest {
     @Test
     fun frameMoreThanHalfAFrameOffGridIsReported() {
         val issue = issueOf(expectation(frames = 3), timeline(longArrayOf(0L, 100_000L, 260_000L)))
-        assertEquals(IntegrityIssue.OffGridFrame(atUs = 260_000L, offsetUs = 60_000L, frameUs = frameUs), issue)
+        assertEquals(IntegrityIssue.OffGridFrame(atUs = 260_000L, offsetUs = 60_000L, frameUs = frameUs / 2), issue)
     }
 
     @Test

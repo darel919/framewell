@@ -13,6 +13,7 @@
     <string name="editor_export_failed">Could not export the file</string>
     <string name="editor_destination_unwritable">The destination cannot be written</string>
     <string name="editor_saved">Saved</string>
+    <string name="editor_target_missing">That sequence or clip no longer exists, so the change was not applied.</string>
     <string name="editor_no_free_track_title">No free track</string>
     <string name="editor_no_free_track_video">Add or unlock a video track, then try again.</string>
     <string name="editor_no_free_track_audio">Add or unlock an audio track, then try again.</string>

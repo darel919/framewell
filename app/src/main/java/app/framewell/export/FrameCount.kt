@@ -22,7 +22,7 @@ private fun countVideoFrames(video: File): Long {
         val track = checkNotNull(extractor.trackOfMime(VIDEO_MIME_PREFIX)) { "The rendered part has no video track." }
         extractor.selectTrack(track)
         var frames = 0L
-        while (extractor.sampleTime >= 0) {
+        while (extractor.sampleTrackIndex >= 0) {
             frames++
             extractor.advance()
         }
