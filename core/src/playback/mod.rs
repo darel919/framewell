@@ -1,4 +1,6 @@
+mod composite;
 mod effect_health;
+mod effect_spans;
 mod engine;
 mod fallback;
 mod frame_timing;

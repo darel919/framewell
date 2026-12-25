@@ -52,6 +52,7 @@ internal class StageSettings(
         effects = effects,
         adjustment = adjustment,
         exporting = context.options.exportFrameRate != null,
+        opaque = opaque,
     )
 
     private fun opacityMotion(clip: Clip): Motion = Motion(

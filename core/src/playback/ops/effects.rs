@@ -1,5 +1,5 @@
 use crate::model::{Clip, Project};
-use crate::playback::{effect_health, engine, overlay};
+use crate::playback::{effect_health, effect_spans, engine, overlay};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -14,6 +14,9 @@ pub enum Request {
     FaultReason {
         message: Option<String>,
         kind: String,
+    },
+    UnavailableSpans {
+        project: Box<Project>,
     },
     OverlayTrack {
         project: Box<Project>,
@@ -42,6 +45,7 @@ pub fn call(request: Request) -> Result<Value, String> {
         Request::FaultReason { message, kind } => {
             json!(effect_health::fault_reason(message.as_deref(), &kind))
         }
+        Request::UnavailableSpans { project } => json!(effect_spans::unavailable_spans(&project)?),
         Request::OverlayTrack {
             project,
             clip,

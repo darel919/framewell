@@ -1,8 +1,9 @@
 pub mod grade;
 pub mod grain;
+pub mod load;
 pub mod mask;
 
-use crate::model::{ChromaKey, Clip, Transition, TransitionKind, Us};
+use crate::model::{ChromaKey, Clip, ColorGrade, Transform, Transition, TransitionKind, Us};
 use crate::reference::timeline::source::playback_speed;
 use grain::GrainPlan;
 use mask::MaskPlan;
@@ -19,6 +20,8 @@ pub struct VisualRequest {
     adjustment: bool,
     effects: bool,
     exporting: bool,
+    #[serde(default)]
+    opaque: bool,
 }
 
 #[derive(Debug, PartialEq, Serialize)]
@@ -30,6 +33,7 @@ pub struct VisualPlan {
     pub grain: Option<GrainPlan>,
     pub transition: TransitionPlan,
     pub retime: bool,
+    pub effect_pass: bool,
 }
 
 #[derive(Debug, PartialEq, Serialize)]
@@ -51,6 +55,10 @@ pub struct TransitionPlan {
 pub fn visual_plan(request: VisualRequest) -> VisualPlan {
     let clip = &request.clip;
     let clip_layer = request.effects && !request.adjustment;
+    let retime = request.exporting
+        && !request.adjustment
+        && clip.smooth_retime
+        && playback_speed(clip) < 1.0;
     VisualPlan {
         aspect: request.output_width as f32 / request.output_height.max(1) as f32,
         chroma_key: clip_layer
@@ -69,11 +77,29 @@ pub fn visual_plan(request: VisualRequest) -> VisualPlan {
         } else {
             transition_plan(None)
         },
-        retime: request.exporting
-            && !request.adjustment
-            && clip.smooth_retime
-            && playback_speed(clip) < 1.0,
+        retime,
+        effect_pass: effect_pass(&request, retime),
     }
+}
+
+fn effect_pass(request: &VisualRequest, retime: bool) -> bool {
+    request.adjustment
+        || !request.opaque
+        || retime
+        || (request.effects && has_visible_effect(&request.clip))
+}
+
+fn has_visible_effect(clip: &Clip) -> bool {
+    clip.transform != Transform::default()
+        || clip.color != ColorGrade::default()
+        || clip.lut_path.is_some()
+        || clip.chroma_key.is_some()
+        || clip.mask.is_some()
+        || clip.film_grain.is_some()
+        || clip.transition_in.is_some()
+        || clip.fade_in_us > 0
+        || clip.fade_out_us > 0
+        || !clip.keyframes.is_empty()
 }
 
 fn chroma_plan(key: &ChromaKey) -> ChromaKeyPlan {

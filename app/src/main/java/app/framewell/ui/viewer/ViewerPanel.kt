@@ -18,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
@@ -29,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.framewell.R
 import app.framewell.editor.EditorViewModel
+import app.framewell.render.health.unavailableSpans
 import app.framewell.ui.viewer.guides.GuideOverlay
 import app.framewell.ui.viewer.overlay.TitleOverlay
 
@@ -50,6 +52,7 @@ fun ViewerPanel(
     val guides by preview.guides.collectAsStateWithLifecycle()
     LaunchedEffect(editor) { preview.bind(editor) }
     val project = state.view
+    val unavailable = remember(project, simplified) { if (simplified) unavailableSpans(project) else emptyList() }
     val pictureRatio = pictureAspectRatio(project.width, project.height)
     Column(modifier = modifier.fillMaxSize()) {
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
@@ -62,6 +65,7 @@ fun ViewerPanel(
             TitleOverlay(editor = editor, preview = preview, modifier = Modifier.fillMaxSize())
             if (simplified) SimplifiedNotice(Modifier.align(Alignment.TopStart).padding(8.dp))
             if (disabledEffects > 0) DisabledEffectsNotice(disabledEffects, Modifier.align(Alignment.BottomStart).padding(8.dp))
+            if (isEffectsUnavailableAt(unavailable, playhead)) EffectsUnavailableNotice(Modifier.align(Alignment.BottomEnd).padding(8.dp))
             if (frameTiming.dropping) DroppingFramesDot(Modifier.align(Alignment.TopEnd).padding(12.dp))
         }
         ViewerTransport(

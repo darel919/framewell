@@ -15,6 +15,7 @@ internal data class VisualPlan(
     val grain: GrainPlan? = null,
     val transition: TransitionPlan = TransitionPlan(),
     val retime: Boolean = false,
+    val effectPass: Boolean = true,
 ) {
     fun geometryOnly(): VisualPlan = copy(chromaKey = null, mask = null, grain = null, transition = TransitionPlan())
 }
@@ -50,6 +51,7 @@ internal fun clipVisualPlan(
     effects: Boolean,
     adjustment: Boolean,
     exporting: Boolean,
+    opaque: Boolean,
 ): VisualPlan {
     val reply = askCore("render", "clipVisual") {
         put("clip", modelJson(Clip.serializer(), clip))
@@ -58,6 +60,7 @@ internal fun clipVisualPlan(
         put("adjustment", adjustment)
         put("effects", effects)
         put("exporting", exporting)
+        put("opaque", opaque)
     }
     return CoreJson.format.decodeFromJsonElement(VisualPlan.serializer(), reply)
 }

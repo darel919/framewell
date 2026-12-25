@@ -24,6 +24,9 @@ internal class GapImageFiles(context: Context) {
 
     fun black(): Uri = image(describe("black", 0, 0)) { it.eraseColor(Color.BLACK) }
 
+    fun black(width: Int, height: Int): Uri =
+        image(GapImage("black-${width}x$height", width, height)) { it.eraseColor(Color.BLACK) }
+
     fun generator(generator: Generator, width: Int, height: Int): Uri =
         image(describe("generator", width, height, generator)) {
             val spec = CoreJson.format.encodeToString(Generator.serializer(), generator)

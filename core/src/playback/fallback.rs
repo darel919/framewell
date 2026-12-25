@@ -2,6 +2,7 @@ use crate::model::{Project, Us};
 use crate::reference::timeline::segment::Segment;
 use crate::reference::timeline::segmenter::track_segments;
 use crate::reference::timeline::selection::{TrackList, track_list};
+use crate::render::output::frame_duration_us;
 use serde::Serialize;
 
 use super::tracks::active_tracks;
@@ -34,6 +35,26 @@ pub fn covers(
     cuts.dedup();
     let intervals = cuts.windows(2).map(|p| topmost(&layers, p[0], p[1]));
     Ok(intervals.collect())
+}
+
+pub fn playback_covers(
+    project: &Project,
+    window_start_us: Us,
+    window_end_us: Us,
+    with_tail: bool,
+) -> Result<Vec<Cover>, String> {
+    covers(
+        project,
+        window_start_us,
+        window_end_us + tail_us(project, with_tail),
+    )
+}
+
+pub fn tail_us(project: &Project, with_tail: bool) -> Us {
+    match (with_tail, project.sequence(&project.active_sequence_id)) {
+        (true, Some(sequence)) => frame_duration_us(sequence),
+        _ => 0,
+    }
 }
 
 fn collect_layers(
@@ -89,7 +110,7 @@ fn spans(segment: Segment, from_us: Us, to_us: Us) -> bool {
     !matches!(segment, Segment::Gap { .. }) && start_us <= from_us && end_us >= to_us
 }
 
-fn bounds(segment: Segment) -> [Us; 2] {
+pub fn bounds(segment: Segment) -> [Us; 2] {
     match segment {
         Segment::Clip {
             start_us, end_us, ..

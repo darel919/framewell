@@ -2,24 +2,17 @@ package app.framewell.render.health
 
 import app.framewell.engine.CoreJson
 import app.framewell.engine.askCore
-import app.framewell.model.Clip
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonPrimitive
+import app.framewell.model.Project
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.put
 
-internal fun unavailableEffects(
-    clip: Clip,
-    fallbackActive: Boolean,
-    adjustmentLayersAbove: List<Clip> = emptyList(),
-): List<String> {
-    val reply = askCore("playback", "unavailableEffects") {
-        put("clip", clipJson(clip))
-        put("fallbackActive", fallbackActive)
-        put("adjustmentLayersAbove", JsonArray(adjustmentLayersAbove.map(::clipJson)))
-    }
-    return reply.jsonArray.map { it.jsonPrimitive.content }
-}
+@Serializable
+internal data class UnavailableSpan(val startUs: Long, val endUs: Long, val effects: List<String>)
 
-private fun clipJson(clip: Clip): JsonElement = CoreJson.format.encodeToJsonElement(Clip.serializer(), clip)
+internal fun unavailableSpans(project: Project): List<UnavailableSpan> {
+    val reply = askCore("playback", "unavailableSpans") {
+        put("project", CoreJson.format.encodeToJsonElement(Project.serializer(), project))
+    }
+    return CoreJson.format.decodeFromJsonElement(ListSerializer(UnavailableSpan.serializer()), reply)
+}

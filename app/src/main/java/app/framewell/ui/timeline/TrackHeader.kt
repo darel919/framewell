@@ -23,6 +23,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,8 +47,7 @@ private val HEADER_WIDTH = 200.dp
 private val METER_HEIGHT = 8.dp
 
 @Composable
-fun TrackHeader(track: Track, project: Project, playheadUs: Long, selected: Boolean, actions: TimelineActions) {
-    val level = rememberTrackLevelDb(project, track, playheadUs)
+fun TrackHeader(track: Track, project: Project, playhead: State<Long>, selected: Boolean, actions: TimelineActions) {
     val background = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer
     Column(
         modifier = Modifier
@@ -70,9 +70,17 @@ fun TrackHeader(track: Track, project: Project, playheadUs: Long, selected: Bool
                 selected = track.locked,
             )
             TrackSwitches(track, actions)
-            if (track.kind == TrackKind.audio) MeterBar(levelDb = level, modifier = Modifier.weight(1f).height(METER_HEIGHT))
+            if (track.kind == TrackKind.audio) {
+                TrackMeter(project, track, playhead, Modifier.weight(1f).height(METER_HEIGHT))
+            }
         }
     }
+}
+
+@Composable
+private fun TrackMeter(project: Project, track: Track, playhead: State<Long>, modifier: Modifier) {
+    val level = rememberTrackLevelDb(project, track, playhead.value)
+    MeterBar(levelDb = level, modifier = modifier)
 }
 
 @Composable

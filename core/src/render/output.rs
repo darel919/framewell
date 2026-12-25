@@ -68,7 +68,7 @@ fn whole_rate(sequence: &Sequence) -> Result<Rate, String> {
     Rate::new(frames, 1).ok_or_else(|| "frame rate must be positive".to_string())
 }
 
-fn frame_duration_us(sequence: &Sequence) -> Us {
+pub fn frame_duration_us(sequence: &Sequence) -> Us {
     ((1_000_000.0 / f64::from(sequence_fps(sequence))) as Us).max(1)
 }
 

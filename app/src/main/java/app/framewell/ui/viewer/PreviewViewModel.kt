@@ -154,8 +154,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
 
     private fun apply(composition: Composition) {
         val resumeAt = playheads.resumeAt(composition.project, positionUs.value)
-        controller.update(composition.project, composition.options)
-        controller.seekTo(resumeAt)
+        if (controller.update(composition.project, composition.options)) controller.seekTo(resumeAt)
         if (composition.options.useProxies) controller.play()
     }
 

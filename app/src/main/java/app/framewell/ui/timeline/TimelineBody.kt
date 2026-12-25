@@ -19,7 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.State
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -52,9 +52,10 @@ fun TimelineBody(
     modifier: Modifier = Modifier,
 ) {
     val vertical = rememberScrollState()
+    val playhead = preview.positionUs.collectAsStateWithLifecycle()
     val contentWidth = with(LocalDensity.current) { ts.contentWidthPx(project.durationUs).toDp() }
     Row(modifier.fillMaxSize()) {
-        TrackHeaders(project, selectedTrackId, preview, actions, vertical)
+        TrackHeaders(project, selectedTrackId, playhead, actions, vertical)
         Box(
             modifier = Modifier
                 .weight(1f)
@@ -70,7 +71,7 @@ fun TimelineBody(
                 }
             }
             RangeOverlay(ts)
-            PlayheadLine(ts, preview)
+            PlayheadLine(ts, playhead)
         }
     }
 }
@@ -104,16 +105,15 @@ private fun TrackRows(
 private fun TrackHeaders(
     project: Project,
     selectedTrackId: String?,
-    preview: PreviewViewModel,
+    playhead: State<Long>,
     actions: TimelineActions,
     vertical: ScrollState,
 ) {
-    val playheadUs by preview.positionUs.collectAsStateWithLifecycle()
     Column(Modifier.fillMaxHeight()) {
         Spacer(Modifier.height(RULER_HEIGHT + MARKER_ROW_HEIGHT))
         Column(Modifier.weight(1f).verticalScroll(vertical)) {
             project.displayTracks.forEach { track ->
-                TrackHeader(track, project, playheadUs, track.id == selectedTrackId, actions)
+                TrackHeader(track, project, playhead, track.id == selectedTrackId, actions)
             }
         }
     }
@@ -130,11 +130,10 @@ private fun RulerArea(project: Project, ts: TimelineState, actions: TimelineActi
 }
 
 @Composable
-private fun PlayheadLine(ts: TimelineState, preview: PreviewViewModel) {
-    val playheadUs by preview.positionUs.collectAsStateWithLifecycle()
+private fun PlayheadLine(ts: TimelineState, playhead: State<Long>) {
     Box(
         Modifier
-            .offset { IntOffset(ts.usToPx(playheadUs).roundToInt() - ts.scroll.value, 0) }
+            .offset { IntOffset(ts.usToPx(playhead.value).roundToInt() - ts.scroll.value, 0) }
             .width(PLAYHEAD_WIDTH)
             .fillMaxHeight()
             .background(MaterialTheme.colorScheme.primary),

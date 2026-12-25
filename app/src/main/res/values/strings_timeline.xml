@@ -19,6 +19,7 @@
     <string name="viewer_scale_three_quarters">3/4</string>
     <string name="viewer_source_offline">Source is offline. Relink it to preview.</string>
     <string name="viewer_simplified_preview">Simplified preview: upper layers and the full mix show in export</string>
+    <string name="viewer_effects_unavailable">Effects unavailable</string>
     <string name="viewer_timeline_fps">Timeline %1$s fps</string>
     <string name="viewer_volume">Volume</string>
 

@@ -6,9 +6,12 @@ import android.util.Log
 import androidx.media3.common.C
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import app.framewell.engine.CoreJson
+import app.framewell.engine.askCore
 import app.framewell.media.SurfaceDecoderQuirk
 import app.framewell.model.Project
 import app.framewell.preview.FrameTiming
+import app.framewell.render.OutputFormat
 import app.framewell.render.RenderOptions
 import app.framewell.render.visual.GradeAssets
 import kotlinx.coroutines.CoroutineScope
@@ -22,6 +25,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.put
 
 class PreviewController(context: Context, private val onFailure: (Throwable) -> Unit) {
     private val appContext = context.applicationContext
@@ -30,6 +35,7 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
     private val positionState = MutableStateFlow(0L)
     private val playingState = MutableStateFlow(false)
     private var content: Content? = null
+    private var loaded: LoadedComposition? = null
     private var pendingUpdate: Job? = null
     private val fallbackState = MutableStateFlow(false)
     private var failedLayered = false
@@ -50,27 +56,40 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
         scope.launch { sampleMetrics() }
     }
 
-    fun update(project: Project, options: RenderOptions) {
+    fun update(project: Project, options: RenderOptions): Boolean {
         pendingUpdate?.cancel()
         val missing = GradeAssets.uncached(project)
-        if (missing.isEmpty()) {
+        if (missing.isEmpty()) return apply(Content(project, options))
+        pendingUpdate = scope.launch {
+            GradeAssets.preload(missing)
             apply(Content(project, options))
-        } else {
-            pendingUpdate = scope.launch {
-                GradeAssets.preload(missing)
-                apply(Content(project, options))
-            }
         }
+        return true
     }
 
-    private fun apply(next: Content) {
+    private fun apply(next: Content): Boolean {
         val previous = content
         content = next
+        val key = LoadedComposition(next.project, loadIdentity(next))
+        if (!fallbackState.value && loaded == key) return false
+        loaded = key
         val resumeAt = engine.positionUs()
         val resume = player.playWhenReady
         val layered = CompositionPreviewEngine.needsLayering(next.project)
         selectEngine(next.project, previous?.project, layered)
         reload(resumeAt, resume)
+        return true
+    }
+
+    private fun loadIdentity(next: Content): JsonElement {
+        val format = OutputFormat.of(next.project, next.options)
+        return askCore("render", "loadIdentity") {
+            put("project", CoreJson.format.encodeToJsonElement(Project.serializer(), next.project))
+            put("useProxies", next.options.useProxies)
+            put("disableEffects", next.options.disableEffects)
+            put("outputWidth", format.width)
+            put("outputHeight", format.height)
+        }
     }
 
     private fun selectEngine(project: Project, previous: Project?, layered: Boolean) {
@@ -121,6 +140,8 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
 
     private fun reload(positionUs: Long, resume: Boolean) {
         val current = content ?: return
+        val options = current.options
+        Log.i(TAG, "Composition load at ${positionUs}us, proxies=${options.useProxies}, heightLimit=${options.heightLimit}")
         try {
             engine.load(current.project, current.options, positionUs)
             player.playWhenReady = resume
@@ -211,6 +232,8 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
     }
 
     private class Content(val project: Project, val options: RenderOptions)
+
+    private data class LoadedComposition(val project: Project, val identity: JsonElement)
 
     private companion object {
         const val TAG = "PreviewController"

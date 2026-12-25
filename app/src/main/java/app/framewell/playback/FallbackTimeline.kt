@@ -25,6 +25,7 @@ internal object FallbackTimeline {
             put("project", CoreJson.format.encodeToJsonElement(Project.serializer(), project))
             put("windowStartUs", context.window.startUs)
             put("windowEndUs", context.window.endUs)
+            put("withTail", true)
         }
         return covers.jsonArray.map { rehydrate(project, it.jsonObject) }
     }

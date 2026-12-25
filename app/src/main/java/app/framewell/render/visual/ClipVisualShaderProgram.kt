@@ -20,6 +20,7 @@ internal class ClipVisualShaderProgram(
     private var inputWidth = 0
     private var inputHeight = 0
     private val passthrough = PassthroughProgram()
+    private val passLog = EffectPassLog(settings.clipId, settings.stageId)
     private val geometryOnly by lazy { settings.geometryOnly() }
 
     override fun configure(inputWidth: Int, inputHeight: Int): Size {
@@ -33,7 +34,7 @@ internal class ClipVisualShaderProgram(
         val built = program
         val drawn = built?.let { guarded(settings.stageId) { drawEffect(it, settings, inputTexId, presentationTimeUs) } }
             ?: built?.let { guarded(GEOMETRY_ONLY_STAGE) { drawEffect(it, geometryOnly, inputTexId, presentationTimeUs) } }
-        if (drawn == null) guarded(PASSTHROUGH_STAGE) { passthrough.draw(inputTexId) }
+        if (drawn == null) guarded(PASSTHROUGH_STAGE) { passthrough.draw(inputTexId) } else passLog.frameDrawn()
     }
 
     override fun release() {

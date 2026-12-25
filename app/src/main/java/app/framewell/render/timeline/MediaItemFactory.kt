@@ -35,6 +35,9 @@ internal class MediaItemFactory(private val context: RenderContext) {
     fun transparentItem(durationUs: Long, effects: List<Effect>): EditedMediaItem =
         stillItem(context.gapFiles.transparent(context.output.width, context.output.height), durationUs, effects)
 
+    fun blackItem(durationUs: Long): EditedMediaItem =
+        stillItem(context.gapFiles.black(context.output.width, context.output.height), durationUs, emptyList())
+
     fun clockItem(durationUs: Long): EditedMediaItem {
         val uri = context.gapFiles.transparent(context.output.width, context.output.height)
         return stillItem(uri, durationUs, emptyList(), CLOCK_MEDIA_ID)

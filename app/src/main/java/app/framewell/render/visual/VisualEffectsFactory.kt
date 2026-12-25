@@ -32,7 +32,7 @@ internal class VisualEffectsFactory(private val context: RenderContext, visibleV
     fun effectsFor(track: Track, segment: Segment): List<Effect> {
         val own: List<Effect> = when (segment) {
             is ClipSegment -> clipEffects(segment)
-            is GeneratorSegment -> listOf(ClipVisualEffect(stages.clip(segment.clip), health))
+            is GeneratorSegment -> clipPassEffects(stages.clip(segment.clip))
             is TitleSegment -> listOf(OverlayEffect(listOf(TimedTextOverlay(listOf(segment), context))))
             is GapSegment -> return emptyList()
         }
@@ -42,8 +42,11 @@ internal class VisualEffectsFactory(private val context: RenderContext, visibleV
 
     private fun clipEffects(segment: ClipSegment): List<Effect> {
         val settings = stages.clip(segment.clip)
-        return listOfNotNull(retimeEffect(settings.plan, segment), ClipVisualEffect(settings, health))
+        return listOfNotNull(retimeEffect(settings.plan, segment)) + clipPassEffects(settings)
     }
+
+    private fun clipPassEffects(settings: VisualSettings): List<Effect> =
+        if (settings.plan.effectPass) listOf(ClipVisualEffect(settings, health)) else emptyList()
 
     private fun retimeEffect(plan: VisualPlan, segment: ClipSegment): Effect? {
         if (!plan.retime) return null

@@ -1,7 +1,9 @@
 package app.framewell.render.timeline
 
+import app.framewell.engine.askCore
 import app.framewell.model.Clip
 import app.framewell.model.Media
+import app.framewell.model.Project
 import app.framewell.model.Track
 import app.framewell.render.RenderContext
 import kotlinx.serialization.json.JsonObject
@@ -9,12 +11,14 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 
-internal class TrackSegmenter(private val context: RenderContext) {
+internal class TrackSegmenter(private val context: RenderContext, private val withTail: Boolean = false) {
     fun segments(track: Track): List<Segment> {
-        val reply = timelineCall("trackSegments", context.project) {
+        val reply = askCore("playback", "compositeSegments") {
+            put("project", modelJson(Project.serializer(), context.project))
             put("trackId", track.id)
             put("windowStartUs", context.window.startUs)
             put("windowEndUs", context.window.endUs)
+            put("withTail", withTail)
         }
         return reply.jsonArray.map { rehydrate(track, it.jsonObject) }
     }

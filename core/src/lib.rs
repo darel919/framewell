@@ -3,6 +3,7 @@ pub mod audio;
 pub mod audio_tools;
 pub mod base64;
 pub mod color;
+pub mod compositor;
 pub mod device;
 pub mod diagnostics;
 pub mod edit;

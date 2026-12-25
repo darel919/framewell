@@ -41,7 +41,7 @@ internal class CompositionPreviewEngine(
     override fun supports(project: Project): Boolean = layered == needsLayering(project)
 
     override fun load(project: Project, options: RenderOptions, positionUs: Long) {
-        val composition = factory.build(project, options)
+        val composition = factory.build(project, options, previewTail = true)
         val window = RenderWindow.of(project, options)
         windowStartUs = window.startUs
         windowDurationUs = window.durationUs
