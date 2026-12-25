@@ -11,6 +11,7 @@ import app.framewell.render.generator.GeneratorNative
 import java.io.File
 import java.io.FileOutputStream
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.put
 
 @Serializable
@@ -34,7 +35,7 @@ internal class GapImageFiles(context: Context) {
             put("kind", kind)
             put("width", width)
             put("height", height)
-            put("generator", generator?.let { CoreJson.format.encodeToJsonElement(Generator.serializer(), it) })
+            put("generator", generator?.let { CoreJson.format.encodeToJsonElement(Generator.serializer(), it) } ?: JsonNull)
         }
         return CoreJson.format.decodeFromJsonElement(GapImage.serializer(), reply)
     }

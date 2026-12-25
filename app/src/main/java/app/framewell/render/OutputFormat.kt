@@ -8,6 +8,7 @@ import app.framewell.model.Rate
 import app.framewell.render.timeline.modelJson
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.put
 
 @Serializable
@@ -45,7 +46,7 @@ internal data class OutputFormat(
 
         private fun outputRate(project: Project, options: RenderOptions, outputHeight: Int): JsonElement =
             renderCall("outputRate", project) {
-                put("exportFrameRate", options.exportFrameRate?.let { modelJson(Rate.serializer(), it) })
+                put("exportFrameRate", options.exportFrameRate?.let { modelJson(Rate.serializer(), it) } ?: JsonNull)
                 put("outputHeight", outputHeight)
             }
     }
