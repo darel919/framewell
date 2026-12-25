@@ -13,6 +13,7 @@ internal data class ProbedMedia(
     val height: Int,
     val hasAudio: Boolean,
     val frameRate: Rate? = null,
+    val videoFacts: VideoTrackFacts? = null,
 )
 
 private const val UNSUPPORTED = "Framewell can't import this file. Use a video, audio, or image file."

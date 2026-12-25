@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
@@ -20,6 +21,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.framewell.R
 import app.framewell.ui.viewer.formatClock
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import kotlin.math.max
 
 internal val RULER_HEIGHT: Dp = 28.dp
@@ -46,12 +49,13 @@ fun TimelineRuler(ts: TimelineState, actions: TimelineActions, width: Dp) {
     val tickColor = MaterialTheme.colorScheme.outline
     val minSpacingPx = with(density) { MIN_TICK_SPACING.toPx() }
     val label = stringResource(R.string.a11y_timeline_ruler)
+    val scope = rememberCoroutineScope()
     Canvas(
         Modifier
             .width(width)
             .height(RULER_HEIGHT)
             .semantics { contentDescription = label }
-            .seekGestures(ts, actions),
+            .seekGestures(ts, actions, scope),
     ) {
         val step = tickStepUs(ts.pxPerSecond, minSpacingPx)
         val end = ts.visibleEndPx() + TICK_MARGIN_PX
@@ -76,16 +80,15 @@ fun TimelineRuler(ts: TimelineState, actions: TimelineActions, width: Dp) {
     }
 }
 
-private fun Modifier.seekGestures(ts: TimelineState, actions: TimelineActions): Modifier = this
+private fun Modifier.seekGestures(ts: TimelineState, actions: TimelineActions, scope: CoroutineScope): Modifier = this
     .pointerInput(ts) {
         detectTapGestures(onPress = { actions.seek(ts.pxToUs(it.x)) })
     }
     .pointerInput(ts) {
         detectDragGestures(
-            onDragStart = { actions.seek(ts.pxToUs(it.x)) },
-            onDrag = { change, _ ->
+            onDrag = { change, drag ->
                 change.consume()
-                actions.seek(ts.pxToUs(change.position.x))
+                scope.launch { ts.scroll.scrollBy(-drag.x) }
             },
         )
     }

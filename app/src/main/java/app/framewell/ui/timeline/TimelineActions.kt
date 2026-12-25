@@ -56,7 +56,7 @@ class TimelineActions(
         }
     }
 
-    fun seek(timeUs: Long) = preview.seekTo(timeUs)
+    fun seek(timeUs: Long) = preview.seekTo(timeUs.coerceIn(0L, project.durationUs))
 
     fun tapClip(clip: Clip) {
         val reached = if (ts.selectForward) forwardOnTrack(project, clip.id) else setOf(clip.id)

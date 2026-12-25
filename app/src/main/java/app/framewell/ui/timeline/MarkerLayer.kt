@@ -14,6 +14,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,14 +50,17 @@ private const val VISIBLE_MARGIN_PX = 200f
 
 @Composable
 fun MarkerRow(project: Project, ts: TimelineState, actions: TimelineActions, width: Dp) {
-    Box(Modifier.width(width).height(MARKER_ROW_HEIGHT)) {
-        project.markers.forEach { marker ->
-            val x = ts.usToPx(marker.timeUs)
-            if (x >= ts.visibleStartPx() - VISIBLE_MARGIN_PX && x <= ts.visibleEndPx() + VISIBLE_MARGIN_PX) {
-                MarkerTag(marker, x, actions)
-            }
-        }
+    val visible by remember(project, ts) {
+        derivedStateOf { project.markers.filter { ts.isNearViewport(it.timeUs) } }
     }
+    Box(Modifier.width(width).height(MARKER_ROW_HEIGHT)) {
+        visible.forEach { marker -> MarkerTag(marker, ts.usToPx(marker.timeUs), actions) }
+    }
+}
+
+private fun TimelineState.isNearViewport(timeUs: Long): Boolean {
+    val x = usToPx(timeUs)
+    return x >= visibleStartPx() - VISIBLE_MARGIN_PX && x <= visibleEndPx() + VISIBLE_MARGIN_PX
 }
 
 @Composable

@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="transition_dissolve_incoming_only">Hanya klip ini yang memudar masuk. Klip keluar belum ikut memudar.</string>
+    <string name="transition_dissolve_outgoing_only">Hanya klip ini yang memudar keluar. Klip masuk belum ikut memudar.</string>
 </resources>

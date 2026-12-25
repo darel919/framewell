@@ -1,6 +1,7 @@
 use super::grain::apply_grain;
 use super::layer::{Layer, Output};
 use super::sample::sample;
+use super::transition::{ActiveTransition, progress_at};
 use crate::model::{BlendMode, Clip, Us};
 use crate::render::Lut3d;
 use crate::render::grade::grade_pixel;
@@ -20,6 +21,7 @@ pub struct Prepared<'a> {
     layer: Layer<'a>,
     canvas: Canvas,
     grain: Option<GrainPlan>,
+    outgoing: Option<ActiveTransition>,
 }
 
 impl<'a> Prepared<'a> {
@@ -29,16 +31,31 @@ impl<'a> Prepared<'a> {
             output_aspect: output.width as f32 / output.height as f32,
         };
         let grain = grain_plan(layer.clip.film_grain.as_ref(), output.height as Us);
+        let outgoing = outgoing_transition(layer.clip, output.time_us);
         Self {
             layer,
             canvas,
             grain,
+            outgoing,
         }
     }
 
     pub fn blend_mode(&self) -> BlendMode {
         self.layer.clip.blend_mode
     }
+
+    fn transitions(&self) -> [Option<ActiveTransition>; 2] {
+        [self.layer.transition, self.outgoing]
+    }
+}
+
+fn outgoing_transition(clip: &Clip, time_us: Us) -> Option<ActiveTransition> {
+    clip.transition_out
+        .as_ref()
+        .map(|transition| ActiveTransition {
+            kind: transition.kind,
+            progress: progress_at(Some(transition.duration_us), clip.end_us() - time_us),
+        })
 }
 
 pub fn pixel(prepared: &Prepared<'_>, shading: &Shading<'_>, x: usize, y: usize) -> [f32; 4] {
@@ -64,10 +81,13 @@ pub fn pixel(prepared: &Prepared<'_>, shading: &Shading<'_>, x: usize, y: usize)
     }
     let alpha = keyed[3] * clip.transform.opacity;
     let coordinate_x = (x as f32 + 0.5) / shading.output.width as f32;
-    let (color, alpha) = match prepared.layer.transition {
-        Some(transition) => transition.apply(color, alpha, coordinate_x),
-        None => (color, alpha),
-    };
+    let (color, alpha) = prepared
+        .transitions()
+        .into_iter()
+        .flatten()
+        .fold((color, alpha), |(color, alpha), transition| {
+            transition.apply(color, alpha, coordinate_x)
+        });
     [color[0], color[1], color[2], alpha]
 }
 

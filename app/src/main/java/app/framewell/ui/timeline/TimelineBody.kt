@@ -61,7 +61,7 @@ fun TimelineBody(
                 .weight(1f)
                 .fillMaxHeight()
                 .clipToBounds()
-                .onSizeChanged { ts.viewportPx = it.width }
+                .onSizeChanged { ts.updateViewport(it.width) }
                 .pinchZoom(ts),
         ) {
             Column(Modifier.fillMaxSize()) {
@@ -71,7 +71,7 @@ fun TimelineBody(
                 }
             }
             RangeOverlay(ts)
-            PlayheadLine(ts, playhead)
+            PlayheadLine(ts)
         }
     }
 }
@@ -130,10 +130,10 @@ private fun RulerArea(project: Project, ts: TimelineState, actions: TimelineActi
 }
 
 @Composable
-private fun PlayheadLine(ts: TimelineState, playhead: State<Long>) {
+private fun PlayheadLine(ts: TimelineState) {
     Box(
         Modifier
-            .offset { IntOffset(ts.usToPx(playhead.value).roundToInt() - ts.scroll.value, 0) }
+            .offset { IntOffset(((ts.viewportPx - PLAYHEAD_WIDTH.toPx()) / 2f).roundToInt(), 0) }
             .width(PLAYHEAD_WIDTH)
             .fillMaxHeight()
             .background(MaterialTheme.colorScheme.primary),
@@ -159,11 +159,11 @@ private fun Modifier.pinchZoom(ts: TimelineState): Modifier = pointerInput(ts) {
 private fun pinchStep(ts: TimelineState, first: Offset, second: Offset, previousSpan: Float): Float {
     val span = (first - second).getDistance()
     if (previousSpan > 0f && span > 0f) {
-        ts.zoomAround(span / previousSpan, (first.x + second.x) / 2f)
+        ts.zoomAroundCentre(span / previousSpan)
     }
     return span
 }
 
 private fun Modifier.applyPendingScroll(ts: TimelineState, scope: CoroutineScope): Modifier = onPlaced {
-    ts.takePendingScroll()?.let { target -> scope.launch { ts.scroll.scrollTo(target) } }
+    ts.takePendingScroll()?.let { target -> scope.launch { ts.scrollProgrammatically(target) } }
 }

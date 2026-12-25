@@ -8,5 +8,6 @@ import app.framewell.model.Clip
 fun CompositeSection(clip: Clip, edit: ClipEdit) {
     InspectorSection(R.string.inspector_composite) {
         TransitionInControls(clip, edit)
+        TransitionOutControls(clip, edit)
     }
 }

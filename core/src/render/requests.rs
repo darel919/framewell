@@ -19,6 +19,7 @@ enum Request {
     DuckingSources(ducking::sources::SourcesRequest),
     DuckingCurve(ducking::curve::CurveRequest),
     MotionPlan(retime::PlanRequest),
+    TransitionChoice(crate::edit::transition::ChoiceRequest),
 }
 
 pub fn call(request: Value) -> Result<Value, String> {
@@ -38,5 +39,6 @@ pub fn call(request: Value) -> Result<Value, String> {
         Request::DuckingSources(request) => json!(ducking::sources::sources(request)?),
         Request::DuckingCurve(request) => json!(ducking::curve::curve(request)),
         Request::MotionPlan(request) => json!(retime::motion_plan(request)),
+        Request::TransitionChoice(request) => json!(crate::edit::transition::chosen(request)),
     })
 }

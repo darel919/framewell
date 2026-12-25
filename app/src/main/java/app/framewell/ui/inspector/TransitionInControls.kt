@@ -1,57 +1,17 @@
 package app.framewell.ui.inspector
 
-import androidx.annotation.StringRes
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.res.stringResource
 import app.framewell.R
 import app.framewell.model.Clip
-import app.framewell.model.Transition
-import app.framewell.model.TransitionKind
-import app.framewell.ui.controls.ChoiceChips
-import app.framewell.ui.controls.ValueSlider
-import app.framewell.ui.time.secondsToUs
-import app.framewell.ui.time.usToSeconds
-
-private const val DEFAULT_TRANSITION_US = 500_000L
-private const val MIN_TRANSITION_SECONDS = 0.1f
 
 @Composable
 fun TransitionInControls(clip: Clip, edit: ClipEdit) {
-    val transition = clip.transitionIn
-    Text(stringResource(R.string.transition_label), style = MaterialTheme.typography.labelLarge)
-    ChoiceChips(
-        options = TransitionChoice.entries,
-        selected = TransitionChoice.of(transition),
-        labelOf = { stringResource(it.labelRes) },
-        onSelect = { choice -> edit { c -> c.copy(transitionIn = choice.build(c.transitionIn, c.durationUs)) } },
+    TransitionEdgeControls(
+        clip = clip,
+        edit = edit,
+        edge = INCOMING_EDGE,
+        label = R.string.transition_label,
+        choices = TransitionChoice.entries,
+        dissolveNote = R.string.transition_dissolve_incoming_only,
     )
-    if (transition?.kind == TransitionKind.crossDissolve) {
-        Text(stringResource(R.string.transition_dissolve_incoming_only), style = MaterialTheme.typography.bodySmall)
-    }
-    if (transition != null) {
-        val maxSeconds = usToSeconds(clip.durationUs).coerceAtLeast(MIN_TRANSITION_SECONDS)
-        ValueSlider(stringResource(R.string.transition_seconds), usToSeconds(transition.durationUs), 0f..maxSeconds) { v ->
-            edit { c -> c.copy(transitionIn = c.transitionIn?.copy(durationUs = secondsToUs(v))) }
-        }
-    }
-}
-
-internal enum class TransitionChoice(@StringRes val labelRes: Int, val kind: TransitionKind?) {
-    None(R.string.transition_none, null),
-    FadeFromBlack(R.string.transition_fade_from_black, TransitionKind.fadeFromBlack),
-    CrossDissolve(R.string.transition_cross_dissolve, TransitionKind.crossDissolve),
-    Wipe(R.string.transition_wipe, TransitionKind.wipe);
-
-    fun build(current: Transition?, clipDurationUs: Long): Transition? {
-        val chosen = kind ?: return null
-        val length = current?.durationUs?.takeIf { it > 0L } ?: DEFAULT_TRANSITION_US
-        return Transition(chosen, length.coerceAtMost(clipDurationUs))
-    }
-
-    companion object {
-        fun of(transition: Transition?): TransitionChoice =
-            entries.firstOrNull { it.kind == transition?.kind } ?: None
-    }
 }

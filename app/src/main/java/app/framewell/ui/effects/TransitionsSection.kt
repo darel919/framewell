@@ -20,6 +20,7 @@ import app.framewell.ui.controls.ValueSlider
 import app.framewell.ui.inspector.ClipEdit
 import app.framewell.ui.inspector.InspectorSection
 import app.framewell.ui.inspector.TransitionInControls
+import app.framewell.ui.inspector.TransitionOutControls
 import app.framewell.ui.inspector.editClip
 import app.framewell.ui.time.secondsToUs
 import app.framewell.ui.time.usToSeconds
@@ -34,6 +35,7 @@ fun TransitionsSection(clip: Clip, editor: EditorViewModel) {
     val edit: ClipEdit = { change -> editor.editClip(clip.id, change) }
     InspectorSection(R.string.transitions_title) {
         TransitionInControls(clip, edit)
+        TransitionOutControls(clip, edit)
         FadeControl(
             label = R.string.transitions_fade_in,
             fadeUs = clip.fadeInUs,

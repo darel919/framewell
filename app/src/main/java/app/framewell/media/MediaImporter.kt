@@ -3,8 +3,11 @@ package app.framewell.media
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import app.framewell.FramewellApp
+import app.framewell.diagnostics.LogLevel
 import app.framewell.media.source.EdgeHasher
 import app.framewell.media.source.SourceInfo
+import app.framewell.media.source.VideoTrackFacts
 import app.framewell.media.source.isOnRemovableVolume
 import app.framewell.media.source.probeMedia
 import app.framewell.media.source.readSourceInfo
@@ -33,6 +36,7 @@ class MediaImporter(private val context: Context) {
         if (source.sizeBytes < 0L) throw ImportException(NO_SIZE)
         keepAccess(uri)
         val probed = probeMedia(context, uri)
+        logVideoTrack(probed.videoFacts)
         val stored = storedUri(uri, source, probed.kind, projectDir)
         return Media(
             uri = stored.toString(),
@@ -56,6 +60,14 @@ class MediaImporter(private val context: Context) {
             uri
         }
 
+    private fun logVideoTrack(facts: VideoTrackFacts?) {
+        if (facts == null) return
+        val diagnostics = (context.applicationContext as FramewellApp).diagnostics
+        runCatching { facts.describe() }
+            .onSuccess { diagnostics.record(LogLevel.INFO, SUBSYSTEM, it) }
+            .onFailure { diagnostics.record(LogLevel.WARN, SUBSYSTEM, "Video track description failed: $it") }
+    }
+
     private fun keepAccess(uri: Uri) {
         try {
             context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -65,6 +77,7 @@ class MediaImporter(private val context: Context) {
     }
 
     private companion object {
+        const val SUBSYSTEM = "media"
         const val VIRTUAL =
             "This file exists only in the cloud and has no copy on this device. Download it, then import it again."
         const val NO_SIZE =

@@ -4,6 +4,7 @@ mod drag;
 mod ease;
 mod paste;
 mod placement;
+mod scrub;
 mod selection;
 mod snap;
 mod view;
@@ -21,6 +22,7 @@ enum Request {
     Paste(paste::Request),
     Beats(beats::Request),
     Ease(ease::Request),
+    Scrub(scrub::Request),
 }
 
 pub fn call(request: Value) -> Result<Value, String> {
@@ -33,5 +35,6 @@ pub fn call(request: Value) -> Result<Value, String> {
         Request::Paste(request) => paste::run(request),
         Request::Beats(request) => beats::run(request),
         Request::Ease(request) => ease::run(request),
+        Request::Scrub(request) => scrub::run(request),
     })
 }

@@ -7,7 +7,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
@@ -29,6 +32,9 @@ fun TrackRow(
     actions: TimelineActions,
 ) {
     val dragGroup = ts.drag?.group.orEmpty()
+    val visibleIds by remember(track, ts) {
+        derivedStateOf { track.clips.filter { it.overlapsViewport(ts) }.mapTo(HashSet()) { it.id } }
+    }
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -37,7 +43,7 @@ fun TrackRow(
             .pointerInput(Unit) { detectTapGestures(onTap = { actions.tapBackground() }) },
     ) {
         track.clips.forEach { clip ->
-            if (clip.id in dragGroup || clip.overlapsViewport(ts)) {
+            if (clip.id in dragGroup || clip.id in visibleIds) {
                 key(clip.id) {
                     ClipView(clip, track, rowIndex, project, ts, geometry, drags, actions)
                 }

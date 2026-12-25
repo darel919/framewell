@@ -20,13 +20,15 @@ private const val MICROS_PER_SECOND = 1_000_000f
 const val DEFAULT_PX_PER_SECOND = 60f
 private const val MIN_PX_PER_SECOND = 2f
 private const val MAX_PX_PER_SECOND = 800f
-private const val ZOOM_ANCHOR_DIVISOR = 4f
 
 @Stable
 class TimelineState(val scroll: ScrollState) {
     var pxPerSecond by mutableFloatStateOf(DEFAULT_PX_PER_SECOND)
         private set
     var viewportPx by mutableIntStateOf(0)
+        private set
+    var leadPx by mutableFloatStateOf(0f)
+        private set
     var tool by mutableStateOf(EditTool.Select)
     var snapping by mutableStateOf(true)
     var linkedSelection by mutableStateOf(true)
@@ -39,34 +41,48 @@ class TimelineState(val scroll: ScrollState) {
     var drag by mutableStateOf<DragPreview?>(null)
     var busy by mutableStateOf(false)
     private var pendingScrollPx: Int? = null
+    private var followedScrollPx = 0
 
-    fun usToPx(us: Long): Float = us * pxPerSecond / MICROS_PER_SECOND
+    fun usToPx(us: Long): Float = spanPx(us) + leadPx
 
-    fun pxToUs(px: Float): Long = (px * MICROS_PER_SECOND / pxPerSecond).toLong()
+    fun pxToUs(px: Float): Long = spanPxToUs(px - leadPx)
 
-    fun zoomAround(factor: Float, anchorPx: Float) {
-        val before = pxPerSecond
-        zoomBy(factor)
-        val ratio = pxPerSecond / before
-        pendingScrollPx = ((scroll.value + anchorPx) * ratio - anchorPx).roundToInt().coerceAtLeast(0)
+    fun spanPx(us: Long): Float = us * pxPerSecond / MICROS_PER_SECOND
+
+    fun spanPxToUs(px: Float): Long = (px * MICROS_PER_SECOND / pxPerSecond).toLong()
+
+    fun updateViewport(widthPx: Int) {
+        if (widthPx == viewportPx) return
+        val centre = centreUs()
+        viewportPx = widthPx
+        leadPx = timelineLeadPx(widthPx)
+        pendingScrollPx = scrollForUs(centre)
+    }
+
+    fun zoomAroundCentre(factor: Float) {
+        val centre = centreUs()
+        pxPerSecond = (pxPerSecond * factor).coerceIn(MIN_PX_PER_SECOND, MAX_PX_PER_SECOND)
+        pendingScrollPx = scrollForUs(centre)
     }
 
     fun takePendingScroll(): Int? = pendingScrollPx.also { pendingScrollPx = null }
 
-    private fun zoomBy(factor: Float) {
-        pxPerSecond = (pxPerSecond * factor).coerceIn(MIN_PX_PER_SECOND, MAX_PX_PER_SECOND)
-    }
-
-    fun contentWidthPx(durationUs: Long): Float = max(usToPx(durationUs), viewportPx.toFloat())
+    fun contentWidthPx(durationUs: Long): Float = max(spanPx(durationUs) + 2f * leadPx, viewportPx.toFloat())
 
     fun visibleStartPx(): Float = scroll.value.toFloat()
 
     fun visibleEndPx(): Float = (scroll.value + viewportPx).toFloat()
 
-    suspend fun keepVisible(timeUs: Long) {
-        val x = usToPx(timeUs)
-        if (x >= visibleStartPx() && x <= visibleEndPx()) return
-        scroll.scrollTo((x - viewportPx / ZOOM_ANCHOR_DIVISOR).roundToInt().coerceAtLeast(0))
+    fun centreUs(): Long = pxToUs(scroll.value + viewportPx / 2f)
+
+    fun scrollForUs(timeUs: Long): Int = (usToPx(timeUs) - viewportPx / 2f).roundToInt().coerceAtLeast(0)
+
+    fun isFollowing(scrollPx: Int): Boolean = scrollPx == followedScrollPx
+
+    suspend fun scrollProgrammatically(targetPx: Int) {
+        followedScrollPx = targetPx.coerceAtLeast(0)
+        scroll.scrollTo(followedScrollPx)
+        followedScrollPx = scroll.value
     }
 }
 

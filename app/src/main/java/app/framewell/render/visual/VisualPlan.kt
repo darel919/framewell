@@ -14,10 +14,17 @@ internal data class VisualPlan(
     val mask: MaskPlan? = null,
     val grain: GrainPlan? = null,
     val transition: TransitionPlan = TransitionPlan(),
+    val transitionOut: TransitionPlan = TransitionPlan(),
     val retime: Boolean = false,
     val effectPass: Boolean = true,
 ) {
-    fun geometryOnly(): VisualPlan = copy(chromaKey = null, mask = null, grain = null, transition = TransitionPlan())
+    fun geometryOnly(): VisualPlan = copy(
+        chromaKey = null,
+        mask = null,
+        grain = null,
+        transition = TransitionPlan(),
+        transitionOut = TransitionPlan(),
+    )
 }
 
 @Serializable
@@ -42,7 +49,17 @@ internal data class MaskPlan(
 internal data class GrainPlan(val strength: Float, val pixelsPerTexel: Float, val chroma: Float)
 
 @Serializable
-internal data class TransitionPlan(val mode: Float = 0f, val durationUs: Long? = null)
+internal data class TransitionPlan(
+    val mode: Float = 0f,
+    val durationUs: Long? = null,
+    val rampFromUs: Long = 0L,
+    val rampToUs: Long = 0L,
+) {
+    fun progressAt(clipTimeUs: Long): Float {
+        if (durationUs == null) return 1f
+        return ((clipTimeUs - rampFromUs).toFloat() / (rampToUs - rampFromUs)).coerceIn(0f, 1f)
+    }
+}
 
 internal fun clipVisualPlan(
     clip: Clip,

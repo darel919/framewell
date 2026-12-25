@@ -26,5 +26,9 @@
     <string name="editor_restored_detail">The project file was damaged, so the last good version was restored.</string>
     <string name="editor_read_only_banner">Read-only. This project was saved by a newer version of Framewell.</string>
     <string name="editor_read_only_refused">This change was not made. The project was saved by a newer version of Framewell and is read-only. Update Framewell to edit it.</string>
+    <string name="editor_cpu_share">CPU %1$s</string>
+    <string name="editor_gpu_share">GPU %1$s</string>
+    <string name="editor_load_unavailable">unavailable</string>
+    <string name="editor_load_pending">--</string>
     <string name="viewer_effects_glyph">⭐</string>
 </resources>

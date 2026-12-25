@@ -5,7 +5,9 @@ mod pressure;
 
 use benchmark::{MatchRequest, ProfileRequest, TriggerRequest};
 use cache::{BudgetRequest, CleanupInput, IdleRequest, ReleaseRequest};
-use pressure::{ConfidenceRequest, StepRequest};
+use pressure::{
+    ConfidenceRequest, CpuShareRequest, GpuShareRequest, StepRequest, cpu_share, gpu_frame_share,
+};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -21,6 +23,8 @@ enum Request {
     IdleCacheRelease(IdleRequest),
     CacheCleanup(CleanupInput),
     CacheRelease(ReleaseRequest),
+    CpuShare(CpuShareRequest),
+    GpuShare(GpuShareRequest),
 }
 
 pub fn call(request: Value) -> Result<Value, String> {
@@ -46,5 +50,7 @@ pub fn call(request: Value) -> Result<Value, String> {
         }
         Request::CacheCleanup(input) => json!(cache::plan_cleanup(input)),
         Request::CacheRelease(request) => json!(cache::retained_percent(&request)),
+        Request::CpuShare(request) => json!(cpu_share(request)),
+        Request::GpuShare(request) => json!(gpu_frame_share(request)),
     })
 }

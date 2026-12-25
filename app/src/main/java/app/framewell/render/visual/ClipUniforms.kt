@@ -77,12 +77,9 @@ internal fun GlProgram.bindGrain(grain: GrainPlan?, presentationTimeUs: Long) {
     setFloatsUniform("uGrainBlue", layers.copyOfRange(2 * size, 3 * size))
 }
 
-internal fun GlProgram.bindTransition(transition: TransitionPlan, clipTimeUs: Long) {
-    setFloatUniform("uTransitionMode", transition.mode)
-    setFloatUniform("uTransitionProgress", transitionProgress(transition.durationUs, clipTimeUs))
-}
-
-private fun transitionProgress(durationUs: Long?, clipTimeUs: Long): Float {
-    if (durationUs == null) return 1f
-    return (clipTimeUs.toFloat() / durationUs).coerceIn(0f, 1f)
+internal fun GlProgram.bindTransitions(incoming: TransitionPlan, outgoing: TransitionPlan, clipTimeUs: Long) {
+    setFloatUniform("uTransitionMode", incoming.mode)
+    setFloatUniform("uTransitionProgress", incoming.progressAt(clipTimeUs))
+    setFloatUniform("uTransitionOutMode", outgoing.mode)
+    setFloatUniform("uTransitionOutProgress", outgoing.progressAt(clipTimeUs))
 }

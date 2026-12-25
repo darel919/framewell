@@ -27,7 +27,6 @@ import app.framewell.editor.EditorViewModel
 import app.framewell.ui.export.ExportScreen
 import app.framewell.ui.export.rememberExportStarter
 import app.framewell.ui.media.MediaScreen
-import app.framewell.ui.sequences.SequenceControl
 import app.framewell.ui.viewer.PreviewViewModel
 import app.framewell.ui.viewer.TheatreMode
 import java.io.File
@@ -121,7 +120,7 @@ private fun EditorColumn(
                     onExport = { chrome.exporting = true },
                     onOpenSettings = onOpenSettings,
                 )
-                if (compact) SequenceControl(state, editor, Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+                if (compact) BarReadouts(state, editor, preview, Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
             }
         },
     ) { padding ->

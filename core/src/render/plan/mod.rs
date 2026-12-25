@@ -32,6 +32,7 @@ pub struct VisualPlan {
     pub mask: Option<MaskPlan>,
     pub grain: Option<GrainPlan>,
     pub transition: TransitionPlan,
+    pub transition_out: TransitionPlan,
     pub retime: bool,
     pub effect_pass: bool,
 }
@@ -50,6 +51,28 @@ pub struct ChromaKeyPlan {
 pub struct TransitionPlan {
     pub mode: f32,
     pub duration_us: Option<Us>,
+    pub ramp_from_us: Us,
+    pub ramp_to_us: Us,
+}
+
+impl TransitionPlan {
+    fn none() -> Self {
+        Self {
+            mode: NO_TRANSITION,
+            duration_us: None,
+            ramp_from_us: 0,
+            ramp_to_us: 0,
+        }
+    }
+
+    fn ramp(transition: &Transition, from_us: Us, to_us: Us) -> Self {
+        Self {
+            mode: kind_mode(transition.kind),
+            duration_us: (transition.duration_us > 0).then_some(transition.duration_us),
+            ramp_from_us: from_us,
+            ramp_to_us: to_us,
+        }
+    }
 }
 
 pub fn visual_plan(request: VisualRequest) -> VisualPlan {
@@ -59,6 +82,7 @@ pub fn visual_plan(request: VisualRequest) -> VisualPlan {
         && !request.adjustment
         && clip.smooth_retime
         && playback_speed(clip) < 1.0;
+    let (transition, transition_out) = transition_plans(clip, clip_layer);
     VisualPlan {
         aspect: request.output_width as f32 / request.output_height.max(1) as f32,
         chroma_key: clip_layer
@@ -72,11 +96,8 @@ pub fn visual_plan(request: VisualRequest) -> VisualPlan {
             .effects
             .then(|| grain::grain_plan(clip.film_grain.as_ref(), request.output_height))
             .flatten(),
-        transition: if clip_layer {
-            transition_plan(clip.transition_in.as_ref())
-        } else {
-            transition_plan(None)
-        },
+        transition,
+        transition_out,
         retime,
         effect_pass: effect_pass(&request, retime),
     }
@@ -97,6 +118,7 @@ fn has_visible_effect(clip: &Clip) -> bool {
         || clip.mask.is_some()
         || clip.film_grain.is_some()
         || clip.transition_in.is_some()
+        || clip.transition_out.is_some()
         || clip.fade_in_us > 0
         || clip.fade_out_us > 0
         || !clip.keyframes.is_empty()
@@ -111,17 +133,24 @@ fn chroma_plan(key: &ChromaKey) -> ChromaKeyPlan {
     }
 }
 
-fn transition_plan(transition: Option<&Transition>) -> TransitionPlan {
-    match transition {
-        None => TransitionPlan {
-            mode: NO_TRANSITION,
-            duration_us: None,
-        },
-        Some(transition) => TransitionPlan {
-            mode: kind_mode(transition.kind),
-            duration_us: (transition.duration_us > 0).then_some(transition.duration_us),
-        },
+fn transition_plans(clip: &Clip, clip_layer: bool) -> (TransitionPlan, TransitionPlan) {
+    if !clip_layer {
+        return (TransitionPlan::none(), TransitionPlan::none());
     }
+    let end = clip.duration_us;
+    let incoming = clip
+        .transition_in
+        .as_ref()
+        .map_or_else(TransitionPlan::none, |transition| {
+            TransitionPlan::ramp(transition, 0, transition.duration_us)
+        });
+    let outgoing = clip
+        .transition_out
+        .as_ref()
+        .map_or_else(TransitionPlan::none, |transition| {
+            TransitionPlan::ramp(transition, end, end - transition.duration_us)
+        });
+    (incoming, outgoing)
 }
 
 fn kind_mode(kind: TransitionKind) -> f32 {

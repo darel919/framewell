@@ -27,7 +27,7 @@ class ClipDragController(
         val current = session ?: return
         current.dxPx += dxPx
         current.dyPx += dyPx
-        val update = updateDrag(ts.pxToUs(current.dxPx), hoveredTrackId(current))
+        val update = updateDrag(ts.spanPxToUs(current.dxPx), hoveredTrackId(current))
         ts.drag = update
         if (update?.snapLocked == true) snapFeedback.onSnapLock()
     }
@@ -56,7 +56,7 @@ class ClipDragController(
             linked = ts.linkedSelection,
             playheadUs = preview.positionUs.value,
             snapping = ts.snapping,
-            thresholdUs = ts.pxToUs(snapThresholdPx),
+            thresholdUs = ts.spanPxToUs(snapThresholdPx),
         )
     }
 

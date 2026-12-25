@@ -15,6 +15,7 @@ mod rules;
 mod sequence;
 mod slide;
 mod track;
+pub mod transition;
 mod trim;
 
 use std::fmt;

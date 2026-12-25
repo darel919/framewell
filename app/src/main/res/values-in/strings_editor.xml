@@ -26,5 +26,9 @@
     <string name="editor_restored_detail">File proyek rusak, jadi versi terakhir yang baik telah dipulihkan.</string>
     <string name="editor_read_only_banner">Hanya baca. Proyek ini disimpan oleh versi Framewell yang lebih baru.</string>
     <string name="editor_read_only_refused">Perubahan ini tidak dibuat. Proyek disimpan oleh versi Framewell yang lebih baru dan hanya dapat dibaca. Perbarui Framewell untuk mengeditnya.</string>
+    <string name="editor_cpu_share">CPU %1$s</string>
+    <string name="editor_gpu_share">GPU %1$s</string>
+    <string name="editor_load_unavailable">tidak tersedia</string>
+    <string name="editor_load_pending">--</string>
     <string name="viewer_effects_glyph">⭐</string>
 </resources>

@@ -39,9 +39,7 @@ fun TimelinePanel(editor: EditorViewModel, preview: PreviewViewModel, modifier: 
     }
     val focus = remember { FocusRequester() }
     LaunchedEffect(editor) { preview.bind(editor) }
-    LaunchedEffect(preview, ts) {
-        preview.positionUs.collect { timeUs -> if (preview.playing.value) ts.keepVisible(timeUs) }
-    }
+    ScrubSync(ts, preview, actions)
     SyncTimelineSelection(state, ts)
     Column(
         modifier = modifier

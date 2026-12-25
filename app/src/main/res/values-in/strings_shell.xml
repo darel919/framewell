@@ -62,6 +62,7 @@
     <string name="audio_fade_in_label">Pudar masuk (dtk)</string>
     <string name="audio_fade_out_label">Pudar keluar (dtk)</string>
     <string name="transition_label">Transisi masuk</string>
+    <string name="transition_out_label">Transisi keluar</string>
     <string name="transition_none">Tidak ada</string>
     <string name="transition_fade_from_black">Pudar dari hitam</string>
     <string name="transition_cross_dissolve">Cross dissolve</string>

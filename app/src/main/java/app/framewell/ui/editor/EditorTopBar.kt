@@ -1,9 +1,8 @@
 package app.framewell.ui.editor
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -20,7 +19,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
@@ -30,7 +28,6 @@ import app.framewell.R
 import app.framewell.editor.EditorState
 import app.framewell.editor.EditorViewModel
 import app.framewell.ui.controls.IconActionButton
-import app.framewell.ui.sequences.SequenceControl
 import app.framewell.ui.viewer.PreviewViewModel
 
 @Composable
@@ -46,7 +43,7 @@ fun EditorTopBar(
     onOpenSettings: () -> Unit,
 ) {
     TopAppBar(
-        title = { ProjectTitle(state, editor, preview, showSequence = !compact) },
+        title = { ProjectTitle(state, editor, preview, compact) },
         navigationIcon = {
             IconActionButton(
                 icon = Icons.AutoMirrored.Filled.ArrowBack,
@@ -88,13 +85,10 @@ private fun HistoryButtons(state: EditorState, onUndo: () -> Unit, onRedo: () ->
 }
 
 @Composable
-private fun ProjectTitle(state: EditorState, editor: EditorViewModel, preview: PreviewViewModel, showSequence: Boolean) {
+private fun ProjectTitle(state: EditorState, editor: EditorViewModel, preview: PreviewViewModel, compact: Boolean) {
     Column {
         Text(state.view.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (showSequence) SequenceControl(state, editor)
-            FrameRateReadout(timelineFps = state.view.frameRate, preview = preview)
-        }
+        if (!compact) TitleReadouts(state, editor, preview)
     }
 }
 
@@ -110,7 +104,7 @@ private fun ExportButton(onClick: () -> Unit) {
     } else {
         FilledTonalButton(
             onClick = onClick,
-            modifier = Modifier.padding(end = 4.dp),
+            modifier = Modifier.padding(end = 4.dp).heightIn(min = 48.dp),
         ) {
             Icon(Icons.Filled.FileUpload, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
             Spacer(Modifier.width(ButtonDefaults.IconSpacing))

@@ -48,6 +48,8 @@ uniform float uMaskEllipse;
 uniform float uMaskInvert;
 uniform float uTransitionMode;
 uniform float uTransitionProgress;
+uniform float uTransitionOutMode;
+uniform float uTransitionOutProgress;
 uniform float uActive;
 uniform float uOpaque;
 uniform float uStraightInput;
@@ -130,8 +132,14 @@ float maskCoverage(vec2 uv, float aspect) {
     return mix(coverage, 1.0 - coverage, uMaskInvert);
 }
 
-float isMode(float mode) {
-    return clamp(1.0 - abs(uTransitionMode - mode), 0.0, 1.0);
+float isMode(float edgeMode, float mode) {
+    return clamp(1.0 - abs(edgeMode - mode), 0.0, 1.0);
+}
+
+void applyEdge(float edgeMode, float progress, inout vec3 color, inout float alpha) {
+    color *= mix(1.0, progress, isMode(edgeMode, 1.0));
+    alpha *= mix(1.0, progress, isMode(edgeMode, 2.0));
+    alpha *= mix(1.0, step(vTexSamplingCoord.x, progress), isMode(edgeMode, 3.0));
 }
 
 void main() {
@@ -173,10 +181,8 @@ void main() {
     c = mix(source, c, mix(1.0, uOpacity, uOverlay));
     c *= step(0.00001, texel.a);
 
-    float progress = clamp(uTransitionProgress, 0.0, 1.0);
-    c *= mix(1.0, progress, isMode(1.0));
-    alpha *= mix(1.0, progress, isMode(2.0));
-    alpha *= mix(1.0, step(vTexSamplingCoord.x, progress), isMode(3.0));
+    applyEdge(uTransitionMode, clamp(uTransitionProgress, 0.0, 1.0), c, alpha);
+    applyEdge(uTransitionOutMode, clamp(uTransitionOutProgress, 0.0, 1.0), c, alpha);
     alpha *= mix(uOpacity, 1.0, uOverlay);
 
     vec4 processed = vec4(c, alpha);

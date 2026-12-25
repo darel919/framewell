@@ -4,7 +4,7 @@ pub mod source;
 use proxy::{layout, queue, segments};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use source::{reachability, relink};
+use source::{reachability, relink, track};
 
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase")]
@@ -20,6 +20,7 @@ enum Request {
     OfflineSources { probes: Vec<reachability::Probe> },
     RelinkNeedsContentHash(relink::Query),
     RelinkMatches(relink::Query),
+    DescribeVideoTrack(track::TrackRequest),
 }
 
 pub fn call(request: Value) -> Result<Value, String> {
@@ -36,5 +37,6 @@ pub fn call(request: Value) -> Result<Value, String> {
         Request::OfflineSources { probes } => json!(reachability::offline_keys(probes)),
         Request::RelinkNeedsContentHash(query) => json!(relink::needs_content_hash(&query)),
         Request::RelinkMatches(query) => json!(relink::matches(&query)),
+        Request::DescribeVideoTrack(request) => json!(track::describe(request)),
     })
 }

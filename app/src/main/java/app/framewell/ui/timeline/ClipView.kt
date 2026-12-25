@@ -77,7 +77,7 @@ fun ClipView(
     val targetRow = geometry.indexOf(frame.trackId).takeIf { it >= 0 } ?: rowIndex
     val lift = geometry.rowTop(targetRow) - geometry.rowTop(rowIndex)
     val editable = !track.locked
-    val widthPx = ts.usToPx(frame.durationUs)
+    val widthPx = ts.spanPx(frame.durationUs)
     val widthDp = with(LocalDensity.current) { widthPx.toDp() }
     var menuOpen by remember(clip.id) { mutableStateOf(false) }
     Box(
@@ -89,13 +89,13 @@ fun ClipView(
             .clipBorder(clip.id in ts.selectedIds, MaterialTheme.colorScheme)
             .clipSemantics(clip, editable, actions)
             .clipBodyGestures(
-                enabled = editable,
+                editable = editable,
+                selected = clip.id in ts.selectedIds,
                 onTap = { actions.tapClip(clip) },
                 onLongPress = { selectForClipActions(clip, ts, actions); menuOpen = true },
                 onBegin = { drags.beginMove(clip, rowIndex, geometry, ts.tool) },
                 onDelta = { drags.drag(it.x, it.y) },
                 onEnd = drags::finish,
-                onCancel = drags::cancel,
             ),
     ) {
         ClipBody(clip, track, media, frame, widthPx)

@@ -66,7 +66,7 @@ internal class ClipVisualShaderProgram(
         program.bindGrade(settings.grade)
         program.bindGradeMask(settings.plan.mask)
         program.bindGrain(settings.plan.grain, settings.timing.timelineTimeUs(presentationTimeUs))
-        program.bindTransition(settings.plan.transition, clipTimeUs)
+        program.bindTransitions(settings.plan.transition, settings.plan.transitionOut, clipTimeUs)
         program.setFloatUniform("uActive", settings.timing.activeFactor(presentationTimeUs))
         program.setFloatUniform("uOverlay", if (settings.adjustment) 1f else 0f)
         program.setFloatUniform("uOpaque", if (settings.opaque) 1f else 0f)

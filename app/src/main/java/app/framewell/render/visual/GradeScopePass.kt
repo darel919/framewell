@@ -43,7 +43,7 @@ internal class GradeScopePass {
         shader.bindChromaKey(null)
         shader.bindGrade(grade)
         shader.bindGrain(null, 0L)
-        shader.bindTransition(TransitionPlan(), 0L)
+        shader.bindTransitions(TransitionPlan(), TransitionPlan(), 0L)
         shader.setFloatUniform("uActive", 1f)
         shader.setFloatUniform("uOverlay", 0f)
         shader.setFloatUniform("uOpaque", 0f)
