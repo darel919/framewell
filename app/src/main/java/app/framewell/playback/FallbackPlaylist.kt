@@ -6,6 +6,7 @@ import androidx.media3.common.Effect
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackParameters
+import app.framewell.engine.askCore
 import app.framewell.model.Media
 import app.framewell.model.MediaKind
 import app.framewell.render.RenderContext
@@ -18,8 +19,9 @@ import app.framewell.render.timeline.TitleSegment
 import app.framewell.render.timeline.sourceEndUs
 import app.framewell.render.timeline.sourceStartUs
 import app.framewell.render.visual.TitleOverlay
-
-private const val MICROS_PER_MILLI = 1_000L
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
+import kotlinx.serialization.json.put
 
 internal class FallbackPlaylist private constructor(
     val items: List<MediaItem>,
@@ -116,7 +118,9 @@ internal class FallbackPlaylist private constructor(
             return MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension)
         }
 
-        private fun durationMs(durationUs: Long): Long = (durationUs / MICROS_PER_MILLI).coerceAtLeast(1L)
+        private fun durationMs(durationUs: Long): Long = askCore("playback", "stillDurationMs") {
+            put("durationUs", durationUs)
+        }.jsonPrimitive.long
     }
 
     private class PlaylistEntry(

@@ -60,12 +60,12 @@ internal class ClipVisualShaderProgram(
         program.setSamplerTexIdUniform("uCurve", curveTexture, 1)
         program.setSamplerTexIdUniform("uLut", lutTexture, 2)
         program.setSamplerTexIdUniform("uGrain", grainTexture, 3)
-        program.bindGeometry(motion, inputWidth, inputHeight, settings.output)
-        program.bindChromaKey(settings.chromaKey)
+        program.bindGeometry(motion, inputWidth, inputHeight, settings.plan.aspect)
+        program.bindChromaKey(settings.plan.chromaKey)
         program.bindGrade(settings.grade)
-        program.bindGradeMask(settings.mask)
-        program.bindGrain(settings.grain, settings.timing.timelineTimeUs(presentationTimeUs), settings.output)
-        program.bindTransition(settings.transition, clipTimeUs)
+        program.bindGradeMask(settings.plan.mask)
+        program.bindGrain(settings.plan.grain, settings.timing.timelineTimeUs(presentationTimeUs))
+        program.bindTransition(settings.plan.transition, clipTimeUs)
         program.setFloatUniform("uActive", settings.timing.activeFactor(presentationTimeUs))
         program.setFloatUniform("uOverlay", if (settings.adjustment) 1f else 0f)
         program.setFloatUniform("uOpaque", if (settings.opaque) 1f else 0f)
@@ -86,7 +86,7 @@ internal class ClipVisualShaderProgram(
         curveTexture = GlTextures.upload(curve?.rgba, CurveTable.WIDTH, 1)
         val lut = settings.grade.lut
         lutTexture = GlTextures.upload(lut?.atlas, lut?.size ?: 1, lut?.let { it.size * it.size } ?: 1)
-        grainTexture = if (settings.grain == null) {
+        grainTexture = if (settings.plan.grain == null) {
             GlTextures.upload(null, 1, 1)
         } else {
             GlTextures.upload(

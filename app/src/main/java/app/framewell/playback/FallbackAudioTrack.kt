@@ -7,7 +7,10 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.SeekParameters
-import kotlin.math.abs
+import app.framewell.engine.askCore
+import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 
 internal class FallbackAudioTrack(context: Context, private val onFailure: (Throwable) -> Unit) {
     private val exoPlayer = ExoPlayer.Builder(context)
@@ -63,10 +66,17 @@ internal class FallbackAudioTrack(context: Context, private val onFailure: (Thro
 
     private fun alignTo(masterUs: Long, toleranceUs: Long) {
         val plan = playlist ?: return
-        if (abs(positionUs() - masterUs) <= toleranceUs) return
+        if (!needsRealign(positionUs(), masterUs, toleranceUs)) return
         val index = plan.timeline.indexAt(masterUs)
         exoPlayer.seekTo(index, plan.timeline.offsetMs(index, masterUs))
     }
+
+    private fun needsRealign(positionUs: Long, masterUs: Long, toleranceUs: Long): Boolean =
+        askCore("playback", "needsRealign") {
+            put("positionUs", positionUs)
+            put("masterUs", masterUs)
+            put("toleranceUs", toleranceUs)
+        }.jsonPrimitive.boolean
 
     private fun positionUs(): Long {
         val plan = playlist ?: return 0L

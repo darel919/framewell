@@ -1,6 +1,10 @@
 package app.framewell.export
 
 import android.os.SystemClock
+import app.framewell.engine.CoreJson
+import app.framewell.engine.askCore
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.put
 
 internal class ExportProgress(private val units: Int, private val durationUs: Long) {
     private var completed = 0
@@ -30,28 +34,31 @@ internal class ExportProgress(private val units: Int, private val durationUs: Lo
     }
 
     fun snapshot(note: String): ExportState.Running {
-        val fraction = ((completed + unitFraction) / units).coerceIn(0f, 1f)
+        val estimate = estimate()
         return ExportState.Running(
-            progress = fraction,
-            etaSeconds = etaSeconds(fraction),
+            progress = estimate.progress,
+            etaSeconds = estimate.etaSeconds,
             note = note,
             playheadUs = playheadUs,
             durationUs = durationUs,
         )
     }
 
-    private fun etaSeconds(fraction: Float): Long? {
-        if (fraction < MIN_FRACTION_FOR_ETA) return null
-        val remainingMillis = activeMillis() * (1f - fraction) / fraction
-        return (remainingMillis / 1000f).toLong()
-    }
+    private fun estimate(): ProgressEstimate = CoreJson.format.decodeFromJsonElement(
+        ProgressEstimate.serializer(),
+        askCore("export", "progressEstimate") {
+            put("units", units)
+            put("completed", completed)
+            put("unitFraction", unitFraction)
+            put("activeMillis", activeMillis())
+        },
+    )
 
     private fun activeMillis(): Long {
         val running = resumedAt?.let { started -> SystemClock.elapsedRealtime() - started } ?: 0L
         return accumulatedMillis + running
     }
-
-    private companion object {
-        const val MIN_FRACTION_FOR_ETA = 0.02f
-    }
 }
+
+@Serializable
+private data class ProgressEstimate(val progress: Float, val etaSeconds: Long? = null)

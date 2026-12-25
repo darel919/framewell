@@ -18,8 +18,6 @@ import app.framewell.model.Clip
 import app.framewell.model.Project
 import app.framewell.ui.controls.ToolbarItem
 
-fun selectsOnLongPress(selectedIds: Set<String>, clipId: String): Boolean = clipId !in selectedIds
-
 fun selectForClipActions(clip: Clip, ts: TimelineState, actions: TimelineActions) {
     if (selectsOnLongPress(ts.selectedIds, clip.id)) actions.tapClip(clip)
 }

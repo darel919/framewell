@@ -1,0 +1,40 @@
+use super::{adjustment, audio_plan, ducking, gap, output, plan, retime};
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+#[derive(Deserialize)]
+#[serde(tag = "op", rename_all = "camelCase")]
+enum Request {
+    RenderWindow(output::WindowRequest),
+    OutputRate(output::RateRequest),
+    GapImage(gap::GapRequest),
+    StillDurationMs(gap::StillRequest),
+    ClipVisual(plan::VisualRequest),
+    GradePlan(plan::grade::GradeRequest),
+    AudioShaping(audio_plan::ShapingRequest),
+    Adjustments(adjustment::PlanRequest),
+    AdjustmentsBeneath(adjustment::BeneathRequest),
+    DuckingWindow,
+    DuckingSources(ducking::sources::SourcesRequest),
+    DuckingCurve(ducking::curve::CurveRequest),
+    MotionPlan(retime::PlanRequest),
+}
+
+pub fn call(request: Value) -> Result<Value, String> {
+    let request: Request = serde_json::from_value(request).map_err(|e| e.to_string())?;
+    Ok(match request {
+        Request::RenderWindow(request) => json!(output::render_window(request)?),
+        Request::OutputRate(request) => json!(output::output_rate(request)?),
+        Request::GapImage(request) => json!(gap::gap_image(request)?),
+        Request::StillDurationMs(request) => json!(gap::still_duration_ms(request)),
+        Request::ClipVisual(request) => json!(plan::visual_plan(request)),
+        Request::GradePlan(request) => json!(plan::grade::grade_plan(request)),
+        Request::AudioShaping(request) => json!(audio_plan::shaping_plan(request)),
+        Request::Adjustments(request) => json!(adjustment::plan(request)?),
+        Request::AdjustmentsBeneath(request) => json!(adjustment::beneath(request)),
+        Request::DuckingWindow => json!(ducking::window()),
+        Request::DuckingSources(request) => json!(ducking::sources::sources(request)?),
+        Request::DuckingCurve(request) => json!(ducking::curve::curve(request)),
+        Request::MotionPlan(request) => json!(retime::motion_plan(request)),
+    })
+}

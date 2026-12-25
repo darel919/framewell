@@ -9,9 +9,13 @@ import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.audio.SpeedProvider
 import androidx.media3.transformer.Effects
 import androidx.media3.transformer.EditedMediaItem
+import app.framewell.engine.askCore
 import app.framewell.model.Clip
 import app.framewell.model.MediaKind
 import app.framewell.render.RenderContext
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
+import kotlinx.serialization.json.put
 
 internal const val CLOCK_MEDIA_ID = "framewell-clock"
 
@@ -78,7 +82,7 @@ internal class MediaItemFactory(private val context: RenderContext) {
             .build()
         return EditedMediaItem.Builder(mediaItem)
             .setDurationUs(durationUs)
-            .setFrameRate(context.output.frameRate.nominal)
+            .setFrameRate(context.output.nominalRate)
     }
 
     private fun withSpeed(builder: EditedMediaItem.Builder, clip: Clip): EditedMediaItem.Builder {
@@ -87,7 +91,8 @@ internal class MediaItemFactory(private val context: RenderContext) {
         return builder.setSpeed(parameters)
     }
 
-    private fun millisecondsOf(durationUs: Long): Long = Math.round(durationUs / 1000.0).coerceAtLeast(1L)
+    private fun millisecondsOf(durationUs: Long): Long =
+        askCore("render", "stillDurationMs") { put("durationUs", durationUs) }.jsonPrimitive.long
 }
 
 private class ConstantSpeed(private val speed: Float) : SpeedProvider {

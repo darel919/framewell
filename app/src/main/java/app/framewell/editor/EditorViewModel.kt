@@ -197,7 +197,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private fun newTrackCommand(kind: TrackKind, nameRes: Int): Command.AddTrack {
-        val number = state.value.view.tracks.count { it.kind == kind } + 1
+        val number = nextTrackNumber(state.value.view, kind)
         val name = getApplication<Application>().getString(nameRes, number)
         return Command.AddTrack(kind, name, UUID.randomUUID().toString())
     }

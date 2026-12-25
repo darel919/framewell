@@ -1,50 +1,72 @@
 package app.framewell.render.visual
 
+import app.framewell.engine.CoreJson
+import app.framewell.engine.askCore
 import app.framewell.model.Clip
-import app.framewell.model.ClipKind
 import app.framewell.model.Track
 import app.framewell.render.RenderContext
-import app.framewell.render.timeline.ClipSegment
-import app.framewell.render.timeline.GapSegment
-import app.framewell.render.timeline.GeneratorSegment
+import app.framewell.render.renderCall
 import app.framewell.render.timeline.Segment
-import app.framewell.render.timeline.TitleSegment
-import app.framewell.render.timeline.TrackSegmenter
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.put
 
-internal class PlacedAdjustment(val clip: Clip, val layer: Int)
+internal class PlacedAdjustment(val clip: Clip, val layer: Int, val straightInput: Boolean)
+
+@Serializable
+private data class Placement(
+    val layer: Int,
+    val clipIndex: Int,
+    val startUs: Long,
+    val endUs: Long,
+    val straightInput: Boolean,
+)
+
+@Serializable
+private data class AdjustmentPlan(val composed: List<Placement>, val perLayer: List<Placement>)
 
 internal class AdjustmentLayers private constructor(
     private val videoTracks: List<Track>,
     val composed: List<PlacedAdjustment>,
-    private val perLayer: List<PlacedAdjustment>,
+    private val perLayer: JsonElement,
 ) {
     fun layerOf(track: Track): Int = videoTracks.indexOfFirst { it.id == track.id }
 
-    fun beneath(track: Track, segment: Segment): List<PlacedAdjustment> {
-        val layer = layerOf(track)
-        return perLayer.filter { it.layer > layer && it.clip.startUs < segment.endUs && it.clip.endUs > segment.startUs }
+    fun beneath(track: Track, segment: Segment, clipOutput: Boolean): List<PlacedAdjustment> {
+        val reply = askCore("render", "adjustmentsBeneath") {
+            put("placements", perLayer)
+            put("layer", layerOf(track))
+            put("startUs", segment.startUs)
+            put("endUs", segment.endUs)
+            put("clipOutput", clipOutput)
+        }
+        return CoreJson.format.decodeFromJsonElement(ListSerializer(Placement.serializer()), reply)
+            .map { resolve(videoTracks, it) }
     }
 
     companion object {
         fun plan(context: RenderContext, videoTracks: List<Track>): AdjustmentLayers {
-            if (context.options.disableEffects) return AdjustmentLayers(videoTracks, emptyList(), emptyList())
-            val segmenter = TrackSegmenter(context)
-            val segments = videoTracks.map(segmenter::segments)
-            val placed = videoTracks.withIndex().flatMap { (layer, track) ->
-                track.clips.filter { it.kind == ClipKind.adjustment }.map { PlacedAdjustment(it, layer) }
+            val reply = renderCall("adjustments", context.project) {
+                put("videoTrackIds", JsonArray(videoTracks.map { JsonPrimitive(it.id) }))
+                put("windowStartUs", context.window.startUs)
+                put("windowEndUs", context.window.endUs)
+                put("effects", !context.options.disableEffects)
             }
-            val (composed, perLayer) = placed.partition { !isCoveredAbove(it, segments) }
-            return AdjustmentLayers(videoTracks, composed, perLayer)
+            val plan = CoreJson.format.decodeFromJsonElement(AdjustmentPlan.serializer(), reply)
+            return AdjustmentLayers(
+                videoTracks = videoTracks,
+                composed = plan.composed.map { resolve(videoTracks, it) },
+                perLayer = CoreJson.format.encodeToJsonElement(ListSerializer(Placement.serializer()), plan.perLayer),
+            )
         }
 
-        private fun isCoveredAbove(placed: PlacedAdjustment, segments: List<List<Segment>>): Boolean =
-            segments.drop(placed.layer + 1).any { layer ->
-                layer.any { occupies(it) && it.startUs < placed.clip.endUs && it.endUs > placed.clip.startUs }
-            }
-
-        private fun occupies(segment: Segment): Boolean = when (segment) {
-            is ClipSegment, is TitleSegment, is GeneratorSegment -> true
-            is GapSegment -> segment.black
-        }
+        private fun resolve(videoTracks: List<Track>, placement: Placement): PlacedAdjustment = PlacedAdjustment(
+            clip = videoTracks[placement.layer].clips[placement.clipIndex],
+            layer = placement.layer,
+            straightInput = placement.straightInput,
+        )
     }
 }

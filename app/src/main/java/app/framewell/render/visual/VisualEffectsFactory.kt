@@ -9,7 +9,6 @@ import app.framewell.render.timeline.ClipSegment
 import app.framewell.render.timeline.GapSegment
 import app.framewell.render.timeline.GeneratorSegment
 import app.framewell.render.timeline.Segment
-import app.framewell.render.timeline.SourceSelection
 import app.framewell.render.timeline.TitleSegment
 import app.framewell.render.timeline.TrackSegmenter
 import app.framewell.render.visual.retime.MotionRetimeEffect
@@ -21,9 +20,7 @@ internal class VisualEffectsFactory(private val context: RenderContext, visibleV
 
     fun compositionEffects(textTracks: List<Track>): List<Effect> {
         val texts = textTracks.mapNotNull { track -> textEffect(track)?.let { layers.layerOf(track) to it } }
-        val adjustments = layers.composed.sortedBy { it.layer }.mapIndexed { index, placed ->
-            placed.layer to adjustmentEffect(placed, straightInput = index > 0)
-        }
+        val adjustments = layers.composed.map { placed -> placed.layer to adjustmentEffect(placed) }
         return (texts + adjustments).sortedBy { it.first }.map { it.second }
     }
 
@@ -40,17 +37,16 @@ internal class VisualEffectsFactory(private val context: RenderContext, visibleV
             is GapSegment -> return emptyList()
         }
         val clipOutput = segment is ClipSegment || segment is GeneratorSegment
-        return own + layers.beneath(track, segment).mapIndexed { index, placed ->
-            adjustmentEffect(placed, straightInput = clipOutput || index > 0)
-        }
+        return own + layers.beneath(track, segment, clipOutput).map { adjustmentEffect(it) }
     }
 
-    private fun clipEffects(segment: ClipSegment): List<Effect> =
-        listOfNotNull(retimeEffect(segment), ClipVisualEffect(stages.clip(segment.clip), health))
+    private fun clipEffects(segment: ClipSegment): List<Effect> {
+        val settings = stages.clip(segment.clip)
+        return listOfNotNull(retimeEffect(settings.plan, segment), ClipVisualEffect(settings, health))
+    }
 
-    private fun retimeEffect(segment: ClipSegment): Effect? {
-        val exporting = context.options.exportFrameRate != null
-        if (!exporting || !segment.clip.smoothRetime || SourceSelection.playbackSpeed(segment.clip) >= 1f) return null
+    private fun retimeEffect(plan: VisualPlan, segment: ClipSegment): Effect? {
+        if (!plan.retime) return null
         return MotionRetimeEffect(
             frameRate = context.output.frameRate,
             startUs = segment.startUs - context.window.startUs,
@@ -58,6 +54,6 @@ internal class VisualEffectsFactory(private val context: RenderContext, visibleV
         )
     }
 
-    private fun adjustmentEffect(placed: PlacedAdjustment, straightInput: Boolean): Effect =
-        ClipVisualEffect(stages.adjustment(placed.clip, straightInput), health)
+    private fun adjustmentEffect(placed: PlacedAdjustment): Effect =
+        ClipVisualEffect(stages.adjustment(placed.clip, placed.straightInput), health)
 }

@@ -5,16 +5,14 @@ import app.framewell.model.Clip
 import app.framewell.model.ClipKind
 import app.framewell.model.ConformMode
 import app.framewell.model.Keyframe
-import app.framewell.model.Project
 import app.framewell.render.visual.Animatable
 import app.framewell.ui.timeline.keyframes.write
 
 internal fun attributePasteCommands(
-    project: Project,
-    targetIds: Set<String>,
+    targets: List<Clip>,
     source: Clip,
     groups: Set<AttributeGroup>,
-): List<Command> = unlockedClips(project, targetIds).flatMap { target -> pasteCommands(target, source, groups) }
+): List<Command> = targets.flatMap { target -> pasteCommands(target, source, groups) }
 
 private fun pasteCommands(target: Clip, source: Clip, groups: Set<AttributeGroup>): List<Command> {
     val pasted = groups.fold(target) { clip, group -> clip.withGroup(source, group) }

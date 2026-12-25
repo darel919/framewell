@@ -10,18 +10,11 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import app.framewell.engine.TrimMode
 import app.framewell.model.Clip
 import kotlin.math.max
 import kotlin.math.roundToInt
 
 enum class EditTool { Select, Ripple, Roll, Slip, Slide }
-
-fun EditTool.trimMode(): TrimMode = when (this) {
-    EditTool.Ripple -> TrimMode.ripple
-    EditTool.Roll -> TrimMode.roll
-    EditTool.Select, EditTool.Slip, EditTool.Slide -> TrimMode.normal
-}
 
 private const val MICROS_PER_SECOND = 1_000_000f
 const val DEFAULT_PX_PER_SECOND = 60f
@@ -43,7 +36,7 @@ class TimelineState(val scroll: ScrollState) {
     var rangeMarks by mutableStateOf(RangeMarks())
     var attributeClipboard by mutableStateOf<Clip?>(null)
     var attributeChooserOpen by mutableStateOf(false)
-    var drag by mutableStateOf<ClipDrag?>(null)
+    var drag by mutableStateOf<DragPreview?>(null)
     var busy by mutableStateOf(false)
     private var pendingScrollPx: Int? = null
 

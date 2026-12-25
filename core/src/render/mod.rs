@@ -1,10 +1,18 @@
 pub mod adjustment;
+pub mod audio_plan;
 mod curve;
+pub mod ducking;
+pub mod effects;
+pub mod gap;
 pub mod grade;
 pub mod grain;
 pub mod key;
 mod keyframe;
 mod lut;
+pub mod output;
+pub mod plan;
+pub mod requests;
+pub mod retime;
 pub mod scope;
 mod split;
 pub mod transform;

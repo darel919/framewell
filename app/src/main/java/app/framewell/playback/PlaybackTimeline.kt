@@ -1,37 +1,55 @@
 package app.framewell.playback
 
 import androidx.media3.common.PlaybackParameters
+import app.framewell.engine.CoreJson
+import app.framewell.engine.askCore
 import app.framewell.model.Clip
-import app.framewell.render.timeline.SourceSelection
-
-private const val MICROS_PER_MILLI = 1_000L
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
+import kotlinx.serialization.json.put
 
 internal class PlaybackTimeline(
     private val startsUs: LongArray,
     private val rates: List<PlaybackParameters>,
 ) {
-    fun indexAt(timeUs: Long): Int {
-        var low = 0
-        var high = startsUs.lastIndex
-        while (low < high) {
-            val middle = (low + high + 1) / 2
-            if (startsUs[middle] <= timeUs) low = middle else high = middle - 1
-        }
-        return low
+    private val timeline: JsonObject = buildJsonObject {
+        put("startsUs", JsonArray(startsUs.map { start -> JsonPrimitive(start) }))
+        put("speeds", JsonArray(rates.map { rate -> JsonPrimitive(rate.speed) }))
     }
 
-    fun offsetMs(index: Int, timeUs: Long): Long {
-        val elapsedUs = (timeUs - startsUs[index]).coerceAtLeast(0L)
-        return (elapsedUs * rateAt(index).speed.toDouble() / MICROS_PER_MILLI).toLong()
-    }
+    fun indexAt(timeUs: Long): Int = askCore("playback", "timelineIndex") {
+        put("timeline", timeline)
+        put("timeUs", timeUs)
+    }.jsonPrimitive.int
 
-    fun projectUs(index: Int, positionMs: Long): Long =
-        startsUs[index] + (positionMs * MICROS_PER_MILLI / rateAt(index).speed.toDouble()).toLong()
+    fun offsetMs(index: Int, timeUs: Long): Long = askCore("playback", "timelineOffsetMs") {
+        put("timeline", timeline)
+        put("index", index)
+        put("timeUs", timeUs)
+    }.jsonPrimitive.long
+
+    fun projectUs(index: Int, positionMs: Long): Long = askCore("playback", "timelineProjectUs") {
+        put("timeline", timeline)
+        put("index", index)
+        put("positionMs", positionMs)
+    }.jsonPrimitive.long
 
     fun rateAt(index: Int): PlaybackParameters = rates[index]
 }
 
+@Serializable
+private data class RateReply(val speed: Float, val pitch: Float)
+
 internal fun playbackRate(clip: Clip): PlaybackParameters {
-    val speed = SourceSelection.playbackSpeed(clip)
-    return PlaybackParameters(speed, if (clip.preservePitch) 1f else speed)
+    val reply = askCore("playback", "playbackRate") {
+        put("clip", CoreJson.format.encodeToJsonElement(Clip.serializer(), clip))
+    }
+    val rate = CoreJson.format.decodeFromJsonElement(RateReply.serializer(), reply)
+    return PlaybackParameters(rate.speed, rate.pitch)
 }

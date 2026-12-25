@@ -1,14 +1,22 @@
 mod audio_integrity;
+mod checkpoint;
 mod chunks;
 mod colour;
 mod geometry;
+mod identity;
 mod issue;
+mod naming;
+mod outcome;
 pub mod output_integrity;
+mod plan;
+mod progress;
 mod range;
+mod sources;
 mod timeline;
 mod timing;
 
-use crate::model::Rate;
+use crate::model::{Project, Rate};
+use checkpoint::FileRecord;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -56,6 +64,74 @@ enum Request {
     FrameCountMatches {
         found: i64,
         expected: i64,
+    },
+    ExportIdentity {
+        snapshot_sha256: String,
+        preset: identity::Preset,
+        audio_only: bool,
+        start_us: i64,
+        end_us: Option<i64>,
+    },
+    Admission {
+        preset_available: bool,
+        timeline: plan::Facts,
+        audio_only: bool,
+        range: range::ExportRange,
+    },
+    TimelineFacts {
+        project: Box<Project>,
+    },
+    NeededMediaIds {
+        project: Box<Project>,
+    },
+    NeededSources {
+        project: Box<Project>,
+    },
+    MissingSources {
+        project: Box<Project>,
+        readable: Vec<String>,
+    },
+    GalleryFileName {
+        project_name: String,
+    },
+    ProgressEstimate {
+        units: i64,
+        completed: i64,
+        unit_fraction: f32,
+        active_millis: i64,
+    },
+    ProgressNotice {
+        progress: f32,
+        eta_seconds: Option<i64>,
+        note: Option<String>,
+        last_percent: Option<i64>,
+    },
+    TimeoutPauses {
+        timed_out: bool,
+        pipeline_finished: bool,
+    },
+    SettleOutcome {
+        kind: outcome::Kind,
+    },
+    LaunchStep {
+        crashed: bool,
+        busy: bool,
+        has_pending: bool,
+    },
+    CheckpointOpen {
+        stored: Option<String>,
+        key: String,
+        sources: String,
+    },
+    CheckpointHas {
+        manifest: String,
+        chunk: Option<usize>,
+        file: Option<FileRecord>,
+    },
+    CheckpointRecord {
+        manifest: String,
+        chunk: Option<usize>,
+        file: Option<FileRecord>,
     },
 }
 
@@ -112,6 +188,86 @@ pub fn call(request: Value) -> Result<Value, String> {
         Request::FrameCountMatches { found, expected } => {
             json!(output_integrity::frame_count_mismatch(found, expected).is_none())
         }
+        Request::ExportIdentity {
+            snapshot_sha256,
+            preset,
+            audio_only,
+            start_us,
+            end_us,
+        } => json!(identity::export_identity(
+            &snapshot_sha256,
+            &preset,
+            audio_only,
+            start_us,
+            end_us
+        )),
+        Request::Admission {
+            preset_available,
+            timeline,
+            audio_only,
+            range,
+        } => json!(plan::first_problem(
+            preset_available,
+            timeline,
+            audio_only,
+            range
+        )),
+        Request::TimelineFacts { project } => json!(plan::facts(&project)),
+        Request::NeededMediaIds { project } => json!(sources::needed_media_ids(&project)),
+        Request::NeededSources { project } => json!(sources::needed(&project)),
+        Request::MissingSources { project, readable } => {
+            json!(sources::missing(&project, &readable))
+        }
+        Request::GalleryFileName { project_name } => {
+            json!(naming::gallery_file_name(&project_name))
+        }
+        Request::ProgressEstimate {
+            units,
+            completed,
+            unit_fraction,
+            active_millis,
+        } => json!(progress::estimate(
+            units,
+            completed,
+            unit_fraction,
+            active_millis
+        )),
+        Request::ProgressNotice {
+            progress,
+            eta_seconds,
+            note,
+            last_percent,
+        } => json!(progress::notice(
+            progress,
+            eta_seconds,
+            note.as_deref(),
+            last_percent
+        )),
+        Request::TimeoutPauses {
+            timed_out,
+            pipeline_finished,
+        } => json!(outcome::timeout_pauses(timed_out, pipeline_finished)),
+        Request::SettleOutcome { kind } => json!(outcome::settle(kind)),
+        Request::LaunchStep {
+            crashed,
+            busy,
+            has_pending,
+        } => json!(outcome::launch_step(crashed, busy, has_pending)),
+        Request::CheckpointOpen {
+            stored,
+            key,
+            sources,
+        } => json!(checkpoint::open(stored.as_deref(), &key, &sources)?),
+        Request::CheckpointHas {
+            manifest,
+            chunk,
+            file,
+        } => json!(checkpoint::has(&manifest, chunk, file.as_ref())?),
+        Request::CheckpointRecord {
+            manifest,
+            chunk,
+            file,
+        } => json!(checkpoint::record(&manifest, chunk, file)?),
     })
 }
 

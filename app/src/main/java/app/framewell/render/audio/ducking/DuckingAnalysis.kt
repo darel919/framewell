@@ -28,7 +28,7 @@ internal object DuckingAnalysis {
 
     private fun decode(context: Context, uri: String): FloatArray {
         val accumulator = EnvelopeAccumulator()
-        PcmDecoder.decode(context, Uri.parse(uri), DuckingWindow.RATE_HZ) { stereo -> accumulator.push(stereo) }
+        PcmDecoder.decode(context, Uri.parse(uri), DuckingWindow.current.rateHz) { stereo -> accumulator.push(stereo) }
         return accumulator.finish()
     }
 

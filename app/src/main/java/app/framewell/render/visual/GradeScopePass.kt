@@ -4,9 +4,7 @@ import android.graphics.Bitmap
 import android.opengl.GLES20
 import androidx.media3.common.util.GlProgram
 import androidx.media3.common.util.GlUtil
-import app.framewell.model.Rate
 import app.framewell.model.Transform
-import app.framewell.render.OutputFormat
 import java.nio.ByteBuffer
 import java.util.concurrent.Executors
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -37,16 +35,15 @@ internal class GradeScopePass {
     private fun draw(scratch: GlScratch, source: Bitmap, grade: GradeSettings): Bitmap {
         val width = source.width
         val height = source.height
-        val output = OutputFormat(width = width, height = height, frameRate = Rate.whole(UNUSED_FRAME_RATE))
         val shader = readyProgram()
         val framebuffer = scratch.framebuffer(width, height)
         shader.use()
         bindTextures(shader, scratch, source, grade)
-        shader.bindGeometry(identityMotion, width, height, output)
+        shader.bindGeometry(identityMotion, width, height, width.toFloat() / height)
         shader.bindChromaKey(null)
         shader.bindGrade(grade)
-        shader.bindGrain(null, 0L, output)
-        shader.bindTransition(null, 0L)
+        shader.bindGrain(null, 0L)
+        shader.bindTransition(TransitionPlan(), 0L)
         shader.setFloatUniform("uActive", 1f)
         shader.setFloatUniform("uOverlay", 0f)
         shader.setFloatUniform("uOpaque", 0f)
@@ -96,6 +93,5 @@ internal class GradeScopePass {
     private companion object {
         const val QUAD_VERTICES = 4
         const val RGBA_BYTES = 4
-        const val UNUSED_FRAME_RATE = 1
     }
 }

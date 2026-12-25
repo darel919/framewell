@@ -49,19 +49,24 @@ internal class ExportPipeline(
         val project = loadProject(snapshot).also { loaded = it }
         val missing = missingOriginals(project)
         if (missing.isNotEmpty()) waitFor(missing, project.durationUs)
-        val preset = resolvePreset(project) ?: return ExportState.Failed(unavailableMessage())
-        if (project.durationUs <= 0L) return ExportState.Failed(context.getString(R.string.delivery_timeline_empty))
+        val preset = resolvePreset(project)
         val range = rangeOf(project)
-        if (range.durationUs <= 0L || range.endUs > project.durationUs) {
-            return ExportState.Failed(context.getString(R.string.delivery_range_invalid))
-        }
-        val audioNeeded = timelineHasAudio(project)
-        if (job.audioOnly && !audioNeeded) return ExportState.Failed("The timeline has no audio to export.")
+        val timeline = timelineFacts(project)
+        admissionProblem(presetAvailable = preset != null, timeline = timeline, audioOnly = job.audioOnly, range = range)
+            ?.let { problem -> return ExportState.Failed(messageOf(problem)) }
+        val ready = checkNotNull(preset) { "Admission passed without a preset." }
         GradeAssets.preload(GradeAssets.uncached(project))
-        val spans = if (job.audioOnly) emptyList() else planChunks(range, preset.frameRate)
-        val raster = if (job.audioOnly) null else checkNotNull(preset.outputFor(project)) { "The preset does not fit the sequence." }
-        val plan = Plan(project, preset, snapshot.workspace, range, spans, audioNeeded, raster)
+        val spans = if (job.audioOnly) emptyList() else planChunks(range, ready.frameRate)
+        val raster = if (job.audioOnly) null else checkNotNull(ready.outputFor(project)) { "The preset does not fit the sequence." }
+        val plan = Plan(project, ready, snapshot.workspace, range, spans, timeline.hasAudio, raster)
         return render(plan)
+    }
+
+    private fun messageOf(problem: ExportProblem): String = when (problem) {
+        ExportProblem.PresetUnavailable -> unavailableMessage()
+        ExportProblem.TimelineEmpty -> context.getString(R.string.delivery_timeline_empty)
+        ExportProblem.RangeInvalid -> context.getString(R.string.delivery_range_invalid)
+        ExportProblem.NoAudio -> "The timeline has no audio to export."
     }
 
     private suspend fun verifiedSnapshot(): ProjectSnapshot = withContext(Dispatchers.IO) {

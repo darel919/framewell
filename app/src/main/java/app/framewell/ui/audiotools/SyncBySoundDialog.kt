@@ -32,6 +32,7 @@ import app.framewell.engine.Command
 import app.framewell.model.Project
 import app.framewell.ui.timeline.expandLinked
 import app.framewell.ui.timeline.moveCommands
+import app.framewell.ui.timeline.unlockedClips
 import app.framewell.ui.viewer.logFailure
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
@@ -66,8 +67,8 @@ internal fun SyncBySoundDialog(
         value = SyncOutcome.Analyzing
         value = runSync(context, ref, tgt)
     }
-    val locked = target != null && isLocked(project, target.clip.id)
-    val commands = moveCommandsFor(project, outcome, target)
+    val locked = remember(project, target) { target != null && isLocked(project, target.clip.id) }
+    val commands = remember(project, outcome, target) { moveCommandsFor(project, outcome, target) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.audiotools_sync_title)) },
@@ -110,8 +111,10 @@ private suspend fun runSync(context: Context, reference: AudioCandidate, target:
     SyncOutcome.Failed
 }
 
-private fun isLocked(project: Project, clipId: String): Boolean =
-    expandLinked(project, setOf(clipId), linked = true).any { project.trackOfClip(it)?.locked == true }
+private fun isLocked(project: Project, clipId: String): Boolean {
+    val group = expandLinked(project, setOf(clipId), linked = true)
+    return unlockedClips(project, group).size < group.size
+}
 
 private fun moveCommandsFor(project: Project, outcome: SyncOutcome, target: AudioCandidate?): List<Command> {
     val aligned = (outcome as? SyncOutcome.Done)?.result as? SyncResult.Aligned ?: return emptyList()

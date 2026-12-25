@@ -1,81 +1,71 @@
 package app.framewell.ui.timeline
 
-import app.framewell.engine.Edge
+import app.framewell.editor.commandList
+import app.framewell.editor.interactionCall
+import app.framewell.editor.putIds
+import app.framewell.engine.Command
+import app.framewell.engine.CoreJson
+import app.framewell.engine.askCore
 import app.framewell.model.Clip
+import app.framewell.model.Project
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.put
 
-internal const val MIN_CLIP_US = 10_000L
+enum class DragGrab { Body, TrimStart, TrimEnd }
 
-sealed interface ClipDrag {
-    val clipId: String
-    val group: Set<String>
+@Serializable
+data class ClipFrame(
+    val clipId: String,
+    val trackId: String,
+    val startUs: Long,
+    val durationUs: Long,
+    val sourceInUs: Long,
+)
 
-    data class Move(
-        override val clipId: String,
-        override val group: Set<String>,
-        val deltaUs: Long,
-        val trackId: String,
-    ) : ClipDrag
+@Serializable
+data class DragPreview(val group: Set<String>, val frames: List<ClipFrame>)
 
-    data class Trim(
-        override val clipId: String,
-        override val group: Set<String>,
-        val edge: Edge,
-        val deltaUs: Long,
-    ) : ClipDrag
+fun frameOf(clip: Clip, trackId: String, drag: DragPreview?): ClipFrame =
+    drag?.frames?.firstOrNull { it.clipId == clip.id }
+        ?: ClipFrame(clip.id, trackId, clip.startUs, clip.durationUs, clip.sourceInUs)
 
-    data class Slip(
-        override val clipId: String,
-        override val group: Set<String>,
-        val deltaUs: Long,
-    ) : ClipDrag
+fun beginDrag(
+    project: Project,
+    clipId: String,
+    grab: DragGrab,
+    tool: EditTool,
+    selectedIds: Set<String>,
+    linked: Boolean,
+    playheadUs: Long,
+    snapping: Boolean,
+    thresholdUs: Long,
+): DragPreview? = previewOf(
+    interactionCall("beginDrag", project) {
+        put("clipId", clipId)
+        put("grab", grab.name)
+        put("tool", tool.name)
+        putIds("selectedIds", selectedIds)
+        put("linked", linked)
+        put("playheadUs", playheadUs)
+        put("snapping", snapping)
+        put("thresholdUs", thresholdUs)
+    },
+)
 
-    data class Slide(
-        override val clipId: String,
-        override val group: Set<String>,
-        val deltaUs: Long,
-        val leftIds: Set<String>,
-        val rightIds: Set<String>,
-    ) : ClipDrag
+fun updateDrag(deltaUs: Long, hoveredTrackId: String?): DragPreview? = previewOf(
+    askCore("interaction", "updateDrag") {
+        put("deltaUs", deltaUs)
+        put("hoveredTrackId", hoveredTrackId)
+    },
+)
+
+fun finishDrag(project: Project): List<Command> = interactionCall("finishDrag", project) {}.commandList()
+
+fun cancelDrag() {
+    askCore("interaction", "cancelDrag") {}
 }
 
-data class ClipFrame(val trackId: String, val startUs: Long, val durationUs: Long, val sourceInUs: Long)
-
-fun clipFrame(clip: Clip, trackId: String, drag: ClipDrag?): ClipFrame {
-    val base = ClipFrame(trackId, clip.startUs, clip.durationUs, clip.sourceInUs)
-    if (drag is ClipDrag.Slide && clip.id !in drag.group) return neighbourFrame(clip, base, drag)
-    if (drag == null || clip.id !in drag.group) return base
-    return when (drag) {
-        is ClipDrag.Move -> base.copy(
-            trackId = if (clip.id == drag.clipId) drag.trackId else trackId,
-            startUs = (clip.startUs + drag.deltaUs).coerceAtLeast(0L),
-        )
-        is ClipDrag.Trim -> trimFrame(clip, base, drag)
-        is ClipDrag.Slip -> base.copy(sourceInUs = slippedSource(clip, drag.deltaUs))
-        is ClipDrag.Slide -> base.copy(startUs = clip.startUs + drag.deltaUs)
-    }
-}
-
-private fun trimFrame(clip: Clip, base: ClipFrame, drag: ClipDrag.Trim): ClipFrame = when (drag.edge) {
-    Edge.start -> {
-        val delta = drag.deltaUs.coerceAtLeast(-clip.startUs).coerceAtMost(clip.durationUs - MIN_CLIP_US)
-        base.copy(
-            startUs = clip.startUs + delta,
-            durationUs = clip.durationUs - delta,
-            sourceInUs = slippedSource(clip, delta),
-        )
-    }
-    Edge.end -> base.copy(durationUs = (clip.durationUs + drag.deltaUs).coerceAtLeast(MIN_CLIP_US))
-}
-
-private fun neighbourFrame(clip: Clip, base: ClipFrame, drag: ClipDrag.Slide): ClipFrame = when (clip.id) {
-    in drag.leftIds -> base.copy(durationUs = clip.durationUs + drag.deltaUs)
-    in drag.rightIds -> base.copy(
-        startUs = clip.startUs + drag.deltaUs,
-        durationUs = clip.durationUs - drag.deltaUs,
-        sourceInUs = slippedSource(clip, drag.deltaUs),
-    )
-    else -> base
-}
-
-private fun slippedSource(clip: Clip, deltaUs: Long): Long =
-    (clip.sourceInUs + (deltaUs * clip.speed).toLong()).coerceAtLeast(0L)
+private fun previewOf(reply: JsonElement): DragPreview? =
+    if (reply is JsonNull) null else CoreJson.format.decodeFromJsonElement(DragPreview.serializer(), reply)

@@ -1,6 +1,5 @@
 package app.framewell.render.visual
 
-import app.framewell.model.ChromaKey
 import app.framewell.model.Clip
 import app.framewell.model.Transform
 import app.framewell.render.RenderContext
@@ -21,11 +20,8 @@ internal class StageSettings(
         return VisualSettings(
             motion = if (disabled) Motion(Transform(), emptyMap()) else Motion(clip.transform, clip.keyframes),
             timing = StageTiming(context.window.startUs, clip.startUs, activeSpan = null),
-            chromaKey = if (disabled) null else checkedKey(clip.chromaKey),
+            plan = plan(clip, effects = !disabled, adjustment = false),
             grade = if (disabled) GradeSettings.identity() else grade(clip),
-            mask = if (disabled) null else clip.mask,
-            grain = if (disabled) null else clip.filmGrain,
-            transition = if (disabled) null else clip.transitionIn,
             output = context.output,
             adjustment = false,
             fade = if (disabled) unfaded else clip::fadeGainAt,
@@ -39,17 +35,23 @@ internal class StageSettings(
         straightInput = straightInput,
         motion = opacityMotion(clip),
         timing = StageTiming(context.window.startUs, clip.startUs, TimeSpan(clip.startUs, clip.endUs)),
-        chromaKey = null,
+        plan = plan(clip, effects = true, adjustment = true),
         grade = grade(clip),
-        mask = clip.mask,
-        grain = clip.filmGrain,
-        transition = null,
         output = context.output,
         adjustment = true,
         fade = clip::fadeGainAt,
         opaque = opaque,
         clipId = clip.id,
         stageId = ADJUSTMENT_VISUAL_STAGE,
+    )
+
+    private fun plan(clip: Clip, effects: Boolean, adjustment: Boolean): VisualPlan = clipVisualPlan(
+        clip = clip,
+        outputWidth = context.output.width,
+        outputHeight = context.output.height,
+        effects = effects,
+        adjustment = adjustment,
+        exporting = context.options.exportFrameRate != null,
     )
 
     private fun opacityMotion(clip: Clip): Motion = Motion(
@@ -63,8 +65,4 @@ internal class StageSettings(
         lutIntensity = clip.lutIntensity,
         curve = assets.curve(clip.color.curve),
     )
-
-    private fun checkedKey(key: ChromaKey?): ChromaKey? = key?.also {
-        require(it.color.size == 3) { "Chroma key color needs RGB components" }
-    }
 }

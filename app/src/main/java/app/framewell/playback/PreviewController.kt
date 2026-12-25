@@ -74,14 +74,21 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
     }
 
     private fun selectEngine(project: Project, previous: Project?, layered: Boolean) {
-        if (layered && SurfaceDecoderQuirk.affectsDefaultDecoder) {
-            if (!fallbackState.value) useFallbackEngine(layered = true)
-            return
-        }
-        val retry = fallbackState.value && (layered != failedLayered || (!layered && project != previous))
-        if (retry || !engine.supports(project)) {
-            fallbackState.value = false
-            replaceEngine(compositionEngine(layered))
+        val situation = EngineSituation(
+            layered = layered,
+            decoderAffected = SurfaceDecoderQuirk.affectsDefaultDecoder,
+            fallbackActive = fallbackState.value,
+            failedLayered = failedLayered,
+            projectChanged = project != previous,
+            engineSupports = engine.supports(project),
+        )
+        when (engineStep(situation)) {
+            EngineStep.FallbackLayered -> useFallbackEngine(layered = true)
+            EngineStep.ReplaceComposition -> {
+                fallbackState.value = false
+                replaceEngine(compositionEngine(layered))
+            }
+            EngineStep.Keep -> Unit
         }
     }
 
@@ -99,7 +106,7 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
     }
 
     fun play() {
-        if (isAtEnd()) seekTo(0L)
+        if (isAtEnd(player.currentPosition, player.duration.takeIf { it != C.TIME_UNSET })) seekTo(0L)
         player.play()
     }
 
@@ -111,9 +118,6 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
         engine.release()
         scope.cancel()
     }
-
-    private fun isAtEnd(): Boolean =
-        player.duration != C.TIME_UNSET && player.currentPosition >= player.duration - END_TOLERANCE_MS
 
     private fun reload(positionUs: Long, resume: Boolean) {
         val current = content ?: return
@@ -188,15 +192,9 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
 
     private fun checkForStall() {
         val waiting = !fallbackState.value && player.playWhenReady && player.playbackState == Player.STATE_BUFFERING
-        if (!waiting) {
-            bufferingSinceMs = null
-            return
-        }
-        val since = bufferingSinceMs ?: SystemClock.elapsedRealtime().also { bufferingSinceMs = it }
-        if (SystemClock.elapsedRealtime() - since >= STALL_LIMIT_MS) {
-            bufferingSinceMs = null
-            switchToFallback(IllegalStateException("Preview stalled while buffering"))
-        }
+        val step = stallStep(waiting, bufferingSinceMs, SystemClock.elapsedRealtime())
+        bufferingSinceMs = step.sinceMs
+        if (step.stalled) switchToFallback(IllegalStateException("Preview stalled while buffering"))
     }
 
     private suspend fun sampleMetrics() {
@@ -216,9 +214,7 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
 
     private companion object {
         const val TAG = "PreviewController"
-        const val END_TOLERANCE_MS = 50L
         const val PLAYING_INTERVAL_MS = 33L
         const val METRICS_INTERVAL_MS = 1_000L
-        const val STALL_LIMIT_MS = 6_000L
     }
 }

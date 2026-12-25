@@ -1,14 +1,16 @@
 package app.framewell.export
 
-import app.framewell.model.ClipKind
+import app.framewell.engine.CoreJson
+import app.framewell.engine.askCore
 import app.framewell.model.Project
-import app.framewell.render.timeline.TrackSelection
+import kotlinx.serialization.json.JsonObjectBuilder
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.put
 
-internal fun neededMediaIds(project: Project): List<String> = project.tracks
-    .flatMap { track -> track.clips }
-    .filter { clip -> clip.kind == ClipKind.media }
-    .mapNotNull { clip -> clip.mediaId }
-    .distinct()
+internal fun neededMediaIds(project: Project): List<String> = askCore("export", "neededMediaIds") {
+    putProject(project)
+}.jsonArray.map(CoreJson::string)
 
-internal fun timelineHasAudio(project: Project): Boolean =
-    TrackSelection.audibleAudio(project).isNotEmpty() || TrackSelection.soundingVideo(project).isNotEmpty()
+internal fun JsonObjectBuilder.putProject(project: Project) {
+    put("project", CoreJson.format.encodeToJsonElement(Project.serializer(), project))
+}

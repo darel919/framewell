@@ -73,8 +73,9 @@ fun ClipView(
     actions: TimelineActions,
 ) {
     val media = project.mediaById(clip.mediaId)
-    val frame = clipFrame(clip, track.id, ts.drag)
-    val lift = geometry.rowTop(targetRowOf(clip, frame, ts.drag, geometry, rowIndex)) - geometry.rowTop(rowIndex)
+    val frame = frameOf(clip, track.id, ts.drag)
+    val targetRow = geometry.indexOf(frame.trackId).takeIf { it >= 0 } ?: rowIndex
+    val lift = geometry.rowTop(targetRow) - geometry.rowTop(rowIndex)
     val editable = !track.locked
     val widthPx = ts.usToPx(frame.durationUs)
     val widthDp = with(LocalDensity.current) { widthPx.toDp() }
@@ -91,14 +92,14 @@ fun ClipView(
                 enabled = editable,
                 onTap = { actions.tapClip(clip) },
                 onLongPress = { selectForClipActions(clip, ts, actions); menuOpen = true },
-                onBegin = { drags.beginMove(clip, track, rowIndex, geometry, ts.tool) },
+                onBegin = { drags.beginMove(clip, rowIndex, geometry, ts.tool) },
                 onDelta = { drags.drag(it.x, it.y) },
                 onEnd = drags::finish,
                 onCancel = drags::cancel,
             ),
     ) {
         ClipBody(clip, track, media, frame, widthPx)
-        if (editable) ClipTrimHandles(clip, track, rowIndex, geometry, drags)
+        if (editable) ClipTrimHandles(clip, rowIndex, geometry, drags)
         ClipActionsMenu(clip, project, ts, actions, expanded = menuOpen, onDismiss = { menuOpen = false })
     }
 }
@@ -106,13 +107,12 @@ fun ClipView(
 @Composable
 private fun BoxScope.ClipTrimHandles(
     clip: Clip,
-    track: Track,
     rowIndex: Int,
     geometry: TrackGeometry,
     drags: ClipDragController,
 ) {
-    TrimHandle(Edge.start, clip, track, rowIndex, geometry, drags)
-    TrimHandle(Edge.end, clip, track, rowIndex, geometry, drags)
+    TrimHandle(Edge.start, clip, rowIndex, geometry, drags)
+    TrimHandle(Edge.end, clip, rowIndex, geometry, drags)
 }
 
 private fun Modifier.clipPlacement(ts: TimelineState, frame: ClipFrame, lift: Float, height: Dp, width: Dp): Modifier =
@@ -125,11 +125,6 @@ private fun Modifier.clipBorder(selected: Boolean, colors: ColorScheme): Modifie
     color = if (selected) colors.primary else colors.outlineVariant,
     shape = RoundedCornerShape(CLIP_CORNER),
 )
-
-private fun targetRowOf(clip: Clip, frame: ClipFrame, drag: ClipDrag?, geometry: TrackGeometry, rowIndex: Int): Int {
-    if (drag !is ClipDrag.Move || clip.id !in drag.group) return rowIndex
-    return geometry.indexOf(frame.trackId).takeIf { it >= 0 } ?: rowIndex
-}
 
 @Composable
 private fun clipColor(clip: Clip, track: Track, media: Media?): Color {
@@ -195,7 +190,6 @@ private fun ClipMediaLayer(clip: Clip, track: Track, media: Media, widthPx: Floa
 private fun BoxScope.TrimHandle(
     edge: Edge,
     clip: Clip,
-    track: Track,
     rowIndex: Int,
     geometry: TrackGeometry,
     drags: ClipDragController,
@@ -207,7 +201,7 @@ private fun BoxScope.TrimHandle(
             .fillMaxHeight()
             .width(TRIM_HANDLE_WIDTH)
             .trimGestures(
-                onBegin = { drags.beginTrim(clip, track, edge, rowIndex, geometry) },
+                onBegin = { drags.beginTrim(clip, edge, rowIndex, geometry) },
                 onDelta = { dx -> drags.drag(dx, 0f) },
                 onEnd = drags::finish,
                 onCancel = drags::cancel,

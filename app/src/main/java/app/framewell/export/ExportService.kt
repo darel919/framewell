@@ -86,12 +86,11 @@ class ExportService : Service() {
     }
 
     private fun settle(outcome: ExportState) {
-        if (outcome is ExportState.Failed) pendingStore.load()?.let(::discardUnpublishedOutput)
-        if (!outcome.keepsJob()) pendingStore.clear()
+        val settlement = settlementOf(outcome)
+        if (settlement.discardsOutput) pendingStore.load()?.let(::discardUnpublishedOutput)
+        if (!settlement.keepsJob) pendingStore.clear()
         publish(outcome)
     }
-
-    private fun ExportState.keepsJob(): Boolean = this is ExportState.Paused
 
     private fun publish(state: ExportState) {
         ExportStatus.publish(state)
@@ -188,16 +187,21 @@ class ExportService : Service() {
         }
 
         fun resumeAfterLaunch(context: Context, crashed: Boolean) {
-            if (!crashed) {
-                resumePending(context)
-            } else if (!ExportStatus.busy && PendingExportStore(context).load() != null) {
-                ExportStatus.publish(ExportState.Paused(context.getString(R.string.export_paused_after_crash)))
+            val step = launchStepOf(
+                crashed = crashed,
+                busy = ExportStatus.busy,
+                hasPending = PendingExportStore(context).load() != null,
+            )
+            when (step) {
+                LaunchStep.Resume -> startInForeground(context)
+                LaunchStep.PauseAfterCrash ->
+                    ExportStatus.publish(ExportState.Paused(context.getString(R.string.export_paused_after_crash)))
+                LaunchStep.Ignore -> Unit
             }
         }
 
         fun resumePending(context: Context) {
-            if (ExportStatus.busy || PendingExportStore(context).load() == null) return
-            startInForeground(context)
+            resumeAfterLaunch(context, crashed = false)
         }
 
         internal fun cancelIntent(context: Context): Intent =

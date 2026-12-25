@@ -1,6 +1,11 @@
 package app.framewell.export
 
-private const val WHOLE_TO_END = "end"
+import app.framewell.engine.CoreJson
+import app.framewell.engine.askCore
+import app.framewell.model.Rate
+import kotlinx.serialization.json.JsonObjectBuilder
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
 
 internal fun exportKey(
     snapshotSha256: String,
@@ -9,22 +14,24 @@ internal fun exportKey(
     startUs: Long,
     endUs: Long?,
 ): String {
-    val identity = listOf(
-        snapshotSha256,
-        preset.encoderIdentity(),
-        audioOnly,
-        startUs,
-        endUs ?: WHOLE_TO_END,
-    ).joinToString("|")
-    return sha256Of(identity.toByteArray(Charsets.UTF_8))
+    val identity = askCore("export", "exportIdentity") {
+        put("snapshotSha256", snapshotSha256)
+        putPreset(preset)
+        put("audioOnly", audioOnly)
+        put("startUs", startUs)
+        put("endUs", endUs)
+    }
+    return sha256Of(CoreJson.string(identity).toByteArray(Charsets.UTF_8))
 }
 
-private fun ExportPreset.encoderIdentity(): String = listOf(
-    id,
-    videoMime,
-    videoBitrate,
-    frameRate,
-    hdr,
-    shortEdge,
-    delivery?.id,
-).joinToString(",")
+private fun JsonObjectBuilder.putPreset(preset: ExportPreset) {
+    putJsonObject("preset") {
+        put("id", preset.id)
+        put("videoMime", preset.videoMime)
+        put("videoBitrate", preset.videoBitrate)
+        put("frameRate", CoreJson.format.encodeToJsonElement(Rate.serializer(), preset.frameRate))
+        put("hdr", preset.hdr)
+        put("shortEdge", preset.shortEdge)
+        put("delivery", preset.delivery?.id)
+    }
+}

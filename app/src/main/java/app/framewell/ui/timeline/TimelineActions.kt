@@ -7,14 +7,14 @@ import app.framewell.R
 import app.framewell.audio.analysis.TimeRange
 import app.framewell.editor.EditorViewModel
 import app.framewell.editor.UserMessage
+import app.framewell.editor.newTimelineClip
+import app.framewell.editor.nextTrackNumber
 import app.framewell.engine.Command
 import app.framewell.engine.Edge
-import app.framewell.engine.TrimMode
 import app.framewell.model.Clip
 import app.framewell.model.ClipKind
 import app.framewell.model.Marker
 import app.framewell.model.Project
-import app.framewell.model.TextStyle
 import app.framewell.model.Track
 import app.framewell.model.TrackKind
 import app.framewell.ui.viewer.PreviewViewModel
@@ -24,8 +24,6 @@ import app.framewell.ui.viewer.sourceTimeAt
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 
-private const val OVERLAY_DURATION_US = 3_000_000L
-private const val GENERATOR_DURATION_US = 5_000_000L
 private const val MIN_BEAT_SPEED = 0.01
 
 class TimelineActions(
@@ -62,8 +60,7 @@ class TimelineActions(
     fun seek(timeUs: Long) = preview.seekTo(timeUs)
 
     fun tapClip(clip: Clip) {
-        val track = project.trackOfClip(clip.id)
-        val reached = if (track != null && ts.selectForward) forwardOnTrack(track, clip) else setOf(clip.id)
+        val reached = if (ts.selectForward) forwardOnTrack(project, clip.id) else setOf(clip.id)
         ts.selectedIds = expandLinked(project, reached, ts.linkedSelection)
         editor.selectClip(clip.id)
     }
@@ -75,30 +72,19 @@ class TimelineActions(
 
     fun tapTrack(track: Track) = editor.selectTrack(track.id)
 
-    fun split() {
-        val at = playheadUs
-        val clips = targetClips(at)
-        dispatch(splitCommands(clips, at))
-    }
+    fun split() = dispatch(splitAtPlayheadCommands(project, ts.selectedIds, ts.linkedSelection, playheadUs))
 
     fun deleteSelection(ripple: Boolean) {
-        val ids = selectedUnlockedClips().map { it.id }
-        if (ids.isEmpty()) return
-        dispatch(if (ripple) rippleDeleteCommands(editor.state.value.view, ids) else removeCommands(ids, ripple = false))
+        val commands = deleteSelectionCommands(project, ts.selectedIds, ts.linkedSelection, ripple)
+        if (commands.isEmpty()) return
+        dispatch(commands)
         ts.selectedIds = emptySet()
         editor.selectClip(null)
     }
 
     fun applyAll(commands: List<Command>) = dispatch(commands)
 
-    fun trimToPlayhead(edge: Edge) {
-        val at = playheadUs
-        val commands = targetClips(at).mapNotNull { clip ->
-            val delta = if (edge == Edge.start) at - clip.startUs else at - clip.endUs
-            if (at > clip.startUs && at < clip.endUs && delta != 0L) Command.Trim(clip.id, edge, delta, TrimMode.normal) else null
-        }
-        dispatch(commands)
-    }
+    fun trimToPlayhead(edge: Edge) = dispatch(trimAtPlayheadCommands(project, ts.selectedIds, ts.linkedSelection, playheadUs, edge))
 
     fun addMarker() {
         val marker = Marker(
@@ -119,15 +105,9 @@ class TimelineActions(
         }
     }
 
-    fun linkSelection() {
-        val clips = unlockedClips(project, ts.selectedIds)
-        if (clips.size > 1) dispatch(setLinkCommands(clips, UUID.randomUUID().toString()))
-    }
+    fun linkSelection() = dispatch(linkSelectionCommands(project, ts.selectedIds, UUID.randomUUID().toString()))
 
-    fun unlinkSelection() {
-        val linkIds = unlockedClips(project, ts.selectedIds).mapNotNullTo(HashSet()) { it.linkId }
-        dispatch(setLinkCommands(unlockedLinkedClips(project, linkIds), null))
-    }
+    fun unlinkSelection() = dispatch(unlinkSelectionCommands(project, ts.selectedIds))
 
     fun recolorMarker(marker: Marker) {
         val next = MARKER_PALETTE[(MARKER_PALETTE.indexOf(marker.colorArgb) + 1) % MARKER_PALETTE.size]
@@ -186,31 +166,24 @@ class TimelineActions(
     internal fun pasteAttributes(groups: Set<AttributeGroup>) {
         val source = ts.attributeClipboard ?: return
         ts.attributeChooserOpen = false
-        val targets = selectedUnlockedClips().mapTo(HashSet()) { it.id }
-        dispatch(attributePasteCommands(project, targets, source, groups))
+        dispatch(attributePasteCommands(selectedUnlockedClips(), source, groups))
     }
 
     fun insertTitle() {
         val name = context.getString(R.string.timeline_title_default)
-        insertOverlay(ClipKind.title, name, TextStyle(content = name))
+        editor.insertOverlay(newTimelineClip(ClipKind.title, name, playheadUs))
     }
 
-    fun insertAdjustment() = insertOverlay(ClipKind.adjustment, context.getString(R.string.timeline_adjustment_default), null)
+    fun insertAdjustment() {
+        editor.insertOverlay(newTimelineClip(ClipKind.adjustment, context.getString(R.string.timeline_adjustment_default), playheadUs))
+    }
 
     internal fun insertGenerator(choice: GeneratorChoice) {
-        editor.insertOverlay(
-            Clip(
-                kind = ClipKind.generator,
-                name = context.getString(choice.label),
-                startUs = playheadUs,
-                durationUs = GENERATOR_DURATION_US,
-                generator = choice.generator,
-            ),
-        )
+        editor.insertOverlay(newTimelineClip(ClipKind.generator, context.getString(choice.label), playheadUs, choice.generator))
     }
 
     fun addTrack(kind: TrackKind) {
-        val number = project.tracks.count { it.kind == kind } + 1
+        val number = nextTrackNumber(project, kind)
         val label = if (kind == TrackKind.video) R.string.timeline_track_video else R.string.timeline_track_audio
         editor.apply(Command.AddTrack(kind, context.getString(label, number)))
     }
@@ -248,19 +221,7 @@ class TimelineActions(
         if (markers.isNotEmpty()) editor.applyTo(sequenceId, Command.AddMarkers(markers))
     }
 
-    private fun insertOverlay(kind: ClipKind, name: String, text: TextStyle?) {
-        editor.insertOverlay(Clip(kind = kind, name = name, startUs = playheadUs, durationUs = OVERLAY_DURATION_US, text = text))
-    }
-
-    private fun targetClips(atUs: Long): List<Clip> = selectedUnlockedClips().ifEmpty {
-        linkedPartners(project.tracks.filter { !it.locked }.mapNotNull { track -> track.clips.firstOrNull { it.covers(atUs) } })
-    }
-
-    private fun selectedUnlockedClips(): List<Clip> =
-        linkedPartners(unlockedClips(project, ts.selectedIds))
-
-    private fun linkedPartners(clips: List<Clip>): List<Clip> =
-        unlockedClips(project, expandLinked(project, clips.mapTo(HashSet()) { it.id }, ts.linkedSelection))
+    private fun selectedUnlockedClips(): List<Clip> = selectedTargets(project, ts.selectedIds, ts.linkedSelection)
 
     private fun dispatch(commands: List<Command>) {
         editor.applyAll(commands)

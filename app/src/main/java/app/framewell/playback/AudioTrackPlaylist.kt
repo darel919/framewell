@@ -4,6 +4,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.SilenceMediaSource
+import app.framewell.engine.askCore
 import app.framewell.model.Clip
 import app.framewell.model.Track
 import app.framewell.render.RenderContext
@@ -14,10 +15,9 @@ import app.framewell.render.timeline.TrackSegmenter
 import app.framewell.render.timeline.TrackSelection
 import app.framewell.render.timeline.sourceEndUs
 import app.framewell.render.timeline.sourceStartUs
-import kotlin.math.min
-import kotlin.math.pow
-
-private const val DB_SCALE = 20.0
+import kotlinx.serialization.json.float
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 
 internal class AudioTrackPlaylist private constructor(
     val sources: List<MediaSource>,
@@ -90,10 +90,10 @@ internal class AudioTrackPlaylist private constructor(
             gain = 1f,
         )
 
-        private fun attenuation(track: Track, clip: Clip): Float {
-            val decibels = clip.gainDb + track.gainDb
-            return min(1f, 10.0.pow(decibels / DB_SCALE).toFloat())
-        }
+        private fun attenuation(track: Track, clip: Clip): Float = askCore("playback", "attenuation") {
+            put("clipGainDb", clip.gainDb)
+            put("trackGainDb", track.gainDb)
+        }.jsonPrimitive.float
     }
 }
 

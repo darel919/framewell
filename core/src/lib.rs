@@ -7,6 +7,7 @@ pub mod device;
 pub mod diagnostics;
 pub mod edit;
 pub mod export;
+pub mod interaction;
 pub mod interchange;
 pub mod jni_api;
 pub mod media;

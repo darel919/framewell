@@ -1,0 +1,67 @@
+use super::window::{SILENCE_DB, Window, window};
+use crate::model::{Ducking, Us};
+use serde::Deserialize;
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CurveRequest {
+    ducking: Ducking,
+    duration_us: Us,
+    sources: Vec<Span>,
+    envelopes: Vec<Vec<Option<f32>>>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Span {
+    start_us: Us,
+    end_us: Us,
+    source_in_us: Us,
+    speed: f32,
+}
+
+pub fn curve(request: CurveRequest) -> Vec<f32> {
+    let window = window();
+    let source_db = source_db(&request);
+    crate::audio::ducking_gain(&source_db, window.window_ms, &request.ducking)
+}
+
+pub fn source_db(request: &CurveRequest) -> Vec<f32> {
+    let window = window();
+    let mut decibels = vec![SILENCE_DB; windows_covering(request.duration_us, window)];
+    for (span, envelope) in request.sources.iter().zip(&request.envelopes) {
+        fill(&mut decibels, span, envelope, window);
+    }
+    decibels
+}
+
+fn fill(decibels: &mut [f32], span: &Span, envelope: &[Option<f32>], window: Window) {
+    let first = windows_covering(span.start_us, window);
+    let last = windows_covering(span.end_us, window).min(decibels.len());
+    for (index, slot) in decibels.iter_mut().enumerate().take(last).skip(first) {
+        let offset = source_us(index, span, window) / window.window_us;
+        let level = usize::try_from(offset)
+            .ok()
+            .and_then(|offset| envelope.get(offset));
+        if let Some(level) = level {
+            *slot = level_db(*level);
+        }
+    }
+}
+
+fn level_db(level: Option<f32>) -> f32 {
+    match level {
+        Some(decibels) if decibels.is_finite() => decibels.max(SILENCE_DB),
+        _ => SILENCE_DB,
+    }
+}
+
+fn source_us(index: usize, span: &Span, window: Window) -> Us {
+    let timeline_offset = index as Us * window.window_us - span.start_us;
+    span.source_in_us + (timeline_offset as f64 * f64::from(span.speed)) as Us
+}
+
+fn windows_covering(time_us: Us, window: Window) -> usize {
+    let windows = (time_us + window.window_us - 1) / window.window_us;
+    usize::try_from(windows.max(0)).unwrap_or(0)
+}

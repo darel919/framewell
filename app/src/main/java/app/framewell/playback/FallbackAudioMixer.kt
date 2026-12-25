@@ -2,9 +2,13 @@ package app.framewell.playback
 
 import android.content.Context
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import app.framewell.engine.askCore
 import app.framewell.model.Project
 import app.framewell.render.RenderContext
 import app.framewell.render.timeline.TrackSelection
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
+import kotlinx.serialization.json.put
 
 internal class FallbackAudioMixer(
     private val appContext: Context,
@@ -12,7 +16,7 @@ internal class FallbackAudioMixer(
 ) {
     private val sourceFactory = DefaultMediaSourceFactory(appContext).setLoadOnlySelectedTracks(true)
     private val players = LinkedHashMap<String, FallbackAudioTrack>()
-    private var toleranceUs = MIN_DRIFT_US
+    private var toleranceUs = 0L
 
     fun load(context: RenderContext, generation: Int, positionUs: Long, volume: Float) {
         val project = context.project
@@ -46,11 +50,8 @@ internal class FallbackAudioMixer(
         players.values.forEach(action)
     }
 
-    private companion object {
-        const val MIN_DRIFT_US = 40_000L
-        const val MICROS_PER_SECOND = 1_000_000.0
-
-        fun driftToleranceUs(project: Project): Long =
-            maxOf(MIN_DRIFT_US, (MICROS_PER_SECOND / project.frameRate).toLong())
-    }
+    private fun driftToleranceUs(project: Project): Long = askCore("playback", "driftToleranceUs") {
+        put("fpsNum", project.fpsNum)
+        put("fpsDen", project.fpsDen)
+    }.jsonPrimitive.long
 }

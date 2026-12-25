@@ -1,25 +1,14 @@
 package app.framewell.render.visual
 
 import androidx.media3.common.util.GlProgram
-import app.framewell.model.ChromaKey
-import app.framewell.model.FilmGrain
-import app.framewell.model.GradeMask
-import app.framewell.model.MaskShape
-import app.framewell.model.Transition
-import app.framewell.model.TransitionKind
-import app.framewell.render.OutputFormat
 
 private const val MIN_SCALE = 1e-4f
 private const val DISABLED = 0f
 private const val ENABLED = 1f
-private const val NO_TRANSITION = 0f
-private const val GRAIN_AMPLITUDE = 0.12f
-private const val GRAIN_REFERENCE_HEIGHT = 1080f
-private const val MIN_GRAIN_SIZE = 0.01f
 
-internal fun GlProgram.bindGeometry(values: FloatArray, inputWidth: Int, inputHeight: Int, output: OutputFormat) {
+internal fun GlProgram.bindGeometry(values: FloatArray, inputWidth: Int, inputHeight: Int, aspect: Float) {
     setFloatsUniform("uInputSize", floatArrayOf(inputWidth.toFloat(), inputHeight.toFloat()))
-    setFloatUniform("uOutputAspect", output.width.toFloat() / output.height)
+    setFloatUniform("uOutputAspect", aspect)
     setFloatsUniform("uPosition", floatArrayOf(values[Animatable.X], values[Animatable.Y]))
     setFloatUniform("uScale", values[Animatable.SCALE].coerceAtLeast(MIN_SCALE))
     setFloatUniform("uRotation", Math.toRadians(values[Animatable.ROTATION].toDouble()).toFloat())
@@ -35,7 +24,7 @@ internal fun GlProgram.bindGeometry(values: FloatArray, inputWidth: Int, inputHe
     setFloatUniform("uOpacity", values[Animatable.OPACITY])
 }
 
-internal fun GlProgram.bindChromaKey(key: ChromaKey?) {
+internal fun GlProgram.bindChromaKey(key: ChromaKeyPlan?) {
     setFloatUniform("uKeyEnabled", if (key == null) DISABLED else ENABLED)
     setFloatsUniform("uKeyColor", key?.color?.toFloatArray() ?: FloatArray(3))
     setFloatsUniform(
@@ -65,23 +54,22 @@ private fun GlProgram.bindAutoCorrection(auto: LiftGammaGain?) {
     setFloatsUniform("uAutoGain", auto.gain)
 }
 
-internal fun GlProgram.bindGradeMask(mask: GradeMask?) {
+internal fun GlProgram.bindGradeMask(mask: MaskPlan?) {
     setFloatUniform("uMaskEnabled", if (mask == null) DISABLED else ENABLED)
     if (mask == null) return
-    setFloatsUniform("uMaskCenter", floatArrayOf(mask.centerX, mask.textureCenterY()))
-    setFloatsUniform("uMaskSize", floatArrayOf(mask.width, mask.height))
-    setFloatUniform("uMaskRotation", mask.rotationRadians())
+    setFloatsUniform("uMaskCenter", mask.center.toFloatArray())
+    setFloatsUniform("uMaskSize", mask.size.toFloatArray())
+    setFloatUniform("uMaskRotation", mask.rotation)
     setFloatUniform("uMaskFeather", mask.feather)
-    setFloatUniform("uMaskEllipse", if (mask.shape == MaskShape.ellipse) ENABLED else DISABLED)
+    setFloatUniform("uMaskEllipse", if (mask.ellipse) ENABLED else DISABLED)
     setFloatUniform("uMaskInvert", if (mask.invert) ENABLED else DISABLED)
 }
 
-internal fun GlProgram.bindGrain(grain: FilmGrain?, presentationTimeUs: Long, output: OutputFormat) {
-    setFloatUniform("uGrainStrength", if (grain == null) DISABLED else grain.amount.coerceIn(0f, 1f) * GRAIN_AMPLITUDE)
+internal fun GlProgram.bindGrain(grain: GrainPlan?, presentationTimeUs: Long) {
+    setFloatUniform("uGrainStrength", grain?.strength ?: DISABLED)
     if (grain == null) return
-    val pixelsPerTexel = grain.size.coerceAtLeast(MIN_GRAIN_SIZE) * output.height / GRAIN_REFERENCE_HEIGHT
-    setFloatUniform("uGrainPixelsPerTexel", pixelsPerTexel)
-    setFloatUniform("uGrainChroma", grain.chroma.coerceIn(0f, 1f))
+    setFloatUniform("uGrainPixelsPerTexel", grain.pixelsPerTexel)
+    setFloatUniform("uGrainChroma", grain.chroma)
     val layers = GrainFrame.layers(presentationTimeUs)
     val size = GrainFrame.FIELDS_PER_LAYER
     setFloatsUniform("uGrainRed", layers.copyOfRange(0, size))
@@ -89,18 +77,12 @@ internal fun GlProgram.bindGrain(grain: FilmGrain?, presentationTimeUs: Long, ou
     setFloatsUniform("uGrainBlue", layers.copyOfRange(2 * size, 3 * size))
 }
 
-internal fun GlProgram.bindTransition(transition: Transition?, clipTimeUs: Long) {
-    setFloatUniform("uTransitionMode", transition?.kind?.shaderMode() ?: NO_TRANSITION)
-    setFloatUniform("uTransitionProgress", transitionProgress(transition, clipTimeUs))
+internal fun GlProgram.bindTransition(transition: TransitionPlan, clipTimeUs: Long) {
+    setFloatUniform("uTransitionMode", transition.mode)
+    setFloatUniform("uTransitionProgress", transitionProgress(transition.durationUs, clipTimeUs))
 }
 
-private fun TransitionKind.shaderMode(): Float = when (this) {
-    TransitionKind.fadeFromBlack -> 1f
-    TransitionKind.crossDissolve -> 2f
-    TransitionKind.wipe -> 3f
-}
-
-private fun transitionProgress(transition: Transition?, clipTimeUs: Long): Float {
-    if (transition == null || transition.durationUs <= 0) return 1f
-    return (clipTimeUs.toFloat() / transition.durationUs).coerceIn(0f, 1f)
+private fun transitionProgress(durationUs: Long?, clipTimeUs: Long): Float {
+    if (durationUs == null) return 1f
+    return (clipTimeUs.toFloat() / durationUs).coerceIn(0f, 1f)
 }

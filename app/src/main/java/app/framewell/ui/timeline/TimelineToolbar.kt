@@ -219,7 +219,7 @@ private fun matchFrameItem(clip: Clip, actions: TimelineActions) = ToolbarItem(
 
 @Composable
 private fun linkItems(project: Project, ts: TimelineState, actions: TimelineActions): List<ToolbarItem> {
-    val selected = unlockedClips(project, ts.selectedIds)
+    val selected = remember(project, ts.selectedIds) { unlockedClips(project, ts.selectedIds) }
     return listOf(
         ToolbarItem(
             Icons.Filled.Link,

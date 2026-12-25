@@ -2,26 +2,29 @@ package app.framewell.export
 
 import android.content.ContentResolver
 import androidx.core.net.toUri
+import app.framewell.engine.CoreJson
+import app.framewell.engine.askCore
 import app.framewell.media.source.SourceReachability
 import app.framewell.model.Project
 import java.io.IOException
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.put
 
-internal fun sourcesNeededBy(project: Project): List<PendingSource> =
-    neededMediaIds(project).map { id -> sourceOf(project, id) }
-
-private fun sourceOf(project: Project, id: String): PendingSource {
-    val media = project.mediaById(id) ?: return PendingSource(id, id)
-    return PendingSource(media.name.ifBlank { media.uri }, media.uri)
+internal fun sourcesNeededBy(project: Project): List<PendingSource> {
+    val data = askCore("export", "neededSources") { putProject(project) }
+    return CoreJson.format.decodeFromJsonElement(ListSerializer(PendingSource.serializer()), data)
 }
 
 internal class OriginalsPreflight(private val readable: suspend (String) -> Boolean) {
-    suspend fun missing(project: Project): List<PendingSource> =
-        neededMediaIds(project).mapNotNull { id -> missingSource(project, id) }
-
-    private suspend fun missingSource(project: Project, id: String): PendingSource? {
-        val media = project.mediaById(id) ?: return sourceOf(project, id)
-        val available = !media.offline && readable(media.uri)
-        return if (available) null else sourceOf(project, id)
+    suspend fun missing(project: Project): List<PendingSource> {
+        val readableUris = sourcesNeededBy(project).map(PendingSource::uri).distinct().filter { uri -> readable(uri) }
+        val data = askCore("export", "missingSources") {
+            putProject(project)
+            put("readable", JsonArray(readableUris.map { uri -> JsonPrimitive(uri) }))
+        }
+        return CoreJson.format.decodeFromJsonElement(ListSerializer(PendingSource.serializer()), data)
     }
 
     companion object {

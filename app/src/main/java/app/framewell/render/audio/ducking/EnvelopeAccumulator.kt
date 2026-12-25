@@ -1,15 +1,14 @@
 package app.framewell.render.audio.ducking
 
 import app.framewell.engine.NativeCore
-import kotlin.math.max
 
-internal class EnvelopeAccumulator {
+internal class EnvelopeAccumulator(private val window: DuckingWindow = DuckingWindow.current) {
     private val chunks = ArrayList<FloatArray>()
     private var carry = FloatArray(0)
 
     fun push(stereo: FloatArray) {
         val combined = carry + downmix(stereo)
-        val usable = combined.size - combined.size % DuckingWindow.FRAMES
+        val usable = combined.size - combined.size % window.frames
         if (usable > 0) chunks += analyze(combined.copyOf(usable))
         carry = combined.copyOfRange(usable, combined.size)
     }
@@ -27,13 +26,7 @@ internal class EnvelopeAccumulator {
         return decibels
     }
 
-    private fun analyze(mono: FloatArray): FloatArray {
-        val levels = NativeCore.envelopeDb(mono, DuckingWindow.RATE_HZ, DuckingWindow.MS)
-        return FloatArray(levels.size) { finiteOrSilence(levels[it]) }
-    }
-
-    private fun finiteOrSilence(decibels: Float): Float =
-        if (decibels.isFinite()) max(decibels, DuckingWindow.SILENCE_DB) else DuckingWindow.SILENCE_DB
+    private fun analyze(mono: FloatArray): FloatArray = NativeCore.envelopeDb(mono, window.rateHz, window.windowMs)
 
     private fun downmix(stereo: FloatArray): FloatArray =
         FloatArray(stereo.size / 2) { (stereo[it * 2] + stereo[it * 2 + 1]) * 0.5f }

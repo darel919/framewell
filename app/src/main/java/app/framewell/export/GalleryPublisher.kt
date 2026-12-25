@@ -6,24 +6,22 @@ import android.content.Context
 import android.net.Uri
 import android.provider.MediaStore
 import android.util.Log
+import app.framewell.engine.CoreJson
+import app.framewell.engine.askCore
 import java.io.File
 import java.io.IOException
+import kotlinx.serialization.json.put
 
 private const val TAG = "GalleryPublisher"
 private const val FOLDER = "Movies/Framewell/"
 private const val MIME_TYPE_MP4 = "video/mp4"
 private const val PENDING = 1
 private const val PUBLISHED = 0
-private const val MAX_NAME_CHARS = 200
-private const val DEFAULT_NAME = "Framewell export"
-private val INVALID_FILE_NAME_CHARS = Regex("""[\\/:*?"<>|]""")
-
 private enum class RowState { Missing, Pending, Published }
 
-internal fun galleryFileName(projectName: String): String {
-    val safe = projectName.replace(INVALID_FILE_NAME_CHARS, "_").trim().take(MAX_NAME_CHARS).ifBlank { DEFAULT_NAME }
-    return "$safe.mp4"
-}
+internal fun galleryFileName(projectName: String): String = askCore("export", "galleryFileName") {
+    put("projectName", projectName)
+}.let(CoreJson::string)
 
 internal class GalleryPublisher(private val context: Context) {
     private val resolver = context.contentResolver

@@ -1,0 +1,63 @@
+package app.framewell.render.visual
+
+import app.framewell.engine.CoreJson
+import app.framewell.engine.askCore
+import app.framewell.model.Clip
+import app.framewell.render.timeline.modelJson
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.put
+
+@Serializable
+internal data class VisualPlan(
+    val aspect: Float,
+    val chromaKey: ChromaKeyPlan? = null,
+    val mask: MaskPlan? = null,
+    val grain: GrainPlan? = null,
+    val transition: TransitionPlan = TransitionPlan(),
+    val retime: Boolean = false,
+) {
+    fun geometryOnly(): VisualPlan = copy(chromaKey = null, mask = null, grain = null, transition = TransitionPlan())
+}
+
+@Serializable
+internal data class ChromaKeyPlan(
+    val color: List<Float>,
+    val similarity: Float,
+    val smoothness: Float,
+    val spill: Float,
+)
+
+@Serializable
+internal data class MaskPlan(
+    val center: List<Float>,
+    val size: List<Float>,
+    val rotation: Float,
+    val feather: Float,
+    val ellipse: Boolean,
+    val invert: Boolean,
+)
+
+@Serializable
+internal data class GrainPlan(val strength: Float, val pixelsPerTexel: Float, val chroma: Float)
+
+@Serializable
+internal data class TransitionPlan(val mode: Float = 0f, val durationUs: Long? = null)
+
+internal fun clipVisualPlan(
+    clip: Clip,
+    outputWidth: Int,
+    outputHeight: Int,
+    effects: Boolean,
+    adjustment: Boolean,
+    exporting: Boolean,
+): VisualPlan {
+    val reply = askCore("render", "clipVisual") {
+        put("clip", modelJson(Clip.serializer(), clip))
+        put("outputWidth", outputWidth)
+        put("outputHeight", outputHeight)
+        put("adjustment", adjustment)
+        put("effects", effects)
+        put("exporting", exporting)
+    }
+    return CoreJson.format.decodeFromJsonElement(VisualPlan.serializer(), reply)
+}

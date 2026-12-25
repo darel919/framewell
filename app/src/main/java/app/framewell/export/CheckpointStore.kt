@@ -1,58 +1,62 @@
 package app.framewell.export
 
 import app.framewell.engine.CoreJson
+import app.framewell.engine.askCore
 import app.framewell.media.writeAtomically
 import java.io.File
-import kotlinx.serialization.SerializationException
-import kotlinx.serialization.Serializable
-
-@Serializable
-internal data class FileRecord(val bytes: Long, val sha256: String)
-
-@Serializable
-internal data class ExportManifest(
-    val key: String,
-    val sources: String = "",
-    val chunks: Map<Int, FileRecord> = emptyMap(),
-    val audio: FileRecord? = null,
-)
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObjectBuilder
+import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
 
 internal class CheckpointStore(private val workspace: ExportWorkspace, private val sources: String = "") {
-    private var manifest: ExportManifest = load()
+    private var manifest: String = openManifest()
 
-    fun hasChunk(index: Int): Boolean =
-        manifest.chunks[index]?.let { record -> matches(workspace.chunk(index), record) } ?: false
+    fun hasChunk(index: Int): Boolean = isRecorded(index, workspace.chunk(index))
 
-    fun hasAudio(): Boolean = manifest.audio?.let { record -> matches(workspace.audio, record) } ?: false
+    fun hasAudio(): Boolean = isRecorded(null, workspace.audio)
 
     fun recordChunk(index: Int) {
-        manifest = manifest.copy(chunks = manifest.chunks + (index to recordOf(workspace.chunk(index))))
-        save()
+        writeRecord(index, workspace.chunk(index))
     }
 
     fun recordAudio() {
-        manifest = manifest.copy(audio = recordOf(workspace.audio))
-        save()
+        writeRecord(null, workspace.audio)
     }
 
-    private fun matches(file: File, record: FileRecord): Boolean =
-        file.isFile && file.length() == record.bytes && sha256Of(file) == record.sha256
+    private fun openManifest(): String = askCore("export", "checkpointOpen") {
+        put("stored", storedManifest())
+        put("key", workspace.key)
+        put("sources", sources)
+    }.let(CoreJson::string)
 
-    private fun recordOf(file: File): FileRecord = FileRecord(file.length(), sha256Of(file))
+    private fun storedManifest(): String? = if (workspace.manifest.isFile) workspace.manifest.readText() else null
 
-    private fun load(): ExportManifest {
-        val fresh = ExportManifest(workspace.key, sources)
-        if (!workspace.manifest.isFile) return fresh
-        return try {
-            val stored = CoreJson.format.decodeFromString(ExportManifest.serializer(), workspace.manifest.readText())
-            if (stored.key == workspace.key && stored.sources == sources) stored else fresh
-        } catch (corrupt: SerializationException) {
-            fresh
+    private fun isRecorded(chunk: Int?, file: File): Boolean = askCore("export", "checkpointHas") {
+        put("manifest", manifest)
+        put("chunk", chunk)
+        putFile(file)
+    }.jsonPrimitive.boolean
+
+    private fun writeRecord(chunk: Int?, file: File) {
+        manifest = askCore("export", "checkpointRecord") {
+            put("manifest", manifest)
+            put("chunk", chunk)
+            putFile(file)
+        }.let(CoreJson::string)
+        workspace.manifest.writeAtomically { temp -> temp.writeText(manifest) }
+    }
+
+    private fun JsonObjectBuilder.putFile(file: File) {
+        if (!file.isFile) {
+            put("file", JsonNull)
+            return
         }
-    }
-
-    private fun save() {
-        val json = CoreJson.format.encodeToString(ExportManifest.serializer(), manifest)
-        workspace.manifest.writeAtomically { temp -> temp.writeText(json) }
+        putJsonObject("file") {
+            put("bytes", file.length())
+            put("sha256", sha256Of(file))
+        }
     }
 }
