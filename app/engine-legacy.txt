@@ -106,7 +106,6 @@ engine/Command.kt
 engine/CommandWire.kt
 engine/CoreCall.kt
 engine/CoreJson.kt
-engine/NativeCore.kt
 engine/ProjectSession.kt
 engine/SubtitleCore.kt
 engine/SubtitleWire.kt

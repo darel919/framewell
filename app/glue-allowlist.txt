@@ -14,3 +14,5 @@ export/GalleryPublisher.kt
 export/DestinationCopier.kt
 media/ProxyService.kt
 media/proxy/ProxyNotifier.kt
+# G12 JNI declarations. Audio sample calls here are a known exception (docs/engine-boundary.md).
+engine/NativeCore.kt

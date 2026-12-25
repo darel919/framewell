@@ -64,3 +64,20 @@ limit is 1, 2 or all layers is a device question. It is settled on the MatePad (
 - NDK decode, encode and mux: CT-R.1.
 - Preview engine and presentation: CT-R.8.
 - Engine choice still in Kotlin (`PreviewController.selectEngine`, `CompositionPreviewEngine.needsLayering`): moves with CT-R.8.
+
+## Open allowlist items
+
+Found in review of the first list. The check passes, but these need follow-up cards.
+
+- `engine/NativeCore.kt` is glue (G12), but its audio declarations (`createAudioChain`,
+  `processAudio`, `envelopeDb`, `detectBeats`, `integratedLufs`, `waveformPeaks`) take sample
+  arrays from Kotlin. Glue may not carry sample buffers (Section 4B.1). Those calls move to the Rust
+  audio path with CT-R.5.
+- `engine/SubtitleCore.kt` stays legacy. Its wrappers hold the wire mirror (JSON encode and decode),
+  which CT-R.10 replaces with generated types.
+- `device/UpdateChecker.kt` stays legacy. The HTTP request is glue (G13), but the release parsing
+  and comparison are engine logic that moves to Rust. Splitting the file is a follow-up card.
+- `device/benchmark/CodecProbe.kt` stays legacy. The `MediaCodecList` read is glue (G8), but the
+  capability decisions (instance limits, 4K support) move to Rust. Splitting the file is a follow-up.
+- `export/DestinationCopier.kt` is glue. It copies bytes between a file and a content URI. It has no
+  frame or sample handling.
