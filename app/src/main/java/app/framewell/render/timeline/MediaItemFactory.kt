@@ -13,6 +13,8 @@ import app.framewell.model.Clip
 import app.framewell.model.MediaKind
 import app.framewell.render.RenderContext
 
+internal const val CLOCK_MEDIA_ID = "framewell-clock"
+
 internal class MediaItemFactory(private val context: RenderContext) {
     fun videoItem(segment: ClipSegment, effects: List<Effect>, processors: List<AudioProcessor>?): EditedMediaItem =
         sourceBuilder(segment)
@@ -29,11 +31,21 @@ internal class MediaItemFactory(private val context: RenderContext) {
     fun transparentItem(durationUs: Long, effects: List<Effect>): EditedMediaItem =
         stillItem(context.gapFiles.transparent(context.output.width, context.output.height), durationUs, effects)
 
+    fun clockItem(durationUs: Long): EditedMediaItem {
+        val uri = context.gapFiles.transparent(context.output.width, context.output.height)
+        return stillItem(uri, durationUs, emptyList(), CLOCK_MEDIA_ID)
+    }
+
     fun generatorItem(segment: GeneratorSegment, effects: List<Effect>): EditedMediaItem =
         stillItem(context.gapFiles.generator(segment.generator, context.output.width, context.output.height), segment.durationUs, effects)
 
-    private fun stillItem(uri: Uri, durationUs: Long, effects: List<Effect>): EditedMediaItem =
-        imageBuilder(uri, durationUs, MimeTypes.IMAGE_PNG)
+    private fun stillItem(
+        uri: Uri,
+        durationUs: Long,
+        effects: List<Effect>,
+        mediaId: String = MediaItem.DEFAULT_MEDIA_ID,
+    ): EditedMediaItem =
+        imageBuilder(uri, durationUs, MimeTypes.IMAGE_PNG, mediaId)
             .setRemoveAudio(true)
             .setEffects(Effects(emptyList<AudioProcessor>(), effects))
             .build()
@@ -52,8 +64,14 @@ internal class MediaItemFactory(private val context: RenderContext) {
         return withSpeed(builder, segment.clip)
     }
 
-    private fun imageBuilder(uri: Uri, durationUs: Long, mimeType: String?): EditedMediaItem.Builder {
+    private fun imageBuilder(
+        uri: Uri,
+        durationUs: Long,
+        mimeType: String?,
+        mediaId: String = MediaItem.DEFAULT_MEDIA_ID,
+    ): EditedMediaItem.Builder {
         val mediaItem = MediaItem.Builder()
+            .setMediaId(mediaId)
             .setUri(uri)
             .setMimeType(mimeType)
             .setImageDurationMs(millisecondsOf(durationUs))

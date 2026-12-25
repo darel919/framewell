@@ -22,7 +22,7 @@ internal fun buildTransformer(context: Context, preset: ExportPreset): Transform
     .setAudioMimeType(MimeTypes.AUDIO_AAC)
     .setPortraitEncodingEnabled(true)
     .setEncoderFactory(encoderFactory(context, preset))
-    .setAssetLoaderFactory(rationalStills(assetLoaderFactory(context), preset.frameRate))
+    .setAssetLoaderFactory(ClockFirstAssets(rationalStills(assetLoaderFactory(context), preset.frameRate)))
     .build()
 
 internal fun Composition.withExportSettings(preset: ExportPreset): Composition = Composition.Builder(sequences)

@@ -65,6 +65,6 @@ class CompositionFactory(context: Context) {
 
     private fun blankSequence(context: RenderContext): EditedMediaItemSequence =
         EditedMediaItemSequence.Builder(setOf(C.TRACK_TYPE_VIDEO))
-            .addItem(MediaItemFactory(context).transparentItem(context.window.durationUs, emptyList<Effect>()))
+            .addItem(MediaItemFactory(context).clockItem(context.window.durationUs))
             .build()
 }

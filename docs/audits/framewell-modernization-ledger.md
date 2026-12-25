@@ -36,10 +36,10 @@ Counts: PASS 0 · FAIL 33 · BLOCKED 1 · NOT STARTED 6 · total 40.
 Open:
 
 1. `blendMode` is persisted and has no effect on output.
-2. Output timestamps follow whichever compositor input registers first. Media3 makes that input primary, and the clock sequence is not guaranteed to win. Found by reading the 1.11.2 bytecode; not reproduced.
 
 Fixed after the audit, with unit tests or a local build only and no device run:
 
+- Export holds other video inputs until the clock sequence has registered as the compositor's primary (`export/ClockFirstAssets.kt`).
 - Export offers 23.976, 29.97 and 59.94 fps (`export/RationalStills.kt`).
 - Auto colour has its own `ColorGrade.auto` stage and no longer overwrites lift, gamma and gain.
 - A resumed folder export that fails after the copy started removes its partial file.
