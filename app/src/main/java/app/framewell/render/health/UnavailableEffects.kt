@@ -27,7 +27,7 @@ private val effectUsages = listOf(
     EffectUsage(geometryEffect.id) { it.transform.copy(opacity = 1f) != Transform() || it.animatesGeometry() },
     EffectUsage(opacityEffect.id) { it.transform.opacity != 1f || it.animates(Animatable.OPACITY.key) },
     EffectUsage(fadeEffect.id) { it.fadeInUs > 0 || it.fadeOutUs > 0 },
-    EffectUsage(transitionEffect.id) { it.transitionIn != null },
+    EffectUsage(transitionEffect.id) { it.transitionIn != null || it.transitionOut != null },
 )
 
 internal fun unavailableEffects(

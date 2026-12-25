@@ -51,6 +51,8 @@ pub struct Clip {
     pub mask: Option<GradeMask>,
     pub blend_mode: BlendMode,
     pub transition_in: Option<Transition>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub transition_out: Option<Transition>,
     pub text: Option<TextStyle>,
     pub generator: Option<Generator>,
     pub audio_effects: Vec<AudioEffect>,
@@ -105,6 +107,7 @@ impl Default for Clip {
             mask: None,
             blend_mode: BlendMode::Normal,
             transition_in: None,
+            transition_out: None,
             text: None,
             generator: None,
             audio_effects: Vec::new(),

@@ -12,4 +12,9 @@
     <string name="source_insert_timeline">Sisipkan ke linimasa</string>
     <string name="source_duration">Durasi %1$s</string>
     <string name="source_range_lane">Rentang yang ditandai. Seret gagang masuk atau keluar.</string>
+    <string name="bin_move_name">Pindahkan bin</string>
+    <string name="bin_move_detail">Pindahkan bin yang dipilih ke dalam bin lain</string>
+    <string name="bin_move_title">Pindahkan bin</string>
+    <string name="bin_move_top">Tingkat teratas</string>
+    <string name="bin_move_confirm">Pindahkan</string>
 </resources>

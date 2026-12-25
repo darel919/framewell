@@ -13,14 +13,16 @@ import androidx.compose.ui.input.pointer.pointerInput
 fun Modifier.clipBodyGestures(
     enabled: Boolean,
     onTap: () -> Unit,
+    onLongPress: () -> Unit,
     onBegin: () -> Unit,
     onDelta: (Offset) -> Unit,
     onEnd: () -> Unit,
     onCancel: () -> Unit,
 ): Modifier {
     val tap by rememberUpdatedState(onTap)
+    val longPress by rememberUpdatedState(onLongPress)
     return this
-        .pointerInput(Unit) { detectTapGestures(onTap = { tap() }) }
+        .pointerInput(Unit) { detectTapGestures(onTap = { tap() }, onLongPress = { longPress() }) }
         .dragGestures(enabled, onBegin, onDelta, onEnd, onCancel)
 }
 

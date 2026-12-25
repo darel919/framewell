@@ -6,7 +6,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -15,6 +14,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import app.framewell.R
+import app.framewell.ui.viewer.TipIconButton
 
 @Composable
 internal fun CaptionSearchField(listState: CaptionListState) {
@@ -26,9 +26,11 @@ internal fun CaptionSearchField(listState: CaptionListState) {
         label = { Text(stringResource(R.string.captions_search_label)) },
         leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
         trailingIcon = {
-            IconButton(onClick = listState::closeSearch) {
-                Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.captions_search_close))
-            }
+            TipIconButton(
+                icon = Icons.Filled.Close,
+                label = stringResource(R.string.captions_search_close),
+                onClick = listState::closeSearch,
+            )
         },
     )
 }

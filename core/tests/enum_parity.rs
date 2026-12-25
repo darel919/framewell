@@ -4,10 +4,22 @@ use std::path::Path;
 
 const KOTLIN_MODEL: &str = "../app/src/main/java/app/framewell/model/Project.kt";
 const RUST_CLIP: &str = "src/model/clip.rs";
+const WIRE_NAMES: &str = "tests/fixtures/enums.json";
 
 fn read_source(relative: &str) -> String {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(relative);
     std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()))
+}
+
+fn fixture_names(enum_name: &str) -> Vec<String> {
+    let fixture: serde_json::Value =
+        serde_json::from_str(&read_source(WIRE_NAMES)).expect("enums fixture parses");
+    fixture[enum_name]
+        .as_array()
+        .unwrap_or_else(|| panic!("{enum_name} is missing from the enums fixture"))
+        .iter()
+        .map(|name| name.as_str().expect("wire name is a string").to_owned())
+        .collect()
 }
 
 fn variant_names(source: &str, header: &str) -> Vec<String> {
@@ -49,6 +61,7 @@ fn blend_mode_and_transition_kind_variants_match_kotlin() {
         blend.len(),
         "BlendMode has variants missing from this test"
     );
+    assert_eq!(blend, fixture_names("BlendMode"));
     assert_eq!(blend, variant_names(&kotlin, "enum class BlendMode {"));
 
     let transition = serialized(&[
@@ -61,6 +74,7 @@ fn blend_mode_and_transition_kind_variants_match_kotlin() {
         transition.len(),
         "TransitionKind has variants missing from this test"
     );
+    assert_eq!(transition, fixture_names("TransitionKind"));
     assert_eq!(
         transition,
         variant_names(&kotlin, "enum class TransitionKind {")

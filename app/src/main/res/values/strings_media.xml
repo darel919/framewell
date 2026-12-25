@@ -6,6 +6,11 @@
     <string name="bin_rename_name">Rename bin</string>
     <string name="bin_rename_detail">Rename the selected bin</string>
     <string name="bin_rename_title">Rename bin</string>
+    <string name="bin_move_name">Move bin</string>
+    <string name="bin_move_detail">Move the selected bin under another bin</string>
+    <string name="bin_move_title">Move bin</string>
+    <string name="bin_move_top">Top level</string>
+    <string name="bin_move_confirm">Move</string>
     <string name="source_previous_frame">Previous frame</string>
     <string name="source_next_frame">Next frame</string>
     <string name="source_play_range">Play in to out</string>

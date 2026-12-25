@@ -172,6 +172,7 @@ fn divide(clip: Clip, offset: Us, right_id: String) -> (Clip, Clip) {
     let mut left = Clip {
         duration_us: offset,
         fade_out_us: 0,
+        transition_out: None,
         keyframes: early_keys,
         ..clip.clone()
     };

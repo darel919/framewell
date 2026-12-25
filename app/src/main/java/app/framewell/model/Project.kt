@@ -4,7 +4,7 @@ import kotlinx.serialization.EncodeDefault
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 
-const val FORMAT_VERSION = 3
+const val FORMAT_VERSION = 4
 const val FIRST_SEQUENCE_ID = "sequence-main"
 
 @Serializable
@@ -124,6 +124,7 @@ data class Track(
     val clips: List<Clip> = emptyList(),
 )
 
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class Clip(
     val id: String = "",
@@ -153,6 +154,7 @@ data class Clip(
     val mask: GradeMask? = null,
     val blendMode: BlendMode = BlendMode.normal,
     val transitionIn: Transition? = null,
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val transitionOut: Transition? = null,
     val text: TextStyle? = null,
     val generator: Generator? = null,
     val audioEffects: List<AudioEffect> = emptyList(),

@@ -54,8 +54,12 @@ internal fun EditorViewModel.deleteKey(clipId: String, property: Animatable, ind
     apply(Command.UpdateClip(clip.withoutKey(property, index)))
 }
 
-internal fun EditorViewModel.setEase(clipId: String, property: Animatable, index: Int, handles: EaseHandles) {
-    editKeys(clipId, property) { it.withEase(index, handles) }
+internal fun EditorViewModel.setEase(clipId: String, property: Animatable, indices: Collection<Int>, handles: EaseHandles) {
+    editKeys(clipId, property) { it.withEase(indices, handles) }
+}
+
+internal fun EditorViewModel.setHold(clipId: String, property: Animatable, indices: Collection<Int>) {
+    editKeys(clipId, property) { it.withHold(indices) }
 }
 
 private fun List<Keyframe>.upsertAt(timeUs: Long, toleranceUs: Long, value: Float): List<Keyframe> {

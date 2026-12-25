@@ -7,6 +7,10 @@ impl Clip {
         fade_edge(self.fade_in_us, false)
             .into_iter()
             .chain(self.transition_in.clone())
+            .chain(self.transition_out.clone().map(|transition| Transition {
+                outgoing: true,
+                ..transition
+            }))
             .chain(fade_edge(self.fade_out_us, true))
             .collect()
     }

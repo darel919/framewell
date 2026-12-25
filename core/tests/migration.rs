@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 
 const V1: &str = include_str!("fixtures/project_v1.json");
 const V2: &str = include_str!("fixtures/project_v2.json");
+const V3: &str = include_str!("fixtures/project_v3.json");
 
 fn scratch(name: &str) -> PathBuf {
     let dir =
@@ -69,7 +70,7 @@ fn assert_migrated(project: &Project, legacy: &Value) {
 }
 
 #[test]
-fn legacy_projects_open_as_v3_keeping_the_active_timeline_and_inactive_sequences() {
+fn legacy_projects_open_as_the_current_format_keeping_the_active_timeline_and_inactive_sequences() {
     for (version, text) in [(1, V1), (2, V2)] {
         let legacy = fixture(text);
         let (dir, original) = stage(&format!("legacy-v{version}"), &legacy, version);
@@ -117,5 +118,23 @@ fn legacy_project_failing_validation_is_refused_and_left_untouched() {
     ));
     assert_eq!(fs::read(dir.join("project.json")).expect("read"), original);
     assert!(!dir.join("project.v2.json").exists());
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_v3_project_migrates_without_changing_any_clip() {
+    let legacy = fixture(V3);
+    let (dir, original) = stage("legacy-v3", &legacy, 3);
+
+    let (_, project, report) = ProjectStore::open(&dir).expect("v3 project opens");
+
+    assert!(!report.read_only);
+    assert_eq!(project.format_version, FORMAT_VERSION);
+    let mut expected = legacy.clone();
+    expected["formatVersion"] = json!(FORMAT_VERSION);
+    assert_eq!(to_value(&project), expected);
+    assert_eq!(on_disk_format(&dir), json!(FORMAT_VERSION));
+    let kept = fs::read(dir.join("project.v3.json")).expect("original kept");
+    assert_eq!(kept, original);
     let _ = fs::remove_dir_all(&dir);
 }

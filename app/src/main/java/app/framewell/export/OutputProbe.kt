@@ -46,8 +46,12 @@ internal object OutputProbe {
                 width = intOf(extractor, video, MediaFormat.KEY_WIDTH),
                 height = intOf(extractor, video, MediaFormat.KEY_HEIGHT),
             ),
+            colour = colourOf(extractor, video),
         )
     }
+
+    private fun colourOf(extractor: MediaExtractor, track: Int?): ColourTags =
+        track?.let { MediaColourTags.of(extractor.getTrackFormat(it)) } ?: ColourTags.UNTAGGED
 
     private fun intOf(extractor: MediaExtractor, track: Int?, key: String): Int =
         track?.let { extractor.getTrackFormat(it).getInteger(key, 0) } ?: 0

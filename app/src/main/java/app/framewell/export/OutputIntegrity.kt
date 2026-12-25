@@ -12,6 +12,7 @@ internal data class OutputExpectation(
     val frames: Long,
     val hasAudio: Boolean,
     val raster: OutputSize?,
+    val hdr: Boolean,
     val audioChannels: Int = EXPORT_AUDIO_CHANNELS,
 )
 
@@ -21,6 +22,7 @@ internal class OutputTimeline(
     val audioSampleRate: Int,
     val audioChannels: Int,
     val raster: OutputSize,
+    val colour: ColourTags,
 )
 
 internal sealed interface IntegrityIssue {
@@ -33,6 +35,8 @@ internal sealed interface IntegrityIssue {
     data class Duration(val actualUs: Long, val plannedUs: Long) : IntegrityIssue
 
     data class Raster(val found: OutputSize, val expected: OutputSize) : IntegrityIssue
+
+    data class Colour(val issue: ColourIssue) : IntegrityIssue
 
     data object AudioMissing : IntegrityIssue
 
@@ -52,6 +56,7 @@ internal object OutputIntegrity {
         val video = timeline.videoUs.sortedCopy()
         return countIssue(expectation, video)
             ?: rasterIssue(expectation, timeline.raster)
+            ?: colourIssue(expectation, timeline.colour)
             ?: timingIssue(expectation.rate, video)
             ?: durationIssue(expectation, video)
             ?: AudioIntegrity.firstIssue(expectation, timeline, video)
@@ -68,6 +73,9 @@ internal object OutputIntegrity {
         val expected = expectation.raster ?: return null
         return if (found == expected) null else IntegrityIssue.Raster(found, expected)
     }
+
+    private fun colourIssue(expectation: OutputExpectation, found: ColourTags): IntegrityIssue? =
+        ColourCheck.firstIssue(expectation.hdr, found)?.let(IntegrityIssue::Colour)
 
     private fun timingIssue(rate: Rate, video: LongArray): IntegrityIssue? {
         if (video.isEmpty()) return null

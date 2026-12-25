@@ -1,0 +1,35 @@
+package app.framewell.ml
+
+import android.content.Context
+import app.framewell.device.Reading
+import com.google.ai.edge.litert.Accelerator
+import com.google.ai.edge.litert.CompiledModel
+import com.google.ai.edge.litert.Environment
+
+internal class LiteRtEngine(context: Context) : MlEngine<CompiledModel>, AutoCloseable {
+    private val appContext = context.applicationContext
+    private val environment = lazy { Environment.create(appContext) }
+
+    override fun availability(route: InferenceRoute): Reading<Unit> =
+        if (route.accelerator() in environment.value.availableAccelerators) {
+            Reading.Available(Unit)
+        } else {
+            Reading.Unavailable("LiteRT offers no ${route.tag} accelerator on this device")
+        }
+
+    override fun compile(route: InferenceRoute, modelPath: String): CompiledModel = CompiledModel.create(
+        modelPath,
+        CompiledModel.Options(route.accelerator()).disableAutoFallbackToCpu(),
+        environment.value,
+    )
+
+    override fun close() {
+        if (environment.isInitialized()) environment.value.close()
+    }
+}
+
+private fun InferenceRoute.accelerator(): Accelerator = when (this) {
+    InferenceRoute.Npu -> Accelerator.NPU
+    InferenceRoute.Gpu -> Accelerator.GPU
+    InferenceRoute.Cpu -> Accelerator.CPU
+}

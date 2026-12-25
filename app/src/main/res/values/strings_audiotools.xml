@@ -24,5 +24,6 @@
     <string name="audiotools_sync_no_overlap">The clips do not overlap enough to compare.</string>
     <string name="audiotools_sync_no_match">No reliable match was found. Move the clip by hand.</string>
     <string name="audiotools_sync_ambiguous">The sound repeats, so more than one alignment fits. Move the clip by hand.</string>
+    <string name="audiotools_sync_candidate">%1$s · %2$s</string>
     <string name="audiotools_move_action">Move clip</string>
 </resources>

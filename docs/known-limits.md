@@ -1,0 +1,155 @@
+# Known limits (release notes draft)
+
+This is the list CT-RC-10 asks for. Copy the sections into the release notes, and update them when the continuation lands.
+
+## Baseline and method
+
+- Baseline: `HEAD` 5b3c980 (PRD Appendix B). Appendix B row IDs (for example TL-4) are cited as "Appendix B".
+- At the start of this pass the working tree had 44 changed files, six of them in export and media code (`ExportNotifier.kt`, `ExportPipeline.kt`, `ExportService.kt`, `OriginalsPreflight.kt`, `SourceMonitor.kt`, `SourceReachability.kt`). At the end it had 64 changed or untracked files outside `docs/`. None were made in this pass, and none were reviewed here.
+- Rows that a working-tree change may already address carry a "Working tree:" note. Where a value was checked at `HEAD`, the row says so. Re-check every such row before the release notes are final.
+- Code paths are under `app/src/main/java/app/framewell/` unless they are shown in full.
+- Sources: PRD Appendix B, the README, `docs/generators.md`, `docs/delivery.md`, `docs/device-gates.md`, and code checks. The audit ledger (`docs/audits`) is used only for three carried-over limits it states. Its FAIL rows predate the baseline and were not used.
+- Nothing was built, installed or run on a device for this list.
+- Appendix B §4 items 1 to 10 are all covered in sections 1 to 6.
+
+## 1. Device and platform
+
+| Limit | Evidence |
+|---|---|
+| One phone is on record: Huawei MatePad Mini (MLR-W09). No second device has been run. | Appendix B §4 item 10; CT-RC-3 |
+| The native core is built for arm64-v8a only. Other ABIs have no native core. | `app/build.gradle.kts:10`, `:25` |
+| Minimum Android version is 12 (API 31). | `app/build.gradle.kts:21` |
+| HarmonyOS install, the mediaProcessing foreground service and `onTimeout` are not verified on HarmonyOS 4.3. | Appendix B §5; CT-RC-8 |
+| SoC, GPU and NPU identity are not read on the device. | Appendix B §5; CT-7.1 |
+| Most features are in code but have not run on a device. Appendix B marks most rows Unverified. | Appendix B §2 |
+| Some messages are English only. | README, Known gaps |
+| Localisation is partial. `values-in` exists. The string count was not compared. | Appendix B GA-6 |
+| Accessibility has not been checked. | Appendix B GA-5 |
+| Multicam, templates and the plugin API are not in this build. | Appendix B GA-14 |
+
+## 2. Editing and timeline
+
+| Limit | Evidence |
+|---|---|
+| Blend modes have no effect. The setting is saved in projects but not rendered. | Appendix B §4 item 3, CG-5; `core/src/model/clip.rs:220`; audit ledger item 2 |
+| At `HEAD`, only fade transitions reach the UI. The shader has modes 1 to 3. Outgoing dissolve is missing. Working tree: `ui/inspector/TransitionInControls.kt` (untracked) adds cross-dissolve and wipe controls; not read in full. | Appendix B §4 item 4, TL-5; `ui/effects/TransitionsSection.kt` |
+| Fade transitions on a clip with sound also fade its audio. | Appendix B §4 item 9; README, Known gaps |
+| A clip whose audio is longer than its video holds the last frame for the difference. | Appendix B §4 item 8; README, Known gaps |
+| At `HEAD`, keyframes have no hold easing in the Kotlin model or the UI. The core has it. Working tree: keyframe UI files mention Hold; not verified. | Appendix B §4 item 5, TL-4; README |
+| Keyframe lanes do not zoom. | README, Known gaps |
+| Velocity presets: Linear, Ease In, Ease Out and Ease In-Out only. There is no Hold preset. | Appendix B TL-4a |
+| On HiSilicon devices, preview of two or more video layers shows only the top layer. Export composites every layer. | Appendix B §4 item 1, TL-1; `media/SurfaceDecoderQuirk.kt`; README |
+| Speed: constant speed with a smoothing flag. No reverse, freeze or speed curve. | Appendix B TL-7; `core/src/model/clip.rs:34`; audit ledger F13 |
+| Motion-compensated frame interpolation runs on export only. Preview shows source frames. There is no model-based interpolation. | Appendix B TL-8; README, Slow motion and Known gaps |
+| Bins: the UI is partial. | Appendix B PM-8 |
+| Takes are not implemented. | Appendix B AU-17 |
+| Interchange is export only. EDL, OTIO and FCPXML have writers. No import parser was found in `core/src/interchange/`. Appendix B lists the formats as Present. | `core/src/interchange/` (`to_edl`, `to_otio`, `to_fcpxml`); Appendix B PM-9 |
+
+## 3. Grading, scopes and effects
+
+| Limit | Evidence |
+|---|---|
+| Scopes and waveforms read the ungraded source frame. | Appendix B §4 item 6, CT-2.10 |
+| No grade or tone-mapping controls for HDR sources. Non-HDR exports tone-map HDR to SDR through Media3. | Appendix B CG-4; `export/EncodingSettings.kt:37-38` |
+| HDR export presets exist. Their output is not verified. | Appendix B EX-3; `export/ExportPresets.kt:35` |
+| No stabilisation. | Appendix B CG-7; README |
+| No AI matting or background removal. | Appendix B CG-5; audit ledger F20 |
+| No automatic captions. Titles and caption editing exist. | Appendix B CP-2 |
+| No object tracking or reframing. | Appendix B ML-2 |
+| Chroma key is present but not verified on a device. | Appendix B §1 |
+
+Generators (`docs/generators.md`, Known gaps):
+
+- Pattern 3 has no 0% black patch and no 100% white patch, so it is not built to the standard.
+- The -2% step and the sub-black valley cannot be shown in full-range R'G'B'. The -2% bar looks the same as 0%. Sub-patterns 5 and 6 are not drawn.
+- The PNG has no colour profile. The range, matrix and preview path are not checked on a device.
+- SDR only. There are no HDR code values or output transform.
+- The 1 kHz -20 dBFS reference tone is not implemented.
+- The monitor-only route that bypasses creative effects is not implemented.
+
+## 4. Audio
+
+| Limit | Evidence |
+|---|---|
+| Denoise covers tonal and rumble noise only. There is no broadband AI denoiser. | Appendix B AU-11; `core/src/audio/effects/denoise.rs` |
+| The pitch-preserved time-stretch path is not verified in Media3 1.11.2. | Appendix B AU-6 |
+| No audio track budget. | Appendix B AU-7 |
+| Recording offset is measured per device. The measurement is not verified on a device. | Appendix B AU-15 |
+
+## 5. Preview and playback
+
+| Limit | Evidence |
+|---|---|
+| The fallback preview path drops grade, effects, adjustments and transitions. A viewer notice exists. Confirm on a device whether they survive. | Appendix B §4 item 2, CT-1A.8; `playback/FallbackPreviewEngine.kt:105` |
+| The source read timeout is 3 s. The probe runs every 800 ms. It does not cover reads during playback or export. | Appendix B ST-5; `media/source/SourceReachability.kt:11`; `media/SourceMonitor.kt:39` (both checked at `HEAD`) |
+| The Manual preview-resolution option is not checked on a device. | Appendix B PV-4 |
+| Top-bar placement of the frame-rate readout is not checked. | Appendix B PV-5 |
+| Rendering uses GLES only. The Vulkan path is not built. | CT-0.3; Appendix B Render row |
+| There is no zero-copy hardware-buffer path into the GPU. | Appendix B Render row |
+| GPU load is read only from a Qualcomm path. Expect Unavailable on the MatePad. | Appendix B Pressure row; `device/pressure/GpuLoadReader.kt` |
+| NPU use reports Unavailable by design. | Appendix B Pressure row; `device/pressure/NpuUseReader.kt` |
+| At `HEAD`, the benchmark runs on first launch with no trigger guard for export or pressure, and no battery threshold. Working tree: `device/benchmark/BenchmarkTrigger.kt` (untracked) takes export, pressure and battery inputs; not verified. | Appendix B CT-0.4; `FramewellApp.kt:26` |
+| The storage cache limit is a fixed 2 GiB. It is not scaled to device memory. | `device/StorageHousekeeper.kt:44`; `docs/device-gates.md:230` |
+| Undo keeps the last 100 steps, plus a byte budget. | `core/src/jni_api/session.rs:9` (`HISTORY_LIMIT = 100`); Appendix B PM-5 |
+
+## 6. Export and delivery
+
+| Limit | Evidence |
+|---|---|
+| At `HEAD`, a blocked export does not resume by itself. Export stops while a source is offline. Working tree: `export/MissingSourceGate.kt` (untracked) and `export/ExportPipeline.kt` add a wait-and-resume path; not verified on a device. | README, Known gaps; Appendix B §4 item 7, CT-4.7; Appendix B ST-8 |
+| If the app is killed during a copy to a chosen folder, a partial file stays until the app reopens and the export resumes. The folder picker grants one document, so there is no atomic rename. | Audit ledger item 3; `export/DestinationCopier.kt:41` (opens with `wt` and writes in place) |
+| The audit ledger says the A/V check allows audio to overrun video by about one frame plus AAC priming and one access unit. This was not re-checked in code. | Audit ledger item 1 |
+| Delivery presets are provisional. Platform qualification is BLOCKED: no Instagram or TikTok upload, no VMAF or SSIM, no measured platform output. | `docs/delivery.md`, Qualification |
+| Fast start is not applied. The MP4 is written with MediaMuxer, which writes the index at the end. | `docs/delivery.md`, Encoder properties; `export/FinalMuxer.kt:29` |
+| Closed GOP is not requested. AAC 48 kHz is not enforced. The H.264 High profile, 1 s keyframe interval and 128 kbps audio are requested but not measured. | `docs/delivery.md`, Encoder properties |
+| Portrait encoding is set for all exports. It is not verified on a device. SDR Rec.709 tags are not verified. | `docs/delivery.md`, Encoder properties |
+| Custom sizes default to H.264 at 30 fps. The short edge is even, from 128 to 4320, and no larger than the sequence. | `docs/delivery.md`, Custom size |
+| AV1 is offered only when a hardware AV1 encoder is found. AV1 device behaviour is unverified, and its royalty status is not checked. | `export/ExportPresets.kt:65`; `export/EncoderCatalog.kt:9`; Appendix B EX-4; CT-RC-4 |
+| 10-bit HEVC and AV1 HDR variants are unverified. | Appendix B EX-3; `export/ExportPresets.kt:35` |
+| Image-sequence export is not implemented. A design note is in `docs/delivery.md`. | CT-4.10; `docs/delivery.md`, Limits in this change |
+| Subtitle sidecars, batch queue and stems are not implemented. | `docs/delivery.md`, Limits in this change |
+| CT-4.10 requires a device test for audio-only export. No result is recorded in this repo. README lists the test as done. See section 10. | CT-4.10; README, Tested |
+
+## 7. Storage, safety and updates
+
+| Limit | Evidence |
+|---|---|
+| Projects are stored in app storage only. Export writes to a chosen folder or to the gallery. | Appendix B ST-10 |
+| Editing while a card is disconnected: offline sources are marked. The edit path is not tested. | Appendix B ST-7 |
+| Relink checks identity in two places (Kotlin and core). Whether the two agree is not checked. | Appendix B ST-9 |
+| At `HEAD`, crash recovery has no forced-kill test. Working tree: `core/tests/forced_kill.rs` (untracked) adds one; not read in full. | Appendix B PM-4 |
+| Frame-accurate scrub: frame accuracy is not tested. | Appendix B GA-8 |
+| Golden-frame export tests: none at frame level. Project-level golden tests exist. No soak test. | Appendix B GA-10 |
+| Import fuzzing is a seeded mutation loop only, with no cargo-fuzz target. A nightly workflow exists in the working tree but is not committed, and it has not run. | Appendix B GA-4; `.github/workflows/nightly-fuzz.yml` (untracked) |
+| The app requests internet access. The only HTTP call found is in the update checker. The repo makes no telemetry claim. This is a grep check, not a full audit. | `app/src/main/AndroidManifest.xml:9`; `device/UpdateChecker.kt`; Appendix B GA-2 |
+| The update check runs at most once a day and opens the release page. The user starts the install. The device check is pending. | `ui/update/UpdateSchedule.kt:5`; Appendix B GA-11; CT-RC-5 |
+| The release APK is signed only when `keystore.properties` exists. Otherwise the release build is unsigned. | `app/build.gradle.kts:34-43` |
+| The release workflow publishes a GitHub release on every push to `main`, and needs four repo secrets. Pinned action versions are not checked. | Appendix B §6 and release row; `.github/workflows/release.yml`; CT-RC-5 |
+| The Android unit tests and the Gradle build were not run in the baseline review. | Appendix B §6 (Not verified) |
+
+## 8. Not checked or not decided
+
+| Item | Evidence |
+|---|---|
+| Licence statement. The dependency results are in `docs/licence-check.md`. The Media3 licence text, codec patent terms, AV1 royalty status and Huawei SDK terms are open. | CT-RC-4; `docs/licence-check.md` |
+| Developer verification: decide whether to register before public release. | CT-RC-9 (decision for Darrell) |
+| Name and logo policy, and name checks (GitHub, trademark registers, Google Play, App Store). | CT-RC-6; Appendix B GA-13 |
+| Graphics: merge the GLES-only build as an interim step, or hold until Vulkan lands. | CT-0.3 (decision for Darrell) |
+| Audit ledger location: keep `docs/audits` in the repo, or move it out. | CT-0.2 (decision for Darrell) |
+| Huawei NPU runtime is not built. Gate 7 is blocked. | `docs/device-gates.md:281-283`; CT-7.1, CT-7.2 |
+| ML inference: no LiteRT or tflite code, no GPU or CPU fallback per model, and no report path. | Appendix B ML-1, ML-3, ML-4 |
+
+## 9. Device evidence conflicts
+
+Resolve these before the release notes list any device results.
+
+| Source | What it says |
+|---|---|
+| README, Tested | On the MatePad Mini (debug build): import, insert, split, preview at 30 fps, frame-exact H.264 1080p exports at 30 and 60 fps, film grain, LUT, slow motion, audio-only export, EDL, OTIO and FCPXML export, and the device benchmark. |
+| README, Tested | On an Android 12 arm64 emulator, before the layout redesign: proxies, damaged-file and moved-source handling, audio effects, recovery after force stop, and the minified release build. |
+| README, Not tested | The release build on the MatePad (it builds, but was not installed there). A two-hour session, 4K or HDR export, USB card readers, microphone recording. Curve grading and ducking on a device. Opening exported timeline files in other editors. |
+| Appendix B §6 | "device runs (none recorded)". Most rows are Unverified. |
+| CT-4.10 | Audio-only export needs a device test. |
+| `docs/device-gates.md` | A runbook with no results recorded. |
+
+Action: record the MatePad run (date, build, commit) in `docs/device-gates.md`, or remove the claims from the README. Then update this list.

@@ -23,11 +23,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -75,19 +78,19 @@ fun ClipView(
     val editable = !track.locked
     val widthPx = ts.usToPx(frame.durationUs)
     val widthDp = with(LocalDensity.current) { widthPx.toDp() }
-    val shape = RoundedCornerShape(CLIP_CORNER)
-    val colors = MaterialTheme.colorScheme
+    var menuOpen by remember(clip.id) { mutableStateOf(false) }
     Box(
         modifier = Modifier
             .clipPlacement(ts, frame, lift, track.displayHeight(), widthDp)
             .dimWhenInactive(project, track)
-            .clip(shape)
+            .clip(RoundedCornerShape(CLIP_CORNER))
             .background(clipColor(clip, track, media))
-            .clipBorder(clip.id in ts.selectedIds, shape, colors)
+            .clipBorder(clip.id in ts.selectedIds, MaterialTheme.colorScheme)
             .clipSemantics(clip, editable, actions)
             .clipBodyGestures(
                 enabled = editable,
                 onTap = { actions.tapClip(clip) },
+                onLongPress = { selectForClipActions(clip, ts, actions); menuOpen = true },
                 onBegin = { drags.beginMove(clip, track, rowIndex, geometry, ts.tool) },
                 onDelta = { drags.drag(it.x, it.y) },
                 onEnd = drags::finish,
@@ -95,11 +98,21 @@ fun ClipView(
             ),
     ) {
         ClipBody(clip, track, media, frame, widthPx)
-        if (editable) {
-            TrimHandle(Edge.start, clip, track, rowIndex, geometry, drags)
-            TrimHandle(Edge.end, clip, track, rowIndex, geometry, drags)
-        }
+        if (editable) ClipTrimHandles(clip, track, rowIndex, geometry, drags)
+        ClipActionsMenu(clip, project, ts, actions, expanded = menuOpen, onDismiss = { menuOpen = false })
     }
+}
+
+@Composable
+private fun BoxScope.ClipTrimHandles(
+    clip: Clip,
+    track: Track,
+    rowIndex: Int,
+    geometry: TrackGeometry,
+    drags: ClipDragController,
+) {
+    TrimHandle(Edge.start, clip, track, rowIndex, geometry, drags)
+    TrimHandle(Edge.end, clip, track, rowIndex, geometry, drags)
 }
 
 private fun Modifier.clipPlacement(ts: TimelineState, frame: ClipFrame, lift: Float, height: Dp, width: Dp): Modifier =
@@ -107,10 +120,10 @@ private fun Modifier.clipPlacement(ts: TimelineState, frame: ClipFrame, lift: Fl
         .width(width)
         .height(height - ROW_MARGIN * 2)
 
-private fun Modifier.clipBorder(selected: Boolean, shape: Shape, colors: ColorScheme): Modifier = border(
+private fun Modifier.clipBorder(selected: Boolean, colors: ColorScheme): Modifier = border(
     width = if (selected) SELECTED_BORDER else IDLE_BORDER,
     color = if (selected) colors.primary else colors.outlineVariant,
-    shape = shape,
+    shape = RoundedCornerShape(CLIP_CORNER),
 )
 
 private fun targetRowOf(clip: Clip, frame: ClipFrame, drag: ClipDrag?, geometry: TrackGeometry, rowIndex: Int): Int {

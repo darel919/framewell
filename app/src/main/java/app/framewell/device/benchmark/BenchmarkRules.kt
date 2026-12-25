@@ -9,6 +9,7 @@ internal data class BenchmarkMeasurements(
     val fillRateMpxPerSec: Float?,
     val storageMbPerSec: Float,
     val recordingLatencyUs: Long,
+    val audioMixCostPerTrack: Float?,
 )
 
 internal object BenchmarkRules {
@@ -18,6 +19,8 @@ internal object BenchmarkRules {
     private const val PREVIEW_FPS = 30
     private const val SAFETY_FACTOR = 2
     private const val MAX_VIDEO_TRACKS = 4
+    private const val MAX_AUDIO_TRACKS = 8
+    private const val AUDIO_CPU_SHARE = 0.5f
     private const val MAX_PROXY_HEIGHT = 720
     private const val MEGA = 1_000_000f
 
@@ -35,8 +38,14 @@ internal object BenchmarkRules {
             recordingLatencyUs = measurements.recordingLatencyUs,
             maxPreviewHeight = previewHeight,
             maxVideoTracks = (measurements.codec.maxInstances - 1).coerceIn(1, MAX_VIDEO_TRACKS),
+            maxAudioTracks = audioTrackBudget(measurements.audioMixCostPerTrack),
             proxyHeight = min(MAX_PROXY_HEIGHT, previewHeight),
         )
+    }
+
+    fun audioTrackBudget(costPerTrack: Float?): Int {
+        if (costPerTrack == null) return 1
+        return (AUDIO_CPU_SHARE / (costPerTrack * SAFETY_FACTOR)).toInt().coerceIn(1, MAX_AUDIO_TRACKS)
     }
 
     private fun maxPreviewHeight(measurements: BenchmarkMeasurements): Int {

@@ -95,3 +95,62 @@ Until the blocked items are run, these presets stay labelled provisional, and op
 - No new Android unit tests were added. Test directories were outside the change scope.
 - Subtitle sidecars, batch queue, stems and image sequences are not implemented here.
 - `docs/app-contract.md` still shows the old `ExportPreset` and `ExportPresets.available()` signatures.
+
+## Image-sequence export: design note
+
+Status: design only. No code. This note covers the image-sequence part of CT-4.10. It needs one decision before build: the frame source (see "Frame source options"). Paths are under `app/src/main/java/app/framewell/`. Line numbers are from the working tree at the time of writing.
+
+### What the export pipeline does now
+
+- One output file per export. Each 10 s chunk renders to `chunk-N.mp4` (`export/ChunkPlan.kt:7`, `export/ExportWorkspace.kt:27`). Audio renders to `audio.m4a`. `export/FinalMuxer.kt:14-22` joins the chunks into `assembled.mp4`.
+- Resume uses one checkpoint per chunk file, recorded as size and SHA-256 (`export/CheckpointStore.kt:20-41`). `export/RenderStage.kt:40-46` checks the pressure gate before each chunk.
+- Verification counts the video samples against the expected frame count (`export/FrameCount.kt:9-16`). `export/OutputCheck.kt` then checks the output timeline and raster.
+- Publishing copies one file to one destination: the gallery, or a single document (`export/DestinationCopier.kt:16`).
+- The export request has one flag, `audioOnly` (`ui/export/ExportRequest.kt:9-14`). It passes through `ExportService.start` (`export/ExportService.kt:147-166`) and is stored in `export/PendingExport.kt:17`.
+- Transformer writes encoded media only (`export/TransformerExport.kt:58`, `start(composition, path)`).
+
+### Gaps for image sequences
+
+1. No frame source. Transformer produces only encoded files, and no code hands rendered frames to app code. Media3 1.11.2 support for frame output was not checked in this pass.
+2. Many files, one destination. The publish path copies one file. A sequence needs a folder with many documents. A 60-second, 30 fps sequence is 1,800 files.
+3. Checkpoints hash each file. Hashing every frame adds a full read pass per frame.
+4. Verification reads the sample count and raster only. `export/OutputProbe.kt:28-50` reads timestamps, raster and audio format. It does not read colour or HDR tags. CT-4.10 says colour and HDR tagging is checked with `OutputProbe.kt`. At this revision that is not true, so the check must be added before the metadata claim is made.
+5. Pending jobs store `audioOnly` as a Boolean. A third mode needs a default, so saved jobs resume as video.
+
+### Frame source options
+
+- A. Decode each rendered chunk and write every frame. This reuses chunks, checkpoints and the frame count. The frames carry the loss of the chunk's encoder, so this is a delivery copy, not a master. It adds a decode pass.
+- B. Take frames from the render before encoding. This gives the best quality and no second encode. No path like this exists today. Feasibility on Media3 1.11.2 was not checked.
+- C. Run one composition per frame. This reuses the existing path but starts a Transformer job for every frame. Not recommended. Its cost was not measured.
+
+Recommendation: spike B on the MatePad Mini. If the spike fails, build A and label the output as encoded-source frames.
+
+### Proposed v1 (after the frame source is chosen)
+
+- Request: a new variant of `ExportRequest` beside `Render`, not a second Boolean. Pending jobs without it resume as video.
+- Format: 8-bit PNG, sRGB, SDR only. HDR presets are not offered for frames. `render/timeline/GapImageFiles.kt:43` already writes PNG with `Bitmap.compress` at quality 100 (`PNG_QUALITY`, line 51), so that helper can be reused.
+- Raster and rate: the preset's raster (`preset.outputFor(project)`, as in `export/ExportPipeline.kt:62`) and its frame rate. The range is snapped the same way as video (see "Range export").
+- Names: `<project>_<NNNNNN>.png`, six digits, numbered from 0 at the range start, as video starts at 0. See decision 4.
+- Output: one folder chosen through the storage picker, with one subfolder per export. Folder exports already skip the gallery (`ui/export/ExportRequest.kt:19`).
+- Work unit: each 10 s chunk writes to `chunk-N/`. A chunk is done when it holds its expected frame count. The checkpoint records the count and total bytes. It does not hash each frame.
+- Verification: count the files against `expectedFrames` (`export/FrameCount.kt:9`). Read each PNG header for the raster. A header read does not decode the image.
+- Gates: keep the pressure gate and wake lock per chunk, as video does.
+- Free space: check the sequence size against `device/StorageReport.kt` (`availableBytes`) before start. This check is new for exports.
+
+### Not in v1
+
+Audio inside the folder (use the audio-only export), alpha, 16-bit, EXR, HDR, and per-track sequences.
+
+### Not measured yet
+
+PNG size per frame, time per frame, memory per frame, and how the storage picker handles thousands of writes. Measure these on the MatePad Mini before any size estimate appears in the UI.
+
+### Decisions for Darrell
+
+1. Frame source: B after a spike, or A with the label.
+2. Accept 8-bit SDR PNG only for v1.
+3. Folder output only, no gallery.
+4. Number frames from 0 or from 1.
+5. Show a size estimate before export, once the measurements above exist.
+
+This note covers the image-sequence half of CT-4.10. The audio-only device test is separate.

@@ -14,11 +14,14 @@
     <string name="keyframes_lane">Keyframe untuk %1$s</string>
     <string name="keyframes_selected">Keyframe pada %1$s</string>
     <string name="keyframes_select_hint">Ketuk keyframe untuk mengubah easing-nya atau menghapusnya.</string>
+    <string name="keyframes_select_more_hint">Tekan lama keyframe lain untuk menambahkannya ke pilihan.</string>
+    <string name="keyframes_selected_count">Dipilih: %1$d</string>
     <string name="keyframes_graph">Grafik nilai untuk %1$s</string>
     <string name="keyframes_graph_empty">Animasikan properti ini untuk melihat grafik nilainya.</string>
     <string name="keyframes_ease_in">Melambat di awal</string>
     <string name="keyframes_ease_out">Melambat di akhir</string>
     <string name="keyframes_ease_in_out">Melambat di awal dan akhir</string>
+    <string name="keyframes_ease_hold">Tahan</string>
     <string name="transitions_title">Transisi</string>
     <string name="transitions_fade_in">Pudar masuk</string>
     <string name="transitions_fade_out">Pudar keluar</string>

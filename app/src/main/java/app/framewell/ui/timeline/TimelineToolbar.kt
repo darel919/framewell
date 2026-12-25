@@ -1,7 +1,5 @@
 package app.framewell.ui.timeline
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -186,11 +184,20 @@ private fun markerColorItem(ts: TimelineState) = ToolbarItem(
 )
 
 @Composable
-private fun contextItems(state: EditorState, ts: TimelineState, actions: TimelineActions): List<ToolbarItem> {
+private fun contextItems(state: EditorState, ts: TimelineState, actions: TimelineActions): List<ToolbarItem> =
+    clipActionItems(state.view, state.selectedClip, ts, actions, rememberClipRelink(actions))
+
+@Composable
+fun clipActionItems(
+    project: Project,
+    clip: Clip?,
+    ts: TimelineState,
+    actions: TimelineActions,
+    relink: (String) -> Unit,
+): List<ToolbarItem> {
     val scope = rememberCoroutineScope()
-    val clip = state.selectedClip
     val match = clip?.let { matchFrameItem(it, actions) }
-    val relink = relinkItem(clip?.let { state.view.mediaById(it.mediaId) }, actions)
+    val relinkItem = relinkItem(clip?.let { project.mediaById(it.mediaId) }, relink)
     val beats = clip?.let { selected ->
         ToolbarItem(
             Icons.Filled.Equalizer,
@@ -199,7 +206,7 @@ private fun contextItems(state: EditorState, ts: TimelineState, actions: Timelin
             enabled = !ts.busy,
         )
     }
-    return listOfNotNull(match, relink, beats) + linkItems(state.view, ts, actions)
+    return listOfNotNull(match, relinkItem, beats) + linkItems(project, ts, actions)
 }
 
 @Composable
@@ -230,16 +237,7 @@ private fun linkItems(project: Project, ts: TimelineState, actions: TimelineActi
 }
 
 @Composable
-private fun relinkItem(media: Media?, actions: TimelineActions): ToolbarItem? {
-    var target by remember { mutableStateOf<String?>(null) }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        val mediaId = target ?: return@rememberLauncherForActivityResult
-        if (uri != null) actions.relink(mediaId, uri)
-    }
-    val label = stringResource(R.string.timeline_relink)
+private fun relinkItem(media: Media?, relink: (String) -> Unit): ToolbarItem? {
     if (media?.offline != true) return null
-    return ToolbarItem(Icons.Filled.FindReplace, label, {
-        target = media.id
-        picker.launch(arrayOf("*/*"))
-    })
+    return ToolbarItem(Icons.Filled.FindReplace, stringResource(R.string.timeline_relink), { relink(media.id) })
 }

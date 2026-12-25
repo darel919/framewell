@@ -13,24 +13,27 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.framewell.R
+import app.framewell.model.Keyframe
 import app.framewell.ui.timeline.keyframes.EaseHandles
 import app.framewell.ui.timeline.keyframes.KEYFRAME_TOUCH
+import app.framewell.ui.timeline.keyframes.holds
 
-internal enum class EasePreset(@StringRes val label: Int, val handles: EaseHandles) {
+internal enum class EasePreset(@StringRes val label: Int, val handles: EaseHandles?) {
     Linear(R.string.keyframe_ease_linear, EaseHandles.Linear),
     EaseIn(R.string.keyframes_ease_in, EaseHandles.EaseIn),
     EaseOut(R.string.keyframes_ease_out, EaseHandles.EaseOut),
     EaseInOut(R.string.keyframes_ease_in_out, EaseHandles.EaseInOut),
+    Hold(R.string.keyframes_ease_hold, null),
     ;
 
     companion object {
-        fun of(handles: EaseHandles): EasePreset? = entries.firstOrNull { it.handles == handles }
+        fun of(segment: Keyframe, handles: EaseHandles): EasePreset? =
+            if (segment.holds()) Hold else entries.firstOrNull { it.handles == handles }
     }
 }
 
 @Composable
-internal fun EasePresetRow(current: EaseHandles, onSelect: (EaseHandles) -> Unit) {
-    val active = EasePreset.of(current)
+internal fun EasePresetRow(active: EasePreset?, onSelect: (EasePreset) -> Unit) {
     Row(
         modifier = Modifier.horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -38,7 +41,7 @@ internal fun EasePresetRow(current: EaseHandles, onSelect: (EaseHandles) -> Unit
         EasePreset.entries.forEach { preset ->
             FilterChip(
                 selected = preset == active,
-                onClick = { if (preset != active) onSelect(preset.handles) },
+                onClick = { if (preset != active) onSelect(preset) },
                 label = { Text(stringResource(preset.label)) },
                 modifier = Modifier.heightIn(min = KEYFRAME_TOUCH),
             )

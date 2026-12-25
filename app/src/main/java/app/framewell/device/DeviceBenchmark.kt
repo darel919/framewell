@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.util.Log
 import app.framewell.device.benchmark.AudioLatencyProbe
+import app.framewell.device.benchmark.AudioMixProbe
 import app.framewell.device.benchmark.BenchmarkMeasurements
 import app.framewell.device.benchmark.BenchmarkRules
 import app.framewell.device.benchmark.BuildIdentity
@@ -55,6 +56,7 @@ class DeviceBenchmark(context: Context) {
                 fillRateMpxPerSec = unavailableAsNull { GlFillRate.measure() },
                 storageMbPerSec = StorageReadProbe(appContext.cacheDir).measure(),
                 recordingLatencyUs = AudioLatencyProbe(appContext).measure(),
+                audioMixCostPerTrack = unavailableAsNull { AudioMixProbe().costPerTrack() },
             ),
         )
         graphics.lines().forEach { Log.i(TAG, it) }

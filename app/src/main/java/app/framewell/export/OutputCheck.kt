@@ -31,6 +31,9 @@ internal object OutputCheck {
                 issue.expected.width,
                 issue.expected.height,
             )
+            is IntegrityIssue.Colour -> context.getString(
+                if (issue.issue.expectedHdr) R.string.check_colour_hdr else R.string.check_colour_sdr,
+            )
             IntegrityIssue.AudioMissing -> context.getString(R.string.check_audio_missing)
             is IntegrityIssue.AudioChannels ->
                 context.getString(R.string.check_audio_channels, issue.found, issue.expected)

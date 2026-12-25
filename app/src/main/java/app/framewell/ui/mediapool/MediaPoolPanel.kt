@@ -16,6 +16,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.framewell.R
 import app.framewell.editor.EditorViewModel
 import app.framewell.engine.ProjectCommand
+import app.framewell.model.Bin
 import app.framewell.model.Media
 
 private val MediaImportTypes = arrayOf("video/*", "audio/*", "image/*")
@@ -44,10 +45,8 @@ fun MediaPoolPanel(
             onSelect = { filter.binId = it?.id },
             onNewBin = { dialogs.newBinSmart = it },
             onRenameBin = { dialogs.renamingBin = it },
-            onDeleteBin = { bin ->
-                editor.applyProject(ProjectCommand.RemoveBin(bin.id))
-                filter.binId = null
-            },
+            onMoveBin = { dialogs.movingBin = it },
+            onDeleteBin = { removeBin(editor, filter, it) },
         )
         MediaCollection(
             media = visible,
@@ -59,7 +58,13 @@ fun MediaPoolPanel(
             modifier = Modifier.weight(1f),
         )
         MediaPoolDialogs(editor, dialogs)
+        MoveBinDialogHost(editor, dialogs, state.view.bins)
     }
+}
+
+private fun removeBin(editor: EditorViewModel, filter: MediaFilter, bin: Bin) {
+    editor.applyProject(ProjectCommand.RemoveBin(bin.id))
+    filter.binId = null
 }
 
 @Composable

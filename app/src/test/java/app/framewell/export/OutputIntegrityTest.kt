@@ -25,6 +25,18 @@ class OutputIntegrityTest {
     }
 
     @Test
+    fun positivelyWrongColourTagFailsTheGate() {
+        val hlg = ColourTags(ColourStandard.BT2020, ColourTransfer.HLG)
+        val issue = issueOf(expectation(frames = 10), timeline(tenFrames(), colour = hlg))
+        assertEquals(IntegrityIssue.Colour(ColourIssue(expectedHdr = false, found = hlg)), issue)
+    }
+
+    @Test
+    fun absentColourTagDoesNotFailHdrExport() {
+        assertNull(issueOf(expectation(frames = 10, hdr = true), timeline(tenFrames())))
+    }
+
+    @Test
     fun frameCountMismatchIsReported() {
         val issue = issueOf(expectation(frames = 11), timeline(tenFrames()))
         assertEquals(IntegrityIssue.FrameCount(found = 10L, expected = 11L), issue)
@@ -113,24 +125,28 @@ class OutputIntegrityTest {
         durationUs: Long = frames * frameUs,
         hasAudio: Boolean = false,
         raster: OutputSize? = null,
+        hdr: Boolean = false,
     ) = OutputExpectation(
         rate = Rate.whole(fps),
         durationUs = durationUs,
         frames = frames,
         hasAudio = hasAudio,
         raster = raster,
+        hdr = hdr,
     )
 
     private fun timeline(
         video: LongArray,
         audio: LongArray = LongArray(0),
         raster: OutputSize = OutputSize(1080, 1920),
+        colour: ColourTags = ColourTags.UNTAGGED,
     ) = OutputTimeline(
         videoUs = video,
         audioUs = audio,
         audioSampleRate = sampleRate,
         audioChannels = EXPORT_AUDIO_CHANNELS,
         raster = raster,
+        colour = colour,
     )
 
     private fun issueOf(expectation: OutputExpectation, timeline: OutputTimeline) =

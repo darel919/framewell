@@ -24,7 +24,7 @@ internal class KeyframeContext(
     }
 }
 
-internal data class KeySelection(val property: Animatable, val index: Int)
+internal data class KeySelection(val property: Animatable, val indices: Set<Int>)
 
 internal class KeyframeUiState {
     var expanded: Animatable? by mutableStateOf(null)
@@ -37,7 +37,14 @@ internal class KeyframeUiState {
     }
 
     fun select(property: Animatable, index: Int) {
-        selection = KeySelection(property, index)
+        selection = KeySelection(property, setOf(index))
+        expanded = property
+    }
+
+    fun toggle(property: Animatable, index: Int) {
+        val current = selection?.takeIf { it.property == property }?.indices.orEmpty()
+        val next = if (index in current) current - index else current + index
+        selection = next.takeIf { it.isNotEmpty() }?.let { KeySelection(property, it) }
         expanded = property
     }
 

@@ -8,6 +8,9 @@ import app.framewell.render.visual.Animatable
 
 private const val LINEAR_HANDLE = 1f / 3f
 
+internal const val EASING_BEZIER = "bezier"
+internal const val EASING_HOLD = "hold"
+
 data class EaseHandles(val outX: Float, val outY: Float, val inX: Float, val inY: Float) {
     companion object {
         val Linear = EaseHandles(LINEAR_HANDLE, LINEAR_HANDLE, 1f - LINEAR_HANDLE, 1f - LINEAR_HANDLE)
@@ -39,12 +42,24 @@ internal fun List<Keyframe>.easeOf(index: Int): EaseHandles? {
     return EaseHandles(from.outX, from.outY, to.inX, to.inY)
 }
 
-internal fun List<Keyframe>.withEase(index: Int, handles: EaseHandles): List<Keyframe> = mapIndexed { i, key ->
-    when (i) {
-        index -> key.copy(outX = handles.outX, outY = handles.outY)
-        index + 1 -> key.copy(inX = handles.inX, inY = handles.inY)
-        else -> key
+internal fun Keyframe.holds(): Boolean = outEasing == EASING_HOLD
+
+internal fun List<Keyframe>.segmentStarts(indices: Collection<Int>): Set<Int> =
+    indices.filterTo(linkedSetOf()) { it in 0 until lastIndex }
+
+internal fun List<Keyframe>.withEase(indices: Collection<Int>, handles: EaseHandles): List<Keyframe> {
+    val starts = segmentStarts(indices)
+    return mapIndexed { i, key ->
+        var next = key
+        if (i in starts) next = next.copy(outX = handles.outX, outY = handles.outY, outEasing = EASING_BEZIER)
+        if (i - 1 in starts) next = next.copy(inX = handles.inX, inY = handles.inY)
+        next
     }
+}
+
+internal fun List<Keyframe>.withHold(indices: Collection<Int>): List<Keyframe> {
+    val starts = segmentStarts(indices)
+    return mapIndexed { i, key -> if (i in starts) key.copy(outEasing = EASING_HOLD) else key }
 }
 
 internal fun newKeyframe(timeUs: Long, value: Float): Keyframe = Keyframe(

@@ -1,5 +1,7 @@
 use framewell_core::edit::{Command, EditError, TimelineEdit, apply};
 use framewell_core::model::{FIRST_SEQUENCE_ID, Marker, Project, Sequence};
+use framewell_core::store::ProjectStore;
+use std::fs;
 
 fn marker(id: &str, color_argb: u32) -> Marker {
     Marker {
@@ -20,6 +22,9 @@ fn recoloring_a_marker_keeps_its_slot_and_other_fields() {
         }],
         ..Project::default()
     };
+    let dir = std::env::temp_dir().join(format!("framewell-markers-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    let mut store = ProjectStore::create(&dir, &project).expect("create");
 
     apply(
         &mut project,
@@ -31,11 +36,13 @@ fn recoloring_a_marker_keeps_its_slot_and_other_fields() {
         ),
     )
     .unwrap();
+    store.save(&project).expect("save");
+    let (_, reopened, _) = ProjectStore::open(&dir).expect("reopen");
+    let _ = fs::remove_dir_all(&dir);
 
-    assert_eq!(
-        project.sequences[0].markers,
-        vec![marker("m1", 0xFFEF4444), marker("m2", 0xFF22C55E)]
-    );
+    let expected = vec![marker("m1", 0xFFEF4444), marker("m2", 0xFF22C55E)];
+    assert_eq!(project.sequences[0].markers, expected);
+    assert_eq!(reopened.sequences[0].markers, expected);
 }
 
 #[test]

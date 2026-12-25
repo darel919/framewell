@@ -18,6 +18,10 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Framewell">
 
+        <uses-native-library
+            android:name="libOpenCL.so"
+            android:required="false" />
+
         <activity
             android:name=".MainActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|uiMode"

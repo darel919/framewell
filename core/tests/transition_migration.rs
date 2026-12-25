@@ -120,3 +120,26 @@ fn a_newer_format_project_opens_read_only_and_is_never_written() {
     );
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn transition_out_reads_as_an_outgoing_transition_and_stays_off_older_clips() {
+    let wipe = Transition {
+        kind: TransitionKind::Wipe,
+        duration_us: 750_000,
+        ..Transition::default()
+    };
+    let clip = Clip {
+        transition_out: Some(wipe.clone()),
+        ..Clip::default()
+    };
+
+    assert_eq!(
+        clip.unified_transitions(),
+        vec![Transition {
+            outgoing: true,
+            ..wipe
+        }]
+    );
+    let untouched = serde_json::to_value(Clip::default()).expect("clip encodes");
+    assert!(untouched.get("transitionOut").is_none());
+}

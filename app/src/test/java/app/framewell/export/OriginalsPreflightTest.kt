@@ -5,6 +5,7 @@ import app.framewell.model.Media
 import app.framewell.model.Project
 import app.framewell.model.Track
 import app.framewell.model.timelineProject
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -13,7 +14,7 @@ class OriginalsPreflightTest {
     private val preflight = OriginalsPreflight { uri -> uri in readable }
 
     @Test
-    fun offlineSourceIsListedSoExportIsRefusedWithItsName() {
+    fun offlineSourceIsListedSoExportIsRefusedWithItsName() = runBlocking {
         val project = projectWith(
             Media(id = "a", name = "a.mov", uri = "content://reel/a.mov"),
             Media(id = "b", name = "b.mov", uri = "content://reel/b.mov", offline = true),
@@ -22,7 +23,7 @@ class OriginalsPreflightTest {
     }
 
     @Test
-    fun unreadableSourceIsListedEvenWhenNotFlaggedOffline() {
+    fun unreadableSourceIsListedEvenWhenNotFlaggedOffline() = runBlocking {
         val project = projectWith(Media(id = "c", name = "c.mov", uri = "content://reel/c.mov"))
         assertEquals(listOf(PendingSource("c.mov", "content://reel/c.mov")), preflight.missing(project))
     }

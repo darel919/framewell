@@ -161,7 +161,7 @@ private fun CandidateRow(candidate: AudioCandidate, selected: Boolean, onSelect:
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RadioButton(selected = selected, onClick = null)
-        Text("${candidate.clip.name.ifBlank { candidate.media.name }} · ${candidate.track.name}")
+        Text(stringResource(R.string.audiotools_sync_candidate, candidate.clip.name.ifBlank { candidate.media.name }, candidate.track.name))
     }
 }
 

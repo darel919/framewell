@@ -76,6 +76,54 @@ fn ducking_drops_music_by_the_set_amount_and_recovers_after_release() {
 }
 
 #[test]
+fn silence_gap_shorter_than_release_keeps_the_music_ducked() {
+    let mut signal = narration(0.3);
+    let gap = 2 * RATE as usize..2 * RATE as usize + RATE as usize / 10;
+    let last_gap_window = gap.end / WINDOW_FRAMES - 1;
+    signal[gap].fill(0.0);
+    let gains = ducking_gain(
+        &envelope_db(&signal, RATE, WINDOW_MS),
+        WINDOW_MS,
+        &Ducking::default(),
+    );
+    let gap_end = gains[last_gap_window];
+    assert!(
+        gap_end < 0.5,
+        "music came back to {gap_end} inside a 100 ms gap"
+    );
+}
+
+#[test]
+fn silent_or_missing_source_leaves_the_music_untouched() {
+    let silent = envelope_db(&vec![0.0; total_frames()], RATE, WINDOW_MS);
+    let gains = ducking_gain(&silent, WINDOW_MS, &Ducking::default());
+    assert!(gains.iter().all(|gain| (gain - 1.0).abs() < 1e-6));
+    assert!(ducking_gain(&[], WINDOW_MS, &Ducking::default()).is_empty());
+}
+
+#[test]
+fn attack_and_release_longer_than_the_clip_stay_inside_the_duck_range() {
+    let ducking = Ducking {
+        attack_ms: 10_000.0,
+        release_ms: 10_000.0,
+        ..Ducking::default()
+    };
+    let target = 10f32.powf(ducking.amount_db / 20.0);
+    let mut burst = sine(800.0, 0.3, 50 * RATE as usize / 1_000);
+    burst.resize(2 * burst.len(), 0.0);
+    let gains = ducking_gain(&envelope_db(&burst, RATE, WINDOW_MS), WINDOW_MS, &ducking);
+    assert!(
+        gains.iter().all(|gain| (target..=1.0).contains(gain)),
+        "gains {gains:?}"
+    );
+    let deepest = gains.iter().copied().fold(1.0, f32::min);
+    assert!(
+        deepest > 0.9,
+        "a clip shorter than the attack reached {deepest}"
+    );
+}
+
+#[test]
 fn quiet_narration_below_threshold_leaves_music_untouched() {
     let gains = ducking_gain(
         &envelope_db(&narration(0.01), RATE, WINDOW_MS),

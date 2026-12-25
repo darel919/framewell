@@ -1,7 +1,7 @@
 package app.framewell
 
 import android.app.Application
-import app.framewell.device.DeviceBenchmark
+import app.framewell.device.LaunchBenchmark
 import app.framewell.diagnostics.Diagnostics
 import app.framewell.diagnostics.ExportPhase
 import app.framewell.export.ExportService
@@ -23,7 +23,7 @@ class FramewellApp : Application() {
     override fun onCreate() {
         super.onCreate()
         diagnostics.start(ExportService.state.map { it.phase() })
-        CoroutineScope(SupervisorJob() + Dispatchers.Default).launch { DeviceBenchmark(this@FramewellApp).run() }
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { LaunchBenchmark(this@FramewellApp).runIfAllowed() }
     }
 }
 

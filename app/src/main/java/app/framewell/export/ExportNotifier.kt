@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.graphics.drawable.Icon
+import app.framewell.R
 import kotlin.math.roundToInt
 
 internal const val NOTIFICATION_ID = 4101
@@ -33,9 +34,15 @@ internal class ExportNotifier(private val context: Context) {
         val notification = when (state) {
             is ExportState.Running -> runningNotification(state) ?: return
             is ExportState.Paused -> pausedNotification(state)
+            is ExportState.Blocked -> blockedNotification()
             else -> return
         }
         manager.notify(NOTIFICATION_ID, notification)
+    }
+
+    private fun blockedNotification(): Notification {
+        lastPercent = NO_PERCENT
+        return build(text = context.getString(R.string.export_waiting_for_media), percent = null)
     }
 
     private fun runningNotification(state: ExportState.Running): Notification? {

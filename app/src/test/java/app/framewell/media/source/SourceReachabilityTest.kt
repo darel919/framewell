@@ -26,4 +26,10 @@ class SourceReachabilityTest {
     fun readThatCompletesInTimeKeepsTheSourceOnline() = runBlocking {
         assertTrue(SourceReachability.isReadable("responsive-source") { true })
     }
+
+    @Test
+    fun readThatThrowsDoesNotLeaveTheSourceStuckOffline() = runBlocking {
+        assertFalse(SourceReachability.isReadable("throwing-source") { error("The card detached.") })
+        assertTrue(SourceReachability.isReadable("throwing-source") { true })
+    }
 }

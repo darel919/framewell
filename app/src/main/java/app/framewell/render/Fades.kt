@@ -13,7 +13,7 @@ internal fun fadeGain(timeUs: Long, durationUs: Long, fadeInUs: Long, fadeOutUs:
 internal fun Clip.fadeGainAt(clipTimeUs: Long): Float =
     fadeEdges().fold(1f) { gain, edge -> gain * edgeGain(clipTimeUs, durationUs, edge) }
 
-private fun Clip.fadeEdges(): List<UnifiedTransition> = copy(transitionIn = null).unifiedTransitions()
+private fun Clip.fadeEdges(): List<UnifiedTransition> = copy(transitionIn = null, transitionOut = null).unifiedTransitions()
 
 private fun edgeGain(timeUs: Long, clipDurationUs: Long, edge: UnifiedTransition): Float =
     if (edge.outgoing) {

@@ -26,6 +26,6 @@ class PressureSignalsTest {
 
     @Test
     fun npuUseIsUnavailableRatherThanInvented() {
-        assertTrue(NpuUseReader.read() is Reading.Unavailable)
+        assertTrue(NpuUseReader.read(selection = null, timing = null, nowMs = 0L) is Reading.Unavailable)
     }
 }

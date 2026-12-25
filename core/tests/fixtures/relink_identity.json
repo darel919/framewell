@@ -1,0 +1,40 @@
+{
+  "cases": [
+    {
+      "name": "same name, size, modified time and edge hash relinks",
+      "media": { "name": "clip.mov", "sizeBytes": 1000, "modifiedMs": 42, "edgeHash": "abc" },
+      "candidate": { "name": "clip.mov", "sizeBytes": 1000, "modifiedMs": 42, "edgeHash": "abc" },
+      "relinks": true
+    },
+    {
+      "name": "different edge hash stays offline",
+      "media": { "name": "clip.mov", "sizeBytes": 1000, "modifiedMs": 42, "edgeHash": "abc" },
+      "candidate": { "name": "clip.mov", "sizeBytes": 1000, "modifiedMs": 42, "edgeHash": "xyz" },
+      "relinks": false
+    },
+    {
+      "name": "different name stays offline",
+      "media": { "name": "clip.mov", "sizeBytes": 1000, "modifiedMs": 42, "edgeHash": "abc" },
+      "candidate": { "name": "other.mov", "sizeBytes": 1000, "modifiedMs": 42, "edgeHash": "abc" },
+      "relinks": false
+    },
+    {
+      "name": "different size stays offline",
+      "media": { "name": "clip.mov", "sizeBytes": 1000, "modifiedMs": 42, "edgeHash": "abc" },
+      "candidate": { "name": "clip.mov", "sizeBytes": 1001, "modifiedMs": 42, "edgeHash": "abc" },
+      "relinks": false
+    },
+    {
+      "name": "different modified time stays offline",
+      "media": { "name": "clip.mov", "sizeBytes": 1000, "modifiedMs": 42, "edgeHash": "abc" },
+      "candidate": { "name": "clip.mov", "sizeBytes": 1000, "modifiedMs": 43, "edgeHash": "abc" },
+      "relinks": false
+    },
+    {
+      "name": "media without a stored edge hash never relinks",
+      "media": { "name": "clip.mov", "sizeBytes": 1000, "modifiedMs": 42, "edgeHash": "" },
+      "candidate": { "name": "clip.mov", "sizeBytes": 1000, "modifiedMs": 42, "edgeHash": "abc" },
+      "relinks": false
+    }
+  ]
+}

@@ -149,17 +149,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         profile: DeviceProfile?,
     ): Composition = Composition(
         project = project,
-        options = RenderOptions(
-            useProxies = isPlaying,
-            heightLimit = previewHeightLimit(
-                scale = settings.scale,
-                projectHeight = project.height,
-                pressureScale = pressureScale,
-                deviceCap = if (isPlaying) profile?.maxPreviewHeight else project.height,
-            ),
-            disableEffects = settings.effectsDisabled,
-            awaitDucking = false,
-        ),
+        options = previewRenderOptions(settings, isPlaying, project.height, pressureScale, profile),
     )
 
     private fun apply(composition: Composition) {

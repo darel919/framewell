@@ -18,7 +18,8 @@ pub fn fit_fades(clip: &mut Clip) {
     let longest = clip.duration_us.max(0);
     clip.fade_in_us = clip.fade_in_us.clamp(0, longest);
     clip.fade_out_us = clip.fade_out_us.clamp(0, longest);
-    if let Some(transition) = clip.transition_in.as_mut() {
+    let transitions = [&mut clip.transition_in, &mut clip.transition_out];
+    for transition in transitions.into_iter().flatten() {
         transition.duration_us = transition.duration_us.clamp(0, longest);
     }
 }

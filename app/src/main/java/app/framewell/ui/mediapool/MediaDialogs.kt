@@ -23,6 +23,7 @@ class MediaDialogs {
     var removing by mutableStateOf<Media?>(null)
     var newBinSmart by mutableStateOf<Boolean?>(null)
     var renamingBin by mutableStateOf<Bin?>(null)
+    var movingBin by mutableStateOf<Bin?>(null)
 }
 
 @Composable

@@ -24,5 +24,6 @@
     <string name="audiotools_sync_no_overlap">Kedua klip tidak cukup tumpang tindih untuk dibandingkan.</string>
     <string name="audiotools_sync_no_match">Tidak ditemukan kecocokan yang andal. Pindahkan klip secara manual.</string>
     <string name="audiotools_sync_ambiguous">Suaranya berulang, sehingga lebih dari satu posisi cocok. Pindahkan klip secara manual.</string>
+    <string name="audiotools_sync_candidate">%1$s · %2$s</string>
     <string name="audiotools_move_action">Pindahkan klip</string>
 </resources>

@@ -6,6 +6,7 @@ import android.util.Log
 import androidx.media3.transformer.ExportException
 import app.framewell.R
 import app.framewell.device.Pressure
+import app.framewell.media.SourceMonitor
 import app.framewell.model.Project
 import app.framewell.render.visual.GradeAssets
 import java.io.File
@@ -31,6 +32,8 @@ internal class ExportPipeline(
     private val report: (ExportState) -> Unit,
 ) {
     private val resolver = context.contentResolver
+    private val monitor = SourceMonitor(context)
+    private val sourceGate = MissingSourceGate { uris -> monitor.watchUris(uris) }
     private var loaded: Project? = null
 
     suspend fun run(): ExportState = try {
@@ -45,7 +48,7 @@ internal class ExportPipeline(
         val snapshot = verifiedSnapshot()
         val project = loadProject(snapshot).also { loaded = it }
         val missing = missingOriginals(project)
-        if (missing.isNotEmpty()) return waitFor(missing)
+        if (missing.isNotEmpty()) waitFor(missing, project.durationUs)
         val preset = resolvePreset(project) ?: return ExportState.Failed(unavailableMessage())
         if (project.durationUs <= 0L) return ExportState.Failed(context.getString(R.string.delivery_timeline_empty))
         val range = rangeOf(project)
@@ -71,6 +74,7 @@ internal class ExportPipeline(
 
     private suspend fun resolvePreset(project: Project): ExportPreset? = withContext(Dispatchers.IO) {
         val preset = ExportPresets.resolve(job.presetId)?.withVideoBitrate(job.videoBitrate) ?: return@withContext null
+        if (job.audioOnly) return@withContext preset
         val output = preset.outputFor(project) ?: return@withContext null
         preset.takeIf { EncoderCatalog.supports(it, output) }
     }
@@ -84,24 +88,8 @@ internal class ExportPipeline(
 
     private suspend fun render(plan: Plan): ExportState {
         sweepAbandonedGalleryRows()
-        val progress = ExportProgress(plan.units, plan.project.durationUs)
         val checkpoints = withContext(Dispatchers.IO) { prepareWorkspace(plan) }
-        val gate = PressureGate(
-            pressure = pressure,
-            onPause = {
-                progress.pauseClock()
-                wakeLock.release()
-            },
-            onResume = {
-                progress.resumeClock()
-                wakeLock.hold()
-            },
-        )
-        val stage = RenderStage(
-            context, plan.project, plan.preset, plan.workspace, checkpoints, gate, progress, report, plan.range,
-        )
-        stage.renderVideo(plan.spans)
-        if (plan.audioNeeded) stage.renderAudio()
+        val progress = renderSources(plan, checkpoints)
         val finished = assemble(plan)
         if (!job.audioOnly) verifyVideo(plan, finished)
         progress.completeUnit()
@@ -166,9 +154,60 @@ internal class ExportPipeline(
         PendingExportStore(context).save(job.copy(copyStarted = copyStarted, mediaUri = mediaUri, waiting = emptyList()))
     }
 
-    private suspend fun waitFor(missing: List<PendingSource>): ExportState {
+    private suspend fun renderSources(plan: Plan, checkpoints: CheckpointStore): ExportProgress {
+        while (true) {
+            val progress = ExportProgress(plan.units, plan.project.durationUs)
+            val lost = attemptRender(plan, checkpoints, progress) ?: return progress
+            waitFor(lost, plan.project.durationUs)
+        }
+    }
+
+    private suspend fun attemptRender(plan: Plan, checkpoints: CheckpointStore, progress: ExportProgress): List<PendingSource>? =
+        try {
+            sourceGate.runUnlessLost(plan.sources) { renderParts(plan, checkpoints, progress) }
+        } catch (readFailure: ExportException) {
+            if (readFailure.errorCode !in SOURCE_READ_CODES) throw readFailure
+            offlineSourcesOf(plan).ifEmpty { throw readFailure }
+        }
+
+    private suspend fun offlineSourcesOf(plan: Plan): List<PendingSource> {
+        val offline = monitor.offlineUris(plan.sources.map(PendingSource::uri))
+        return plan.sources.filter { source -> source.uri in offline }
+    }
+
+    private suspend fun renderParts(plan: Plan, checkpoints: CheckpointStore, progress: ExportProgress) {
+        val stage = RenderStage(
+            context, plan.project, plan.preset, plan.workspace, checkpoints, pressureGate(progress), progress, report, plan.range,
+        )
+        stage.renderVideo(plan.spans)
+        if (plan.audioNeeded) stage.renderAudio()
+    }
+
+    private fun pressureGate(progress: ExportProgress): PressureGate = PressureGate(
+        pressure = pressure,
+        onPause = {
+            progress.pauseClock()
+            wakeLock.release()
+        },
+        onResume = {
+            progress.resumeClock()
+            wakeLock.hold()
+        },
+    )
+
+    private suspend fun waitFor(missing: List<PendingSource>, durationUs: Long) {
         withContext(Dispatchers.IO) { PendingExportStore(context).save(job.copy(waiting = missing)) }
-        return ExportState.Blocked(missing.map { source -> source.name })
+        report(ExportState.Blocked(missing.map { source -> source.name }))
+        sourceGate.awaitReturn(missing)
+        report(
+            ExportState.Running(
+                progress = 0f,
+                etaSeconds = null,
+                note = context.getString(R.string.export_resuming),
+                playheadUs = 0L,
+                durationUs = durationUs,
+            ),
+        )
     }
 
     private suspend fun failureState(failure: Exception): ExportState {
@@ -206,6 +245,7 @@ internal class ExportPipeline(
         val audioNeeded: Boolean,
         val raster: OutputSize?,
     ) {
+        val sources: List<PendingSource> = sourcesNeededBy(project)
         val frames: Long get() = spans.sumOf { expectedFrames(it.endUs - it.startUs, preset.frameRate) }
         val units: Int get() = spans.size + (if (audioNeeded) 1 else 0) + 1
 
@@ -217,6 +257,7 @@ internal class ExportPipeline(
             frames = frames,
             hasAudio = audioNeeded,
             raster = raster,
+            hdr = preset.hdr,
         )
     }
 }

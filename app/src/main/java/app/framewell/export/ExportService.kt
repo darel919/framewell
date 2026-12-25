@@ -91,7 +91,7 @@ class ExportService : Service() {
         publish(outcome)
     }
 
-    private fun ExportState.keepsJob(): Boolean = this is ExportState.Paused || this is ExportState.Blocked
+    private fun ExportState.keepsJob(): Boolean = this is ExportState.Paused
 
     private fun publish(state: ExportState) {
         ExportStatus.publish(state)
@@ -198,13 +198,6 @@ class ExportService : Service() {
         fun resumePending(context: Context) {
             if (ExportStatus.busy || PendingExportStore(context).load() == null) return
             startInForeground(context)
-        }
-
-        suspend fun retryBlocked(context: Context) {
-            if (ExportStatus.busy || ExportStatus.state.value !is ExportState.Blocked) return
-            val job = withContext(Dispatchers.IO) { PendingExportStore(context).load() } ?: return
-            val still = withContext(Dispatchers.IO) { OriginalsPreflight.forResolver(context.contentResolver).stillMissing(job.waiting) }
-            if (still.isEmpty()) startInForeground(context) else ExportStatus.publish(ExportState.Blocked(still.map { it.name }))
         }
 
         internal fun cancelIntent(context: Context): Intent =

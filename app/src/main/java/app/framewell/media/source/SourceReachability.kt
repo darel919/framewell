@@ -25,7 +25,7 @@ internal object SourceReachability {
         val created = CompletableDeferred<Boolean>()
         inFlight.putIfAbsent(key, created)?.let { return it }
         probes.execute {
-            val online = read()
+            val online = runCatching(read).getOrDefault(false)
             inFlight.remove(key)
             created.complete(online)
         }
@@ -33,6 +33,6 @@ internal object SourceReachability {
     }
 
     private fun canRead(context: Context, uri: Uri): Boolean = runCatching {
-        context.contentResolver.openInputStream(uri)?.use { it.read() >= 0 } ?: false
+        context.contentResolver.openInputStream(uri)?.use { stream -> stream.read() } != null
     }.getOrDefault(false)
 }

@@ -1,0 +1,4 @@
+{
+  "BlendMode": ["normal", "add", "multiply", "screen", "overlay"],
+  "TransitionKind": ["fadeFromBlack", "crossDissolve", "wipe"]
+}
