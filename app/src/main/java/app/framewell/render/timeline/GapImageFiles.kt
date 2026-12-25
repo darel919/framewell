@@ -10,7 +10,6 @@ import app.framewell.model.Generator
 import app.framewell.render.generator.GeneratorNative
 import java.io.File
 import java.io.FileOutputStream
-import kotlinx.serialization.json.content
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
