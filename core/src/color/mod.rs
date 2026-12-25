@@ -2,6 +2,7 @@ pub mod autocorrect;
 pub mod gamut;
 pub mod log2;
 pub mod rec709;
+pub mod source;
 
 use crate::model::AutoCorrection;
 use serde::Deserialize;

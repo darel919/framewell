@@ -4,7 +4,7 @@ import kotlinx.serialization.EncodeDefault
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 
-const val FORMAT_VERSION = 4
+const val FORMAT_VERSION = 5
 const val FIRST_SEQUENCE_ID = "sequence-main"
 
 @Serializable
@@ -27,6 +27,18 @@ enum class TransitionKind { fadeFromBlack, crossDissolve, wipe }
 
 @Serializable
 enum class ConformMode { realTime, interpretAtSequenceRate }
+
+@Serializable
+enum class SourceProfile { auto, rec709, appleLog2, hlg, pq, unknown }
+
+@Serializable
+enum class ColourStandard { BT709, BT2020, OTHER }
+
+@Serializable
+enum class ColourTransfer { SDR, HLG, PQ, OTHER }
+
+@Serializable
+data class MediaColour(val standard: ColourStandard, val transfer: ColourTransfer)
 
 @Serializable
 data class Project(
@@ -93,6 +105,7 @@ data class Media(
     val offline: Boolean = false,
     val binId: String? = null,
     val keywords: List<String> = emptyList(),
+    val colour: MediaColour? = null,
 )
 
 @Serializable
@@ -149,6 +162,7 @@ data class Clip(
     val color: ColorGrade = ColorGrade(),
     val lutPath: String? = null,
     val lutIntensity: Float = 1f,
+    val sourceProfile: SourceProfile = SourceProfile.auto,
     val filmGrain: FilmGrain? = null,
     val chromaKey: ChromaKey? = null,
     val mask: GradeMask? = null,

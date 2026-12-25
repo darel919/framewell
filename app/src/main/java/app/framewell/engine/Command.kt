@@ -5,6 +5,7 @@ import app.framewell.model.Clip
 import app.framewell.model.ConformMode
 import app.framewell.model.Marker
 import app.framewell.model.Media
+import app.framewell.model.SourceProfile
 import app.framewell.model.Track
 import app.framewell.model.TrackKind
 import kotlinx.serialization.ExperimentalSerializationApi
@@ -68,6 +69,7 @@ sealed interface Command {
     @Serializable @SerialName("slip") data class Slip(val clipId: String, val deltaUs: Long) : Command
     @Serializable @SerialName("setSpeed") data class SetSpeed(val clipId: String, val speed: Float) : Command
     @Serializable @SerialName("setClipConform") data class SetClipConform(val clipId: String, val mode: ConformMode) : Command
+    @Serializable @SerialName("setSourceProfile") data class SetSourceProfile(val clipId: String, val profile: SourceProfile) : Command
     @Serializable @SerialName("addMarker") data class AddMarker(val marker: Marker) : Command
     @Serializable @SerialName("addMarkers") data class AddMarkers(val markers: List<Marker>) : Command
     @Serializable @SerialName("updateMarker") data class UpdateMarker(val marker: Marker) : Command

@@ -1,8 +1,10 @@
 mod apply;
 mod cube;
+mod domain;
 mod error;
 
-pub use cube::parse_cube;
+pub use cube::{parse_cube, parse_cube_with_domain};
+pub use domain::LutDomain;
 pub use error::LutError;
 
 const MIN_SIZE: usize = 2;
@@ -13,4 +15,5 @@ const MAX_CUBE_BYTES: usize = 16 * 1024 * 1024;
 pub struct Lut3d {
     pub size: usize,
     pub rgb: Vec<f32>,
+    pub domain: LutDomain,
 }

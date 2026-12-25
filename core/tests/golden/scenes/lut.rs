@@ -4,7 +4,7 @@ use crate::golden::oracle::{mix, opaque};
 use crate::golden::pattern::{self, SIZE};
 use framewell_core::compositor::Layer;
 use framewell_core::model::Clip;
-use framewell_core::render::Lut3d;
+use framewell_core::render::{Lut3d, LutDomain};
 
 const INPUT: [f32; 3] = [0.25, 0.5, 0.75];
 
@@ -46,5 +46,9 @@ fn red_inverted_blue_halved() -> Lut3d {
             }
         }
     }
-    Lut3d { size: 2, rgb }
+    Lut3d {
+        size: 2,
+        rgb,
+        domain: LutDomain::UNIT,
+    }
 }

@@ -67,3 +67,16 @@ jobs:
           name: apks
           path: app/build/outputs/apk/*/*.apk
           if-no-files-found: error
+
+  boundary:
+    name: Engine boundary
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Self-test the boundary check
+        run: bash scripts/check-boundary.sh --self-test
+      - name: Check the engine boundary
+        run: bash scripts/check-boundary.sh

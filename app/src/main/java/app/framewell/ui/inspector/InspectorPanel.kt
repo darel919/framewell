@@ -75,6 +75,7 @@ private fun ClipInspector(clip: Clip, hasEmbeddedSound: Boolean, editor: EditorV
 
 @Composable
 private fun MediaClipSections(clip: Clip, hasEmbeddedSound: Boolean, editor: EditorViewModel, edit: ClipEdit) {
+    SourceProfileSection(clip, editor)
     SpeedSection(clip, editor, edit)
     AudioSection(clip, hasEmbeddedSound, edit)
     ChromaKeySection(clip, edit)

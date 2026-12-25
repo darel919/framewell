@@ -8,6 +8,7 @@ pub enum LutError {
     SizeOutOfRange { size: usize },
     UnsupportedKeyword { line: usize },
     UnsupportedDomain { line: usize },
+    DegenerateDomain,
     Malformed { line: usize },
     EntryCount { expected: usize, found: usize },
 }
@@ -30,6 +31,12 @@ impl fmt::Display for LutError {
                 f,
                 "line {line}: DOMAIN_MIN must be 0 0 0 and DOMAIN_MAX 1 1 1"
             ),
+            Self::DegenerateDomain => {
+                write!(
+                    f,
+                    "DOMAIN_MAX must be greater than DOMAIN_MIN on every channel"
+                )
+            }
             Self::Malformed { line } => write!(f, "line {line}: malformed or non-finite value"),
             Self::EntryCount { expected, found } => {
                 write!(f, "expected {expected} LUT entries, found {found}")

@@ -29,6 +29,8 @@ pub struct Media {
     pub offline: bool,
     pub bin_id: Option<String>,
     pub keywords: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub colour: Option<ColourTags>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]

@@ -19,5 +19,5 @@ pub mod transform;
 
 pub use curve::curve_lut;
 pub use keyframe::keyframe_value;
-pub use lut::{Lut3d, LutError, parse_cube};
+pub use lut::{Lut3d, LutDomain, LutError, parse_cube, parse_cube_with_domain};
 pub use split::split_keys;

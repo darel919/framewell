@@ -2,7 +2,7 @@ use super::EditError;
 use super::command::{ClipMove, Command, ProjectEdit, TimelineEdit};
 use super::library::{add_bin, add_media, remove_bin, remove_media, update_bin, update_media};
 use super::sequence::{self, SequenceFormat};
-use super::{clip, conform, insert, marker, overwrite, rate, slide, track, trim};
+use super::{clip, conform, insert, marker, overwrite, rate, slide, source_profile, track, trim};
 use crate::model::{Project, Sequence};
 
 pub fn apply(project: &mut Project, command: Command) -> Result<(), EditError> {
@@ -128,6 +128,9 @@ fn timeline_edit(
         }
         TimelineEdit::SetClipConform { clip_id, mode } => {
             conform::set_clip_conform(project, sequence, &clip_id, mode)
+        }
+        TimelineEdit::SetSourceProfile { clip_id, profile } => {
+            source_profile::set(project, sequence, &clip_id, profile)
         }
         TimelineEdit::AddMarker { marker: added } => marker::add(project, sequence, added),
         TimelineEdit::AddMarkers { markers } => markers

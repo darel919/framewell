@@ -14,6 +14,7 @@ mod rate;
 mod rules;
 mod sequence;
 mod slide;
+mod source_profile;
 mod track;
 pub mod transition;
 mod trim;

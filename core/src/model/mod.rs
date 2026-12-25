@@ -1,25 +1,29 @@
 mod audio;
 mod clip;
+mod colour;
 mod integrity;
 mod legacy_fades;
 mod mask;
 mod media;
 mod rate;
 mod sequence;
+mod source_profile;
 mod track;
 
 pub use audio::*;
 pub use clip::*;
+pub use colour::*;
 pub use integrity::validate;
 pub use mask::*;
 pub use media::*;
 pub use rate::*;
 pub use sequence::*;
+pub use source_profile::*;
 pub use track::*;
 
 use serde::{Deserialize, Serialize};
 
-pub const FORMAT_VERSION: u32 = 4;
+pub const FORMAT_VERSION: u32 = 5;
 pub const FIRST_SEQUENCE_ID: &str = "sequence-main";
 
 pub type Us = i64;

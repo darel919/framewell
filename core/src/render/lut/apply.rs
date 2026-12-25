@@ -2,6 +2,7 @@ use super::Lut3d;
 
 impl Lut3d {
     pub fn apply(&self, rgb: [f32; 3]) -> [f32; 3] {
+        let rgb = self.domain.normalise(rgb);
         let top = self.size - 1;
         let position = rgb.map(|channel| channel.clamp(0.0, 1.0) * top as f32);
         let low = position.map(|value| (value.floor() as usize).min(top));

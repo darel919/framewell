@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="source_profile_title">Profil sumber</string>
+    <string name="source_profile_auto">Otomatis</string>
+    <string name="source_profile_rec709">Rec.709</string>
+    <string name="source_profile_apple_log2">Apple Log 2</string>
+    <string name="source_profile_hlg">HLG</string>
+    <string name="source_profile_pq">PQ</string>
+    <string name="source_profile_unknown">Tidak diketahui</string>
+    <string name="source_profile_note">Otomatis membaca tag warna media. Otomatis tidak pernah menganggap Apple Log 2, jadi pilih Apple Log 2 sendiri.</string>
+</resources>

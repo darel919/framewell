@@ -5,7 +5,7 @@ use crate::model::{FIRST_SEQUENCE_ID, FORMAT_VERSION};
 type Step = fn(Value) -> Value;
 
 const STEPS: [Step; FORMAT_VERSION as usize - 1] =
-    [keep_shape, sequences_from_timeline, keep_shape];
+    [keep_shape, sequences_from_timeline, keep_shape, keep_shape];
 
 const TIMELINE_FIELDS: [&str; 6] = ["fpsNum", "fpsDen", "width", "height", "tracks", "markers"];
 
