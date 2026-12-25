@@ -19,4 +19,11 @@ object NativeCore {
     external fun detectBeats(monoSamples: FloatArray, sampleRate: Int): LongArray
     external fun integratedLufs(stereoSamples: FloatArray, sampleRate: Int): Float
     external fun waveformPeaks(monoSamples: FloatArray, framesPerPeak: Int): FloatArray
+    // Preview clip decode (Rust MediaExtractor and MediaCodec). The caller keeps the file
+    // descriptor open for the life of the clip.
+    external fun openClipFd(fd: Int, offset: Long, length: Long): Long
+    external fun closeClip(decoder: Long)
+    external fun attachSurface(surface: android.view.Surface): Long
+    external fun detachSurface(window: Long)
+    external fun presentClipFrame(decoder: Long, window: Long, positionUs: Long): String
 }

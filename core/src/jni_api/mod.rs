@@ -4,6 +4,8 @@ mod boundary;
 mod color;
 mod device;
 mod export;
+#[cfg(target_os = "android")]
+mod preview;
 mod recovery;
 mod reference;
 mod registry;

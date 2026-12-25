@@ -1,3 +1,4 @@
+pub mod decode;
 pub mod proxy;
 pub mod source;
 
