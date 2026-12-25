@@ -40,7 +40,7 @@ fun sourceEditCommands(context: Context, project: Project, selectedTrackId: Stri
     return created.map { addTrackCommand(context, it) } + reply.getValue("commands").commandList()
 }
 
-private fun addTrackCommand(context: Context, track: NewTrack): Command.AddTrack {
+internal fun addTrackCommand(context: Context, track: NewTrack): Command.AddTrack {
     val label = if (track.kind == TrackKind.video) R.string.timeline_track_video else R.string.timeline_track_audio
     return Command.AddTrack(track.kind, context.getString(label, track.number), track.id)
 }

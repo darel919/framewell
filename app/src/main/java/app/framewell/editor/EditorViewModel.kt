@@ -1,8 +1,5 @@
 package app.framewell.editor
 
-import kotlinx.coroutines.flow.mapNotNull
-import kotlinx.coroutines.flow.first
-import app.framewell.model.Track
 import app.framewell.R
 import android.app.Application
 import android.net.Uri
@@ -30,7 +27,6 @@ import app.framewell.media.Relinker
 import app.framewell.model.Clip
 import app.framewell.model.Media
 import app.framewell.model.MediaKind
-import app.framewell.model.TrackKind
 import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
@@ -52,7 +48,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     private val importer = MediaImporter(application)
     private val relinker = Relinker(application)
     private val overlay = SourceOverlay(application)
-    private var session: ProjectSession? = null
+    internal var session: ProjectSession? = null
     private var sessionJobs: List<Job> = emptyList()
     private val openLock = Mutex()
     private val mutableState = MutableStateFlow(EditorState())
@@ -180,60 +176,6 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
 
     fun addMedia(media: Media) = guarded(R.string.editor_add_media_failed) { register(media) }
 
-    fun insertOverlay(clip: Clip) = guarded(R.string.editor_add_clip_failed) {
-        val sequenceId = state.value.view.sequenceId
-        val track = overlayTrack(state.value.view, clip, state.value.selectedTrackId)
-            ?: addTrack(sequenceId, TrackKind.video, R.string.timeline_track_video)
-        val identified = clip.copy(id = UUID.randomUUID().toString())
-        session?.apply(sequenceId, Command.AddClip(track.id, identified))
-        selectClip(identified.id)
-        selectTrack(track.id)
-    }
-
-    private suspend fun addTrack(sequenceId: String, kind: TrackKind, nameRes: Int): Track {
-        val command = newTrackCommand(kind, nameRes)
-        session?.apply(sequenceId, command)
-        return state.mapNotNull { next -> next.view.sequences.firstOrNull { it.id == sequenceId }?.tracks?.firstOrNull { it.id == command.id } }.first()
-    }
-
-    private fun newTrackCommand(kind: TrackKind, nameRes: Int): Command.AddTrack {
-        val number = nextTrackNumber(state.value.view, kind)
-        val name = getApplication<Application>().getString(nameRes, number)
-        return Command.AddTrack(kind, name, UUID.randomUUID().toString())
-    }
-
-    fun insertIntoTimeline(mediaId: String, sourceInUs: Long = 0, durationUs: Long? = null) = guarded(R.string.editor_add_clip_failed) {
-        val project = state.value.view
-        val sequenceId = project.sequenceId
-        val media = project.mediaById(mediaId) ?: return@guarded
-        val kind = if (media.kind == MediaKind.audio) TrackKind.audio else TrackKind.video
-        val selected = project.tracks.firstOrNull { it.id == state.value.selectedTrackId && it.kind == kind && !it.locked }
-        val track = selected ?: project.tracks.firstOrNull { it.kind == kind && !it.locked }
-        if (track == null) {
-            post(UserMessage.Blocker(localized(R.string.editor_no_free_track_title), localized(kind.freeTrackHint())))
-            return@guarded
-        }
-        val length = durationUs ?: media.durationUs.takeIf { it > 0 }?.minus(sourceInUs) ?: STILL_DURATION_US
-        val start = track.clips.maxOfOrNull { it.endUs } ?: 0L
-        val clip = Clip(mediaId = media.id, name = media.name, startUs = start, durationUs = length, sourceInUs = sourceInUs)
-        if (kind == TrackKind.video && media.hasAudio) addLinked(sequenceId, track, clip) else session?.apply(sequenceId, Command.AddClip(track.id, clip))
-    }
-
-    private suspend fun addLinked(sequenceId: String, videoTrack: Track, clip: Clip) {
-        val free = freeAudioTrack(clip)
-        val newTrack = if (free == null) newTrackCommand(TrackKind.audio, R.string.timeline_track_audio) else null
-        val audioTrackId = free?.id ?: requireNotNull(newTrack).id
-        val linkId = UUID.randomUUID().toString()
-        val picture = clip.copy(linkId = linkId, detachedAudio = true)
-        val sound = clip.copy(linkId = linkId)
-        val clips = listOf(Command.AddClip(videoTrack.id, picture), Command.AddClip(audioTrackId, sound))
-        session?.apply(sequenceId, Command.Batch(listOfNotNull(newTrack) + clips))
-    }
-
-    private fun freeAudioTrack(clip: Clip): Track? = state.value.view.tracks.firstOrNull { track ->
-        track.kind == TrackKind.audio && !track.locked && track.clips.none { it.startUs < clip.endUs && it.endUs > clip.startUs }
-    }
-
     fun relink(mediaId: String, uri: Uri) = guarded(R.string.editor_relink_failed) {
         val media = state.value.view.mediaById(mediaId) ?: return@guarded
         val directory = state.value.directory ?: return@guarded
@@ -335,7 +277,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         diagnostics.projectClosed()
     }
 
-    private fun guarded(@StringRes title: Int, block: suspend () -> Unit): Job = viewModelScope.launch { runReporting(title, block) }
+    internal fun guarded(@StringRes title: Int, block: suspend () -> Unit): Job = viewModelScope.launch { runReporting(title, block) }
 
     private suspend fun runReporting(@StringRes title: Int, block: suspend () -> Unit) {
         try {
@@ -354,17 +296,4 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     private fun localized(@StringRes id: Int, vararg args: Any): String = getApplication<Application>().getString(id, *args)
 
     override fun onCleared() = closeSession()
-}
-
-@StringRes
-private fun TrackKind.freeTrackHint(): Int = when (this) {
-    TrackKind.video -> R.string.editor_no_free_track_video
-    TrackKind.audio -> R.string.editor_no_free_track_audio
-}
-
-@StringRes
-private fun MediaKind.replacementHint(): Int = when (this) {
-    MediaKind.video -> R.string.editor_relink_wrong_type_video
-    MediaKind.audio -> R.string.editor_relink_wrong_type_audio
-    MediaKind.image -> R.string.editor_relink_wrong_type_image
 }

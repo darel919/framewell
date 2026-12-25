@@ -15,6 +15,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.framewell.R
 import app.framewell.editor.EditorViewModel
+import app.framewell.editor.insertIntoTimeline
 import app.framewell.engine.ProjectCommand
 import app.framewell.model.Bin
 import app.framewell.model.Media

@@ -15,7 +15,7 @@ internal fun sourceFingerprint(context: Context, project: Project): String {
         .mapNotNull { clip -> clip.lutPath }
         .distinct()
         .map { path -> identityOf(File(path)) }
-    return sha256Of((media + luts).joinToString("|").toByteArray(Charsets.UTF_8))
+    return sha256Of((media + luts).joinToString("|"))
 }
 
 private fun identityOf(context: Context, uri: Uri): String {

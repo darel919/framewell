@@ -1,10 +1,10 @@
 package app.framewell.export
 
-import android.media.MediaFormat
+import app.framewell.engine.CoreJson
+import app.framewell.engine.askCore
 import app.framewell.model.Project
-import app.framewell.model.Rate
-import kotlin.math.min
-import kotlin.math.roundToInt
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.put
 
 internal sealed interface CustomCheck {
     data object Blank : CustomCheck
@@ -19,7 +19,7 @@ internal sealed interface CustomProblem {
 
     data object NotEven : CustomProblem
 
-    data object OutOfRange : CustomProblem
+    data class OutOfRange(val min: Int, val max: Int) : CustomProblem
 
     data class ExceedsSequence(val limit: Int) : CustomProblem
 
@@ -27,43 +27,54 @@ internal sealed interface CustomProblem {
 }
 
 internal object CustomSize {
-    const val MIN_SHORT_EDGE = 128
-    const val MAX_SHORT_EDGE = 4320
-    private const val FPS = 30
-    private const val PREFIX = "custom"
-    private const val CODEC_TAG = "h264"
-    private const val BITS_PER_SHORT_EDGE_PIXEL = 11_000.0
-    private const val MIN_BITRATE = 1_000_000
-    private const val MAX_BITRATE = 40_000_000
-
-    fun preset(shortEdge: Int): ExportPreset = ExportPreset(
-        id = "$PREFIX-$CODEC_TAG-$shortEdge-$FPS",
-        label = "Custom H.264 $shortEdge px $FPS fps",
-        shortEdge = shortEdge,
-        frameRate = Rate.whole(FPS),
-        videoMime = MediaFormat.MIMETYPE_VIDEO_AVC,
-        videoBitrate = (shortEdge * BITS_PER_SHORT_EDGE_PIXEL).roundToInt().coerceIn(MIN_BITRATE, MAX_BITRATE),
-        videoBitrateRange = MIN_BITRATE..MAX_BITRATE,
-        exact = true,
-    )
-
-    fun shortEdgeOf(presetId: String): Int? {
-        val parts = presetId.split('-')
-        val matches = parts.size == 4 && parts[0] == PREFIX && parts[1] == CODEC_TAG && parts[3] == FPS.toString()
-        return if (matches) parts[2].toIntOrNull() else null
-    }
+    private const val PROBE = "probe"
 
     fun check(text: String, sequence: Project): CustomCheck {
-        if (text.isBlank()) return CustomCheck.Blank
-        val shortEdge = text.trim().toIntOrNull() ?: return CustomCheck.Invalid(CustomProblem.NotANumber)
-        if (shortEdge !in MIN_SHORT_EDGE..MAX_SHORT_EDGE) return CustomCheck.Invalid(CustomProblem.OutOfRange)
-        if (shortEdge % 2 != 0) return CustomCheck.Invalid(CustomProblem.NotEven)
-        val candidate = preset(shortEdge)
-        val output = candidate.outputFor(sequence)
-            ?: return CustomCheck.Invalid(CustomProblem.ExceedsSequence(min(sequence.width, sequence.height)))
-        if (!EncoderCatalog.supports(candidate, output)) {
-            return CustomCheck.Invalid(CustomProblem.EncoderRefuses(output))
+        val reply = request(text, sequence, encoderAccepts = null)
+        if (reply.status != PROBE) return reply.toCheck()
+        val accepted = EncoderCatalog.supports(checkNotNull(reply.preset).toPreset(), checkNotNull(reply.output))
+        return request(text, sequence, encoderAccepts = accepted).toCheck()
+    }
+
+    private fun request(text: String, sequence: Project, encoderAccepts: Boolean?): CustomReply {
+        val data = askCore("export", "customCheck") {
+            put("text", text)
+            put("sourceWidth", sequence.width)
+            put("sourceHeight", sequence.height)
+            put("encoderAccepts", encoderAccepts)
         }
-        return CustomCheck.Valid(candidate, output)
+        return CoreJson.format.decodeFromJsonElement(CustomReply.serializer(), data)
+    }
+}
+
+@Serializable
+internal data class CustomReply(
+    val status: String,
+    val problem: ProblemWire? = null,
+    val preset: PresetWire? = null,
+    val output: OutputSize? = null,
+) {
+    fun toCheck(): CustomCheck = when (status) {
+        "blank" -> CustomCheck.Blank
+        "valid" -> CustomCheck.Valid(checkNotNull(preset).toPreset(), checkNotNull(output))
+        else -> CustomCheck.Invalid(checkNotNull(problem).toProblem())
+    }
+}
+
+@Serializable
+internal data class ProblemWire(
+    val kind: String,
+    val min: Int? = null,
+    val max: Int? = null,
+    val limit: Int? = null,
+    val output: OutputSize? = null,
+) {
+    fun toProblem(): CustomProblem = when (kind) {
+        "notANumber" -> CustomProblem.NotANumber
+        "notEven" -> CustomProblem.NotEven
+        "outOfRange" -> CustomProblem.OutOfRange(checkNotNull(min), checkNotNull(max))
+        "exceedsSequence" -> CustomProblem.ExceedsSequence(checkNotNull(limit))
+        "encoderRefuses" -> CustomProblem.EncoderRefuses(checkNotNull(output))
+        else -> error("Unknown custom size problem: $kind")
     }
 }

@@ -1,7 +1,9 @@
+mod insert;
 mod new_clip;
 mod source;
 
 use crate::model::{ClipKind, Generator, Project, TrackKind, Us};
+use insert::{InsertRequest, plan_insert};
 use new_clip::new_clip;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -12,6 +14,7 @@ pub use source::{SourceRequest, plan_source};
 #[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Request {
     SourcePlacement(Box<SourceRequest>),
+    InsertIntoTimeline(Box<InsertRequest>),
     NewClip {
         kind: ClipKind,
         name: String,
@@ -27,6 +30,7 @@ pub enum Request {
 pub fn run(request: Request) -> Value {
     match request {
         Request::SourcePlacement(request) => json!(plan_source(*request)),
+        Request::InsertIntoTimeline(request) => json!(plan_insert(*request)),
         Request::NewClip {
             kind,
             name,

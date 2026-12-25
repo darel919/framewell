@@ -1,6 +1,7 @@
 package app.framewell.ui.captions
 
 import app.framewell.editor.EditorViewModel
+import app.framewell.editor.insertOverlay
 import app.framewell.engine.ClipMove
 import app.framewell.engine.Command
 import app.framewell.model.Clip

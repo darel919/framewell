@@ -21,7 +21,7 @@ internal fun exportKey(
         put("startUs", startUs)
         put("endUs", endUs)
     }
-    return sha256Of(CoreJson.string(identity).toByteArray(Charsets.UTF_8))
+    return sha256Of(CoreJson.string(identity))
 }
 
 private fun JsonObjectBuilder.putPreset(preset: ExportPreset) {
@@ -32,6 +32,6 @@ private fun JsonObjectBuilder.putPreset(preset: ExportPreset) {
         put("frameRate", CoreJson.format.encodeToJsonElement(Rate.serializer(), preset.frameRate))
         put("hdr", preset.hdr)
         put("shortEdge", preset.shortEdge)
-        put("delivery", preset.delivery?.id)
+        put("delivery", preset.delivery)
     }
 }

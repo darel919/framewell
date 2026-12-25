@@ -5,6 +5,7 @@ import app.framewell.editor.PlaceMode
 import app.framewell.editor.STILL_DURATION_US
 import app.framewell.editor.SourceEdit
 import app.framewell.editor.UserMessage
+import app.framewell.editor.insertIntoTimeline
 import app.framewell.model.Media
 
 internal class SourceMonitorEdits(

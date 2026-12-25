@@ -27,9 +27,9 @@ pub struct SourceRequest {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NewTrack {
-    kind: TrackKind,
-    number: usize,
-    id: String,
+    pub kind: TrackKind,
+    pub number: usize,
+    pub id: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -102,20 +102,31 @@ fn existing_track(tracks: &[Track], selected: Option<&str>, kind: TrackKind) -> 
         .map(|track| track.id.clone())
 }
 
-fn usable(track: &Track, kind: TrackKind) -> bool {
+pub(super) fn usable(track: &Track, kind: TrackKind) -> bool {
     track.kind == kind && !track.locked
 }
 
 fn source_clip(request: &SourceRequest, kind: TrackKind, link_id: Option<String>) -> Clip {
     let detached_audio = link_id.is_some() && kind == TrackKind::Video;
     Clip {
-        media_id: Some(request.media.id.clone()),
-        name: request.media.name.clone(),
-        start_us: request.at_us,
-        duration_us: request.duration_us,
-        source_in_us: request.source_in_us,
         detached_audio,
         link_id,
+        ..media_clip(
+            &request.media,
+            request.at_us,
+            request.duration_us,
+            request.source_in_us,
+        )
+    }
+}
+
+pub(super) fn media_clip(media: &Media, start_us: Us, duration_us: Us, source_in_us: Us) -> Clip {
+    Clip {
+        media_id: Some(media.id.clone()),
+        name: media.name.clone(),
+        start_us,
+        duration_us,
+        source_in_us,
         ..Clip::default()
     }
 }

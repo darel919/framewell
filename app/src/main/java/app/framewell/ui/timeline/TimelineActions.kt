@@ -7,6 +7,7 @@ import app.framewell.R
 import app.framewell.audio.analysis.TimeRange
 import app.framewell.editor.EditorViewModel
 import app.framewell.editor.UserMessage
+import app.framewell.editor.insertOverlay
 import app.framewell.editor.newTimelineClip
 import app.framewell.editor.nextTrackNumber
 import app.framewell.engine.Command
@@ -23,8 +24,6 @@ import app.framewell.ui.viewer.logFailure
 import app.framewell.ui.viewer.sourceTimeAt
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
-
-private const val MIN_BEAT_SPEED = 0.01
 
 class TimelineActions(
     private val context: Context,
@@ -166,7 +165,7 @@ class TimelineActions(
     internal fun pasteAttributes(groups: Set<AttributeGroup>) {
         val source = ts.attributeClipboard ?: return
         ts.attributeChooserOpen = false
-        dispatch(attributePasteCommands(selectedUnlockedClips(), source, groups))
+        dispatch(attributePasteCommands(project, ts.selectedIds, ts.linkedSelection, source, groups))
     }
 
     fun insertTitle() {
@@ -212,13 +211,7 @@ class TimelineActions(
     }
 
     private fun addBeatMarkers(sequenceId: String, clip: Clip, beatsUs: LongArray) {
-        val speed = clip.speed.toDouble().coerceAtLeast(MIN_BEAT_SPEED)
-        val markers = beatsUs.withIndex().mapNotNull { (index, beat) ->
-            val timeUs = clip.startUs + (beat / speed).toLong()
-            val name = context.getString(R.string.timeline_beat_name, index + 1)
-            if (timeUs in clip.startUs until clip.endUs) Marker(timeUs = timeUs, name = name, colorArgb = BEAT_MARKER_COLOR) else null
-        }
-        if (markers.isNotEmpty()) editor.applyTo(sequenceId, Command.AddMarkers(markers))
+        editor.applyAllTo(sequenceId, beatMarkerCommands(context, clip, beatsUs))
     }
 
     private fun selectedUnlockedClips(): List<Clip> = selectedTargets(project, ts.selectedIds, ts.linkedSelection)

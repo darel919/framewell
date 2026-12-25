@@ -8,6 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import app.framewell.R
 import app.framewell.editor.EditorViewModel
+import app.framewell.editor.insertOverlay
 import app.framewell.model.Clip
 import app.framewell.model.ClipKind
 import app.framewell.ui.controls.ValueSlider

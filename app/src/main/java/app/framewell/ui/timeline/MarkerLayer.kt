@@ -43,8 +43,6 @@ internal val MARKER_PALETTE: List<Long> = listOf(
     0xFFF97316L,
 )
 
-internal const val BEAT_MARKER_COLOR = 0xFFA855F7L
-
 internal val MARKER_ROW_HEIGHT: Dp = 24.dp
 private val MARKER_DOT = 10.dp
 private const val VISIBLE_MARGIN_PX = 200f

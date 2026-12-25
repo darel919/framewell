@@ -3,6 +3,7 @@ package app.framewell.export
 import app.framewell.engine.ProjectSession
 import app.framewell.media.writeAtomically
 import app.framewell.model.Project
+import java.io.File
 
 internal const val PROJECT_FILE = "project.json"
 
@@ -14,8 +15,8 @@ internal class ProjectSnapshot(val workspace: ExportWorkspace, val sha256: Strin
     }
 
     companion object {
-        fun write(workspace: ExportWorkspace, bytes: ByteArray) {
-            workspace.snapshotProject.writeAtomically { temp -> temp.writeBytes(bytes) }
+        fun copy(workspace: ExportWorkspace, source: File) {
+            workspace.snapshotProject.writeAtomically { temp -> source.copyTo(temp, overwrite = true) }
         }
     }
 }

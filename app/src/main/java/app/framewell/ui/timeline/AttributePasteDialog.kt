@@ -29,7 +29,7 @@ internal fun AttributePasteHost(ts: TimelineState, actions: TimelineActions) {
     val source = ts.attributeClipboard
     if (!ts.attributeChooserOpen || source == null) return
     AttributePasteDialog(
-        groups = attributeGroupsFor(source),
+        groups = remember(source) { attributeGroupsFor(source) },
         onConfirm = actions::pasteAttributes,
         onDismiss = { ts.attributeChooserOpen = false },
     )
@@ -41,7 +41,7 @@ private fun AttributePasteDialog(
     onConfirm: (Set<AttributeGroup>) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var selected by remember { mutableStateOf(groups.filter { it.checkedByDefault() }.toSet()) }
+    var selected by remember { mutableStateOf(groups.filter { it.checkedByDefault }.toSet()) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.timeline_paste_attributes)) },
@@ -49,7 +49,7 @@ private fun AttributePasteDialog(
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 groups.forEach { group ->
                     AttributeRow(
-                        label = stringResource(group.labelRes()),
+                        label = stringResource(group.labelRes),
                         checked = group in selected,
                         onToggle = { on -> selected = if (on) selected + group else selected - group },
                     )

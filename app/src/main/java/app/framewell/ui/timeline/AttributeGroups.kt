@@ -2,41 +2,24 @@ package app.framewell.ui.timeline
 
 import androidx.annotation.StringRes
 import app.framewell.R
+import app.framewell.editor.idList
+import app.framewell.engine.CoreJson
+import app.framewell.engine.askCore
 import app.framewell.model.Clip
-import app.framewell.model.ClipKind
-import app.framewell.ui.timeline.keyframes.KeyframeGroup
-import app.framewell.ui.timeline.keyframes.keyframeGroups
+import kotlinx.serialization.json.put
 
-internal sealed interface AttributeGroup {
-    data class Keyframes(val group: KeyframeGroup) : AttributeGroup
-    data object Color : AttributeGroup
-    data object Lut : AttributeGroup
-    data object Grain : AttributeGroup
-    data object Speed : AttributeGroup
-    data object Audio : AttributeGroup
+internal enum class AttributeGroup(@StringRes val labelRes: Int, val checkedByDefault: Boolean = true) {
+    Motion(R.string.keyframes_group_motion),
+    Appearance(R.string.keyframes_group_appearance),
+    Crop(R.string.keyframes_group_crop),
+    Color(R.string.timeline_attributes_color),
+    Lut(R.string.timeline_attributes_lut),
+    Grain(R.string.timeline_attributes_grain),
+    Speed(R.string.timeline_attributes_speed, checkedByDefault = false),
+    Audio(R.string.timeline_attributes_audio),
 }
 
-internal fun attributeGroupsFor(source: Clip): List<AttributeGroup> {
-    val plain = listOf(
-        AttributeGroup.Color,
-        AttributeGroup.Lut,
-        AttributeGroup.Grain,
-        AttributeGroup.Speed,
-        AttributeGroup.Audio,
-    )
-    val speedApplies = source.kind == ClipKind.media
-    return keyframeGroups.map { AttributeGroup.Keyframes(it) } +
-        plain.filter { it != AttributeGroup.Speed || speedApplies }
-}
-
-@StringRes
-internal fun AttributeGroup.labelRes(): Int = when (this) {
-    is AttributeGroup.Keyframes -> group.title
-    AttributeGroup.Color -> R.string.timeline_attributes_color
-    AttributeGroup.Lut -> R.string.timeline_attributes_lut
-    AttributeGroup.Grain -> R.string.timeline_attributes_grain
-    AttributeGroup.Speed -> R.string.timeline_attributes_speed
-    AttributeGroup.Audio -> R.string.timeline_attributes_audio
-}
-
-internal fun AttributeGroup.checkedByDefault(): Boolean = this != AttributeGroup.Speed
+internal fun attributeGroupsFor(source: Clip): List<AttributeGroup> =
+    askCore("interaction", "attributeGroups") {
+        put("source", CoreJson.format.encodeToJsonElement(Clip.serializer(), source))
+    }.idList().map { AttributeGroup.valueOf(it) }

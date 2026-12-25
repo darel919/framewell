@@ -12,12 +12,12 @@ internal class ExportJobFactory(private val root: File) {
         videoBitrate: Int,
         range: ExportRange?,
     ): PendingExport {
-        val bytes = File(projectDir, PROJECT_FILE).readBytes()
-        val snapshotSha256 = sha256Of(bytes)
+        val projectFile = File(projectDir, PROJECT_FILE)
+        val snapshotSha256 = sha256Of(projectFile)
         val startUs = range?.startUs ?: 0L
         val endUs = range?.endUs
         val key = exportKey(snapshotSha256, preset.copy(videoBitrate = videoBitrate), audioOnly, startUs, endUs)
-        ProjectSnapshot.write(ExportWorkspace(root, key), bytes)
+        ProjectSnapshot.copy(ExportWorkspace(root, key), projectFile)
         return PendingExport(
             sequenceId = sequenceId,
             presetId = preset.id,

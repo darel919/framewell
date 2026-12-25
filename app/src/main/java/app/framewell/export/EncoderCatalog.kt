@@ -3,23 +3,13 @@ package app.framewell.export
 import android.media.MediaCodecInfo
 import android.media.MediaCodecList
 import android.media.MediaFormat
-import app.framewell.model.Project
 
 internal object EncoderCatalog {
-    fun filterEncodable(candidates: List<ExportPreset>, sequence: Project): List<ExportPreset> {
+    fun filterEncodable(candidates: List<Candidate>): List<ExportPreset> {
         val encoders = hardwareEncoders()
-        return encodableOn(candidates, sequence) { preset, output ->
-            encoders.any { encoder -> encoder.canEncode(preset, output) }
-        }
-    }
-
-    fun encodableOn(
-        candidates: List<ExportPreset>,
-        sequence: Project,
-        canEncode: (ExportPreset, OutputSize) -> Boolean,
-    ): List<ExportPreset> = candidates.filter { preset ->
-        val output = preset.outputFor(sequence) ?: return@filter false
-        canEncode(preset, output)
+        return candidates
+            .filter { candidate -> encoders.any { encoder -> encoder.canEncode(candidate.preset, candidate.output) } }
+            .map { candidate -> candidate.preset }
     }
 
     fun supports(preset: ExportPreset, output: OutputSize): Boolean =

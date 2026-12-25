@@ -1,6 +1,7 @@
 mod exit;
 mod log_pruning;
 mod ml;
+mod redact;
 mod retention;
 
 use serde::Deserialize;
@@ -9,6 +10,7 @@ use serde_json::{Value, json};
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase")]
 enum Request {
+    Redact { text: String },
     RetentionPolicy,
     RetentionCutoff { now_ms: i64 },
     SegmentExpired(retention::SegmentAge),
@@ -28,6 +30,7 @@ enum Request {
 pub fn call(request: Value) -> Result<Value, String> {
     let request: Request = serde_json::from_value(request).map_err(|e| e.to_string())?;
     Ok(match request {
+        Request::Redact { text } => json!(redact::redact(&text)),
         Request::RetentionPolicy => json!(retention::policy()),
         Request::RetentionCutoff { now_ms } => json!(retention::cutoff_for(now_ms)),
         Request::SegmentExpired(age) => json!(age.expired()),

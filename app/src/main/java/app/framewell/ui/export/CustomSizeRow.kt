@@ -86,10 +86,10 @@ private fun supportingText(check: CustomCheck): String = when (check) {
 private fun problemText(problem: CustomProblem): String = when (problem) {
     CustomProblem.NotANumber -> stringResource(R.string.delivery_custom_error_number)
     CustomProblem.NotEven -> stringResource(R.string.delivery_custom_error_even)
-    CustomProblem.OutOfRange -> stringResource(
+    is CustomProblem.OutOfRange -> stringResource(
         R.string.delivery_custom_error_range,
-        CustomSize.MIN_SHORT_EDGE,
-        CustomSize.MAX_SHORT_EDGE,
+        problem.min,
+        problem.max,
     )
     is CustomProblem.ExceedsSequence -> stringResource(R.string.delivery_custom_error_sequence, problem.limit)
     is CustomProblem.EncoderRefuses -> stringResource(

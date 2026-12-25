@@ -1,7 +1,9 @@
+mod layers;
 mod model;
 mod random;
 mod raster;
 
+pub use layers::frame_layers;
 use random::GOLDEN_GAMMA;
 
 pub const TILE: usize = 256;
