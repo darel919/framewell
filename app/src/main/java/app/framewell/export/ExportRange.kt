@@ -4,6 +4,7 @@ import app.framewell.engine.CoreJson
 import app.framewell.engine.askCore
 import app.framewell.model.Rate
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.put
 
 @Serializable
 data class ExportRange(val startUs: Long, val endUs: Long) {
