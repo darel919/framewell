@@ -1,20 +1,30 @@
 package app.framewell.render
 
+import app.framewell.engine.CoreJson
+import app.framewell.engine.askCore
+import app.framewell.export.OutputSize
 import app.framewell.model.Project
 import app.framewell.model.Rate
+import kotlinx.serialization.json.put
 
 internal data class OutputFormat(val width: Int, val height: Int, val frameRate: Rate) {
     companion object {
         fun of(project: Project, options: RenderOptions): OutputFormat {
-            val limit = options.heightLimit
-            val scale = if (limit != null && limit < project.height) limit.toDouble() / project.height else 1.0
+            val size = scaledSize(project, options.heightLimit)
             return OutputFormat(
-                width = evenAtLeastTwo(project.width * scale),
-                height = evenAtLeastTwo(project.height * scale),
+                width = size.width,
+                height = size.height,
                 frameRate = options.exportFrameRate ?: Rate.whole(Math.round(project.frameRate).coerceAtLeast(1)),
             )
         }
 
-        private fun evenAtLeastTwo(value: Double): Int = (Math.round(value / 2.0) * 2).coerceAtLeast(2L).toInt()
+        private fun scaledSize(project: Project, heightLimit: Int?): OutputSize {
+            val data = askCore("export", "scaledSize") {
+                put("sourceWidth", project.width)
+                put("sourceHeight", project.height)
+                put("heightLimit", heightLimit)
+            }
+            return CoreJson.format.decodeFromJsonElement(OutputSize.serializer(), data)
+        }
     }
 }

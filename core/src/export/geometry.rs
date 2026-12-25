@@ -27,16 +27,21 @@ pub fn output_size(source: Size, preset: Preset) -> Option<Size> {
     if !fits(source, preset) {
         return None;
     }
-    let limit = height_limit(source, preset.short_edge);
-    let scale = if limit < source.height {
-        limit as f64 / source.height as f64
-    } else {
-        1.0
+    Some(scaled_to_height(
+        source,
+        Some(height_limit(source, preset.short_edge)),
+    ))
+}
+
+pub fn scaled_to_height(source: Size, limit: Option<i64>) -> Size {
+    let scale = match limit {
+        Some(limit) if limit < source.height => limit as f64 / source.height as f64,
+        _ => 1.0,
     };
-    Some(Size {
+    Size {
         width: even_at_least_two(source.width as f64 * scale),
         height: even_at_least_two(source.height as f64 * scale),
-    })
+    }
 }
 
 fn fits(source: Size, preset: Preset) -> bool {

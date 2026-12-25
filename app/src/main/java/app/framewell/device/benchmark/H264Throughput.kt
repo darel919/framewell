@@ -1,7 +1,9 @@
 package app.framewell.device.benchmark
 
 import android.media.MediaCodec
+import kotlinx.serialization.Serializable
 
+@Serializable
 internal data class H264Throughput(val encodeFps: Float, val decodeFps: Float) {
     companion object {
         fun measure(): H264Throughput = try {

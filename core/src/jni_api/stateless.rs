@@ -49,6 +49,8 @@ enum Call {
     Color(Value),
     AudioTools(Value),
     Export(Value),
+    Device(Value),
+    Reference(Value),
 }
 
 pub fn call(request: &str) -> Result<Value, String> {
@@ -88,6 +90,8 @@ pub fn call(request: &str) -> Result<Value, String> {
             Call::Color(request) => crate::color::call(request)?,
             Call::AudioTools(request) => crate::audio_tools::call(request)?,
             Call::Export(request) => crate::export::call(request)?,
+            Call::Device(request) => crate::device::call(request)?,
+            Call::Reference(request) => crate::reference::call(request)?,
             Call::GrainAtlas => {
                 let atlas = GrainAtlas::generate();
                 json!({

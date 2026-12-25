@@ -38,11 +38,11 @@ fn first_issue(expected: &Expectation, timeline: &Timeline) -> Option<Issue> {
 }
 
 fn frame_count_issue(expected: &Expectation, video: &[i64]) -> Option<Issue> {
-    let found = video.len() as i64;
-    (found != expected.frames).then_some(Issue::FrameCount {
-        found,
-        expected: expected.frames,
-    })
+    frame_count_mismatch(video.len() as i64, expected.frames)
+}
+
+pub fn frame_count_mismatch(found: i64, expected: i64) -> Option<Issue> {
+    (found != expected).then_some(Issue::FrameCount { found, expected })
 }
 
 fn raster_issue(expected: &Expectation, found: Size) -> Option<Issue> {

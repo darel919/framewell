@@ -1,0 +1,33 @@
+use crate::model::{Clip, Media, Us};
+use serde::Serialize;
+
+const MIN_SPEED: f32 = 0.01;
+
+#[derive(Debug, Serialize)]
+pub struct SourceChoice {
+    location: String,
+    proxy: bool,
+}
+
+pub fn playback_speed(clip: &Clip) -> f32 {
+    clip.speed.max(MIN_SPEED)
+}
+
+pub fn source_time(clip: &Clip, timeline_us: Us) -> Us {
+    let timeline_offset = (timeline_us - clip.start_us) as f64;
+    let source_offset = (timeline_offset * f64::from(playback_speed(clip)) + 0.5).floor();
+    clip.source_in_us + source_offset as Us
+}
+
+pub fn source_choice(media: &Media, use_proxies: bool) -> SourceChoice {
+    match &media.proxy_path {
+        Some(proxy) if use_proxies || media.offline => SourceChoice {
+            location: proxy.clone(),
+            proxy: true,
+        },
+        _ => SourceChoice {
+            location: media.uri.clone(),
+            proxy: false,
+        },
+    }
+}

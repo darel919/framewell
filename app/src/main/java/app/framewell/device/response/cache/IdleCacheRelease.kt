@@ -1,7 +1,12 @@
 package app.framewell.device.response.cache
 
-internal object IdleCacheRelease {
-    private const val IDLE_RELEASE_AFTER_MS = 60_000L
+import app.framewell.device.deviceCall
+import kotlinx.serialization.Serializable
 
-    fun shouldReleaseIdle(lastEditAgeMs: Long): Boolean = lastEditAgeMs >= IDLE_RELEASE_AFTER_MS
+internal object IdleCacheRelease {
+    fun shouldReleaseIdle(lastEditAgeMs: Long): Boolean =
+        deviceCall<IdleRequest, Boolean>("idleCacheRelease", IdleRequest(lastEditAgeMs))
 }
+
+@Serializable
+internal class IdleRequest(val lastEditAgeMs: Long)

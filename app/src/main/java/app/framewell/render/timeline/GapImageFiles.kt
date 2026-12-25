@@ -4,11 +4,15 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
+import app.framewell.engine.CoreJson
+import app.framewell.engine.askCore
 import app.framewell.model.Generator
-import app.framewell.model.GeneratorPattern
-import app.framewell.render.generator.TestPattern
+import app.framewell.render.generator.GeneratorNative
 import java.io.File
 import java.io.FileOutputStream
+import kotlinx.serialization.json.content
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 
 internal class GapImageFiles(context: Context) {
     private val directory = File(context.cacheDir, "render-gaps").apply { mkdirs() }
@@ -18,16 +22,17 @@ internal class GapImageFiles(context: Context) {
     fun black(): Uri = image("black-2x2", 2, 2) { it.eraseColor(Color.BLACK) }
 
     fun generator(generator: Generator, width: Int, height: Int): Uri =
-        image("generator-v$PATTERN_REVISION-${generatorKey(generator)}-${width}x$height", width, height) {
-            for (y in 0 until height) {
-                it.setPixels(TestPattern.row(generator, width, height, y), 0, width, 0, y, width, 1)
-            }
+        image(generatorName(generator, width, height), width, height) {
+            val spec = CoreJson.format.encodeToString(Generator.serializer(), generator)
+            it.setPixels(GeneratorNative.pixels(spec, width, height), 0, width, 0, 0, width, height)
         }
 
-    private fun generatorKey(generator: Generator): String = when (generator.pattern) {
-        GeneratorPattern.solid -> "solid-%08x".format(generator.colorArgb)
-        else -> generator.pattern.name
-    }
+    private fun generatorName(generator: Generator, width: Int, height: Int): String =
+        askCore("reference", "generatorCacheName") {
+            put("generator", CoreJson.format.encodeToJsonElement(Generator.serializer(), generator))
+            put("width", width)
+            put("height", height)
+        }.jsonPrimitive.content
 
     private fun image(name: String, width: Int, height: Int, paint: (Bitmap) -> Unit): Uri {
         val file = File(directory, "$name.png")
@@ -49,6 +54,5 @@ internal class GapImageFiles(context: Context) {
 
     private companion object {
         const val PNG_QUALITY = 100
-        const val PATTERN_REVISION = 2
     }
 }

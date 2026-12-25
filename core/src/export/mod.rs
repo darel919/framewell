@@ -44,6 +44,19 @@ enum Request {
         exact: bool,
         delivery_target: bool,
     },
+    ScaledSize {
+        source_width: i64,
+        source_height: i64,
+        height_limit: Option<i64>,
+    },
+    ExpectedFrames {
+        duration_us: i64,
+        rate: Rate,
+    },
+    FrameCountMatches {
+        found: i64,
+        expected: i64,
+    },
 }
 
 pub fn call(request: Value) -> Result<Value, String> {
@@ -84,6 +97,20 @@ pub fn call(request: Value) -> Result<Value, String> {
                 size(source_width, source_height),
                 preset
             ))
+        }
+        Request::ScaledSize {
+            source_width,
+            source_height,
+            height_limit,
+        } => json!(geometry::scaled_to_height(
+            size(source_width, source_height),
+            height_limit
+        )),
+        Request::ExpectedFrames { duration_us, rate } => {
+            json!(timing::index_at_or_after(rate, duration_us))
+        }
+        Request::FrameCountMatches { found, expected } => {
+            json!(output_integrity::frame_count_mismatch(found, expected).is_none())
         }
     })
 }
