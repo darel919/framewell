@@ -1,0 +1,16 @@
+# Kotlin or Java glue allowed outside ui/ (PRD Section 4B.2). Paths are relative to
+# app/src/main/java/app/framewell/. Each file forwards and reports; it holds no engine rule.
+MainActivity.kt
+FramewellApp.kt
+ScreenAwake.kt
+diagnostics/CrashHandler.kt
+diagnostics/ExitReader.kt
+device/InstalledVersion.kt
+device/pressure/BatteryReader.kt
+export/ExportService.kt
+export/ExportNotifier.kt
+export/WakeLockGuard.kt
+export/GalleryPublisher.kt
+export/DestinationCopier.kt
+media/ProxyService.kt
+media/proxy/ProxyNotifier.kt
