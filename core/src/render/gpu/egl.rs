@@ -114,6 +114,14 @@ impl EglContext {
             .ok_or_else(|| EglError::Unavailable("no default EGL display".to_owned()))
     }
 
+    /// Binds the context to the calling thread. EGL allows one thread at a time, so callers
+    /// bind again before they draw.
+    pub fn make_current(&self) -> Result<(), EglError> {
+        self.instance
+            .make_current(self.display, self.pbuffer, self.pbuffer, Some(self.context))
+            .map_err(|error| EglError::Setup("make_current", error.to_string()))
+    }
+
     /// Resolves a GL entry point. Used to build the `glow` loader.
     pub fn proc_address(&self, name: &str) -> *const c_void {
         self.instance

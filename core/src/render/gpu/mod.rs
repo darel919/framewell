@@ -139,6 +139,7 @@ impl GpuCompositor {
 
     /// Composites `layers` (bottom first) and returns straight RGBA8 pixels, row-major.
     pub fn composite(&self, layers: &[Layer<'_>]) -> Result<Vec<[u8; 4]>, GpuError> {
+        self._egl.make_current().map_err(GpuError::Egl)?;
         let expected = (self.width * self.height) as usize;
         for (index, layer) in layers.iter().enumerate() {
             if layer.pixels.len() != expected {

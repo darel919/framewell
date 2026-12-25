@@ -1,7 +1,6 @@
 //! Presents RGBA frames to an `ANativeWindow` (a Java Surface). The window must be in RGBA_8888
 //! format, and frames are written row by row with the window's own stride.
 
-use crate::render::blend::Rgba;
 use ndk_sys as ndk;
 use std::fmt;
 use std::ptr;
@@ -70,7 +69,7 @@ impl Surface {
         &mut self,
         width: usize,
         height: usize,
-        pixels: &[Rgba],
+        pixels: &[[u8; 4]],
     ) -> Result<(), PresentError> {
         if pixels.len() != width * height {
             return Err(PresentError::Pixels {
@@ -115,9 +114,7 @@ impl Surface {
             let dest = unsafe { bits.add(row * buffer.stride as usize * 4) };
             let out = unsafe { std::slice::from_raw_parts_mut(dest, row_bytes) };
             for (col, pixel) in pixels[row * width..(row + 1) * width].iter().enumerate() {
-                for (channel, value) in pixel.iter().enumerate() {
-                    out[col * 4 + channel] = (value.clamp(0.0, 1.0) * 255.0).round() as u8;
-                }
+                out[col * 4..col * 4 + 4].copy_from_slice(pixel);
             }
         }
         let post = unsafe { ndk::ANativeWindow_unlockAndPost(self.window) };

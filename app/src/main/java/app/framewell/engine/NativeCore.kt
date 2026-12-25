@@ -25,5 +25,13 @@ object NativeCore {
     external fun closeClip(decoder: Long)
     external fun attachSurface(surface: android.view.Surface): Long
     external fun detachSurface(window: Long)
-    external fun presentClipFrame(decoder: Long, window: Long, positionUs: Long): String
+    external fun openCompositor(renderer: String): Long
+    external fun closeCompositor(compositor: Long)
+    external fun presentClipStack(
+        compositor: Long,
+        decoders: LongArray,
+        blendCodes: IntArray,
+        positionUs: Long,
+        window: Long,
+    ): String
 }
