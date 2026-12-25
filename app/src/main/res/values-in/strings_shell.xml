@@ -208,4 +208,7 @@
     <string name="update_check_failed">Pemeriksaan pembaruan gagal</string>
     <string name="toolbar_more">Tindakan lainnya</string>
     <string name="viewer_mute">Bisukan pratinjau</string>
+    <string name="update_prompt_body">Versi %1$s tersedia. Unduh, lalu konfirmasi pemasangannya.</string>
+    <string name="update_download">Unduh</string>
+    <string name="update_later">Nanti</string>
 </resources>

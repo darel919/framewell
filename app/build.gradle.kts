@@ -20,8 +20,8 @@ android {
         applicationId = "app.framewell"
         minSdk = 31
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = providers.environmentVariable("FRAMEWELL_VERSION_CODE").orNull?.toInt() ?: 1
+        versionName = providers.environmentVariable("FRAMEWELL_VERSION_NAME").orNull ?: "0.1.0"
         ndk { abiFilters += rustAbis.keys }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

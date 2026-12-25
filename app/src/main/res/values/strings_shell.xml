@@ -212,4 +212,7 @@
     <string name="update_check_failed">Update check failed</string>
     <string name="toolbar_more">More actions</string>
     <string name="viewer_mute">Mute preview</string>
+    <string name="update_prompt_body">Version %1$s is available. Download it, then confirm the install.</string>
+    <string name="update_download">Download</string>
+    <string name="update_later">Later</string>
 </resources>

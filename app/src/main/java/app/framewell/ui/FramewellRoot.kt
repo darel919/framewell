@@ -22,6 +22,7 @@ import app.framewell.ui.feedback.MessageHost
 import app.framewell.ui.library.LibraryScreen
 import app.framewell.ui.settings.SettingsScreen
 import app.framewell.ui.theme.FramewellTheme
+import app.framewell.ui.update.UpdatePrompt
 
 @Composable
 fun FramewellRoot() {
@@ -40,6 +41,7 @@ fun FramewellRoot() {
             }
             SnackbarHost(snackbars, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
             MessageHost(editor, snackbars)
+            UpdatePrompt(editor)
         }
     }
 }
