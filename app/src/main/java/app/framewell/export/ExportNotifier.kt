@@ -42,21 +42,13 @@ internal class ExportNotifier(private val context: Context) {
         val percent = (state.progress * PROGRESS_MAX).roundToInt()
         if (percent == lastPercent) return null
         lastPercent = percent
-        return build(text = describe(state, percent), percent = percent)
+        return build(text = progressText(state, percent), percent = percent)
     }
 
     private fun pausedNotification(state: ExportState.Paused): Notification {
         lastPercent = NO_PERCENT
         return build(text = state.reason, percent = null)
     }
-
-    private fun describe(state: ExportState.Running, percent: Int): String {
-        val eta = state.etaSeconds?.let { seconds -> " · ${formatEta(seconds)} left" }.orEmpty()
-        val note = state.note?.let { " · $it" }.orEmpty()
-        return "$percent%$eta$note"
-    }
-
-    private fun formatEta(seconds: Long): String = if (seconds >= 60) "${seconds / 60} min" else "$seconds s"
 
     private fun build(text: String, percent: Int?): Notification {
         val builder = Notification.Builder(context, CHANNEL_ID)

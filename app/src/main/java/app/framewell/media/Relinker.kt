@@ -13,14 +13,16 @@ class Relinker(private val context: Context) {
     suspend fun matches(media: Media, uri: Uri): Boolean = withContext(Dispatchers.IO) {
         try {
             val candidate = readSourceInfo(context, uri)
-            !candidate.virtual &&
-                candidate.hasSameIdentity(media) &&
-                EdgeHasher.hash(context, uri, candidate.sizeBytes) == media.edgeHash
+            candidate.isSameSourceAs(media) { EdgeHasher.hash(context, uri, candidate.sizeBytes) }
         } catch (error: ImportException) {
             false
         }
     }
-
-    private fun SourceInfo.hasSameIdentity(media: Media): Boolean =
-        name == media.name && sizeBytes == media.sizeBytes && modifiedMs == media.modifiedMs
 }
+
+internal fun SourceInfo.isSameSourceAs(media: Media, contentHash: () -> String): Boolean =
+    !virtual &&
+        name == media.name &&
+        sizeBytes == media.sizeBytes &&
+        modifiedMs == media.modifiedMs &&
+        contentHash() == media.edgeHash

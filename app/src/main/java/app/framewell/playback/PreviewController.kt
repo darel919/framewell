@@ -8,6 +8,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import app.framewell.media.SurfaceDecoderQuirk
 import app.framewell.model.Project
+import app.framewell.preview.FrameTiming
 import app.framewell.render.RenderOptions
 import app.framewell.render.visual.GradeAssets
 import kotlinx.coroutines.CoroutineScope
@@ -41,8 +42,7 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
     val positionUs: StateFlow<Long> = positionState.asStateFlow()
     val playing: StateFlow<Boolean> = playingState.asStateFlow()
     val simplified: StateFlow<Boolean> = fallbackState.asStateFlow()
-    val realtimeFps: StateFlow<Float> = metrics.realtimeFps
-    val droppingFrames: StateFlow<Boolean> = metrics.droppingFrames
+    val frameTiming: StateFlow<FrameTiming> = metrics.frameTiming
 
     init {
         attach(engine.player)
@@ -90,6 +90,8 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
         failedLayered = layered
         replaceEngine(FallbackPreviewEngine(appContext, metrics, onFailure))
     }
+
+    fun setPreviewFrameRate(fps: Float) = metrics.setPreviewFrameRate(fps)
 
     fun seekTo(timeUs: Long) {
         if (content != null) engine.seekTo(timeUs)
@@ -199,7 +201,7 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
 
     private suspend fun sampleMetrics() {
         playingState.collectLatest { playing ->
-            if (playing) pollMetrics() else metrics.sample()
+            if (playing) pollMetrics() else metrics.idle()
         }
     }
 

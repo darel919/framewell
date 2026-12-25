@@ -4,6 +4,7 @@ import androidx.media3.common.Effect
 import androidx.media3.effect.OverlayEffect
 import app.framewell.model.Track
 import app.framewell.render.RenderContext
+import app.framewell.render.health.EffectHealth
 import app.framewell.render.timeline.ClipSegment
 import app.framewell.render.timeline.GapSegment
 import app.framewell.render.timeline.GeneratorSegment
@@ -16,6 +17,7 @@ import app.framewell.render.visual.retime.MotionRetimeEffect
 internal class VisualEffectsFactory(private val context: RenderContext, visibleVideo: List<Track>, opaque: Boolean) {
     private val stages = StageSettings(context, GradeAssets(), opaque)
     private val layers = AdjustmentLayers.plan(context, visibleVideo)
+    val health = EffectHealth.shared
 
     fun compositionEffects(textTracks: List<Track>): List<Effect> {
         val texts = textTracks.mapNotNull { track -> textEffect(track)?.let { layers.layerOf(track) to it } }
@@ -33,7 +35,7 @@ internal class VisualEffectsFactory(private val context: RenderContext, visibleV
     fun effectsFor(track: Track, segment: Segment): List<Effect> {
         val own: List<Effect> = when (segment) {
             is ClipSegment -> clipEffects(segment)
-            is GeneratorSegment -> listOf(ClipVisualEffect(stages.clip(segment.clip)))
+            is GeneratorSegment -> listOf(ClipVisualEffect(stages.clip(segment.clip), health))
             is TitleSegment -> listOf(OverlayEffect(listOf(TimedTextOverlay(listOf(segment), context))))
             is GapSegment -> return emptyList()
         }
@@ -44,7 +46,7 @@ internal class VisualEffectsFactory(private val context: RenderContext, visibleV
     }
 
     private fun clipEffects(segment: ClipSegment): List<Effect> =
-        listOfNotNull(retimeEffect(segment), ClipVisualEffect(stages.clip(segment.clip)))
+        listOfNotNull(retimeEffect(segment), ClipVisualEffect(stages.clip(segment.clip), health))
 
     private fun retimeEffect(segment: ClipSegment): Effect? {
         val exporting = context.options.exportFrameRate != null
@@ -57,5 +59,5 @@ internal class VisualEffectsFactory(private val context: RenderContext, visibleV
     }
 
     private fun adjustmentEffect(placed: PlacedAdjustment, straightInput: Boolean): Effect =
-        ClipVisualEffect(stages.adjustment(placed.clip, straightInput))
+        ClipVisualEffect(stages.adjustment(placed.clip, straightInput), health)
 }

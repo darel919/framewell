@@ -19,10 +19,9 @@ internal class RenderStage(
     private val renderer = TimelineRenderer(context, project, preset, buildTransformer(context, preset))
 
     suspend fun renderVideo(spans: List<ChunkSpan>) {
+        val pending = withContext(Dispatchers.IO) { spans.withoutCheckpoints(checkpoints::hasChunk) }
         for (span in spans) {
-            if (!withContext(Dispatchers.IO) { checkpoints.hasChunk(span.index) }) {
-                renderChunk(span, spans.size)
-            }
+            if (span in pending) renderChunk(span, spans.size)
             progress.completeUnit()
         }
     }

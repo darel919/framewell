@@ -3,27 +3,31 @@ package app.framewell.ui.viewer
 import android.app.Application
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
+import app.framewell.render.health.EffectHealth
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.Player
 import app.framewell.R
 import app.framewell.device.DeviceBenchmark
 import app.framewell.device.DeviceProfile
-import app.framewell.device.Pressure
 import app.framewell.device.PressureSampler
 import app.framewell.editor.EditorViewModel
 import app.framewell.model.Project
 import app.framewell.playback.PreviewController
+import app.framewell.preview.FrameTiming
 import app.framewell.render.RenderOptions
 import app.framewell.ui.feedback.reportFailure
 import app.framewell.ui.viewer.guides.GuidePreferences
 import app.framewell.ui.viewer.guides.GuideSettings
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -32,7 +36,8 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     private val controller = PreviewController(application, ::reportPlaybackFailure)
     private val sampler = PressureSampler(application)
     private val benchmark = DeviceBenchmark(application)
-    private val mutableSettings = MutableStateFlow(PreviewSettings())
+    private val previewPreferences = PreviewPreferences(application)
+    private val mutableSettings = MutableStateFlow(PreviewSettings(previewFrameRate = previewPreferences.previewFrameRate))
     private val guidePreferences = GuidePreferences(application)
     private val mutableGuides = MutableStateFlow(guidePreferences.settings)
     private val deviceProfile = MutableStateFlow<DeviceProfile?>(null)
@@ -43,9 +48,11 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     val activePlayer: StateFlow<Player> = controller.activePlayer
     val playing: StateFlow<Boolean> = controller.playing
     val positionUs: StateFlow<Long> = controller.positionUs
-    val realtimeFps: StateFlow<Float> = controller.realtimeFps
-    val droppingFrames: StateFlow<Boolean> = controller.droppingFrames
+    val frameTiming: StateFlow<FrameTiming> = controller.frameTiming
     val simplified: StateFlow<Boolean> = controller.simplified
+    val disabledEffectCount: StateFlow<Int> = EffectHealth.shared.faultFlow
+        .map { faults -> faults.map { it.clipId to it.effectId }.distinct().size }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, 0)
     val settings: StateFlow<PreviewSettings> = mutableSettings.asStateFlow()
     val guides: StateFlow<GuideSettings> = mutableGuides.asStateFlow()
 
@@ -74,12 +81,25 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         binding?.cancel()
         binding = viewModelScope.launch {
             val projects = editor.state.map { it.view }.distinctUntilChanged()
-            combine(projects, playing, mutableSettings, sampler.pressure, deviceProfile) { project, isPlaying, settings, pressure, profile ->
-                compose(project, isPlaying, settings, pressure, profile)
+            launch { bindPreviewRate(projects) }
+            combine(projects, playing, mutableSettings, pressureScale(), deviceProfile) { project, isPlaying, settings, scale, profile ->
+                compose(project, isPlaying, settings, scale, profile)
             }
                 .distinctUntilChanged()
                 .collect { apply(it) }
         }
+    }
+
+    private fun pressureScale(): Flow<Float> =
+        combine(sampler.pressure, sampler.activeResponses) { pressure, active -> previewPressureScale(pressure, active) }
+            .distinctUntilChanged()
+
+    private suspend fun bindPreviewRate(projects: Flow<Project>) {
+        combine(projects.map { it.frameRate }.distinctUntilChanged(), mutableSettings) { timelineFps, settings ->
+            effectivePreviewRate(settings, timelineFps)
+        }
+            .distinctUntilChanged()
+            .collect { controller.setPreviewFrameRate(it) }
     }
 
     fun togglePlayback() = if (playing.value) pause() else play()
@@ -97,6 +117,12 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     fun toggleDim() = mutableSettings.update { it.copy(dimmed = !it.dimmed) }
 
     fun setEffectsDisabled(disabled: Boolean) = mutableSettings.update { it.copy(effectsDisabled = disabled) }
+
+    fun setPreviewFrameRate(fps: Float?) {
+        val usable = validPreviewRate(fps)
+        previewPreferences.previewFrameRate = usable
+        mutableSettings.update { it.copy(previewFrameRate = usable) }
+    }
 
     fun setGuides(guides: GuideSettings) {
         guidePreferences.settings = guides
@@ -119,7 +145,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         project: Project,
         isPlaying: Boolean,
         settings: PreviewSettings,
-        pressure: Pressure,
+        pressureScale: Float,
         profile: DeviceProfile?,
     ): Composition = Composition(
         project = project,
@@ -128,7 +154,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
             heightLimit = previewHeightLimit(
                 scale = settings.scale,
                 projectHeight = project.height,
-                pressureScale = pressure.previewScale,
+                pressureScale = pressureScale,
                 deviceCap = if (isPlaying) profile?.maxPreviewHeight else project.height,
             ),
             disableEffects = settings.effectsDisabled,

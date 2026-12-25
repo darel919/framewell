@@ -2,17 +2,30 @@ package app.framewell.render.visual
 
 import app.framewell.model.Keyframe
 import app.framewell.model.Transform
+import app.framewell.render.effects.EffectParameter
+import app.framewell.render.effects.builtin.cropBottomParameter
+import app.framewell.render.effects.builtin.cropLeftParameter
+import app.framewell.render.effects.builtin.cropRightParameter
+import app.framewell.render.effects.builtin.cropTopParameter
+import app.framewell.render.effects.builtin.opacityParameter
+import app.framewell.render.effects.builtin.rotationParameter
+import app.framewell.render.effects.builtin.scaleParameter
+import app.framewell.render.effects.builtin.xParameter
+import app.framewell.render.effects.builtin.yParameter
 
-internal enum class Animatable(val key: String, val read: (Transform) -> Float) {
-    X("x", Transform::x),
-    Y("y", Transform::y),
-    SCALE("scale", Transform::scale),
-    ROTATION("rotation", Transform::rotation),
-    CROP_LEFT("cropLeft", Transform::cropLeft),
-    CROP_TOP("cropTop", Transform::cropTop),
-    CROP_RIGHT("cropRight", Transform::cropRight),
-    CROP_BOTTOM("cropBottom", Transform::cropBottom),
-    OPACITY("opacity", Transform::opacity),
+internal enum class Animatable(private val parameter: EffectParameter, val read: (Transform) -> Float) {
+    X(xParameter, Transform::x),
+    Y(yParameter, Transform::y),
+    SCALE(scaleParameter, Transform::scale),
+    ROTATION(rotationParameter, Transform::rotation),
+    CROP_LEFT(cropLeftParameter, Transform::cropLeft),
+    CROP_TOP(cropTopParameter, Transform::cropTop),
+    CROP_RIGHT(cropRightParameter, Transform::cropRight),
+    CROP_BOTTOM(cropBottomParameter, Transform::cropBottom),
+    OPACITY(opacityParameter, Transform::opacity),
+    ;
+
+    val key: String get() = parameter.id
 }
 
 internal operator fun FloatArray.get(animatable: Animatable): Float = this[animatable.ordinal]

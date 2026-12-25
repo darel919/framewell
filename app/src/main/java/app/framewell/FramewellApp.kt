@@ -1,14 +1,19 @@
 package app.framewell
 
 import android.app.Application
+import app.framewell.device.DeviceBenchmark
 import app.framewell.diagnostics.Diagnostics
 import app.framewell.diagnostics.ExportPhase
 import app.framewell.export.ExportService
 import app.framewell.export.ExportState
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 
 class FramewellApp : Application() {
     private val foregroundState = MutableStateFlow(false)
@@ -18,6 +23,7 @@ class FramewellApp : Application() {
     override fun onCreate() {
         super.onCreate()
         diagnostics.start(ExportService.state.map { it.phase() })
+        CoroutineScope(SupervisorJob() + Dispatchers.Default).launch { DeviceBenchmark(this@FramewellApp).run() }
     }
 }
 

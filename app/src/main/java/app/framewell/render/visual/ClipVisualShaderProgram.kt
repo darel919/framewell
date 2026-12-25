@@ -6,24 +6,52 @@ import androidx.media3.common.util.GlProgram
 import androidx.media3.common.util.GlUtil
 import androidx.media3.common.util.Size
 import androidx.media3.effect.BaseGlShaderProgram
+import app.framewell.render.health.EffectHealth
+import app.framewell.render.health.guardEffect
 
-internal class ClipVisualShaderProgram(private val settings: VisualSettings) : BaseGlShaderProgram(false, 1) {
+internal class ClipVisualShaderProgram(
+    private val settings: VisualSettings,
+    private val health: EffectHealth,
+) : BaseGlShaderProgram(false, 1) {
     private var program: GlProgram? = null
     private var curveTexture = 0
     private var lutTexture = 0
     private var grainTexture = 0
     private var inputWidth = 0
     private var inputHeight = 0
+    private val passthrough = PassthroughProgram()
+    private val geometryOnly by lazy { settings.geometryOnly() }
 
     override fun configure(inputWidth: Int, inputHeight: Int): Size {
         this.inputWidth = inputWidth
         this.inputHeight = inputHeight
-        if (program == null) createResources()
+        if (program == null) program = guarded(settings.stageId) { createResources() }
         return Size(settings.output.width, settings.output.height)
     }
 
     override fun drawFrame(inputTexId: Int, presentationTimeUs: Long) {
-        val program = checkNotNull(program) { "configure() must run before drawFrame()" }
+        val built = program
+        val drawn = built?.let { guarded(settings.stageId) { drawEffect(it, settings, inputTexId, presentationTimeUs) } }
+            ?: built?.let { guarded(GEOMETRY_ONLY_STAGE) { drawEffect(it, geometryOnly, inputTexId, presentationTimeUs) } }
+        if (drawn == null) guarded(PASSTHROUGH_STAGE) { passthrough.draw(inputTexId) }
+    }
+
+    override fun release() {
+        super.release()
+        try {
+            program?.delete()
+            GlUtil.deleteTexture(curveTexture)
+            GlUtil.deleteTexture(lutTexture)
+            GlUtil.deleteTexture(grainTexture)
+            passthrough.release()
+        } catch (e: GlUtil.GlException) {
+            throw VideoFrameProcessingException.from(e)
+        }
+    }
+
+    private fun <T> guarded(stage: String, block: () -> T): T? = guardEffect(health, settings.clipId, stage, block)
+
+    private fun drawEffect(program: GlProgram, settings: VisualSettings, inputTexId: Int, presentationTimeUs: Long) {
         val clipTimeUs = settings.timing.clipTimeUs(presentationTimeUs)
         val motion = settings.motion.valuesAt(clipTimeUs)
         motion[Animatable.OPACITY.ordinal] *= settings.fade(clipTimeUs)
@@ -52,20 +80,8 @@ internal class ClipVisualShaderProgram(private val settings: VisualSettings) : B
         GlUtil.checkGlError()
     }
 
-    override fun release() {
-        super.release()
-        try {
-            program?.delete()
-            GlUtil.deleteTexture(curveTexture)
-            GlUtil.deleteTexture(lutTexture)
-            GlUtil.deleteTexture(grainTexture)
-        } catch (e: GlUtil.GlException) {
-            throw VideoFrameProcessingException.from(e)
-        }
-    }
-
-    private fun createResources() {
-        program = GlProgram(ClipShaderSource.VERTEX, ClipShaderSource.FRAGMENT)
+    private fun createResources(): GlProgram {
+        val created = GlProgram(ClipShaderSource.VERTEX, ClipShaderSource.FRAGMENT)
         val curve = settings.grade.curve
         curveTexture = GlTextures.upload(curve?.rgba, CurveTable.WIDTH, 1)
         val lut = settings.grade.lut
@@ -81,5 +97,6 @@ internal class ClipVisualShaderProgram(private val settings: VisualSettings) : B
                 wrapS = GLES20.GL_REPEAT,
             )
         }
+        return created
     }
 }

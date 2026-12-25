@@ -47,7 +47,6 @@ internal class FallbackPreviewEngine(
 
     init {
         exoPlayer.setVideoFrameMetadataListener(metrics.frameListener)
-        exoPlayer.addAnalyticsListener(metrics.analyticsListener)
         exoPlayer.addListener(listener)
         exoPlayer.setScrubbingModeParameters(
             ScrubbingModeParameters.Builder()

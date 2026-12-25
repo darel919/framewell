@@ -2,6 +2,7 @@ package app.framewell.device
 
 import android.content.Context
 import android.net.Uri
+import android.util.Log
 import app.framewell.device.benchmark.AudioLatencyProbe
 import app.framewell.device.benchmark.BenchmarkMeasurements
 import app.framewell.device.benchmark.BenchmarkRules
@@ -9,6 +10,7 @@ import app.framewell.device.benchmark.BuildIdentity
 import app.framewell.device.benchmark.CodecProbe
 import app.framewell.device.benchmark.DeviceProfileStore
 import app.framewell.device.benchmark.GlFillRate
+import app.framewell.device.benchmark.GraphicsProbe
 import app.framewell.device.benchmark.H264Throughput
 import app.framewell.device.benchmark.StorageReadProbe
 import app.framewell.device.benchmark.readMbPerSec
@@ -41,18 +43,27 @@ class DeviceBenchmark(context: Context) {
         stream.readMbPerSec(SOURCE_SAMPLE_BYTES)
     }
 
-    private fun measure(identity: BuildIdentity): DeviceProfile = BenchmarkRules.profile(
-        identity,
-        BenchmarkMeasurements(
-            codec = CodecProbe.probe(),
-            h264 = unavailableAsNull { H264Throughput.measure() },
-            fillRateMpxPerSec = unavailableAsNull { GlFillRate.measure() },
-            storageMbPerSec = StorageReadProbe(appContext.cacheDir).measure(),
-            recordingLatencyUs = AudioLatencyProbe(appContext).measure(),
-        ),
-    )
+    fun graphicsCapabilities(): GraphicsCapabilities = GraphicsProbe(appContext).probe()
+
+    private fun measure(identity: BuildIdentity): DeviceProfile {
+        val graphics = graphicsCapabilities()
+        val profile = BenchmarkRules.profile(
+            identity,
+            BenchmarkMeasurements(
+                codec = CodecProbe.probe(),
+                h264 = unavailableAsNull { H264Throughput.measure() },
+                fillRateMpxPerSec = unavailableAsNull { GlFillRate.measure() },
+                storageMbPerSec = StorageReadProbe(appContext.cacheDir).measure(),
+                recordingLatencyUs = AudioLatencyProbe(appContext).measure(),
+            ),
+        )
+        graphics.lines().forEach { Log.i(TAG, it) }
+        Log.i(TAG, "Benchmark result: $profile")
+        return profile
+    }
 
     private companion object {
+        const val TAG = "DeviceBenchmark"
         const val PROFILE_FILE_NAME = "device-profile.json"
         const val SOURCE_SAMPLE_BYTES = 64L * 1024 * 1024
     }

@@ -86,7 +86,17 @@ internal class ExportPipeline(
         sweepAbandonedGalleryRows()
         val progress = ExportProgress(plan.units, plan.project.durationUs)
         val checkpoints = withContext(Dispatchers.IO) { prepareWorkspace(plan) }
-        val gate = PressureGate(pressure, wakeLock, progress)
+        val gate = PressureGate(
+            pressure = pressure,
+            onPause = {
+                progress.pauseClock()
+                wakeLock.release()
+            },
+            onResume = {
+                progress.resumeClock()
+                wakeLock.hold()
+            },
+        )
         val stage = RenderStage(
             context, plan.project, plan.preset, plan.workspace, checkpoints, gate, progress, report, plan.range,
         )
@@ -185,7 +195,7 @@ internal class ExportPipeline(
     }
 
     private suspend fun missingOriginals(project: Project): List<PendingSource> =
-        withContext(Dispatchers.IO) { OriginalsPreflight(resolver).missing(project) }
+        withContext(Dispatchers.IO) { OriginalsPreflight.forResolver(resolver).missing(project) }
 
     private class Plan(
         val project: Project,

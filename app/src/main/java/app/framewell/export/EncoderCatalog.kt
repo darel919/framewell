@@ -8,10 +8,18 @@ import app.framewell.model.Project
 internal object EncoderCatalog {
     fun filterEncodable(candidates: List<ExportPreset>, sequence: Project): List<ExportPreset> {
         val encoders = hardwareEncoders()
-        return candidates.filter { preset ->
-            val output = preset.outputFor(sequence) ?: return@filter false
+        return encodableOn(candidates, sequence) { preset, output ->
             encoders.any { encoder -> encoder.canEncode(preset, output) }
         }
+    }
+
+    fun encodableOn(
+        candidates: List<ExportPreset>,
+        sequence: Project,
+        canEncode: (ExportPreset, OutputSize) -> Boolean,
+    ): List<ExportPreset> = candidates.filter { preset ->
+        val output = preset.outputFor(sequence) ?: return@filter false
+        canEncode(preset, output)
     }
 
     fun supports(preset: ExportPreset, output: OutputSize): Boolean =

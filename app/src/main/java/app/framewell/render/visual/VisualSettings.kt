@@ -18,5 +18,26 @@ internal class VisualSettings(
     val adjustment: Boolean,
     val fade: (Long) -> Float,
     val opaque: Boolean,
+    val clipId: String,
+    val stageId: String,
     val straightInput: Boolean = false,
-)
+) {
+    fun geometryOnly(): VisualSettings = VisualSettings(
+        motion = motion,
+        timing = timing,
+        chromaKey = null,
+        grade = GradeSettings.identity(),
+        mask = null,
+        grain = null,
+        transition = null,
+        output = output,
+        adjustment = adjustment,
+        fade = fade,
+        opaque = opaque,
+        clipId = clipId,
+        stageId = GEOMETRY_ONLY_STAGE,
+        straightInput = straightInput,
+    )
+}
+
+internal const val GEOMETRY_ONLY_STAGE = "geometryOnly"

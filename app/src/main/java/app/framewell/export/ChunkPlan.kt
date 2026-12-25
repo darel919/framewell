@@ -18,3 +18,6 @@ internal fun planChunks(range: ExportRange, rate: Rate): List<ChunkSpan> {
         ChunkSpan(index, startUs, min(startUs + chunkUs, range.endUs))
     }
 }
+
+internal fun List<ChunkSpan>.withoutCheckpoints(isCheckpointed: (Int) -> Boolean): List<ChunkSpan> =
+    filterNot { span -> isCheckpointed(span.index) }

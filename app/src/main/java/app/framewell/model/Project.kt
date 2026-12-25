@@ -1,5 +1,7 @@
 package app.framewell.model
 
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 
 const val FORMAT_VERSION = 3
@@ -216,6 +218,7 @@ data class TextStyle(
     val y: Float = 0f,
 )
 
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class Keyframe(
     val timeUs: Long = 0,
@@ -224,6 +227,7 @@ data class Keyframe(
     val outY: Float = 0f,
     val inX: Float = 0f,
     val inY: Float = 0f,
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val outEasing: String = "bezier",
 )
 
 @Serializable

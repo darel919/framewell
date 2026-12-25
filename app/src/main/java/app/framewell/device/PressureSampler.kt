@@ -5,6 +5,10 @@ import android.os.SystemClock
 import app.framewell.device.pressure.PressureCore
 import app.framewell.device.pressure.PressureHistory
 import app.framewell.device.pressure.PressureSensors
+import app.framewell.device.pressure.TimeToFailureConfidence
+import app.framewell.device.response.history.PressureHistoryRecord
+import app.framewell.device.response.policy.PressureResponse
+import app.framewell.device.response.policy.PressureResponseTracker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -17,13 +21,15 @@ import kotlinx.coroutines.launch
 
 class PressureSampler(context: Context) {
     private val appContext = context.applicationContext
-    private val history = PressureHistory(HISTORY_CAPACITY)
+    private val history = PressureHistory<PressureSample>(HISTORY_CAPACITY)
+    private val responseTracker = PressureResponseTracker(HISTORY_CAPACITY)
     private val mutablePressure = MutableStateFlow(Pressure.Unmeasured)
     private val lock = Any()
     private var holders = 0
     private var job: Job? = null
 
     val pressure: StateFlow<Pressure> = mutablePressure.asStateFlow()
+    internal val activeResponses: StateFlow<Set<PressureResponse>> = responseTracker.active
 
     fun start(scope: CoroutineScope) {
         synchronized(lock) {
@@ -45,6 +51,10 @@ class PressureSampler(context: Context) {
 
     fun history(): List<PressureSample> = history.snapshot()
 
+    internal fun pressureHistory(): List<PressureHistoryRecord> = responseTracker.history()
+
+    internal fun exportPressureHistory(): String = responseTracker.exportHistory()
+
     private suspend fun CoroutineScope.sampleWhileActive() {
         val sensors = PressureSensors(appContext)
         while (isActive) {
@@ -55,13 +65,20 @@ class PressureSampler(context: Context) {
 
     private fun sample(sensors: PressureSensors) {
         val input = sensors.read()
-        val pressure = PressureCore.evaluate(input)
+        val estimates = history.snapshot().takeLast(CONFIDENCE_WINDOW).map { it.pressure.minutesToFailure }
+        val core = PressureCore.evaluate(input)
+        val pressure = core.copy(
+            timeToFailureConfidence = TimeToFailureConfidence.of(estimates + core.minutesToFailure),
+        )
+        val atMs = SystemClock.elapsedRealtime()
         mutablePressure.value = pressure
-        history.add(PressureSample(SystemClock.elapsedRealtime(), input, pressure))
+        responseTracker.record(atMs, pressure)
+        history.add(PressureSample(atMs, input, pressure))
     }
 
     private companion object {
         const val SAMPLE_INTERVAL_MS = 10_000L
         const val HISTORY_CAPACITY = 360
+        const val CONFIDENCE_WINDOW = 12
     }
 }

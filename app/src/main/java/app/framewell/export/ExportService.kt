@@ -67,18 +67,20 @@ class ExportService : Service() {
     private suspend fun execute() {
         val sampler = PressureSampler(this).also { it.start(scope) }
         wakeLock.hold()
+        var pipelineResult: ExportState? = null
         try {
             val job = withContext(Dispatchers.IO) { pendingStore.load() }
             if (job != null) {
                 withContext(Dispatchers.IO) { removeStaleWorkspaces(this@ExportService, job) }
                 val outcome = ExportPipeline(this, job, sampler.pressure, wakeLock, this::publish).run()
+                pipelineResult = outcome
                 withContext(Dispatchers.IO) { settle(outcome) }
             }
         } finally {
             sampler.stop()
             wakeLock.release()
             ExportStatus.busy = false
-            if (timedOut) publish(ExportState.Paused(TIMEOUT_REASON))
+            timeoutPauseOf(timedOut, pipelineResult)?.let(::publish)
             stopForegroundAndSelf()
         }
     }
@@ -201,7 +203,7 @@ class ExportService : Service() {
         suspend fun retryBlocked(context: Context) {
             if (ExportStatus.busy || ExportStatus.state.value !is ExportState.Blocked) return
             val job = withContext(Dispatchers.IO) { PendingExportStore(context).load() } ?: return
-            val still = withContext(Dispatchers.IO) { OriginalsPreflight(context.contentResolver).stillMissing(job.waiting) }
+            val still = withContext(Dispatchers.IO) { OriginalsPreflight.forResolver(context.contentResolver).stillMissing(job.waiting) }
             if (still.isEmpty()) startInForeground(context) else ExportStatus.publish(ExportState.Blocked(still.map { it.name }))
         }
 
@@ -218,6 +220,5 @@ class ExportService : Service() {
 
         private const val TAG = "ExportService"
         private const val ACTION_CANCEL = "app.framewell.export.CANCEL"
-        private const val TIMEOUT_REASON = "Android paused the background export. Open Framewell to continue."
     }
 }

@@ -20,6 +20,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -42,8 +43,9 @@ fun ViewerPanel(
 ) {
     val state by editor.state.collectAsStateWithLifecycle()
     val playhead by preview.positionUs.collectAsStateWithLifecycle()
-    val dropping by preview.droppingFrames.collectAsStateWithLifecycle()
+    val frameTiming by preview.frameTiming.collectAsStateWithLifecycle()
     val simplified by preview.simplified.collectAsStateWithLifecycle()
+    val disabledEffects by preview.disabledEffectCount.collectAsStateWithLifecycle()
     val player by preview.activePlayer.collectAsStateWithLifecycle()
     val guides by preview.guides.collectAsStateWithLifecycle()
     LaunchedEffect(editor) { preview.bind(editor) }
@@ -59,7 +61,8 @@ fun ViewerPanel(
             GuideOverlay(guides, project.width, project.height)
             TitleOverlay(editor = editor, preview = preview, modifier = Modifier.fillMaxSize())
             if (simplified) SimplifiedNotice(Modifier.align(Alignment.TopStart).padding(8.dp))
-            if (dropping) DroppingFramesDot(Modifier.align(Alignment.TopEnd).padding(12.dp))
+            if (disabledEffects > 0) DisabledEffectsNotice(disabledEffects, Modifier.align(Alignment.BottomStart).padding(8.dp))
+            if (frameTiming.dropping) DroppingFramesDot(Modifier.align(Alignment.TopEnd).padding(12.dp))
         }
         ViewerTransport(
             preview = preview,
@@ -83,6 +86,22 @@ private fun SimplifiedNotice(modifier: Modifier) {
     ) {
         Text(
             text = stringResource(R.string.viewer_simplified_preview),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+        )
+    }
+}
+
+@Composable
+private fun DisabledEffectsNotice(count: Int, modifier: Modifier) {
+    Surface(
+        modifier = modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        shape = RoundedCornerShape(6.dp),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+    ) {
+        Text(
+            text = pluralStringResource(R.plurals.viewer_effects_disabled, count, count),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.error,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),

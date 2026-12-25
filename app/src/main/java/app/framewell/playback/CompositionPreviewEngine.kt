@@ -30,7 +30,6 @@ internal class CompositionPreviewEngine(
 
     init {
         compositionPlayer.setVideoFrameMetadataListener(metrics.frameListener)
-        compositionPlayer.addAnalyticsListener(metrics.analyticsListener)
         compositionPlayer.addListener(object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) = onFailure(error)
         })

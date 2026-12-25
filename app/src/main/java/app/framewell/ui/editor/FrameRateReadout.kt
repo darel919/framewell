@@ -13,13 +13,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.framewell.R
+import app.framewell.preview.FrameTiming
 import app.framewell.ui.viewer.PreviewViewModel
 import app.framewell.ui.viewer.formatFps
 
 @Composable
 fun FrameRateReadout(timelineFps: Float, preview: PreviewViewModel, modifier: Modifier = Modifier) {
     val playing by preview.playing.collectAsStateWithLifecycle()
-    val realtime by preview.realtimeFps.collectAsStateWithLifecycle()
+    val timing by preview.frameTiming.collectAsStateWithLifecycle()
     Row(
         modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -32,20 +33,19 @@ fun FrameRateReadout(timelineFps: Float, preview: PreviewViewModel, modifier: Mo
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        if (playing) RealtimeText(timelineFps, realtime)
+        if (playing) RealtimeText(timelineFps, timing)
     }
 }
 
 @Composable
-private fun RealtimeText(targetFps: Float, realtimeFps: Float) {
-    val below = realtimeFps < targetFps - FPS_TOLERANCE
+private fun RealtimeText(targetFps: Float, timing: FrameTiming) {
+    val realtimeFps = timing.realtimeFps
+    val below = realtimeFps == null || timing.belowTimeline(targetFps)
     Text(
-        text = stringResource(R.string.viewer_realtime_fps, formatFps(realtimeFps)),
+        text = stringResource(R.string.viewer_realtime_fps, formatFps(realtimeFps ?: 0f)),
         style = MaterialTheme.typography.labelMedium,
         color = if (below) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
     )
 }
-
-private const val FPS_TOLERANCE = 1.5f
