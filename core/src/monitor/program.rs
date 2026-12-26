@@ -16,6 +16,15 @@ pub struct Program {
 }
 
 impl Program {
+    fn hdr_capable(&self, project: &Project) -> bool {
+        self.software
+            || (self.gpu
+                && matches!(
+                    crate::render::renderer::effective(project.renderer).renderer,
+                    Renderer::OpenGlEs | Renderer::Vulkan
+                ))
+    }
+
     pub fn into_event(self) -> Event {
         let Some((directory, project)) = self.directory.zip(self.project) else {
             return Event::Program {
@@ -23,7 +32,7 @@ impl Program {
                 picture: None,
                 master: Master::Sdr,
                 signal: Signal::Unavailable,
-                hdr_gles: false,
+                hdr_route: false,
             };
         };
         let key = format!(
@@ -40,16 +49,13 @@ impl Program {
                 quarter_turns: 0,
             });
         let (master, signal) = program_colour(&project, self.software, self.gpu);
-        let hdr_gles = self.gpu
-            && !self.software
-            && crate::render::mastering::managed(&project)
-            && crate::render::renderer::effective(project.renderer).renderer == Renderer::OpenGlEs;
+        let hdr_route = crate::render::mastering::managed(&project) && self.hdr_capable(&project);
         Event::Program {
             key: Some(key),
             picture,
             master,
             signal,
-            hdr_gles,
+            hdr_route,
         }
     }
 }
@@ -85,4 +91,25 @@ fn program_colour(project: &Project, software: bool, gpu: bool) -> (Master, Sign
         _ => Signal::Unavailable,
     };
     (master, signal)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn route(software: bool, gpu: bool) -> Program {
+        Program {
+            directory: None,
+            project: None,
+            software,
+            gpu,
+        }
+    }
+
+    #[test]
+    fn only_an_active_software_or_gpu_route_can_request_hdr() {
+        let project = Project::default();
+        assert!(route(true, false).hdr_capable(&project));
+        assert!(!route(false, false).hdr_capable(&project));
+    }
 }

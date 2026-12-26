@@ -14,12 +14,13 @@ use super::gles::FramePlan;
 use super::gles::android::assets::{Assets, Image};
 use super::gles::android::colour;
 use super::gles::android::composition::{Backend, Pictures, Stack};
-use super::gles::android::uniforms::Params;
+use super::gles::android::uniforms::{Params, Uniforms};
 use super::gles::shaders::{ALL, Shader};
 use super::gpu_timing;
 use super::probe::checks::{Checks, Failed, Status};
 use super::vulkan_features::{API_VERSION, FEATURES};
 use crate::compositor::Domain;
+use crate::monitor::HdrTransfer;
 use batch::Batch;
 use device::{Adapter, Device};
 use memory::Buffer;
@@ -50,17 +51,21 @@ fn record_zero_copy(checks: &mut Checks, result: Result<(), external::ZeroCopyEr
     );
 }
 
-fn frame_buffers(device: &Device, size: (usize, usize)) -> Result<(Buffer, Vec<Buffer>), String> {
+fn frame_buffers(
+    device: &Device,
+    size: (usize, usize),
+) -> Result<(Buffer, Buffer, Vec<Buffer>), String> {
     let count = size
         .0
         .checked_mul(size.1)
         .filter(|&n| n > 0 && n <= (1 << 23))
         .ok_or("Vulkan frame exceeds core buffer limits")?;
     let output = Buffer::new(device, count as u64 * 4, 32, true)?;
+    let hdr_output = Buffer::new(device, count as u64 * 4, 32, true)?;
     let targets: Vec<Buffer> = (0..4)
         .map(|_| Buffer::new(device, count as u64 * 16, 34, false))
         .collect::<Result<_, _>>()?;
-    Ok((output, targets))
+    Ok((output, hdr_output, targets))
 }
 
 pub struct Renderer {
@@ -68,6 +73,7 @@ pub struct Renderer {
     pipelines: Pipelines,
     targets: Vec<Buffer>,
     output: Buffer,
+    hdr_output: Buffer,
     assets: Assets<Pixels>,
     size: (usize, usize),
     strict: bool,
@@ -98,7 +104,7 @@ impl Renderer {
 
     fn create(device: Device, size: (usize, usize), strict: bool) -> Result<Self, String> {
         let pipelines = Pipelines::create(device.raw)?;
-        let (output, targets) = frame_buffers(&device, size)?;
+        let (output, hdr_output, targets) = frame_buffers(&device, size)?;
         let batch = Batch::new(&device)?;
         let timing = Timer::new(&device);
         Ok(Self {
@@ -106,6 +112,7 @@ impl Renderer {
             pipelines,
             targets,
             output,
+            hdr_output,
             assets: Assets::default(),
             size,
             strict,
@@ -115,8 +122,9 @@ impl Renderer {
     }
 
     pub fn resize(&mut self, size: (usize, usize)) -> Result<(), String> {
-        let (output, targets) = frame_buffers(&self.device, size)?;
+        let (output, hdr_output, targets) = frame_buffers(&self.device, size)?;
         self.output = output;
+        self.hdr_output = hdr_output;
         self.targets = targets;
         self.size = size;
         Ok(())
@@ -132,6 +140,28 @@ impl Renderer {
         pixels: Pictures<'_>,
         session: &mut Session,
     ) -> Result<(&[u32], bool), String> {
+        let faulted = self.dispatch(plan, pixels, session, None)?;
+        Ok((self.output.words(), faulted))
+    }
+
+    pub(crate) fn draw_hdr(
+        &mut self,
+        plan: &FramePlan,
+        pixels: Pictures<'_>,
+        session: &mut Session,
+        transfer: HdrTransfer,
+    ) -> Result<(&[u32], &[u32], bool), String> {
+        let faulted = self.dispatch(plan, pixels, session, Some(transfer))?;
+        Ok((self.output.words(), self.hdr_output.words(), faulted))
+    }
+
+    fn dispatch(
+        &mut self,
+        plan: &FramePlan,
+        pixels: Pictures<'_>,
+        session: &mut Session,
+        hdr: Option<HdrTransfer>,
+    ) -> Result<bool, String> {
         if self.size != (plan.output.width, plan.output.height) {
             return Err("Vulkan frame dimensions changed".into());
         }
@@ -140,7 +170,7 @@ impl Renderer {
             self.targets
                 .push(Buffer::new(&self.device, bytes, 34, false)?);
         }
-        let count = 1 + plan.layers.len() * ALL.len();
+        let count = 1 + plan.layers.len() * ALL.len() + usize::from(hdr.is_some());
         self.batch
             .begin(&self.device, count as u32, &self.targets[0], &self.timing)?;
         let (index, faulted) = self.compose(plan, pixels, session)?;
@@ -155,12 +185,24 @@ impl Renderer {
             values,
             None,
         )?;
+        if let Some(transfer) = hdr {
+            let values = Values::new(Shader::PresentHdr, self.size);
+            values.integer(c"hdrTransfer", transfer as i32);
+            self.batch.dispatch(
+                &self.pipelines,
+                Shader::PresentHdr,
+                self.size,
+                [source, source, &self.hdr_output],
+                values,
+                None,
+            )?;
+        }
         self.timing.end(self.batch.command());
         self.batch.submit(self.device.queue)?;
         if let Some(sample) = self.timing.collect() {
             gpu_timing::publish(sample);
         }
-        Ok((self.output.words(), faulted))
+        Ok(faulted)
     }
 
     pub fn argb(&mut self, plan: &FramePlan, pixels: &[i32]) -> Result<Vec<i32>, String> {

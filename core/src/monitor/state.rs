@@ -55,7 +55,7 @@ pub enum Event {
         picture: Option<Picture>,
         master: Master,
         signal: Signal,
-        hdr_gles: bool,
+        hdr_route: bool,
     },
     Off {
         off: bool,
@@ -137,7 +137,7 @@ pub struct Monitor {
     picture: Option<Picture>,
     sdr_path: OutputPath,
     master: Master,
-    hdr_gles: bool,
+    hdr_route: bool,
     hdr_confirmed: bool,
     hdr_rejected: bool,
     measurements: Measurements,
@@ -168,7 +168,7 @@ impl Monitor {
             picture: None,
             sdr_path: OutputPath::Unavailable,
             master: Master::Sdr,
-            hdr_gles: false,
+            hdr_route: false,
             hdr_confirmed: false,
             hdr_rejected: false,
             measurements: Measurements::default(),
@@ -202,8 +202,8 @@ impl Monitor {
                 picture,
                 master,
                 signal,
-                hdr_gles,
-            } => self.program(key, picture, master, signal, hdr_gles),
+                hdr_route,
+            } => self.program(key, picture, master, signal, hdr_route),
             Event::Off { off } if self.off != off => {
                 self.off = off;
                 self.rejected.clear();
@@ -351,7 +351,7 @@ impl Monitor {
         picture: Option<Picture>,
         master: Master,
         signal: Signal,
-        hdr_gles: bool,
+        hdr_route: bool,
     ) {
         let path = output_path(master, signal, false, false);
         let before = self.hdr_request();
@@ -359,14 +359,14 @@ impl Monitor {
         if key != self.key {
             self.ticket.project = self.ticket.project.wrapping_add(1);
         }
-        if self.master != master || self.hdr_gles != hdr_gles {
+        if self.master != master || self.hdr_route != hdr_route {
             self.hdr_rejected = false;
         }
         self.key = key;
         self.picture = picture;
         self.master = master;
         self.sdr_path = path;
-        self.hdr_gles = hdr_gles;
+        self.hdr_route = hdr_route;
         if changed || before != self.hdr_request() {
             self.refresh_route(before);
             self.select_target(None);
@@ -391,7 +391,7 @@ impl Monitor {
 
     fn hdr_request(&self) -> Option<HdrTransfer> {
         let display = self.display.as_ref()?;
-        (self.hdr_gles && !self.hdr_rejected && !self.pattern)
+        (self.hdr_route && !self.hdr_rejected && !self.pattern)
             .then(|| HdrTransfer::for_display(self.master, &display.hdr_types))
             .flatten()
     }

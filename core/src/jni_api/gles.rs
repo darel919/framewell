@@ -131,22 +131,37 @@ impl Preview {
                     .map(|fault| (fault, None, 0)),
             },
             Surface::Vulkan(renderer, window) => {
-                let (output, fault) = renderer.draw(&plan, pixels, &mut self.session)?;
+                let transfer = capture.and_then(HdrTransfer::from_request);
+                let (output, packed, fault) = match transfer {
+                    Some(transfer) => {
+                        let (output, packed, fault) =
+                            renderer.draw_hdr(&plan, pixels, &mut self.session, transfer)?;
+                        (output, Some(packed), fault)
+                    }
+                    None => {
+                        let (output, fault) = renderer.draw(&plan, pixels, &mut self.session)?;
+                        (output, None, fault)
+                    }
+                };
                 let local_us = if let Some(window) = window {
                     window.present(self.size, output)?;
                     monotonic_us()
                 } else {
                     0
                 };
-                let frame = (capture == Some(0)).then(|| {
-                    output
-                        .iter()
-                        .map(|&pixel| {
-                            let [r, g, b, a] = pixel.to_le_bytes();
-                            i32::from_le_bytes([b, g, r, a])
-                        })
-                        .collect()
-                });
+                let frame: Option<Vec<i32>> = match (capture, packed) {
+                    (_, Some(words)) => Some(words.iter().map(|&word| word as i32).collect()),
+                    (Some(0), None) => Some(
+                        output
+                            .iter()
+                            .map(|&pixel| {
+                                let [r, g, b, a] = pixel.to_le_bytes();
+                                i32::from_le_bytes([b, g, r, a])
+                            })
+                            .collect(),
+                    ),
+                    _ => None,
+                };
                 Ok((fault, frame, local_us))
             }
         };

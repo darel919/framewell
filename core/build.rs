@@ -92,10 +92,10 @@ fn kernel(shader: Shader, constants: &str) -> (String, Vec<String>) {
         .replace("BODY", &body)
         .replace(
             "OUTPUT",
-            if shader == Shader::Present {
-                "PRESENT"
-            } else {
-                "PASS"
+            match shader {
+                Shader::Present => "PRESENT",
+                Shader::PresentHdr => "PRESENT_HDR",
+                _ => "PASS",
             },
         );
     (source, names)

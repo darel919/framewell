@@ -16,6 +16,7 @@ internal object MonitorCore {
     external fun update(handle: Long, request: String, program: Boolean): String
     external fun close(handle: Long)
     external fun drawGpu(timeUs: Long, sources: Long, origin: PreviewFiles, hdr: Int): IntArray
+    external fun drawSoftwareHdr(projectJson: String, timeUs: Long, sources: Long, origin: PreviewFiles, hdr: Int): IntArray?
     external fun openHdr(surface: Surface, hdr: Int)
     external fun presentHdr(frame: IntArray, viewport: IntArray): Long
     external fun closeHdr()

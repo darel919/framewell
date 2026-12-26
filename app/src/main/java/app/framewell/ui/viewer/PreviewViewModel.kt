@@ -58,6 +58,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     internal val comparison = ViewerComparison()
     internal var programBlackout = false
     internal val openGl = controller.openGl
+    internal val monitorSoftware = controller::monitorSoftware
     val activePlayer: StateFlow<Player> = controller.activePlayer
     val playing: StateFlow<Boolean> = controller.playing
     val positionUs: StateFlow<Long> = controller.positionUs

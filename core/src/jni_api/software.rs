@@ -7,7 +7,7 @@ use crate::render::sources::Sources;
 use crate::trace;
 use jni::JNIEnv;
 use jni::objects::{JObject, JString};
-use jni::sys::{jintArray, jlong};
+use jni::sys::{jint, jintArray, jlong};
 
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_app_framewell_engine_NativeCore_softwareFrame(
@@ -83,6 +83,45 @@ pub extern "system" fn Java_app_framewell_engine_NativeCore_inspectSoftwareFrame
                 &|style, size, scale| origin.text(style, size, scale),
             )
         })??;
+        new_ints(env, &frame)
+    })
+}
+
+#[cfg(target_os = "android")]
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_framewell_monitor_MonitorCore_drawSoftwareHdr(
+    mut env: JNIEnv,
+    _this: JObject,
+    project_json: JString,
+    time_us: jlong,
+    sources: jlong,
+    origin: JObject,
+    hdr: jint,
+) -> jintArray {
+    use crate::model::ColourTransfer;
+    use crate::monitor::HdrTransfer;
+
+    guarded(&mut env, std::ptr::null_mut(), |env| {
+        let transfer = HdrTransfer::from_request(hdr).ok_or("Invalid external HDR transfer")?;
+        let colour = match transfer {
+            HdrTransfer::Pq => ColourTransfer::Pq,
+            HdrTransfer::Hlg => ColourTransfer::Hlg,
+        };
+        let project: Project =
+            serde_json::from_str(&read_string(env, &project_json)?).map_err(|e| e.to_string())?;
+        let (width, height, words) = SOURCES.with(sources, |held| {
+            let origin = FileOrigin::new(&mut *env, origin);
+            crate::render::software::preview::mastered_program_words(
+                &project,
+                time_us,
+                held,
+                &origin,
+                &|style, size, scale| origin.text(style, size, scale),
+                colour,
+            )
+        })??;
+        let mut frame = vec![0, width as i32, height as i32, 0, 0];
+        frame.extend(words);
         new_ints(env, &frame)
     })
 }

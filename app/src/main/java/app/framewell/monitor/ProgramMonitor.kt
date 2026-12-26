@@ -19,6 +19,7 @@ import kotlinx.serialization.json.put
 internal class ProgramMonitor(
     private val activity: Activity,
     private val gpuSink: (MonitorGpuSink?) -> Unit,
+    private val softwareSink: (MonitorGpuSink?) -> Unit,
     private val latestSoftwareFrame: () -> SoftwareFrame?,
     blackout: Boolean,
     private val storeBlackout: (Boolean) -> Unit,
@@ -69,7 +70,7 @@ internal class ProgramMonitor(
 
     fun softwareFrame(frame: SoftwareFrame?) {
         val current = target ?: return
-        if (!software || state.value?.feed != true || state.value?.pattern == true) return
+        if (!software || current.hdr != 0 || state.value?.feed != true || state.value?.pattern == true) return
         when {
             frame == null -> output.black(current)
             frame.project == project -> output.bitmap(current, frame.timeUs, frame.bitmap)
@@ -220,11 +221,17 @@ internal class ProgramMonitor(
         when {
             !next.feed -> if (next.hdrRequest == 0) output.black(attached)
             next.pattern -> output.pattern(attached)
-            software -> softwareFrame(latestSoftwareFrame())
-            gpu -> gpuSink(MonitorGpuSink(next.hdrRequest) { rendered, timeUs, pixels ->
-                if (rendered == project) output.gpu(attached, timeUs, pixels)
-            })
+            software -> if (next.hdrRequest == 0) {
+                softwareFrame(latestSoftwareFrame())
+            } else {
+                softwareSink(hdrSink(attached, next.hdrRequest))
+            }
+            gpu -> gpuSink(hdrSink(attached, next.hdrRequest))
         }
+    }
+
+    private fun hdrSink(attached: MonitorOutput.Target, hdr: Int) = MonitorGpuSink(hdr) { rendered, timeUs, pixels ->
+        if (rendered == project) output.gpu(attached, timeUs, pixels)
     }
 
     private fun submitted(
@@ -240,6 +247,7 @@ internal class ProgramMonitor(
         target?.valid = false
         target = null
         gpuSink(null)
+        softwareSink(null)
     }
 
     private fun dismiss() {

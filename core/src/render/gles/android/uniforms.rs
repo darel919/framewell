@@ -67,7 +67,7 @@ impl Params<'_> {
             Shader::Composite => {
                 p.integer(c"mode", super::super::shaders::blend_index(clip.blend_mode))
             }
-            Shader::Present => {}
+            Shader::Present | Shader::PresentHdr => {}
         }
         Ok(())
     }

@@ -19,8 +19,10 @@ pub fn export_identity(
     audio_only: bool,
     start_us: i64,
     end_us: Option<i64>,
+    sequence_id: Option<&str>,
 ) -> String {
     let end = end_us.map_or_else(|| "end".to_owned(), |end| end.to_string());
+    let sequence = sequence_id.map(|id| format!("sequence={id}"));
     [
         snapshot_sha256.to_owned(),
         encoder_identity(preset),
@@ -28,6 +30,9 @@ pub fn export_identity(
         start_us.to_string(),
         end,
     ]
+    .into_iter()
+    .chain(sequence)
+    .collect::<Vec<_>>()
     .join("|")
 }
 

@@ -87,8 +87,13 @@ class ExportService : Service() {
 
     private fun pendingJob(action: String?): PendingExport? {
         val job = pendingStore.load() ?: return null
-        if (job.failure == null) return job
-        val retry = job.copy(software = job.software || action == ACTION_SOFTWARE, failure = null)
+        val plan = resumePlanOf(
+            failed = job.failure != null,
+            software = job.software,
+            softwareRequested = action == ACTION_SOFTWARE,
+        )
+        if (!plan.clearsFailure) return job
+        val retry = job.copy(software = plan.software, failure = null)
         pendingStore.save(retry)
         return retry
     }
@@ -118,10 +123,10 @@ class ExportService : Service() {
     }
 
     private fun discardPending() {
-        pendingStore.load()?.let { job ->
-            discardUnpublishedOutput(job)
-            deleteWorkspaceOf(this, job)
-        }
+        val job = pendingStore.load()
+        val plan = cancelPlanOf(hasJob = job != null, unpublishedOutput = job?.mediaUri != null)
+        if (job != null && plan.discardsOutput) discardUnpublishedOutput(job)
+        if (job != null && plan.deletesWorkspace) deleteWorkspaceOf(this, job)
         pendingStore.clear()
     }
 
@@ -159,7 +164,6 @@ class ExportService : Service() {
             videoBitrate: Int = preset.videoBitrate,
             range: ExportRange? = null,
         ) {
-            check(!ExportStatus.busy) { "An export is already running." }
             destination?.let { keepWriteAccess(context, it) }
             val job = try {
                 ExportJobFactory(workspaceRoot(context)).create(
@@ -170,7 +174,11 @@ class ExportService : Service() {
                     audioOnly = audioOnly,
                     videoBitrate = videoBitrate,
                     range = range,
+                    busy = ExportStatus.busy || PendingExportStore(context).load() != null,
                 )
+            } catch (refused: ExportRefused) {
+                ExportStatus.publish(ExportState.Failed(context.getString(refusalMessage(refused.refusal))))
+                return
             } catch (failure: IOException) {
                 Log.w(TAG, "Could not snapshot the project for export", failure)
                 ExportStatus.publish(ExportState.Failed(context.getString(R.string.export_snapshot_failed)))
@@ -230,6 +238,11 @@ class ExportService : Service() {
             } catch (refused: ForegroundServiceStartNotAllowedException) {
                 ExportStatus.publish(ExportState.Paused("Open Framewell to resume the export."))
             }
+        }
+
+        private fun refusalMessage(refusal: AdmissionRefusal): Int = when (refusal) {
+            AdmissionRefusal.Busy -> R.string.export_busy_detail
+            AdmissionRefusal.RangeInvalid, AdmissionRefusal.SnapshotMissing -> R.string.export_snapshot_missing
         }
 
         private const val TAG = "ExportService"

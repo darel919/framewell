@@ -17,9 +17,10 @@ pub enum Shader {
     Transition,
     Composite,
     Present,
+    PresentHdr,
 }
 
-pub const ALL: [Shader; 17] = [
+pub const ALL: [Shader; 18] = [
     Shader::Fit,
     Shader::Geometry,
     Shader::AppleLog2,
@@ -37,13 +38,16 @@ pub const ALL: [Shader; 17] = [
     Shader::Transition,
     Shader::Composite,
     Shader::Present,
+    Shader::PresentHdr,
 ];
 
 pub fn source(shader: Shader, constants: &str) -> String {
     let colour = match shader {
-        Shader::CreativeInput | Shader::Linearize | Shader::Look | Shader::Present => {
-            [constants, include_str!("colour.glsl")].concat()
-        }
+        Shader::CreativeInput
+        | Shader::Linearize
+        | Shader::Look
+        | Shader::Present
+        | Shader::PresentHdr => [constants, include_str!("colour.glsl")].concat(),
         _ => String::new(),
     };
     let coordinate = match shader {
@@ -91,6 +95,7 @@ vec4 renderPixel() {
         Shader::Transition => include_str!("transition.glsl"),
         Shader::Composite => include_str!("blend.glsl"),
         Shader::Present => include_str!("present.glsl"),
+        Shader::PresentHdr => include_str!("present_hdr.glsl"),
     };
     [&colour, coordinate, body].concat()
 }

@@ -33,6 +33,7 @@ pub enum Request {
         audio_only: bool,
         start_us: i64,
         end_us: Option<i64>,
+        sequence_id: Option<String>,
     },
     Admission {
         preset_available: bool,
@@ -89,12 +90,14 @@ pub fn call(request: Request) -> Result<Value, String> {
             audio_only,
             start_us,
             end_us,
+            sequence_id,
         } => json!(identity::export_identity(
             &snapshot_sha256,
             &preset,
             audio_only,
             start_us,
-            end_us
+            end_us,
+            sequence_id.as_deref()
         )),
         Request::Admission {
             preset_available,

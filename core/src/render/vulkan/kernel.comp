@@ -3,7 +3,7 @@
 layout(local_size_x=8, local_size_y=8) in;
 layout(std430, binding=0) readonly buffer Current { vec4 pixels[]; };
 layout(std430, binding=1) readonly buffer Reference { vec4 referencePixels[]; };
-#ifdef PRESENT
+#if defined(PRESENT) || defined(PRESENT_HDR)
 layout(std430, binding=2) writeonly buffer Target { uint result[]; };
 #else
 layout(std430, binding=2) writeonly buffer Target { vec4 result[]; };
@@ -26,7 +26,11 @@ BODY
 void main() {
     ivec2 p = ivec2(gl_GlobalInvocationID.xy);
     if (any(greaterThanEqual(p, ivec2(resolution)))) return;
-#ifdef PRESENT
+#if defined(PRESENT_HDR)
+    vec4 c = pixels[indexOf(p)];
+    p.y = int(resolution.y) - 1 - p.y;
+    result[indexOf(p)] = hdrWord(c);
+#elif defined(PRESENT)
     vec4 c = pixels[indexOf(p)];
     p.y = int(resolution.y) - 1 - p.y;
     result[indexOf(p)] = packUnorm4x8(presentPixel(c));

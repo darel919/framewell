@@ -20,6 +20,7 @@ pub mod output_integrity;
 mod plan;
 mod presets;
 mod progress;
+pub(crate) mod queue;
 mod range;
 pub(crate) mod route;
 pub(crate) mod segments;

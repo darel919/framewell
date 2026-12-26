@@ -51,3 +51,27 @@ private fun kindOf(state: ExportState): ExportKind = when (state) {
     is ExportState.Failed -> ExportKind.Failed
     is ExportState.Done -> ExportKind.Done
 }
+
+@Serializable
+internal data class CancelPlan(val discardsOutput: Boolean, val deletesWorkspace: Boolean)
+
+@Serializable
+internal data class ResumePlan(val software: Boolean, val clearsFailure: Boolean)
+
+internal fun cancelPlanOf(hasJob: Boolean, unpublishedOutput: Boolean): CancelPlan = CoreJson.format.decodeFromJsonElement(
+    CancelPlan.serializer(),
+    askCore("export", "queueCancel") {
+        put("hasJob", hasJob)
+        put("unpublishedOutput", unpublishedOutput)
+    },
+)
+
+internal fun resumePlanOf(failed: Boolean, software: Boolean, softwareRequested: Boolean): ResumePlan =
+    CoreJson.format.decodeFromJsonElement(
+        ResumePlan.serializer(),
+        askCore("export", "queueResume") {
+            put("failed", failed)
+            put("software", software)
+            put("softwareRequested", softwareRequested)
+        },
+    )

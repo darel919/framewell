@@ -1,0 +1,95 @@
+use super::{FrameSource, render_delivery_observed};
+use crate::color::master::Master;
+use crate::compositor::{Domain, Frame};
+use crate::model::{ColourTransfer, Project, Us};
+use crate::render::fault::{Intent, Session};
+use crate::render::mastering::delivery_domain;
+
+pub fn program_words(
+    project: &Project,
+    time_us: Us,
+    size: (usize, usize),
+    source: &dyn FrameSource,
+    transfer: ColourTransfer,
+) -> Result<Vec<i32>, String> {
+    let domain = delivery_domain(project, time_us, transfer);
+    let on_target = match transfer {
+        ColourTransfer::Pq => matches!(domain, Domain::Mastered(Master::Pq)),
+        ColourTransfer::Hlg => matches!(domain, Domain::Mastered(Master::Hlg)),
+        ColourTransfer::Sdr => false,
+    };
+    if !on_target {
+        return Err("The Program composite does not match the requested HDR transfer".into());
+    }
+    let mut session = Session::new(Intent::Interactive);
+    let frame = render_delivery_observed(project, time_us, size, source, &mut session, transfer)?;
+    if !session.ledger().substitutions().is_empty() {
+        return Err("A required stage was skipped in the HDR Program frame".into());
+    }
+    Ok(packed(&frame))
+}
+
+pub fn pack_rgb10([red, green, blue]: [f32; 3]) -> u32 {
+    let [r, g, b] = [red, green, blue].map(|code| (code.clamp(0.0, 1.0) * 1023.0).round() as u32);
+    r | (g << 10) | (b << 20) | (3 << 30)
+}
+
+fn packed(frame: &Frame) -> Vec<i32> {
+    (0..frame.height())
+        .flat_map(|y| {
+            (0..frame.width()).map(move |x| {
+                let [red, green, blue, _] = frame.pixel(x, y);
+                pack_rgb10([red, green, blue]) as i32
+            })
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::render::Lut3d;
+    use serde_json::json;
+
+    struct Unused;
+
+    impl FrameSource for Unused {
+        fn frame(&self, _media: &crate::model::Media, _time: Us) -> Result<Frame, String> {
+            Err("no source is decoded for this check".into())
+        }
+
+        fn lut(&self, path: &str) -> Result<Lut3d, String> {
+            Err(format!("no LUT source for {path}"))
+        }
+    }
+
+    #[test]
+    fn red_occupies_the_low_ten_bits_and_full_scale_fills_every_channel() {
+        assert_eq!(pack_rgb10([1.0, 0.0, 0.0]), 0xC000_03FF);
+        assert_eq!(pack_rgb10([0.0, 1.0, 0.0]), 0xC00F_FC00);
+        assert_eq!(pack_rgb10([1.0, 1.0, 1.0]), u32::MAX);
+        assert_eq!(pack_rgb10([0.0, 0.0, 0.0]), 0xC000_0000);
+    }
+
+    #[test]
+    fn codes_are_rounded_clamped_and_never_nan() {
+        assert_eq!(pack_rgb10([0.5, 0.0, 0.0]) & 1023, 512);
+        assert_eq!(pack_rgb10([2.0, -1.0, f32::NAN]), 0xC000_0000 | 1023);
+        assert_eq!(pack_rgb10([f32::INFINITY, 0.0, 0.0]) & 1023, 1023);
+    }
+
+    #[test]
+    fn a_sdr_or_unresolved_master_is_refused_for_an_hdr_program() {
+        let project: Project = serde_json::from_value(json!({
+            "activeSequenceId": "seq",
+            "sequences": [{
+                "id": "seq", "name": "Main", "fpsNum": 30, "fpsDen": 1,
+                "width": 4, "height": 4, "tracks": []
+            }]
+        }))
+        .expect("project fixture");
+        let refused = program_words(&project, 0, (4, 4), &Unused, ColourTransfer::Pq);
+        assert!(refused.is_err());
+        assert!(program_words(&project, 0, (4, 4), &Unused, ColourTransfer::Sdr).is_err());
+    }
+}

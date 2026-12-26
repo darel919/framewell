@@ -34,6 +34,22 @@ pub(crate) fn mastered_frame(
 }
 
 #[cfg(target_os = "android")]
+pub(crate) fn mastered_program_words(
+    project: &Project,
+    time_us: Us,
+    sources: &mut crate::render::sources::Sources,
+    origin: &dyn crate::render::sources::Origin,
+    text: &super::decoded::TextRaster<'_>,
+    transfer: crate::model::ColourTransfer,
+) -> Result<(usize, usize, Vec<i32>), String> {
+    let size = preview_size(active_sequence(project)?);
+    let needs = needs(project, time_us, size)?;
+    let source = managed_source(needs, sources, origin, text)?;
+    let words = super::program_words(project, time_us, size, &source, transfer)?;
+    Ok((size.0, size.1, words))
+}
+
+#[cfg(target_os = "android")]
 pub(super) fn managed_source<'a>(
     needs: Vec<SourceNeed>,
     sources: &mut crate::render::sources::Sources,

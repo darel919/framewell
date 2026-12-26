@@ -28,7 +28,7 @@ fn project<'a>(monitor: &'a mut Monitor, key: &str) -> Snapshot<'a> {
         picture: None,
         master: Master::Sdr,
         signal: Signal::Sdr8,
-        hdr_gles: false,
+        hdr_route: false,
     })
 }
 
@@ -213,7 +213,7 @@ fn hdr_probe_and_submission_belong_to_the_matching_surface_generation() {
         picture: None,
         master: Master::Pq,
         signal: Signal::SdrSimulation8,
-        hdr_gles: true,
+        hdr_route: true,
     });
     let mut display = tv(8);
     display.hdr_types = vec![2, 3];

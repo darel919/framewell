@@ -5,6 +5,7 @@ mod digest;
 mod outcome;
 mod plan;
 mod presets;
+mod queue;
 mod sizes;
 
 use serde::Deserialize;
@@ -21,6 +22,7 @@ pub enum Request {
     Presets(presets::Request),
     Digest(digest::Request),
     Destination(destination::Request),
+    Queue(queue::Request),
 }
 
 pub fn call(request: Request) -> Result<Value, String> {
@@ -33,5 +35,6 @@ pub fn call(request: Request) -> Result<Value, String> {
         Request::Presets(request) => presets::call(request),
         Request::Digest(request) => digest::call(request),
         Request::Destination(request) => destination::call(request),
+        Request::Queue(request) => queue::call(request),
     }
 }

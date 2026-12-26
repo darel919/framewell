@@ -9,6 +9,8 @@ import app.framewell.engine.NativeCore
 import app.framewell.engine.askCore
 import app.framewell.model.Project
 import app.framewell.model.TextStyle
+import app.framewell.monitor.MonitorCore
+import app.framewell.monitor.MonitorGpuSink
 import app.framewell.render.visual.TextBitmapRenderer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -50,6 +52,7 @@ internal class SoftwarePlayback(
     private var project: Project? = null
     private var job: Job? = null
     private var requestedUs = 0L
+    @Volatile private var monitor: MonitorGpuSink? = null
 
     val frame: StateFlow<SoftwareFrame?> = frameState.asStateFlow()
 
@@ -67,6 +70,12 @@ internal class SoftwarePlayback(
         project = next
         requestedUs = clock()
         job = scope.launch { follow(clock, ended, onEnd) }
+    }
+
+    fun monitor(sink: MonitorGpuSink?) {
+        if (monitor === sink) return
+        monitor = sink
+        project?.let { show(it, requestedUs) }
     }
 
     fun stop() {
@@ -140,7 +149,13 @@ internal class SoftwarePlayback(
         val bitmap = Bitmap.createBitmap(plan.width, plan.height, Bitmap.Config.ARGB_8888)
         bitmap.setPixels(argb, 0, plan.width, 0, 0, plan.width, plan.height)
         drawTitles(bitmap, plan)
+        monitor?.let { submitHdr(it, next, timeUs, projectJson.toString()) }
         return SoftwareFrame(bitmap, timeUs, next)
+    }
+
+    private fun submitHdr(sink: MonitorGpuSink, next: Project, timeUs: Long, projectJson: String) {
+        val pixels = MonitorCore.drawSoftwareHdr(projectJson, timeUs, sources, files, sink.hdr)
+        sink.submit(next, timeUs, pixels ?: IntArray(0))
     }
 
     private fun drawTitles(target: Bitmap, plan: SoftwarePlan) {
