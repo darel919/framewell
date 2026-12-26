@@ -266,7 +266,7 @@ fn a_legacy_match_source_hdr_preset_holds_when_the_sources_disagree() {
 fn graphics_white_changes_the_checkpoint_and_keeps_the_requested_target() {
     let request = request(
         true,
-        json!([{"mediaId": "hlg"}, {"kind": "title"}]),
+        json!([{"mediaId": "hlg"}, {"kind": "title", "text": {}}]),
         hlg_and_sdr(),
     );
     let before = call(with_policy(request.clone(), json!({"intent": "hlg"}))).unwrap();
@@ -275,7 +275,7 @@ fn graphics_white_changes_the_checkpoint_and_keeps_the_requested_target() {
         json!({"version": 2, "intent": "hlg", "graphicsWhiteNits": 400}),
     ))
     .unwrap();
-    assert!(after["problem"].is_null());
+    assert!(after["problem"].is_null(), "{after}");
     assert_eq!(after["target"]["transfer"], 18);
     assert_eq!(after["target"], before["target"]);
     assert_ne!(after["checkpoint"], before["checkpoint"]);
