@@ -1,5 +1,7 @@
 # Colour support by route
 
+> CI on commit `6d9b3d1` passed Rust formatting, clippy and tests, and the Android debug and release builds, lint and unit tests. Notes below that say Cargo or Gradle were not run describe the moment they were written. Nothing has been run on a device, so every device statement still holds.
+
 Scope: what each route in the working tree does for colour, how far it is evidenced, and what is still open. Source: PRD §1–4 and §8–11 (sequence, acceptance matrix, qualification, handoff) and the "Required documentation updates" list. Paths are relative to the repository root.
 
 ## 1. Status

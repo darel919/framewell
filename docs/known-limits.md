@@ -1,5 +1,7 @@
 # Known limits (release notes draft)
 
+> CI on commit `6d9b3d1` passed Rust formatting, clippy and tests, and the Android debug and release builds, lint and unit tests. Notes below that say Cargo or Gradle were not run describe the moment they were written. Nothing has been run on a device, so every device statement still holds.
+
 This is the list CT-RC-10 asks for. Copy the sections into the release notes, and update them when the continuation lands. Per-route colour support, evidence levels and PRD acceptance coverage (T01–T24, M01–M15, E01–E12) are in `docs/colour-support.md`.
 
 ## Baseline and method
