@@ -1,7 +1,7 @@
 use framewell_core::model::{GradeMask, MaskShape};
 use framewell_core::render::ducking::curve::{CurveRequest, source_db};
 use framewell_core::render::effects::{
-    Effect, Parameter, Slot, builtin_effects, contract_violations, keyframeable_ids,
+    Effect, Parameter, builtin_effects, contract_violations, keyframeable_ids,
 };
 use framewell_core::render::plan::mask::coverage;
 use framewell_core::render::requests::call;
@@ -62,8 +62,8 @@ fn contract_reports_blank_duplicate_and_out_of_range_parameters() {
     let broken = Effect {
         id: "geometry",
         version: 1,
-        slot: Slot::Geometry,
         in_use: |_| false,
+        pass: |_| None,
         parameters: vec![
             Parameter {
                 id: " ",

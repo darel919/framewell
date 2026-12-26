@@ -45,6 +45,12 @@ Known defects in the current code, not fixed here:
 
 The compositor then combines tracks in track order. Composition-level adjustment layers and title overlays run after it.
 
+## Adding a built-in effect
+
+An effect is one module in `core/src/render/effects/`, with one line in `builtin_effects()` (`catalogue.rs`). The module declares its id, parameters and ranges, `in_use` (used by the fallback check) and `pass` (the GPU pass it draws, or none). Passes run in `Shader` enum order, so a new stage must sit at its place in the chain.
+
+The GPU stage is still declared outside the module. Add the `Shader` variant to `ALL` and give it GLSL in `core/src/render/gles/shaders/stages.rs`, bind its uniforms in `core/src/render/gles/android/uniforms.rs`, and add its Vulkan asset in `core/src/render/vulkan/mod.rs` if it samples one. Transform-backed parameters are also read and written by id through `transform_field` (`core/src/render/effects/mod.rs`). The Kotlin inspector section is still written by hand.
+
 ## Blend equations (target)
 
 Notation: backdrop colour `Cb`, backdrop alpha `ab`. Source colour `Cs`, source alpha `as` after clip opacity and coverage. Colours are straight and gamma-encoded. The result is premultiplied.

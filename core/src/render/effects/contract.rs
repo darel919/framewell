@@ -1,4 +1,4 @@
-use super::catalogue::{Effect, Parameter};
+use super::declaration::{Effect, Parameter};
 
 pub fn contract_violations(effect: &Effect) -> Vec<String> {
     let mut violations = Vec::new();
