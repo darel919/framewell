@@ -1,0 +1,221 @@
+use super::evidence::{Cadence, Evidence, frame_index};
+use super::identity::Identity;
+use super::route::{Route, Subject, Target, Timeline, decide};
+use super::signal::Signal;
+use super::tap::Tap;
+use crate::color::hdr::Hdr;
+use crate::interpretation::effective_input;
+use crate::model::{Clip, ClipKind, ColorGrade, Project, Transform, Us};
+use crate::reference::timeline::selection::{TrackList, track_list};
+use crate::render::hdr_display::{
+    PreviewRange, SequenceMaster, has_hdr_contributor, preview_range, sequence_master, timeline_hdr,
+};
+use crate::render::output::active_sequence;
+use crate::render::software::plan::SourceNeed;
+use crate::render::software::preview::preview_needs;
+use std::borrow::Cow;
+use std::collections::BTreeSet;
+use std::hash::{DefaultHasher, Hash, Hasher};
+
+pub struct Prepared<'a> {
+    pub tap: Tap,
+    pub project: Cow<'a, Project>,
+    pub time_us: Us,
+    pub needs: Vec<SourceNeed>,
+    pub route: Route,
+    pub identity: Identity,
+    pub evidence: Evidence,
+    pub range: Option<bool>,
+}
+
+pub fn prepare<'a>(
+    project: &'a Project,
+    tap: Tap,
+    clip_id: Option<&str>,
+    time_us: Us,
+) -> Result<Prepared<'a>, String> {
+    let sequence = active_sequence(project)?;
+    let scoped = match clip_id {
+        Some(id) if tap.is_clip_scoped() => Cow::Owned(isolate(project, id)),
+        _ => Cow::Borrowed(project),
+    };
+    let needs = if tap == Tap::Simulation {
+        Vec::new()
+    } else {
+        preview_needs(&scoped, time_us)?
+    };
+    let target = match tap {
+        Tap::Simulation => Target::Simulation,
+        Tap::Program => Target::Program(timeline(project)),
+        Tap::Clip => Target::Clip(subject(&scoped, clip_id, time_us, &needs)),
+        Tap::Source => Target::Source(subject(&scoped, clip_id, time_us, &needs)),
+    };
+    let plan_text = serde_json::to_string(&*scoped).map_err(|error| error.to_string())?;
+    let plan_hash = hash_text(&plan_text);
+    let timebase = (sequence.fps_num, sequence.fps_den);
+    let range = source_range(&scoped, clip_id, &needs, tap);
+    Ok(Prepared {
+        tap,
+        time_us,
+        route: decide(target),
+        identity: Identity {
+            tap,
+            sequence_id: sequence.id.clone(),
+            revision: sequence.revision,
+            time_us,
+            clip_id: clip_id.filter(|_| tap.is_clip_scoped()).map(str::to_owned),
+            plan_hash,
+        },
+        evidence: Evidence {
+            sequence_id: sequence.id.clone(),
+            sequence_revision: sequence.revision,
+            time_us,
+            frame_index: frame_index(time_us, timebase),
+            timebase,
+            source_ids: source_ids(&needs),
+            plan_hash,
+            stages: stages(&scoped, time_us)?,
+            cadence: Cadence::Paused,
+        },
+        project: scoped,
+        needs,
+        range,
+    })
+}
+
+fn source_range(
+    project: &Project,
+    clip_id: Option<&str>,
+    needs: &[SourceNeed],
+    tap: Tap,
+) -> Option<bool> {
+    if tap != Tap::Source {
+        return None;
+    }
+    let media_id = &needs.first()?.media_id;
+    let media = project.media.iter().find(|media| &media.id == media_id)?;
+    let clip = find_clip(project, clip_id?)?;
+    effective_input(media, clip).signal.full_range
+}
+
+pub fn signal_of(hdr: Hdr) -> Signal {
+    match hdr {
+        Hdr::Hlg => Signal::Hlg,
+        Hdr::Pq => Signal::Pq,
+    }
+}
+
+fn isolate(project: &Project, clip_id: &str) -> Project {
+    let mut scoped = project.clone();
+    let active = scoped.active_sequence_id.clone();
+    if let Some(sequence) = scoped
+        .sequences
+        .iter_mut()
+        .find(|sequence| sequence.id == active)
+    {
+        for track in &mut sequence.tracks {
+            track.clips.retain(|clip| clip.id == clip_id);
+        }
+    }
+    scoped
+}
+
+fn timeline(project: &Project) -> Timeline {
+    if crate::render::mastering::managed(project) {
+        return match sequence_master(project) {
+            SequenceMaster::Pq => Timeline::Hdr(Signal::Pq),
+            SequenceMaster::Hlg => Timeline::Hdr(Signal::Hlg),
+            _ if has_hdr_contributor(project) => Timeline::Mixed,
+            _ => Timeline::Sdr,
+        };
+    }
+    match preview_range(project, false) {
+        PreviewRange::Sdr => Timeline::Sdr,
+        PreviewRange::Hdr => {
+            timeline_hdr(project).map_or(Timeline::Mixed, |hdr| Timeline::Hdr(signal_of(hdr)))
+        }
+        PreviewRange::ToneMappedMixed | PreviewRange::ToneMappedSoftware => Timeline::Mixed,
+    }
+}
+
+fn subject(project: &Project, clip_id: Option<&str>, time_us: Us, needs: &[SourceNeed]) -> Subject {
+    let Some(clip) = clip_id.and_then(|id| find_clip(project, id)) else {
+        return Subject::MissingClip;
+    };
+    if !(clip.start_us..clip.end_us()).contains(&time_us) {
+        return Subject::OutOfRange;
+    }
+    match clip.kind {
+        ClipKind::Adjustment => Subject::NoPicture,
+        ClipKind::Title | ClipKind::Caption | ClipKind::Generator => Subject::Graphic,
+        ClipKind::Media => needs.first().map_or(Subject::MissingMedia, |need| {
+            Subject::Picture(need.hdr.map(signal_of))
+        }),
+    }
+}
+
+fn find_clip<'p>(project: &'p Project, clip_id: &str) -> Option<&'p Clip> {
+    let sequence = active_sequence(project).ok()?;
+    sequence
+        .tracks
+        .iter()
+        .flat_map(|track| track.clips.iter())
+        .find(|clip| clip.id == clip_id)
+}
+
+fn stages(project: &Project, time_us: Us) -> Result<Vec<&'static str>, String> {
+    let sequence = active_sequence(project)?;
+    let mut stages = BTreeSet::new();
+    for index in track_list(project, TrackList::VisibleVideo) {
+        let Some(track) = sequence.tracks.get(index) else {
+            continue;
+        };
+        for clip in track
+            .clips
+            .iter()
+            .filter(|clip| (clip.start_us..clip.end_us()).contains(&time_us))
+        {
+            clip_stages(clip, &mut stages);
+        }
+    }
+    Ok(stages.into_iter().collect())
+}
+
+fn clip_stages(clip: &Clip, stages: &mut BTreeSet<&'static str>) {
+    let flags = [
+        (clip.kind == ClipKind::Adjustment, "adjustment"),
+        (clip.color != ColorGrade::default(), "grade"),
+        (clip.lut_path.is_some(), "lut"),
+        (clip.mask.is_some(), "mask"),
+        (clip.film_grain.is_some(), "grain"),
+        (clip.chroma_key.is_some(), "chromaKey"),
+        (
+            clip.transition_in.is_some() || clip.transition_out.is_some(),
+            "transition",
+        ),
+        (clip.fade_in_us > 0 || clip.fade_out_us > 0, "fade"),
+        (clip.transform != Transform::default(), "transform"),
+        (!clip.keyframes.is_empty(), "keyframes"),
+        ((clip.speed - 1.0).abs() > f32::EPSILON, "retime"),
+        (clip.text.is_some(), "text"),
+    ];
+    stages.extend(
+        flags
+            .into_iter()
+            .filter(|(present, _)| *present)
+            .map(|(_, name)| name),
+    );
+}
+
+fn source_ids(needs: &[SourceNeed]) -> Vec<String> {
+    let mut ids: Vec<String> = needs.iter().map(|need| need.media_id.clone()).collect();
+    ids.sort();
+    ids.dedup();
+    ids
+}
+
+fn hash_text(text: &str) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    text.hash(&mut hasher);
+    hasher.finish()
+}

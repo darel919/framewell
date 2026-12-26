@@ -29,7 +29,7 @@ void main() {
 #ifdef PRESENT
     vec4 c = pixels[indexOf(p)];
     p.y = int(resolution.y) - 1 - p.y;
-    result[indexOf(p)] = packUnorm4x8(vec4(c.rgb * c.a, 1.0));
+    result[indexOf(p)] = packUnorm4x8(presentPixel(c));
 #else
     result[indexOf(p)] = renderPixel();
 #endif

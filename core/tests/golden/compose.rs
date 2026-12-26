@@ -1,5 +1,5 @@
 use super::pattern::SIZE;
-use framewell_core::compositor::{Frame, Layer, Output, compose};
+use framewell_core::compositor::{Domain, Frame, Layer, Output, compose};
 use framewell_core::model::{Clip, Transform};
 use framewell_core::render::grain::GrainAtlas;
 use std::sync::OnceLock;
@@ -14,6 +14,7 @@ pub fn render(layers: &[Layer<'_>], time_us: i64) -> Frame {
         width: SIZE,
         height: SIZE,
         time_us,
+        domain: Domain::Display,
     };
     compose(layers, output, atlas())
 }

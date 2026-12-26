@@ -31,6 +31,14 @@ pub struct Media {
     pub keywords: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub colour: Option<ColourTags>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub colour_evidence: Option<Box<SourceColorEvidence>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub input_override: Option<InputOverride>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub accepted_input: Option<InputOverride>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source_revision: Option<u64>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]

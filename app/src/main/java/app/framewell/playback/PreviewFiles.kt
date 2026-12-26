@@ -37,6 +37,14 @@ class PreviewFiles(private val context: Context) : Closeable {
     }
 
     @Synchronized
+    fun stillHead(location: String): ByteArray = runCatching {
+        readHead(locationUri(location))
+    }.getOrElse { failure ->
+        Log.w(TAG, "Cannot read a still header", failure)
+        ByteArray(0)
+    }
+
+    @Synchronized
     override fun close() {
         source?.close()
         source = null
@@ -59,6 +67,20 @@ class PreviewFiles(private val context: Context) : Closeable {
         return pixels
     }
 
+    private fun readHead(uri: Uri): ByteArray {
+        val buffer = ByteArray(STILL_HEAD_BYTES)
+        val count = context.contentResolver.openInputStream(uri)?.use { input ->
+            var filled = 0
+            while (filled < buffer.size) {
+                val read = input.read(buffer, filled, buffer.size - filled)
+                if (read < 0) break
+                filled += read
+            }
+            filled
+        } ?: 0
+        return buffer.copyOf(count)
+    }
+
     private fun sampleSize(bounds: BitmapFactory.Options, width: Int, height: Int): Int {
         var sample = 1
         while (bounds.outWidth / (sample * 2) >= width && bounds.outHeight / (sample * 2) >= height) sample *= 2
@@ -67,5 +89,6 @@ class PreviewFiles(private val context: Context) : Closeable {
 
     private companion object {
         const val TAG = "PreviewFiles"
+        const val STILL_HEAD_BYTES = 256 * 1024
     }
 }

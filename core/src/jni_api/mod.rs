@@ -10,6 +10,8 @@ mod export_media;
 mod gles;
 mod grain_frame;
 mod media;
+#[cfg(target_os = "android")]
+mod monitor;
 mod origin;
 #[cfg(target_os = "android")]
 mod proxy;

@@ -32,7 +32,7 @@ fun AddAdjustmentButton(anchor: Clip?, editor: EditorViewModel) {
 @Composable
 fun LayerOpacity(clip: Clip, editor: EditorViewModel) {
     InspectorSection(R.string.effects_layer) {
-        ValueSlider(stringResource(R.string.transform_opacity), clip.transform.opacity, EffectDeclarations.Opacity.opacity.range) { value ->
+        ValueSlider(EffectDeclarations.Opacity.opacity, clip.transform.opacity) { value ->
             editor.editClip(clip.id) { it.copy(transform = it.transform.copy(opacity = value)) }
         }
     }

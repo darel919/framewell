@@ -13,7 +13,7 @@ fn expectation(frames: i64) -> Value {
         "frames": frames,
         "hasAudio": false,
         "raster": null,
-        "hdr": false,
+        "target": delivery_target(1),
     })
 }
 
@@ -27,7 +27,7 @@ fn timeline() -> Value {
         "audioSampleRate": 48000,
         "audioChannels": 2,
         "raster": { "width": 1080, "height": 1920 },
-        "colour": { "standard": "OTHER", "transfer": "OTHER" },
+        "evidence": delivery_evidence(1),
     })
 }
 
@@ -50,17 +50,54 @@ fn audio_run(audio: Vec<i64>) -> Value {
     run(with_audio(expectation(10)), timeline(), ten_frames(), audio)
 }
 
-fn colour_check(hdr: bool, standard: &str, transfer: &str) -> Value {
-    let mut expected = expectation(10);
-    expected["hdr"] = json!(hdr);
-    let mut tagged = timeline();
-    tagged["colour"] = json!({ "standard": standard, "transfer": transfer });
-    run(expected, tagged, ten_frames(), Vec::new())
+fn delivery_target(transfer: u8) -> Value {
+    let hdr = transfer != 1;
+    let primaries = if hdr { 9 } else { 1 };
+    let depth = if hdr { 10 } else { 8 };
+    let profile = if hdr { 2 } else { 1 };
+    json!({
+        "container": "mp4", "mime": "video/hevc", "primaries": primaries,
+        "transfer": transfer, "matrix": primaries, "fullRange": false, "depth": depth,
+        "subsampling": 1, "profile": profile, "androidProfile": profile,
+        "requireContainerColour": true, "metadataPolicy": "omitUnverified",
+        "peakNits": if hdr { 1000 } else { 100 }, "intent": "finalExport",
+    })
 }
 
-fn colour_issue(expected_hdr: bool, standard: &str, transfer: &str) -> Value {
-    let found = json!({ "standard": standard, "transfer": transfer });
-    json!({ "type": "colour", "issue": { "expectedHdr": expected_hdr, "found": found } })
+fn delivery_evidence(transfer: u8) -> Value {
+    let target = delivery_target(transfer);
+    let signal = json!({
+        "primaries": target["primaries"], "transfer": target["transfer"], "matrix": target["matrix"],
+        "fullRange": false,
+    });
+    json!({
+        "file": {
+            "container": "mp4", "samples": 10,
+            "tracks": [{
+                "mime": "video/hevc", "containerColour": [signal],
+                "headers": [{ "profile": target["profile"], "depth": target["depth"], "subsampling": 1, "signal": signal }],
+                "hdrMetadata": false
+            }]
+        },
+        "decode": {
+            "samples": 10, "firstUs": 0, "lastUs": 900_000, "formatChanges": [],
+            "timestampsUs": ten_frames(),
+        }
+    })
+}
+
+fn delivery_check(transfer: u8, evidence: Value) -> Value {
+    let mut expected = expectation(10);
+    expected["target"] = delivery_target(transfer);
+    let mut actual = timeline();
+    actual["evidence"] = evidence;
+    run(expected, actual, ten_frames(), Vec::new())
+}
+
+fn assert_delivery(issue: Value, field: &str, reason: &str) {
+    assert_eq!(issue["type"], "delivery", "{issue}");
+    assert_eq!(issue["finding"]["field"], field, "{issue}");
+    assert_eq!(issue["finding"]["reason"], reason, "{issue}");
 }
 
 #[test]
@@ -79,35 +116,96 @@ fn conforming_timeline_in_any_order_has_no_issue() {
 #[test]
 fn half_frame_of_jitter_is_tolerated() {
     let video = vec![0, 100_000, 250_000];
-    assert_eq!(
-        run(expectation(3), timeline(), video, Vec::new()),
-        Value::Null
+    let mut actual = timeline();
+    actual["evidence"]["file"]["samples"] = json!(3);
+    actual["evidence"]["decode"] = json!({
+        "samples": 3, "firstUs": 0, "lastUs": 250_000, "formatChanges": [], "timestampsUs": video
+    });
+    assert_eq!(run(expectation(3), actual, video, Vec::new()), Value::Null);
+}
+
+#[test]
+fn delivery_accepts_only_the_requested_transfer() {
+    assert_eq!(delivery_check(16, delivery_evidence(16)), Value::Null);
+    assert_eq!(delivery_check(18, delivery_evidence(18)), Value::Null);
+    assert_delivery(
+        delivery_check(16, delivery_evidence(18)),
+        "transfer",
+        "mismatch",
+    );
+    assert_delivery(
+        delivery_check(18, delivery_evidence(16)),
+        "transfer",
+        "mismatch",
     );
 }
 
 #[test]
-fn colour_tags_must_match_the_expected_dynamic_range() {
-    assert_eq!(colour_check(true, "BT2020", "HLG"), Value::Null);
-    assert_eq!(colour_check(true, "BT2020", "PQ"), Value::Null);
-    assert_eq!(colour_check(true, "OTHER", "OTHER"), Value::Null);
-    assert_eq!(colour_check(true, "OTHER", "HLG"), Value::Null);
-    assert_eq!(colour_check(false, "BT709", "SDR"), Value::Null);
-    assert_eq!(colour_check(false, "OTHER", "OTHER"), Value::Null);
+fn ambiguous_and_contradictory_colour_evidence_holds_output() {
+    let mut unknown = delivery_evidence(16);
+    unknown["file"]["tracks"][0]["containerColour"] = json!([]);
+    unknown["file"]["tracks"][0]["headers"][0]["signal"] = json!({});
+    unknown["android"] = json!({"standard": 0, "transfer": 0, "hdrStatic": false});
+    assert_delivery(delivery_check(16, unknown), "primaries", "missing");
+
+    let mut contradictory = delivery_evidence(16);
+    contradictory["file"]["tracks"][0]["headers"][0]["signal"]["transfer"] = json!(18);
+    assert_delivery(
+        delivery_check(16, contradictory),
+        "transfer",
+        "contradictory",
+    );
+}
+
+#[test]
+fn wrong_primaries_range_matrix_or_coded_depth_hold_output() {
+    for (target, field, value) in [
+        (1, "primaries", json!(9)),
+        (1, "fullRange", json!(true)),
+        (16, "matrix", json!(1)),
+    ] {
+        let mut evidence = delivery_evidence(target);
+        evidence["file"]["tracks"][0]["containerColour"][0][field] = value.clone();
+        evidence["file"]["tracks"][0]["headers"][0]["signal"][field] = value;
+        let reported_field = if field == "fullRange" { "range" } else { field };
+        assert_delivery(delivery_check(target, evidence), reported_field, "mismatch");
+    }
+    let mut eight_bit = delivery_evidence(16);
+    eight_bit["file"]["tracks"][0]["headers"][0]["depth"] = json!(8);
+    eight_bit["android"] = json!({"profile": 2, "hdrStatic": false});
+    assert_delivery(delivery_check(16, eight_bit), "depth", "mismatch");
+}
+
+#[test]
+fn final_mux_must_retain_mandatory_fields_and_faulted_chunks_do_not_pass() {
+    let mut dropped = delivery_evidence(16);
+    dropped["file"]["tracks"][0]["containerColour"][0]["matrix"] = json!(2);
+    assert_delivery(delivery_check(16, dropped), "matrix", "unspecified");
+
+    let mut optional = delivery_evidence(16);
+    optional["file"]["tracks"][0]["headers"][0]["signal"]["matrix"] = json!(2);
+    assert_eq!(delivery_check(16, optional), Value::Null);
+
+    let mut faulted = delivery_evidence(16);
+    faulted["faults"] = json!([{"clipId": "clip", "stages": ["grade"]}]);
+    assert_delivery(delivery_check(16, faulted), "requiredEffect", "failed");
+}
+
+#[test]
+fn audio_only_skips_video_evidence_and_still_checks_audio() {
+    let mut expected = with_audio(expectation(0));
+    expected["durationUs"] = json!(1_000_000);
+    expected["audioOnly"] = json!(true);
+    expected["target"] = Value::Null;
+    let mut actual = timeline();
+    actual["evidence"] = json!({});
     assert_eq!(
-        colour_check(true, "BT709", "SDR"),
-        colour_issue(true, "BT709", "SDR")
+        run(expected.clone(), actual.clone(), vec![], aac_stream(0, 47)),
+        Value::Null
     );
     assert_eq!(
-        colour_check(true, "BT709", "HLG"),
-        colour_issue(true, "BT709", "HLG")
-    );
-    assert_eq!(
-        colour_check(false, "BT2020", "HLG"),
-        colour_issue(false, "BT2020", "HLG")
-    );
-    assert_eq!(
-        colour_check(false, "BT2020", "PQ"),
-        colour_issue(false, "BT2020", "PQ")
+        run(expected, actual, vec![], vec![]),
+        json!({"type": "audioMissing"})
     );
 }
 
@@ -349,47 +447,11 @@ fn playhead_follows_the_fraction_of_a_chunk() {
 }
 
 #[test]
-fn software_main10_uses_p010_and_does_not_switch_to_media3_for_unsupported_overlays() {
-    let mut request = json!({
-        "op": "renderRoute",
-        "project": {
-            "renderer": "software",
-            "activeSequenceId": "main",
-            "sequences": [{"id": "main", "tracks": [{"clips": [{"mediaId": "camera"}]}]}],
-            "media": [{"id": "camera", "colour": {"standard": "BT2020", "transfer": "HLG"}}]
-        },
-        "hdr": true,
-        "audioOnly": false,
-        "software": false,
-        "encoders": [{"name": "hardware", "formats": [21, 54]}]
-    });
-    let plan = call(request.clone()).unwrap();
-    assert_eq!(plan["video"]["format"], 54);
-    assert_eq!(plan["video"]["transfer"], 7);
-    request["project"]["sequences"][0]["tracks"][0]["clips"]
-        .as_array_mut()
-        .unwrap()
-        .push(json!({"kind": "caption"}));
-    let with_text = call(request).unwrap();
-    assert!(with_text["video"].is_null());
-    assert_eq!(with_text["unavailable"], true);
-    assert!(with_text["compatibility"].is_null());
-}
-
-#[test]
-fn hdr_tags_cannot_pass_an_eight_bit_output_as_main10() {
-    let mut expected = expectation(10);
-    expected["hdr"] = json!(true);
-    expected["mime"] = json!("video/hevc");
-    let mut found = timeline();
-    found["mime"] = json!("video/hevc");
-    found["colour"] = json!({"standard": "BT2020", "transfer": "PQ"});
-    found["bitDepth"] = call(json!({
-        "op": "videoDepth", "mime": "video/hevc", "profile": 1, "config": []
-    }))
-    .unwrap();
-    assert_eq!(
-        run(expected, found, ten_frames(), Vec::new()),
-        json!({"type": "encoding", "expected": 10, "found": 8})
-    );
+fn unspecified_hdr_signalling_is_held_as_unverified() {
+    let mut evidence = delivery_evidence(16);
+    evidence["file"]["tracks"][0]["containerColour"][0]["primaries"] = json!(2);
+    evidence["file"]["tracks"][0]["containerColour"][0]["transfer"] = json!(2);
+    evidence["file"]["tracks"][0]["headers"][0]["signal"]["primaries"] = json!(2);
+    evidence["file"]["tracks"][0]["headers"][0]["signal"]["transfer"] = json!(2);
+    assert_delivery(delivery_check(16, evidence), "primaries", "unspecified");
 }

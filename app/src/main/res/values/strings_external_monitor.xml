@@ -1,0 +1,23 @@
+<resources>
+    <string name="program_monitor_title">Program monitor</string>
+    <string name="program_monitor_auto">Auto</string>
+    <string name="program_monitor_off">Off</string>
+    <string name="program_monitor_blackout">Blackout</string>
+    <string name="program_monitor_pattern">Framing test pattern</string>
+    <string name="program_monitor_starting">Waiting for the current Program frame</string>
+    <string name="program_monitor_active">External Program active</string>
+    <string name="program_monitor_failed">Android could not open or keep the presentation. Reconnect the display or switch the monitor off and back to Auto.</string>
+    <string name="program_monitor_unsupported">External picture unavailable for the current renderer or signal.</string>
+    <string name="program_monitor_suspended">Program output is paused while the editor is inactive.</string>
+    <string name="program_monitor_unavailable">No independent presentation display is available. Check the device video output, adapter, TV input, and Android display mode.</string>
+    <string name="program_monitor_mirror_note">Turning off Program output can restore Android screen mirroring. Use Blackout to keep an open presentation black.</string>
+    <string name="program_monitor_surface">%1$d × %2$d surface · %3$s Hz Android display mode</string>
+    <string name="program_monitor_sdr">8-bit SDR preview</string>
+    <string name="program_monitor_pq_simulation">PQ viewed in 8-bit SDR</string>
+    <string name="program_monitor_hlg_simulation">HLG viewed in 8-bit SDR</string>
+    <string name="program_monitor_mixed_simulation">Mixed signal viewed in 8-bit SDR</string>
+    <string name="program_monitor_link_unknown">HDMI link format and TV processing latency unavailable.</string>
+    <string name="program_monitor_dropped">Superseded external submissions: %1$d</string>
+    <string name="program_monitor_dropped_unknown">External submission drops unavailable.</string>
+    <string name="program_monitor_preview_limit">Shares the current Program preview resolution and effects settings.</string>
+</resources>

@@ -1,7 +1,8 @@
 use crate::compositor::Output;
 use crate::model::{Clip, ClipKind, Generator, MediaKind, Project, Renderer, TextStyle, Us};
 use crate::reference::timeline::selection::{TrackList, media_of, track_list};
-use crate::render::hdr_display::timeline_is_hdr;
+use crate::render::hdr_display::has_hdr_contributor;
+use crate::render::mastering::preview_domain;
 use crate::render::output::active_sequence;
 use crate::render::software::cover::{Cover, covers_at, text_at};
 use crate::render::software::plan::{SourceNeed, blended_need};
@@ -19,7 +20,7 @@ impl PreviewRequest {
         let Ok(sequence) = active_sequence(project) else {
             return false;
         };
-        !timeline_is_hdr(project)
+        (!sequence.colour_policy.legacy || !has_hdr_contributor(project))
             && matches!(
                 crate::render::renderer::effective(project.renderer).renderer,
                 Renderer::Vulkan | Renderer::OpenGlEs
@@ -130,6 +131,7 @@ pub fn frame_plan(
             width,
             height,
             time_us,
+            domain: preview_domain(project, time_us),
         },
         layers,
         effects,

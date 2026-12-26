@@ -18,7 +18,7 @@ fn green_screen_keys_background_out_and_keeps_subject_and_fringe() {
     assert_close(subject[1], 0.5);
 
     let edge = key_pixel([0.5, 0.5, 0.0, 1.0], &key);
-    assert_close(edge[3], 0.6658);
+    assert_close(edge[3], 0.9593);
     assert_close(edge[0], 0.5);
     assert_close(edge[1], 0.45);
     assert!(edge[3] > 0.0 && edge[3] < 1.0);

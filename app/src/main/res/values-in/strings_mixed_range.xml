@@ -1,0 +1,18 @@
+<resources>
+    <string name="mixed_range_offline_proxy">Hanya proksi offline yang tersedia. Tautkan ulang berkas asli sebelum ekspor yang memerlukan warna akurat.</string>
+    <string name="mixed_range_proxy_highlights">Proksi SDR ini mungkin memotong sorotan HDR. Detail yang terpotong tidak dapat dipulihkan dari proksi; gunakan berkas asli untuk pemeriksaan penting.</string>
+    <string name="mixed_range_dynamic_metadata">Metadata HDR dinamis terdeteksi, tetapi tidak ditafsirkan. Editor menggunakan sinyal dasar hasil dekode dan tidak mempertahankan metadata dinamis proprietari setelah pengeditan.</string>
+    <string name="mixed_range_affected_presets_title">Preset pengiriman yang terpengaruh oleh perubahan master ini</string>
+    <string name="mixed_range_no_affected_presets">Tidak ada preset pengiriman yang mengubah target keluarannya.</string>
+    <string name="mixed_range_affected_presets_unavailable">Preset yang terpengaruh tidak dapat ditampilkan.</string>
+    <string name="mixed_range_preset_targets">%1$s: %2$s → %3$s</string>
+    <string name="mixed_range_target_unresolved">memerlukan target eksplisit</string>
+    <string name="mixed_range_pin_reference">Sematkan referensi</string>
+    <string name="mixed_range_replace_reference">Ganti referensi</string>
+    <string name="mixed_range_show_comparison">Bandingkan</string>
+    <string name="mixed_range_hide_comparison">Sembunyikan perbandingan</string>
+    <string name="mixed_range_clear_reference">Hapus referensi</string>
+    <string name="mixed_range_reference_mismatch">Perbandingan memerlukan target, adaptasi layar, dan zoom yang sama seperti bingkai referensi.</string>
+    <string name="mixed_range_reference_identity">Referensi · %1$s · revisi %2$d · %3$d ms</string>
+    <string name="mixed_range_current_identity">Saat ini · %1$s · revisi %2$d · %3$d ms</string>
+</resources>

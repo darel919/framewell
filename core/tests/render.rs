@@ -141,7 +141,7 @@ fn cube_requires_size_before_data_and_known_keywords() {
     assert_eq!(parse_cube(""), Err(LutError::MissingSize));
     assert!(matches!(
         parse_cube("LUT_1D_SIZE 4\n"),
-        Err(LutError::UnsupportedKeyword { line: 1 })
+        Err(LutError::OneDimensional { line: 1 })
     ));
 }
 

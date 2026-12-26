@@ -1,8 +1,8 @@
 use framewell_core::compositor::Frame;
 use framewell_core::render::scope::{analyze_bt2020_signal, analyze_rgba};
 
-const RED_LUMA: usize = 76;
-const GREEN_LUMA: usize = 149;
+const RED_LUMA: usize = 54;
+const GREEN_LUMA: usize = 182;
 
 fn red_green_split() -> Vec<u8> {
     let mut rgba = Vec::with_capacity(4 * 4 * 2);
@@ -29,8 +29,8 @@ fn two_colour_split_and_flat_grey_land_in_known_bins() {
     assert_eq!(split.waveform_at(64, RED_LUMA), 2);
     assert_eq!(split.waveform_at(128, GREEN_LUMA), 2);
     assert_eq!(split.waveform_at(192, GREEN_LUMA), 2);
-    assert_eq!(split.vectorscope_at(85, 255), 4);
-    assert_eq!(split.vectorscope_at(43, 21), 4);
+    assert_eq!(split.vectorscope_at(98, 255), 4);
+    assert_eq!(split.vectorscope_at(29, 12), 4);
 
     let grey = analyze_rgba(2, 2, &[128; 16]).expect("grey frame matches its size");
     assert_eq!(grey.histogram[128], 4);

@@ -9,8 +9,8 @@ mod shade;
 mod stack;
 mod transition;
 
-pub use frame::Frame;
+pub use frame::{Frame, Gamut};
 pub use interpolation::{MotionField, blend_pair, estimate, interpolate};
-pub use layer::{Layer, Output};
-pub use stack::{compose, compose_onto};
+pub use layer::{Domain, Layer, Output};
+pub use stack::{compose, compose_onto, compose_onto_reporting};
 pub use transition::{ActiveTransition, fade_gain, progress_at};

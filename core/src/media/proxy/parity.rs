@@ -1,0 +1,121 @@
+use super::identity::CODEC;
+use super::report::FileReport;
+use super::signal::{Class, classify};
+use crate::model::Rate;
+use serde::{Deserialize, Serialize};
+
+const SDR_SIGNAL: &str = "sdr bt709 limited";
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Segment {
+    pub index: usize,
+    pub length_us: i64,
+    pub route: String,
+    pub probe: Option<Box<FileReport>>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct Query {
+    pub segments: Vec<Segment>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Mismatch {
+    pub index: usize,
+    pub route: String,
+    pub field: &'static str,
+    pub expected: String,
+    pub observed: String,
+}
+
+pub fn check(query: &Query) -> Vec<Mismatch> {
+    let reference = query
+        .segments
+        .iter()
+        .find_map(|segment| segment.probe.as_deref());
+    query
+        .segments
+        .iter()
+        .flat_map(|segment| compare(segment, reference))
+        .collect()
+}
+
+fn compare(segment: &Segment, reference: Option<&FileReport>) -> Vec<Mismatch> {
+    let Some(report) = segment.probe.as_deref() else {
+        return vec![segment.mismatch("readable", "readable file", "no readable file")];
+    };
+    let mut found = intrinsic(segment, report);
+    if let Some(reference) = reference {
+        found.extend(consistent(segment, report, reference));
+    }
+    found
+}
+
+fn intrinsic(segment: &Segment, report: &FileReport) -> Vec<Mismatch> {
+    let Some(video) = report.video() else {
+        return vec![segment.mismatch("video", "video track", "none")];
+    };
+    let mut found = Vec::new();
+    let signal = video.signal();
+    if classify(signal) != Class::Sdr {
+        found.push(segment.mismatch("signal", SDR_SIGNAL, format!("{signal:?}")));
+    }
+    if video.mime != CODEC {
+        found.push(segment.mismatch("mime", CODEC, video.mime.clone()));
+    }
+    if video.bit_depth().is_some_and(|depth| depth != 8) {
+        found.push(segment.mismatch("bitDepth", "8", format!("{:?}", video.bit_depth())));
+    }
+    if !report.duration_matches(segment.length_us) {
+        let observed = format!("{} us", report.duration_us);
+        found.push(segment.mismatch("duration", format!("{} us", segment.length_us), observed));
+    }
+    found
+}
+
+fn consistent(segment: &Segment, report: &FileReport, reference: &FileReport) -> Vec<Mismatch> {
+    let mut found = Vec::new();
+    if (report.width, report.height) != (reference.width, reference.height) {
+        let expected = format!("{}x{}", reference.width, reference.height);
+        let observed = format!("{}x{}", report.width, report.height);
+        found.push(segment.mismatch("dimensions", expected, observed));
+    }
+    if report.has_audio != reference.has_audio || report.audio_mime != reference.audio_mime {
+        let expected = audio_text(reference);
+        found.push(segment.mismatch("audio", expected, audio_text(report)));
+    }
+    let rates = reference.frame_rate.zip(report.frame_rate);
+    if let Some((expected, observed)) = rates.filter(|(expected, observed)| expected != observed) {
+        found.push(segment.mismatch("frameRate", rate_text(expected), rate_text(observed)));
+    }
+    found
+}
+
+fn audio_text(report: &FileReport) -> String {
+    let mime = report.audio_mime.as_deref().unwrap_or("none");
+    format!("audio {mime}, present {}", report.has_audio)
+}
+
+fn rate_text(rate: Rate) -> String {
+    let (num, den) = rate.parts();
+    format!("{num}/{den}")
+}
+
+impl Segment {
+    fn mismatch(
+        &self,
+        field: &'static str,
+        expected: impl Into<String>,
+        observed: impl Into<String>,
+    ) -> Mismatch {
+        Mismatch {
+            index: self.index,
+            route: self.route.clone(),
+            field,
+            expected: expected.into(),
+            observed: observed.into(),
+        }
+    }
+}

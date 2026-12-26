@@ -4,8 +4,10 @@ mod correction;
 mod histogram;
 mod levels;
 mod pixel;
+mod support;
 
 pub use correction::scaled;
+pub use support::analysis_support;
 
 use crate::model::AutoCorrection;
 use balance::gray_world;

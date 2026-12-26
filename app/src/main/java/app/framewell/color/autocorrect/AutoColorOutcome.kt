@@ -23,3 +23,15 @@ internal enum class AutoColorWarning {
     @SerialName("lowLight") LowLight,
     @SerialName("clipping") Clipping,
 }
+
+@Serializable
+internal data class AutoColorSupport(val status: String, val reason: String? = null) {
+    val analysable: Boolean get() = status == SUPPORTED
+
+    val hdrNotQualified: Boolean get() = reason == HDR_NOT_QUALIFIED
+
+    private companion object {
+        const val SUPPORTED = "supported"
+        const val HDR_NOT_QUALIFIED = "hdrNotQualified"
+    }
+}

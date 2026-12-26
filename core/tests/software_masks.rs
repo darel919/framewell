@@ -1,4 +1,4 @@
-use framewell_core::compositor::{Frame, Layer, Output, compose};
+use framewell_core::compositor::{Domain, Frame, Layer, Output, compose};
 use framewell_core::model::{Clip, ColorGrade, GradeMask, MaskShape};
 use framewell_core::render::grain::GrainAtlas;
 use std::sync::OnceLock;
@@ -33,6 +33,7 @@ fn masked(mask: GradeMask) -> Frame {
         width: SIZE,
         height: SIZE,
         time_us: 0,
+        domain: Domain::Display,
     };
     compose(&layers, output, atlas())
 }

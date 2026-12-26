@@ -5,6 +5,7 @@ import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.EditedMediaItemSequence
 import app.framewell.model.Track
 import app.framewell.render.RenderContext
+import app.framewell.render.visual.RenderIntent
 import app.framewell.render.visual.VisualEffectsFactory
 
 internal class TailSequenceBuilder(
@@ -27,8 +28,19 @@ internal class TailSequenceBuilder(
     }
 
     private fun heldItem(track: Track, piece: HeldPiece): EditedMediaItem {
+        if (piece.blocked) return unavailableHeldItem(piece, hdr = piece.precision == "pq" || piece.precision == "hlg")
         val source = SourceSelection.uri(piece.segment.media, render.options.useProxies)
-        val frame = frames.uri(piece, source) ?: return items.transparentItem(piece.segment.durationUs, emptyList())
+        val frame = frames.uri(piece, source)
+        if (frame == null) {
+            return unavailableHeldItem(piece, hdr = piece.precision == "pq" || piece.precision == "hlg")
+        }
         return items.heldItem(piece.segment, frame, visuals.heldEffects(track, piece.segment))
     }
+
+    private fun unavailableHeldItem(piece: HeldPiece, hdr: Boolean): EditedMediaItem {
+        if (render.options.intent == RenderIntent.export) throw HeldFrameUnavailable(hdr)
+        return items.transparentItem(piece.segment.durationUs, emptyList())
+    }
 }
+
+internal class HeldFrameUnavailable(val hdr: Boolean) : IllegalStateException()

@@ -20,26 +20,43 @@ import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
 
+internal enum class Route(val wire: String) {
+    Native("native"),
+    Media3("media3");
+
+    fun alternate(): Route = if (this == Native) Media3 else Native
+}
+
 internal class ProxyTranscoder(private val context: Context, private val targetHeight: Int) {
     private val nativeEncoder = NativeSegmentEncoder(context, targetHeight)
     private var current: Transformer? = null
 
-    suspend fun encode(job: ProxyJob, segment: Segment, output: File) {
-        val reply = nativeEncoder.encode(job, segment, output)
-        when (reply.status) {
-            STATUS_DONE -> Unit
-            STATUS_CANCELLED -> throw CancellationException("Proxy encoding was paused")
-            else -> {
-                Log.w(TAG, "Native proxy cannot finish ${job.name}, using Media3: ${reply.reason}")
+    suspend fun encode(job: ProxyJob, segment: Segment, output: File, preferred: Route): Route =
+        when (preferred) {
+            Route.Native -> encodeNative(job, segment, output)
+            Route.Media3 -> {
                 encodeWithMedia3(job, segment, output)
+                Route.Media3
             }
         }
-    }
 
     fun progressPercent(): Int {
         val transformer = current ?: return nativeEncoder.progressPercent()
         val holder = ProgressHolder()
         return if (transformer.getProgress(holder) == Transformer.PROGRESS_STATE_AVAILABLE) holder.progress else 0
+    }
+
+    private suspend fun encodeNative(job: ProxyJob, segment: Segment, output: File): Route {
+        val reply = nativeEncoder.encode(job, segment, output)
+        return when (reply.status) {
+            STATUS_DONE -> Route.Native
+            STATUS_CANCELLED -> throw CancellationException("Proxy encoding was paused")
+            else -> {
+                Log.w(TAG, "Native proxy cannot finish ${job.name}, using Media3: ${reply.reason}")
+                encodeWithMedia3(job, segment, output)
+                Route.Media3
+            }
+        }
     }
 
     private suspend fun encodeWithMedia3(job: ProxyJob, segment: Segment, output: File) {

@@ -52,6 +52,14 @@ impl Image for Texture {
         Self::allocate(size, (RGBA8, RGBA, UNSIGNED_BYTE), pixels.as_ptr().cast())
     }
 
+    fn decoded(frame: &crate::compositor::Frame) -> Result<Self, String> {
+        let size = (frame.width(), frame.height());
+        let pixels: Vec<[f32; 4]> = (0..size.1)
+            .flat_map(|y| (0..size.0).map(move |x| frame.pixel(x, y)))
+            .collect();
+        Self::allocate(size, (RGBA32F, RGBA, FLOAT), pixels.as_ptr().cast())
+    }
+
     fn curve(table: &[f32; 256]) -> Result<Self, String> {
         Self::allocate((256, 1), (R32F, RED, FLOAT), table.as_ptr().cast())
     }
@@ -92,6 +100,7 @@ impl Drop for Texture {
 pub struct Targets {
     framebuffer: u32,
     textures: Vec<Texture>,
+    program_output: Option<Texture>,
     size: (usize, usize),
 }
 
@@ -103,6 +112,7 @@ impl Targets {
         Ok(Self {
             framebuffer,
             textures: Vec::new(),
+            program_output: None,
             size: (0, 0),
         })
     }
@@ -110,6 +120,7 @@ impl Targets {
     pub fn begin(&mut self, size: (usize, usize)) -> Result<(), String> {
         if self.size != size {
             self.textures.clear();
+            self.program_output = None;
             self.size = size;
         }
         unsafe {
@@ -144,6 +155,35 @@ impl Targets {
         }
         check("bind preview framebuffer")?;
         Ok(index)
+    }
+
+    pub fn program_output(&mut self, index: usize) -> Result<(), String> {
+        if self.program_output.is_none() {
+            self.program_output = Some(Texture::allocate(
+                self.size,
+                (RGBA8, RGBA, UNSIGNED_BYTE),
+                null(),
+            )?);
+        }
+        let output = self
+            .program_output
+            .as_ref()
+            .ok_or("Missing Program output texture")?;
+        let program = self.textures.get(index).ok_or("Missing Program texture")?;
+        unsafe {
+            glBindFramebuffer(FRAMEBUFFER, self.framebuffer);
+            glFramebufferTexture2D(FRAMEBUFFER, COLOR_ATTACHMENT0, TEXTURE_2D, output.0, 0);
+            glViewport(0, 0, self.size.0 as i32, self.size.1 as i32);
+            if glCheckFramebufferStatus(FRAMEBUFFER) != FRAMEBUFFER_COMPLETE {
+                return Err("Incomplete Program output framebuffer".into());
+            }
+        }
+        program.bind(0);
+        check("bind Program output framebuffer")
+    }
+
+    pub fn release_program_output(&mut self) {
+        self.program_output = None;
     }
 
     pub fn inputs(&self, previous: usize, reference: usize) {

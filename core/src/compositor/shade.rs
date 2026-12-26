@@ -1,12 +1,20 @@
+use super::frame::Gamut;
 use super::grain::apply_grain;
-use super::layer::{Layer, Output};
+use super::layer::{Domain, Layer, Output};
 use super::motion::sampled_transform;
 use super::sample::sample;
 use super::transition::{ActiveTransition, fade_gain, progress_at};
+use crate::color::gamut::{Rgb, apply, display_p3_to_rec709, rec709_to_rec2020, rec2020_to_rec709};
 use crate::color::input::to_rec709;
+use crate::color::master::{Contributor, Master, look_in_space, to_composite};
+use crate::color::rec709::{eotf, oetf, srgb_eotf};
 use crate::color::source::resolve;
-use crate::model::{BlendMode, Clip, SourceProfile, Transform, Us};
+use crate::model::{BlendMode, Clip, ClipKind, SourceProfile, Transform, Us};
 use crate::render::Lut3d;
+use crate::render::fault::stage::{
+    APPLE_LOG2, CHROMA_KEY, CONVERSION_LUT, CURVE, FADE, GEOMETRY, GRADE, GRAIN, LUT, MASK,
+    OPACITY, TRANSITION,
+};
 use crate::render::grade::{grade_with_curve, prepared_curve};
 use crate::render::grain::GrainAtlas;
 use crate::render::key::key_pixel;
@@ -32,6 +40,8 @@ pub struct Prepared<'a> {
     fade: f32,
     grain: Option<GrainPlan>,
     outgoing: Option<ActiveTransition>,
+    domain: Domain,
+    contributor: Contributor,
 }
 
 impl<'a> Prepared<'a> {
@@ -43,6 +53,7 @@ impl<'a> Prepared<'a> {
         let transform = sampled_transform(layer.clip, output.time_us - layer.clip.start_us);
         let profile = resolve(layer.clip.source_profile, layer.source.colour());
         let input = input_stage(layer.clip);
+        let contributor = contributor_of(output.domain, profile, input, &layer);
         let look = look_intensity(layer.clip.lut_kind, layer.clip.lut_intensity);
         let grain = grain_plan(layer.clip.film_grain.as_ref(), output.height as Us);
         let outgoing = outgoing_transition(layer.clip, output.time_us);
@@ -57,6 +68,8 @@ impl<'a> Prepared<'a> {
             fade: fade_gain(layer.clip, output.time_us),
             grain,
             outgoing,
+            domain: output.domain,
+            contributor,
         }
     }
 
@@ -64,8 +77,79 @@ impl<'a> Prepared<'a> {
         self.layer.clip.blend_mode
     }
 
+    pub fn applied_stages(&self) -> Vec<&'static str> {
+        let clip = self.layer.clip;
+        let mut stages = vec![GEOMETRY, OPACITY, GRADE, FADE];
+        if self.input == InputStage::BuiltIn {
+            stages.push(APPLE_LOG2);
+        }
+        if self.input == InputStage::ConversionLut && self.layer.lut.is_some() {
+            stages.push(CONVERSION_LUT);
+        }
+        if self.curve.is_some() {
+            stages.push(CURVE);
+        }
+        if self.look > 0.0 && self.layer.lut.is_some() {
+            stages.push(LUT);
+        }
+        if clip.chroma_key.is_some() {
+            stages.push(CHROMA_KEY);
+        }
+        if clip.mask.is_some() {
+            stages.push(MASK);
+        }
+        if self.grain.is_some() {
+            stages.push(GRAIN);
+        }
+        if self.transitions().iter().any(Option::is_some) {
+            stages.push(TRANSITION);
+        }
+        stages
+    }
+
     fn transitions(&self) -> [Option<ActiveTransition>; 2] {
         [self.layer.transition, self.outgoing]
+    }
+
+    fn master(&self) -> Master {
+        match self.domain {
+            Domain::Display => Master::Sdr,
+            Domain::Mastered(master) => master,
+        }
+    }
+}
+
+fn contributor_of(
+    domain: Domain,
+    profile: SourceProfile,
+    input: InputStage,
+    layer: &Layer<'_>,
+) -> Contributor {
+    let Domain::Mastered(_) = domain else {
+        return match layer.source.still_gamut() {
+            Some(Gamut::DisplayP3) => Contributor::DisplayP3,
+            _ => Contributor::Sdr,
+        };
+    };
+    match layer.clip.kind {
+        ClipKind::Adjustment => Contributor::Composite,
+        ClipKind::Title | ClipKind::Caption | ClipKind::Generator => Contributor::Sdr,
+        ClipKind::Media => media_contributor(profile, input, layer),
+    }
+}
+
+fn media_contributor(profile: SourceProfile, input: InputStage, layer: &Layer<'_>) -> Contributor {
+    if input == InputStage::ConversionLut && layer.lut.is_some() {
+        return Contributor::of_lut_space(layer.clip.lut_colour_space);
+    }
+    match layer.source.still_gamut() {
+        Some(Gamut::DisplayP3) => Contributor::DisplayP3,
+        Some(Gamut::Rec709) => Contributor::Sdr,
+        None => match profile {
+            SourceProfile::Pq => Contributor::Pq,
+            SourceProfile::Hlg => Contributor::Hlg,
+            _ => Contributor::Sdr,
+        },
     }
 }
 
@@ -89,16 +173,14 @@ pub fn pixel(prepared: &Prepared<'_>, shading: &Shading<'_>, x: usize, y: usize)
         .chroma_key
         .as_ref()
         .map_or(texel, |key| key_pixel(texel, key));
-    let ungraded = clamp_unit([keyed[0], keyed[1], keyed[2]]);
-    let graded = grade_stage(ungraded, prepared);
     let covered = clip.mask.as_ref().map_or(1.0, |mask| {
         coverage(mask, uv[0], uv[1], prepared.canvas.input_aspect)
     });
-    let mut color = mix(ungraded, graded, covered);
-    if let Some(plan) = &prepared.grain {
-        let fragment = fragment_coord(x, y, shading.output.height);
-        color = apply_grain(color, fragment, plan, shading.grain_layers, shading.grain);
-    }
+    let (code, residual) = creative_color(prepared, shading, (x, y), keyed, covered);
+    let color = match prepared.domain {
+        Domain::Display => code,
+        Domain::Mastered(_) => linear_from_creative(code, residual),
+    };
     let alpha = keyed[3] * prepared.transform.opacity * prepared.fade;
     let coordinate_x = (x as f32 + 0.5) / shading.output.width as f32;
     let (color, alpha) = prepared
@@ -109,6 +191,61 @@ pub fn pixel(prepared: &Prepared<'_>, shading: &Shading<'_>, x: usize, y: usize)
             transition.apply(color, alpha, coordinate_x)
         });
     [color[0], color[1], color[2], alpha]
+}
+
+fn creative_color(
+    prepared: &Prepared<'_>,
+    shading: &Shading<'_>,
+    (x, y): (usize, usize),
+    keyed: [f32; 4],
+    covered: f32,
+) -> ([f32; 3], [f64; 3]) {
+    let (ungraded, residual) = creative_input(prepared, keyed);
+    let graded = grade_stage(ungraded, prepared);
+    let mut color = mix(ungraded, graded, covered);
+    if let Some(plan) = &prepared.grain {
+        let fragment = fragment_coord(x, y, shading.output.height);
+        color = apply_grain(color, fragment, plan, shading.grain_layers, shading.grain);
+    }
+    (color, residual)
+}
+
+fn creative_input(prepared: &Prepared<'_>, keyed: [f32; 4]) -> ([f32; 3], [f64; 3]) {
+    let rgb = [keyed[0], keyed[1], keyed[2]];
+    match (prepared.domain, prepared.contributor) {
+        (Domain::Mastered(master), Contributor::Pq | Contributor::Hlg) => {
+            let composite = to_composite(
+                prepared.contributor,
+                master,
+                rgb,
+                prepared.layer.clip.pre_mapping,
+            );
+            creative_from_linear709(apply(rec2020_to_rec709(), composite))
+        }
+        (Domain::Mastered(_), Contributor::Composite) => {
+            creative_from_linear709(apply(rec2020_to_rec709(), rgb.map(f64::from)))
+        }
+        (_, Contributor::DisplayP3) => creative_from_linear709(p3_to_rec709(rgb)),
+        _ => (clamp_unit(rgb), [0.0; 3]),
+    }
+}
+
+fn p3_to_rec709(rgb: [f32; 3]) -> Rgb {
+    apply(
+        display_p3_to_rec709(),
+        rgb.map(|value| srgb_eotf(f64::from(value))),
+    )
+}
+
+fn creative_from_linear709(linear: Rgb) -> ([f32; 3], [f64; 3]) {
+    let display = linear.map(|channel| channel.clamp(0.0, 1.0));
+    let residual = std::array::from_fn(|channel| linear[channel] - display[channel]);
+    (display.map(|channel| oetf(channel) as f32), residual)
+}
+
+fn linear_from_creative(code: [f32; 3], residual: [f64; 3]) -> [f32; 3] {
+    let linear = std::array::from_fn(|channel| eotf(f64::from(code[channel])) + residual[channel]);
+    apply(rec709_to_rec2020(), linear).map(|channel| channel as f32)
 }
 
 fn input_texel(prepared: &Prepared<'_>, texel: [f32; 4]) -> [f32; 4] {
@@ -127,7 +264,15 @@ fn convert_with_lut([red, green, blue, alpha]: [f32; 4], lut: &Lut3d) -> [f32; 4
 fn grade_stage(rgb: [f32; 3], prepared: &Prepared<'_>) -> [f32; 3] {
     let graded = grade_with_curve(rgb, &prepared.layer.clip.color, prepared.curve.as_ref());
     match prepared.layer.lut {
-        Some(lut) if prepared.look > 0.0 => mix(graded, lut.apply(graded), prepared.look),
+        Some(lut) if prepared.look > 0.0 => {
+            let look = look_in_space(
+                graded,
+                lut,
+                prepared.layer.clip.lut_colour_space,
+                prepared.master(),
+            );
+            mix(graded, look, prepared.look)
+        }
         _ => graded,
     }
 }

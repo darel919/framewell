@@ -1,8 +1,8 @@
-use super::colour::ColourIssue;
+use super::colour::Finding;
 use super::geometry::Size;
 use serde::Serialize;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(
     tag = "type",
     rename_all = "camelCase",
@@ -29,14 +29,9 @@ pub enum Issue {
         found: Size,
         expected: Size,
     },
-    Colour {
-        issue: ColourIssue,
+    Delivery {
+        finding: Finding,
     },
-    Encoding {
-        expected: u8,
-        found: Option<u8>,
-    },
-    Codec,
     AudioMissing,
     AudioChannels {
         found: i64,

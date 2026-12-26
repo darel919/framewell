@@ -29,8 +29,8 @@ fn parameter_violations(effect_id: &str, parameter: &Parameter) -> Vec<String> {
     if parameter.id.trim().is_empty() {
         violations.push(format!("{effect_id}: parameter id is blank"));
     }
-    if parameter.label.trim().is_empty() {
-        violations.push(format!("{owner}: label is blank"));
+    if parameter.label_key.trim().is_empty() {
+        violations.push(format!("{owner}: label key is blank"));
     }
     if parameter.min > parameter.max {
         violations.push(format!("{owner}: range is empty"));

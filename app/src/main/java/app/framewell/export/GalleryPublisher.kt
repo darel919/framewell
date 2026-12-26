@@ -16,7 +16,8 @@ private const val TAG = "GalleryPublisher"
 private const val FOLDER = "Movies/Framewell/"
 private const val MIME_TYPE_MP4 = "video/mp4"
 private const val PENDING = 1
-private const val PUBLISHED = 0
+private const val AUDIO_FOLDER = "Music/Framewell/"
+private const val MIME_TYPE_M4A = "audio/mp4"
 private enum class RowState { Missing, Pending, Published }
 
 internal fun galleryFileName(projectName: String): String = askCore("export", "galleryFileName") {
@@ -25,26 +26,31 @@ internal fun galleryFileName(projectName: String): String = askCore("export", "g
 
 internal class GalleryPublisher(private val context: Context) {
     private val resolver = context.contentResolver
-    private val collection: Uri = MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+    private fun collection(audioOnly: Boolean): Uri = if (audioOnly) {
+        MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+    } else {
+        MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+    }
 
     suspend fun publish(
         staged: File,
         displayName: String,
         previous: Uri?,
-        expectation: OutputExpectation,
+        audioOnly: Boolean,
         recordRow: (Uri) -> Unit,
     ): Uri {
-        val row = previous?.takeIf { rowState(it) != RowState.Missing } ?: createPending(displayName, recordRow)
-        if (rowState(row) == RowState.Published) return row
+        val row = previous?.takeIf { rowState(it) != RowState.Missing } ?: createPending(displayName, audioOnly)
+        val copier = DestinationCopier(resolver)
+        if (rowState(row) == RowState.Published) {
+            copier.verify(staged, row)
+            return row
+        }
         try {
-            DestinationCopier(resolver).write(staged, row)
-            verifyPublished(row, staged, expectation)
-            clearPending(row)
+            return copier.publishPending(staged, row, recordRow)
         } catch (failure: Throwable) {
             runCatching { discardPending(row) }.onFailure { failure.addSuppressed(it) }
             throw failure
         }
-        return row
     }
 
     fun discardPending(row: Uri?) {
@@ -53,39 +59,20 @@ internal class GalleryPublisher(private val context: Context) {
     }
 
     fun sweepAbandoned(keep: Uri?) {
-        ownPendingRows().filter { row -> row != keep }.forEach { row ->
+        (ownPendingRows(false) + ownPendingRows(true)).filter { row -> row != keep }.forEach { row ->
             runCatching { resolver.delete(row, null, null) }
                 .onFailure { Log.w(TAG, "Could not remove an abandoned gallery entry", it) }
         }
     }
 
-    private fun createPending(displayName: String, recordRow: (Uri) -> Unit): Uri {
+    private fun createPending(displayName: String, audioOnly: Boolean): Uri {
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, displayName)
-            put(MediaStore.MediaColumns.MIME_TYPE, MIME_TYPE_MP4)
-            put(MediaStore.MediaColumns.RELATIVE_PATH, FOLDER)
+            put(MediaStore.MediaColumns.MIME_TYPE, if (audioOnly) MIME_TYPE_M4A else MIME_TYPE_MP4)
+            put(MediaStore.MediaColumns.RELATIVE_PATH, if (audioOnly) AUDIO_FOLDER else FOLDER)
             put(MediaStore.MediaColumns.IS_PENDING, PENDING)
         }
-        val row = resolver.insert(collection, values) ?: throw IOException("The gallery did not create a video entry.")
-        recordRow(row)
-        return row
-    }
-
-    private fun verifyPublished(row: Uri, staged: File, expectation: OutputExpectation) {
-        val descriptor = resolver.openFileDescriptor(row, "r") ?: throw IOException("The gallery entry cannot be opened.")
-        descriptor.use { pfd ->
-            check(pfd.statSize == staged.length()) {
-                "The gallery copy is ${pfd.statSize} bytes, expected ${staged.length()}."
-            }
-            val timeline = OutputProbe.ofDescriptor(pfd.fileDescriptor)
-            check(OutputIntegrity.firstIssue(expectation, timeline) == null) { "The gallery copy failed the export check." }
-        }
-    }
-
-    private fun clearPending(row: Uri) {
-        val values = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, PUBLISHED) }
-        val updated = resolver.update(row, values, null, null)
-        check(updated == 1 && rowState(row) == RowState.Published) { "The gallery did not finish publishing the video." }
+        return resolver.insert(collection(audioOnly), values) ?: throw IOException("The gallery did not create a media entry.")
     }
 
     private fun rowState(row: Uri): RowState {
@@ -100,10 +87,11 @@ internal class GalleryPublisher(private val context: Context) {
         }
     }
 
-    private fun ownPendingRows(): List<Uri> {
+    private fun ownPendingRows(audioOnly: Boolean): List<Uri> {
+        val collection = collection(audioOnly)
         val selection = "${MediaStore.MediaColumns.IS_PENDING} = ? AND " +
             "${MediaStore.MediaColumns.OWNER_PACKAGE_NAME} = ? AND ${MediaStore.MediaColumns.RELATIVE_PATH} = ?"
-        val arguments = arrayOf(PENDING.toString(), context.packageName, FOLDER)
+        val arguments = arrayOf(PENDING.toString(), context.packageName, if (audioOnly) AUDIO_FOLDER else FOLDER)
         val cursor = resolver.query(collection, arrayOf(MediaStore.MediaColumns._ID), selection, arguments, null)
             ?: return emptyList()
         return cursor.use { rows ->

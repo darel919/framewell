@@ -3,9 +3,14 @@ use crate::model::ChromaKey;
 const MIN_SMOOTHNESS: f32 = 0.0001;
 
 pub fn key_pixel(rgba: [f32; 4], key: &ChromaKey) -> [f32; 4] {
+    let rgba = rgba.map(finite_or_zero);
     let rgb = [rgba[0], rgba[1], rgba[2]];
     let [red, green, blue] = suppress_spill(rgb, key);
     [red, green, blue, rgba[3] * key_alpha(rgb, key)]
+}
+
+fn finite_or_zero(value: f32) -> f32 {
+    if value.is_finite() { value } else { 0.0 }
 }
 
 pub fn key_alpha(rgb: [f32; 3], key: &ChromaKey) -> f32 {
@@ -46,8 +51,6 @@ fn chroma_distance(first: [f32; 3], second: [f32; 3]) -> f32 {
 }
 
 fn chroma([red, green, blue]: [f32; 3]) -> [f32; 2] {
-    [
-        -0.169 * red - 0.331 * green + 0.5 * blue,
-        0.5 * red - 0.419 * green - 0.081 * blue,
-    ]
+    let luma = 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+    [(blue - luma) / 1.8556, (red - luma) / 1.5748]
 }

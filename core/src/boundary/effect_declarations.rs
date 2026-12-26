@@ -3,7 +3,9 @@ use std::fmt::Write;
 
 const PREAMBLE: &str = "package app.framewell.model
 
-internal data class EffectParameter(val min: Float, val max: Float) {
+import app.framewell.R
+
+internal data class EffectParameter(val labelRes: Int, val min: Float, val max: Float, val decimals: Int) {
     val range: ClosedFloatingPointRange<Float>
         get() = min..max
 }
@@ -31,8 +33,8 @@ fn write_effect(text: &mut String, effect: &Effect) {
 fn write_parameter(text: &mut String, parameter: &Parameter) {
     writeln!(
         text,
-        "        val {} = EffectParameter({}f, {}f)",
-        parameter.id, parameter.min, parameter.max
+        "        val {} = EffectParameter(R.string.{}, {}f, {}f, {})",
+        parameter.id, parameter.label_key, parameter.min, parameter.max, parameter.decimals
     )
     .unwrap();
 }

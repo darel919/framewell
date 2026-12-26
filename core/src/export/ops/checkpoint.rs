@@ -1,4 +1,5 @@
 use crate::export::checkpoint::{self, FileRecord};
+use crate::render::fault::Ledger;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -23,6 +24,12 @@ pub enum Request {
         chunk: Option<usize>,
         file: Option<FileRecord>,
     },
+    #[serde(rename = "checkpointLedger")]
+    Ledger { manifest: String },
+    #[serde(rename = "checkpointSetLedger")]
+    SetLedger { manifest: String, ledger: Ledger },
+    #[serde(rename = "checkpointPublishGate")]
+    PublishGate { manifest: String },
 }
 
 pub fn call(request: Request) -> Result<Value, String> {
@@ -42,5 +49,10 @@ pub fn call(request: Request) -> Result<Value, String> {
             chunk,
             file,
         } => json!(checkpoint::record(&manifest, chunk, file)?),
+        Request::Ledger { manifest } => json!(checkpoint::ledger(&manifest)?),
+        Request::SetLedger { manifest, ledger } => {
+            json!(checkpoint::set_ledger(&manifest, ledger)?)
+        }
+        Request::PublishGate { manifest } => json!(checkpoint::publish_gate(&manifest).err()),
     })
 }

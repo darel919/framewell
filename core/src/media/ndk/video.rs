@@ -39,7 +39,8 @@ pub struct Decoder {
     queue: VecDeque<Picture>,
     behind: Option<Picture>,
     tone_map: Option<Hdr>,
-    scope_hdr: Option<Hdr>,
+    expected_hdr: Option<Hdr>,
+    managed: bool,
 }
 
 struct Picture {
@@ -74,29 +75,49 @@ impl Decoder {
         Ok(Some((decoder, hdr)))
     }
 
+    pub fn open_managed(
+        file: (i32, i64, i64),
+        start: i64,
+        expected_hdr: Option<Hdr>,
+    ) -> Result<Self, String> {
+        let extractor = Extractor::open(file.0, file.1, file.2)?;
+        let format = extractor.select("video/")?;
+        let transfer = format.get_i32(Key::ColorTransfer);
+        if expected_hdr.is_some() && bt2020_hdr(&format) != expected_hdr
+            || expected_hdr.is_none() && matches!(transfer, Some(6 | 7))
+        {
+            return Err(
+                "The video track does not confirm the HDR transfer needed for mastered decoding"
+                    .into(),
+            );
+        }
+        let mime = format.get_string(Key::Mime).ok_or("Missing video MIME")?;
+        let depth = source_depth(&format, &mime);
+        let ten_bit = expected_hdr.is_some() || depth.is_some_and(|depth| depth > 8);
+        let mut decoder = Self::configure(extractor, format, start, ten_bit, expected_hdr)?;
+        decoder.managed = true;
+        Ok(decoder)
+    }
+
     fn configure(
         extractor: Extractor,
         mut format: MediaFormat,
         start: i64,
         ten_bit: bool,
-        scope_hdr: Option<Hdr>,
+        expected_hdr: Option<Hdr>,
     ) -> Result<Self, String> {
         if start > 0 {
             extractor.seek_previous_sync(start)?;
         }
         let mime = format.get_string(Key::Mime).ok_or("Missing video MIME")?;
-        let depth = probe(
-            &mime,
-            format.get_i32(Key::Profile),
-            &format.config(c"csd-0"),
-        );
+        let depth = source_depth(&format, &mime);
         let requested = if ten_bit && depth != Some(8) {
             P010
         } else {
             SEMIPLANAR
         };
-        if scope_hdr.is_some() && requested != P010 {
-            return Err("HDR scopes require a 10-bit source".into());
+        if expected_hdr.is_some() && requested != P010 {
+            return Err("HDR decoding requires a 10-bit source".into());
         }
         let rotation = format
             .get_i32(Key::Rotation)
@@ -121,7 +142,8 @@ impl Decoder {
             queue: VecDeque::with_capacity(QUEUE_DEPTH),
             behind: None,
             tone_map: None,
-            scope_hdr,
+            expected_hdr,
+            managed: false,
         })
     }
 
@@ -288,10 +310,16 @@ impl Decoder {
 
     fn output_layout(&self) -> Result<Layout, String> {
         let mut format = self.codec.output_format()?;
-        if let Some(hdr) = self.scope_hdr {
+        if let Some(hdr) = self.expected_hdr {
             if format.integer(c"color-format") != Some(P010) || bt2020_hdr(&format) != Some(hdr) {
                 return Err("Decoder did not confirm BT.2020 HDR P010 output".into());
             }
+        }
+        if self.managed
+            && self.expected_hdr.is_none()
+            && matches!(format.get_i32(Key::ColorTransfer), Some(6 | 7))
+        {
+            return Err("Decoder output is HDR, but the input was selected as SDR".into());
         }
         for (key, value) in [
             (Key::ColorStandard, self.standard),
@@ -389,4 +417,8 @@ fn bt2020_hdr(format: &MediaFormat) -> Option<Hdr> {
         (Some(6), Some(6)) => Some(Hdr::Pq),
         _ => None,
     }
+}
+
+fn source_depth(format: &MediaFormat, mime: &str) -> Option<u8> {
+    probe(mime, format.get_i32(Key::Profile), &format.config(c"csd-0"))
 }

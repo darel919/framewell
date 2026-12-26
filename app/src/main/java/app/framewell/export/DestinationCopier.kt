@@ -1,50 +1,108 @@
 package app.framewell.export
 
 import android.content.ContentResolver
+import android.content.ContentValues
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract
+import android.provider.MediaStore
+import app.framewell.engine.CoreJson
+import app.framewell.engine.askCore
+import java.io.DataInputStream
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
-import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.serialization.json.put
 
 internal class DestinationCopier(private val resolver: ContentResolver) {
-    suspend fun copy(source: File, destination: Uri) {
-        val sink = open(destination)
+    suspend fun publishPending(source: File, destination: Uri, record: (Uri) -> Unit): Uri {
+        val staged = destination.authority == MediaStore.AUTHORITY && pendingState(destination) == 1
+        return when (destinationPlan(destination, staged)) {
+            "pending" -> publishStaged(source, destination, record)
+            "direct" -> publishNewDocument(source, destination, record)
+            else -> throw OutputRejected("This file already has content. Choose a new file name or Gallery.")
+        }
+    }
+
+    private fun destinationPlan(destination: Uri, staged: Boolean): String {
+        val newDocument = destination.authority != MediaStore.AUTHORITY
+        val plan = askCore("export", "destinationPlan") {
+            put("pending", staged)
+            put("newDocument", newDocument)
+            put("existingBytes", sizeOf(destination))
+        }
+        return CoreJson.string(plan)
+    }
+
+    private suspend fun publishStaged(source: File, destination: Uri, record: (Uri) -> Unit): Uri {
+        record(destination)
+        write(source, destination)
+        verify(source, destination)
+        currentCoroutineContext().ensureActive()
+        val values = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
+        check(resolver.update(destination, values, null, null) == 1) { "The destination could not publish the verified file." }
+        return destination
+    }
+
+    private suspend fun publishNewDocument(source: File, destination: Uri, record: (Uri) -> Unit): Uri {
+        record(destination)
         try {
-            sink.use { output -> writeTo(source, output) }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
+            write(source, destination)
+            verify(source, destination)
         } catch (failure: Throwable) {
             runCatching { discard(destination) }.onFailure { failure.addSuppressed(it) }
             throw failure
         }
+        return destination
     }
 
-    suspend fun write(source: File, destination: Uri) {
-        open(destination).use { output -> writeTo(source, output) }
+    private fun discard(destination: Uri) {
+        if (!DocumentsContract.deleteDocument(resolver, destination)) {
+            resolver.openFileDescriptor(destination, "wt")?.close()
+        }
     }
 
-    fun discard(destination: Uri) {
-        if (!DocumentsContract.deleteDocument(resolver, destination)) truncate(destination)
+    suspend fun resumePublished(source: File, destination: Uri): Uri? {
+        if (destination.authority == MediaStore.AUTHORITY && pendingState(destination) != 0) return null
+        if (sizeOf(destination) == 0L) return null
+        verify(source, destination)
+        return destination
     }
 
-    fun truncate(destination: Uri) {
-        open(destination).close()
+    private fun sizeOf(destination: Uri): Long? =
+        resolver.openFileDescriptor(destination, "r")?.use { it.statSize }
+
+    private fun pendingState(destination: Uri): Int? =
+        resolver.query(destination, arrayOf(MediaStore.MediaColumns.IS_PENDING), null, null, null)
+            ?.use { if (it.moveToFirst()) it.getInt(0) else null }
+
+    private suspend fun write(source: File, destination: Uri) {
+        val descriptor = resolver.openFileDescriptor(destination, "wt") ?: throw IOException("Destination is not writable.")
+        ParcelFileDescriptor.AutoCloseOutputStream(descriptor).use { sink ->
+            source.inputStream().use { input -> copyChunks(input, sink) }
+            sink.fd.sync()
+        }
     }
 
-    private fun open(destination: Uri): ParcelFileDescriptor.AutoCloseOutputStream {
-        val descriptor = resolver.openFileDescriptor(destination, "wt") ?: throw IOException(NOT_WRITABLE)
-        return ParcelFileDescriptor.AutoCloseOutputStream(descriptor)
-    }
-
-    private suspend fun writeTo(source: File, output: ParcelFileDescriptor.AutoCloseOutputStream) {
-        source.inputStream().use { input -> copyChunks(input, output) }
-        output.fd.sync()
+    suspend fun verify(source: File, destination: Uri) {
+        val input = resolver.openInputStream(destination) ?: throw IOException("Destination readback is unavailable.")
+        DataInputStream(input).use { copy ->
+            source.inputStream().use { original ->
+                val expected = ByteArray(BUFFER_BYTES)
+                val observed = ByteArray(BUFFER_BYTES)
+                while (true) {
+                    currentCoroutineContext().ensureActive()
+                    val read = original.read(expected)
+                    if (read == -1) break
+                    copy.readFully(observed, 0, read)
+                    check((0 until read).all { expected[it] == observed[it] }) { "The copied bytes differ from the verified file." }
+                }
+                check(copy.read() == -1) { "The destination contains extra bytes." }
+            }
+        }
     }
 
     private suspend fun copyChunks(input: InputStream, output: OutputStream) {
@@ -59,6 +117,5 @@ internal class DestinationCopier(private val resolver: ContentResolver) {
 
     private companion object {
         const val BUFFER_BYTES = 256 * 1024
-        const val NOT_WRITABLE = "Destination is not writable."
     }
 }

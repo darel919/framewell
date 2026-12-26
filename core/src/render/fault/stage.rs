@@ -1,0 +1,12 @@
+pub const GEOMETRY: &str = "geometry";
+pub const OPACITY: &str = "opacity";
+pub const FADE: &str = "fade";
+pub const GRADE: &str = "grade";
+pub const CURVE: &str = "curve";
+pub const LUT: &str = "lut";
+pub const CONVERSION_LUT: &str = "conversionLut";
+pub const APPLE_LOG2: &str = "appleLog2";
+pub const CHROMA_KEY: &str = "chromaKey";
+pub const MASK: &str = "mask";
+pub const GRAIN: &str = "grain";
+pub const TRANSITION: &str = "transition";

@@ -26,6 +26,7 @@ pub fn copy_sequence(
         tracks,
         markers,
         revision: 0,
+        colour_policy: source.colour_policy.clone(),
     }
 }
 

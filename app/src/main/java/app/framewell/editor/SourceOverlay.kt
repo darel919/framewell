@@ -1,7 +1,11 @@
 package app.framewell.editor
 
+import app.framewell.engine.CoreJson
 import app.framewell.media.Relinker
 import app.framewell.media.SourceMonitor
+import app.framewell.media.proxy.ProxyLayout
+import app.framewell.media.proxy.ProxyVerifier
+import app.framewell.model.ColourTags
 import app.framewell.model.Media
 import app.framewell.model.Project
 import android.content.Context
@@ -13,6 +17,7 @@ import kotlinx.coroutines.flow.asStateFlow
 
 class SourceOverlay(context: Context) {
     private val proxyRoot = File(context.cacheDir, "proxies")
+    private val verifier = ProxyVerifier(ProxyLayout(context.cacheDir))
     private val monitor = SourceMonitor(context)
     private val relinker = Relinker(context)
     private val mutableOffline = MutableStateFlow(emptySet<String>())
@@ -31,10 +36,16 @@ class SourceOverlay(context: Context) {
 
     fun proxyFile(mediaId: String): File = File(File(proxyRoot, mediaId), "proxy.mp4")
 
-    fun apply(project: Project, offlineIds: Set<String>): Project = project.copy(
+    suspend fun verifiedProxies(media: List<Media>): Map<String, String> = media.mapNotNull { item ->
+        val file = proxyFile(item.id)
+        val source = item.colour?.let { CoreJson.format.encodeToJsonElement(ColourTags.serializer(), it) }
+        val usable = file.isFile && verifier.verdict(item.id, item.edgeHash, source)?.usable == true
+        if (usable) item.id to file.path else null
+    }.toMap()
+
+    fun apply(project: Project, offlineIds: Set<String>, proxies: Map<String, String>): Project = project.copy(
         media = project.media.map { media ->
-            val proxy = proxyFile(media.id).takeIf { it.isFile }?.path
-            media.copy(offline = media.id in offlineIds, proxyPath = proxy)
+            media.copy(offline = media.id in offlineIds, proxyPath = proxies[media.id])
         },
     )
 }

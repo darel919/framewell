@@ -2,6 +2,15 @@ package app.framewell.export
 
 import android.content.Context
 import app.framewell.R
+import app.framewell.engine.CoreJson
+import app.framewell.media.writeAtomically
+import java.io.File
+import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 private const val US_PER_SECOND = 1_000_000.0
 private const val US_PER_MILLI = 1_000.0
@@ -9,9 +18,40 @@ private const val US_PER_MILLI = 1_000.0
 internal class OutputRejected(message: String) : Exception(message)
 
 internal object OutputCheck {
-    fun requireValid(context: Context, timeline: OutputTimeline, expectation: OutputExpectation) {
-        val issue = OutputIntegrity.firstIssue(expectation, timeline) ?: return
-        throw OutputRejected(describe(context, issue))
+    suspend fun requireValid(
+        context: Context,
+        file: File,
+        expectation: OutputExpectation,
+        reportFile: File,
+        encoder: JsonElement? = null,
+        faults: JsonArray = JsonArray(emptyList()),
+    ) {
+        val report = try {
+            val timeline = OutputProbe.ofFile(file, !expectation.audioOnly, encoder, faults)
+            OutputIntegrity.report(expectation, timeline)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            recordFailure(reportFile, expectation, failure)
+            throw OutputRejected("Output inspection failed. ${failure.message.orEmpty()} ${context.getString(R.string.check_retry)}")
+        }
+        reportFile.writeAtomically { it.writeText(report.toString()) }
+        val issue = report.getValue("issue")
+        if (issue != JsonNull) {
+            val finding = CoreJson.format.decodeFromJsonElement(IntegrityIssue.serializer(), issue)
+            throw OutputRejected(
+                "${describe(context, finding)} ${affected(context, expectation)} ${context.getString(R.string.check_retry)}",
+            )
+        }
+    }
+
+    fun recordFailure(reportFile: File, expectation: OutputExpectation, failure: Exception) {
+        val report = buildJsonObject {
+            put("expectation", CoreJson.format.encodeToJsonElement(OutputExpectation.serializer(), expectation))
+            put("decision", "hold")
+            put("failure", failure.message ?: failure.javaClass.simpleName)
+        }
+        reportFile.writeAtomically { it.writeText(report.toString()) }
     }
 
     private fun describe(context: Context, issue: IntegrityIssue): String {
@@ -31,11 +71,13 @@ internal object OutputCheck {
                 issue.expected.width,
                 issue.expected.height,
             )
-            is IntegrityIssue.Colour -> context.getString(
-                if (issue.issue.expectedHdr) R.string.check_colour_hdr else R.string.check_colour_sdr,
+            is IntegrityIssue.Delivery -> context.getString(
+                R.string.check_delivery,
+                issue.finding.field,
+                issue.finding.expected,
+                issue.finding.observed,
+                issue.finding.source,
             )
-            IntegrityIssue.Codec -> context.getString(R.string.check_codec)
-            is IntegrityIssue.Encoding -> context.getString(R.string.check_depth, issue.expected)
             IntegrityIssue.AudioMissing -> context.getString(R.string.check_audio_missing)
             is IntegrityIssue.AudioChannels ->
                 context.getString(R.string.check_audio_channels, issue.found, issue.expected)
@@ -48,8 +90,16 @@ internal object OutputCheck {
             is IntegrityIssue.AudioOrder ->
                 context.getString(R.string.check_audio_order, seconds(issue.atUs))
         }
-        return "$finding ${context.getString(R.string.check_retry)}"
+        return finding
     }
+
+    private fun affected(context: Context, expectation: OutputExpectation): String =
+        context.getString(
+            R.string.check_affected,
+            seconds(expectation.range.startUs),
+            seconds(expectation.range.endUs),
+            expectation.route,
+        )
 
     private fun seconds(us: Long): Double = us / US_PER_SECOND
 

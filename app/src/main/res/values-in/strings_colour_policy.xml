@@ -1,0 +1,30 @@
+<resources>
+    <string name="colour_sequence_settings">Pengaturan Sekuens</string>
+    <string name="colour_automatic">Otomatis</string>
+    <string name="colour_rec709">Rec.709 SDR</string>
+    <string name="colour_pq">Rec.2100 PQ</string>
+    <string name="colour_hlg">Rec.2100 HLG</string>
+    <string name="colour_legacy">Warna lama</string>
+    <string name="colour_provisional">SDR sementara</string>
+    <string name="colour_apply">Terapkan</string>
+    <string name="colour_legacy_note">Menggunakan perilaku warna asli proyek tersimpan. Pilih master untuk meningkatkan.</string>
+    <string name="colour_explicit_note">Master dipilih di Pengaturan Sekuens.</string>
+    <string name="colour_origin">Dicocokkan secara otomatis dengan %1$s.</string>
+    <string name="colour_pending_title">Pilih cara menafsirkan video pertama</string>
+    <string name="colour_pending">%1$s memerlukan interpretasi masukan. Atur di inspektur klip atau pilih master di sini.</string>
+    <string name="colour_compare_unavailable">Perbandingan gambar A/B dan pengukuran kliping tidak tersedia.</string>
+    <string name="colour_affected_clips">Klip dalam sekuens · %1$d</string>
+    <string name="colour_lut_domains">Domain LUT asli · %1$s</string>
+    <string name="colour_white_peak">Putih dan puncak · %1$d / %2$d → %3$d / %4$d cd/m²</string>
+    <string name="colour_delivery_note">Target Ikuti Sekuens menggunakan master baru untuk tugas mendatang. Target eksplisit mungkin berbeda.</string>
+    <string name="colour_limited">YCbCr terbatas</string>
+    <string name="colour_full">YCbCr penuh</string>
+    <string name="colour_rgb">RGB</string>
+    <string name="colour_use_for_master">Gunakan masukan ini untuk mode Otomatis</string>
+    <string name="colour_effective">Masukan efektif · %1$s</string>
+    <string name="colour_unavailable">Tidak tersedia</string>
+    <string name="colour_primaries">Warna primer</string>
+    <string name="colour_transfer">Transfer</string>
+    <string name="colour_matrix">Matriks</string>
+    <string name="colour_transform_unavailable">Bukti konversi yang diterapkan tidak tersedia.</string>
+</resources>

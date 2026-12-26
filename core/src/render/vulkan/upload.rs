@@ -25,6 +25,18 @@ impl Texture for Pixels {
         })
     }
 
+    fn decoded(frame: &crate::compositor::Frame) -> Result<Self, String> {
+        let size = (frame.width(), frame.height());
+        let words = (0..size.1)
+            .flat_map(|y| (0..size.0).flat_map(move |x| frame.pixel(x, y).map(f32::to_bits)))
+            .collect();
+        Ok(Self {
+            size,
+            format: 109,
+            words,
+        })
+    }
+
     fn curve(table: &[f32; 256]) -> Result<Self, String> {
         Ok(Self {
             size: (256, 1),

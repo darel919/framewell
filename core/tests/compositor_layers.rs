@@ -1,4 +1,4 @@
-use framewell_core::compositor::{ActiveTransition, Frame, Layer, Output, compose};
+use framewell_core::compositor::{ActiveTransition, Domain, Frame, Layer, Output, compose};
 use framewell_core::model::{Clip, Transform, TransitionKind};
 use framewell_core::render::grain::GrainAtlas;
 use std::sync::OnceLock;
@@ -17,6 +17,7 @@ fn render(layers: &[Layer<'_>], width: usize, height: usize) -> Frame {
         width,
         height,
         time_us: 0,
+        domain: Domain::Display,
     };
     compose(layers, output, atlas())
 }

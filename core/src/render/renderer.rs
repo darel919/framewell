@@ -1,3 +1,4 @@
+use super::hdr_display::{ViewerRequest, ViewerStatus, viewer_status};
 use crate::model::Renderer;
 use serde::{Deserialize, Serialize};
 
@@ -25,6 +26,15 @@ pub struct Effective {
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct Preview {
+    #[serde(flatten)]
+    pub effective: Effective,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub viewer: Option<ViewerStatus>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Failure {
     offers_switch: bool,
 }
@@ -34,6 +44,7 @@ pub struct Failure {
 pub struct RendererRequest {
     pub renderer: Renderer,
     pub native_video: Option<bool>,
+    pub viewer: Option<Box<ViewerRequest>>,
 }
 
 pub fn unavailable_reason(renderer: Renderer) -> Option<&'static str> {
@@ -78,12 +89,16 @@ pub fn effective(requested: Renderer) -> Effective {
     choose(requested, unavailable_reason)
 }
 
-pub fn preview(request: RendererRequest) -> Effective {
-    compose(
+pub fn preview(request: RendererRequest) -> Preview {
+    let effective = compose(
         request.renderer,
         request.native_video != Some(false),
         unavailable_reason,
-    )
+    );
+    let viewer = request
+        .viewer
+        .map(|viewer| viewer_status(&viewer, effective.renderer));
+    Preview { effective, viewer }
 }
 
 fn compose(
@@ -95,10 +110,10 @@ fn compose(
     if native_video || choice.renderer != Renderer::Vulkan || choice.reason.is_some() {
         return choice;
     }
-    if requested.is_auto() && reason(Renderer::OpenGlEs).is_none() {
-        choice.renderer = Renderer::OpenGlEs;
-    } else {
+    if !requested.is_auto() {
         choice.reason = Some("unsupportedComposition");
+    } else if reason(Renderer::OpenGlEs).is_none() {
+        choice.renderer = Renderer::OpenGlEs;
     }
     choice
 }
@@ -132,4 +147,18 @@ fn auto_moves_a_composition_vulkan_cannot_draw_to_opengl() {
     assert_eq!(compose(Auto, true, |_| None).renderer, Vulkan);
     let explicit = compose(Vulkan, false, |_| None);
     assert_eq!(explicit.reason, Some("unsupportedComposition"));
+}
+
+#[cfg(test)]
+#[test]
+fn auto_keeps_a_passing_renderer_instead_of_reporting_an_unsupported_composition() {
+    use Renderer::*;
+    let no_opengl = |r| (r == OpenGlEs).then_some("probeFailed");
+    let chosen = compose(Auto, false, no_opengl);
+    assert_eq!((chosen.renderer, chosen.reason), (Vulkan, None));
+    let explicit = compose(OpenGlEs, false, no_opengl);
+    assert_eq!(
+        (explicit.renderer, explicit.reason),
+        (OpenGlEs, Some("probeFailed"))
+    );
 }

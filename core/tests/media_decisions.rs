@@ -1,8 +1,14 @@
-use framewell_core::media::proxy::{layout, queue, segments};
+use framewell_core::media::call;
+use framewell_core::media::proxy::manifest::{self, VERSION};
+use framewell_core::media::proxy::parity::{self, Query as ParityQuery, Segment};
+use framewell_core::media::proxy::report::FileReport;
+use framewell_core::media::proxy::verdict::{self, Cause, Query as VerdictQuery, Verdict};
+use framewell_core::media::proxy::{identity, layout, queue, segments};
 use framewell_core::media::source::reachability::{self, Probe};
 use framewell_core::media::source::relink::{self, Candidate, Query};
-use framewell_core::model::Media;
+use framewell_core::model::{ColourTags, Media};
 use serde::Deserialize;
+use serde_json::{Value, json};
 
 #[test]
 fn a_clip_is_planned_in_ten_second_segments_with_a_short_tail() {
@@ -30,11 +36,21 @@ fn an_unreadable_queue_file_is_treated_as_empty() {
 }
 
 #[test]
-fn clearing_a_checkpoint_keeps_the_finished_proxy() {
+fn clearing_a_checkpoint_keeps_the_finished_proxy_and_its_manifest() {
     assert_eq!(layout::segment_name(3), "segment-0003.mp4");
-    let stale = "segment-0000.mp4";
-    let names = vec![stale.to_owned(), layout::NAMES.output.to_owned()];
-    assert_eq!(layout::stale_names(names), ["segment-0000.mp4"]);
+    let names = [
+        "segment-0000.mp4",
+        layout::NAMES.output,
+        layout::NAMES.manifest,
+        layout::NAMES.identity,
+        layout::NAMES.candidate,
+    ]
+    .map(str::to_owned)
+    .to_vec();
+    assert_eq!(
+        layout::stale_names(names),
+        ["segment-0000.mp4", "identity.key", "proxy.candidate.mp4"]
+    );
 }
 
 #[test]
@@ -156,5 +172,345 @@ fn job(media_id: &str) -> queue::Job {
         source_height: 2160,
         attempts: 0,
         frame_rate: None,
+        source_fingerprint: "edge-1".into(),
+        source_colour: None,
     }
+}
+
+const FINGERPRINT: &str = "edge-1";
+const FILE_BYTES: u64 = 4_096;
+const SDR_TRANSFER: i64 = 3;
+const PQ_TRANSFER: i64 = 6;
+const BT709: i64 = 1;
+const BT2020: i64 = 6;
+const LIMITED: i64 = 2;
+const FULL: i64 = 1;
+
+fn probe_json(transfer: Option<i64>, standard: Option<i64>, range: Option<i64>) -> Value {
+    json!({
+        "kind": "video",
+        "durationUs": 10_000_000,
+        "width": 1280,
+        "height": 720,
+        "hasAudio": true,
+        "audioMime": "audio/mp4a-latm",
+        "frameRate": { "num": 30, "den": 1 },
+        "video": {
+            "mime": "video/avc",
+            "profile": 8,
+            "colourStandard": standard,
+            "colourTransfer": transfer,
+            "colourRange": range,
+        },
+    })
+}
+
+fn report(transfer: Option<i64>, standard: Option<i64>, range: Option<i64>) -> FileReport {
+    serde_json::from_value(probe_json(transfer, standard, range)).expect("probe parses")
+}
+
+fn sdr_file() -> FileReport {
+    report(Some(SDR_TRANSFER), Some(BT709), Some(LIMITED))
+}
+
+fn colour(standard: &str, transfer: &str) -> Option<ColourTags> {
+    serde_json::from_value(json!({ "standard": standard, "transfer": transfer })).ok()
+}
+
+fn sdr_source() -> Option<ColourTags> {
+    colour("BT709", "SDR")
+}
+
+fn hdr_source() -> Option<ColourTags> {
+    colour("BT2020", "PQ")
+}
+
+fn recorded(report: &FileReport, fingerprint: &str, source: Option<ColourTags>) -> Value {
+    let manifest = manifest::record(report, FILE_BYTES, fingerprint, source).expect("sdr records");
+    serde_json::to_value(manifest).expect("manifest serializes")
+}
+
+fn judge(file: FileReport, source: Option<ColourTags>, manifest: Option<Value>) -> Verdict {
+    verdict::judge(&VerdictQuery {
+        probe: Some(Box::new(file)),
+        file_bytes: FILE_BYTES,
+        fingerprint: FINGERPRINT.into(),
+        source,
+        manifest: manifest.map(|value| value.to_string()),
+    })
+}
+
+#[test]
+fn a_verified_sdr_proxy_with_a_current_manifest_is_reused() {
+    let manifest = recorded(&sdr_file(), FINGERPRINT, hdr_source());
+    let verdict = judge(sdr_file(), hdr_source(), Some(manifest));
+    assert_eq!(verdict, Verdict::Reuse);
+}
+
+#[test]
+fn a_legacy_sdr_proxy_of_an_sdr_source_is_migrated_without_regeneration() {
+    let manifest = match judge(sdr_file(), sdr_source(), None) {
+        Verdict::Migrate { manifest } => manifest,
+        other => panic!("expected a migration, got {other:?}"),
+    };
+    assert_eq!(manifest.baked, identity::SDR_PASS);
+    assert_eq!(manifest.version, VERSION);
+}
+
+#[test]
+fn an_older_manifest_version_alone_migrates_instead_of_regenerating() {
+    let mut manifest = recorded(&sdr_file(), FINGERPRINT, sdr_source());
+    manifest["version"] = json!(0);
+    let verdict = judge(sdr_file(), sdr_source(), Some(manifest));
+    assert!(matches!(verdict, Verdict::Migrate { .. }), "{verdict:?}");
+}
+
+#[test]
+fn an_untagged_proxy_is_never_trusted_as_sdr() {
+    let untagged = report(None, None, None);
+    assert_eq!(
+        judge(untagged, sdr_source(), None),
+        Verdict::Regenerate {
+            cause: Cause::Untagged
+        }
+    );
+}
+
+#[test]
+fn an_hdr_coded_legacy_proxy_is_regenerated_even_for_an_sdr_source() {
+    let pq = report(Some(PQ_TRANSFER), Some(BT2020), Some(LIMITED));
+    assert_eq!(
+        judge(pq, sdr_source(), None),
+        Verdict::Regenerate {
+            cause: Cause::HdrCoded
+        }
+    );
+}
+
+#[test]
+fn an_sdr_looking_legacy_proxy_of_an_hdr_source_is_not_assumed_tone_mapped() {
+    assert_eq!(
+        judge(sdr_file(), hdr_source(), None),
+        Verdict::Regenerate {
+            cause: Cause::BakedUnknown
+        }
+    );
+}
+
+#[test]
+fn full_range_or_unknown_transfer_is_not_sdr() {
+    let full = report(Some(SDR_TRANSFER), Some(BT709), Some(FULL));
+    let hlg_bt709 = report(Some(7), Some(BT709), Some(LIMITED));
+    assert_eq!(
+        judge(full, sdr_source(), None),
+        Verdict::Regenerate {
+            cause: Cause::UnknownSignal
+        }
+    );
+    assert_eq!(
+        judge(hlg_bt709, sdr_source(), None),
+        Verdict::Regenerate {
+            cause: Cause::UnknownSignal
+        }
+    );
+}
+
+#[test]
+fn a_manifest_stops_applying_when_its_source_file_or_provenance_changes() {
+    let other_source = recorded(&sdr_file(), "edge-2", sdr_source());
+    assert_eq!(
+        judge(sdr_file(), sdr_source(), Some(other_source)),
+        Verdict::Regenerate {
+            cause: Cause::SourceChanged
+        }
+    );
+    let sdr_recorded = recorded(&sdr_file(), FINGERPRINT, sdr_source());
+    assert_eq!(
+        judge(sdr_file(), hdr_source(), Some(sdr_recorded.clone())),
+        Verdict::Regenerate {
+            cause: Cause::IdentityChanged
+        }
+    );
+    let replaced = verdict::judge(&VerdictQuery {
+        probe: Some(Box::new(sdr_file())),
+        file_bytes: FILE_BYTES + 1,
+        fingerprint: FINGERPRINT.into(),
+        source: sdr_source(),
+        manifest: Some(sdr_recorded.to_string()),
+    });
+    assert_eq!(
+        replaced,
+        Verdict::Regenerate {
+            cause: Cause::FileChanged
+        }
+    );
+}
+
+#[test]
+fn a_manifest_from_a_newer_format_or_without_a_version_is_not_trusted() {
+    let mut newer = recorded(&sdr_file(), FINGERPRINT, sdr_source());
+    newer["version"] = json!(VERSION + 1);
+    assert_eq!(
+        judge(sdr_file(), sdr_source(), Some(newer)),
+        Verdict::Regenerate {
+            cause: Cause::FutureVersion
+        }
+    );
+    assert_eq!(
+        judge(
+            sdr_file(),
+            sdr_source(),
+            Some(json!({ "mime": "video/avc" }))
+        ),
+        Verdict::Regenerate {
+            cause: Cause::Unreadable
+        }
+    );
+}
+
+#[test]
+fn a_missing_video_track_is_regenerated() {
+    let verdict = verdict::judge(&VerdictQuery {
+        probe: None,
+        file_bytes: FILE_BYTES,
+        fingerprint: FINGERPRINT.into(),
+        source: sdr_source(),
+        manifest: None,
+    });
+    assert_eq!(
+        verdict,
+        Verdict::Regenerate {
+            cause: Cause::NoVideo
+        }
+    );
+}
+
+#[test]
+fn a_verdict_crosses_the_core_boundary_as_the_action_the_app_reads() {
+    let request = json!({
+        "op": "proxyJudge",
+        "probe": probe_json(Some(SDR_TRANSFER), Some(BT709), Some(LIMITED)),
+        "fileBytes": FILE_BYTES,
+        "fingerprint": FINGERPRINT,
+        "source": null,
+        "manifest": null,
+    });
+    let response = call(request).expect("judge answers");
+    assert_eq!(response["action"], json!("migrate"));
+    assert_eq!(
+        response["manifest"]["sourceFingerprint"],
+        json!(FINGERPRINT)
+    );
+}
+
+fn segment(index: usize, route: &str, probe: Value) -> Segment {
+    serde_json::from_value(json!({
+        "index": index,
+        "lengthUs": 10_000_000,
+        "route": route,
+        "probe": probe,
+    }))
+    .expect("segment parses")
+}
+
+fn mismatches(segments: Vec<Segment>) -> Vec<parity::Mismatch> {
+    parity::check(&ParityQuery { segments })
+}
+
+fn sdr_probe() -> Value {
+    probe_json(Some(SDR_TRANSFER), Some(BT709), Some(LIMITED))
+}
+
+#[test]
+fn native_and_media3_segments_with_the_same_sdr_facts_pass_parity() {
+    let segments = vec![
+        segment(0, "native", sdr_probe()),
+        segment(1, "media3", sdr_probe()),
+        segment(2, "native", sdr_probe()),
+    ];
+    assert!(mismatches(segments).is_empty());
+}
+
+#[test]
+fn a_media3_segment_with_another_range_or_no_tags_is_reported_for_rebuild() {
+    let full = probe_json(Some(SDR_TRANSFER), Some(BT709), Some(FULL));
+    let untagged = probe_json(None, None, None);
+    let issues = mismatches(vec![
+        segment(0, "native", sdr_probe()),
+        segment(1, "media3", full),
+        segment(2, "media3", untagged),
+    ]);
+    let fields: Vec<(usize, &str, &str)> = issues
+        .iter()
+        .map(|issue| (issue.index, issue.route.as_str(), issue.field))
+        .collect();
+    assert_eq!(fields, [(1, "media3", "signal"), (2, "media3", "signal")]);
+}
+
+#[test]
+fn parity_reports_size_length_depth_and_missing_reads() {
+    let mut tall = sdr_probe();
+    tall["width"] = json!(1920);
+    let mut ten_bit = sdr_probe();
+    ten_bit["video"]["profile"] = json!(16);
+    let mut short = sdr_probe();
+    short["durationUs"] = json!(9_000_000);
+    let segments = vec![
+        segment(0, "native", sdr_probe()),
+        segment(1, "media3", tall),
+        segment(2, "media3", short),
+        segment(3, "media3", ten_bit),
+        Segment {
+            index: 4,
+            length_us: 10_000_000,
+            route: "native".into(),
+            probe: None,
+        },
+    ];
+    let fields: Vec<&str> = mismatches(segments)
+        .iter()
+        .map(|found| found.field)
+        .collect();
+    assert_eq!(fields, ["dimensions", "duration", "bitDepth", "readable"]);
+}
+
+#[test]
+fn a_joined_proxy_is_recorded_only_when_it_is_sdr_and_as_long_as_planned() {
+    let built = manifest::build(&manifest::Query {
+        probe: Some(Box::new(sdr_file())),
+        file_bytes: FILE_BYTES,
+        fingerprint: FINGERPRINT.into(),
+        source: hdr_source(),
+        expected_duration_us: Some(10_100_000),
+    })
+    .expect("a planned SDR proxy records");
+    assert_eq!(built.baked, identity::HDR_TO_SDR);
+    assert_eq!(built.bit_depth, Some(8));
+
+    let too_short = manifest::build(&manifest::Query {
+        probe: Some(Box::new(sdr_file())),
+        file_bytes: FILE_BYTES,
+        fingerprint: FINGERPRINT.into(),
+        source: hdr_source(),
+        expected_duration_us: Some(30_000_000),
+    });
+    assert!(too_short.is_err());
+
+    let pq = report(Some(PQ_TRANSFER), Some(BT2020), Some(LIMITED));
+    let not_sdr = manifest::build(&manifest::Query {
+        probe: Some(Box::new(pq)),
+        file_bytes: FILE_BYTES,
+        fingerprint: FINGERPRINT.into(),
+        source: hdr_source(),
+        expected_duration_us: None,
+    });
+    assert!(not_sdr.is_err());
+}
+
+#[test]
+fn cache_identity_follows_the_source_and_its_baked_transform() {
+    let key = identity::key(FINGERPRINT, sdr_source());
+    assert_eq!(key, identity::key(FINGERPRINT, sdr_source()));
+    assert_ne!(key, identity::key("edge-2", sdr_source()));
+    assert_ne!(key, identity::key(FINGERPRINT, hdr_source()));
 }

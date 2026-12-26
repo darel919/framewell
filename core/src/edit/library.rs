@@ -11,12 +11,50 @@ pub(super) fn add_media(project: &mut Project, mut media: Media) -> Result<(), E
     Ok(())
 }
 
-pub(super) fn update_media(project: &mut Project, media: Media) -> Result<(), EditError> {
+pub(super) fn update_media(project: &mut Project, mut media: Media) -> Result<(), EditError> {
     ensure_bin_exists(project, media.bin_id.as_deref())?;
     let slot = position_of(&project.media, "media", &media.id, |m| m.id.as_str())?;
     ensure_clips_fit(project, &media)?;
+    let previous = &project.media[slot];
+    let fingerprint_changed = (
+        previous.size_bytes,
+        previous.modified_ms,
+        &previous.edge_hash,
+    ) != (media.size_bytes, media.modified_ms, &media.edge_hash);
+    let original_changed = fingerprint_changed
+        || previous.uri != media.uri
+        || previous.colour_evidence != media.colour_evidence;
+    media.input_override = previous.input_override.clone();
+    media.accepted_input = if original_changed {
+        None
+    } else {
+        previous.accepted_input.clone()
+    };
+    media.source_revision = previous.source_revision;
+    if original_changed {
+        media.source_revision = Some(previous.source_revision.unwrap_or(0).saturating_add(1));
+    }
+    if original_changed
+        || previous.proxy_path != media.proxy_path
+        || previous.offline != media.offline
+    {
+        mark_source_changed(project, &media.id);
+    }
     project.media[slot] = media;
     Ok(())
+}
+
+pub(super) fn mark_source_changed(project: &mut Project, media_id: &str) {
+    for sequence in &mut project.sequences {
+        if sequence
+            .tracks
+            .iter()
+            .flat_map(|track| &track.clips)
+            .any(|clip| clip.media_id.as_deref() == Some(media_id))
+        {
+            sequence.revision = sequence.revision.saturating_add(1);
+        }
+    }
 }
 
 fn ensure_clips_fit(project: &Project, media: &Media) -> Result<(), EditError> {

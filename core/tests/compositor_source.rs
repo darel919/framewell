@@ -1,5 +1,5 @@
 use framewell_core::color::log2::encode;
-use framewell_core::compositor::{Frame, Layer, Output, compose};
+use framewell_core::compositor::{Domain, Frame, Layer, Output, compose};
 use framewell_core::model::{Clip, SourceProfile};
 use framewell_core::render::grain::GrainAtlas;
 use std::sync::OnceLock;
@@ -28,6 +28,7 @@ fn grey_code_pixel(profile: SourceProfile) -> [f32; 4] {
         width: 1,
         height: 1,
         time_us: 0,
+        domain: Domain::Display,
     };
     compose(&layers, output, atlas()).pixel(0, 0)
 }

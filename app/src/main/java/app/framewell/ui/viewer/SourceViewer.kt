@@ -104,6 +104,8 @@ private fun SourceMonitor(
     match: SourceMatch?,
     modifier: Modifier,
 ) {
+    val state by editor.state.collectAsStateWithLifecycle()
+    val status = rememberViewerStatus(state.view, ViewerInput(source = true))
     val frameUs = frameDurationUs(frameRate)
     val durationUs = media.durationUs.takeIf { it > 0L } ?: playback.durationUs
     val marks = marksStore.marksFor(media.id)
@@ -114,19 +116,20 @@ private fun SourceMonitor(
     }
     Column(modifier.fillMaxSize().focusable().onKeyEvent { handleSourceKey(it, edits) }) {
         SourceHeader(media.name, marks, durationUs, frameRate)
-        SourceSurface(playback, media, Modifier.weight(1f).fillMaxWidth())
+        SourceSurface(playback, media, status, Modifier.weight(1f).fillMaxWidth())
         SourceRangeLane(marks, playback.positionUs, durationUs, frameUs, edits::setMarks, playback::seekTo)
         SourceControls(playback, marks, frameRate, edits)
     }
 }
 
 @Composable
-private fun SourceSurface(playback: SourcePlayback, media: Media, modifier: Modifier) {
+private fun SourceSurface(playback: SourcePlayback, media: Media, status: ViewerStatus, modifier: Modifier) {
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
         PlayerSurface(player = playback.player, modifier = Modifier.fillMaxSize())
         if (media.offline) {
             Text(stringResource(R.string.viewer_source_offline), style = MaterialTheme.typography.titleMedium)
         }
+        ViewerStatusLine(status, Modifier.align(Alignment.TopStart).padding(8.dp))
     }
 }
 

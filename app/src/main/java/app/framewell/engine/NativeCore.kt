@@ -13,7 +13,7 @@ object NativeCore {
     external fun closeSession(session: Long)
     external fun call(requestJson: String): String
     external fun openGlSurface(
-        surface: android.view.Surface,
+        surface: android.view.Surface?,
         projectJson: String,
         width: Int,
         height: Int,
@@ -26,6 +26,7 @@ object NativeCore {
     external fun closeSources(sources: Long)
     external fun drawOpenGl(timeUs: Long, sources: Long, origin: PreviewFiles): Boolean
     external fun closeOpenGl()
+    external fun gradeUnavailable(): String
     external fun softwareFrame(projectJson: String, timeUs: Long, sources: Long, origin: PreviewFiles): IntArray
     external fun openAudioTransport(projectJson: String, origin: AudioFiles): Long
     external fun playAudioTransport(transport: Long)

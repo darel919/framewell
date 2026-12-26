@@ -9,14 +9,17 @@ mod types;
 mod upload;
 mod window;
 
+use super::fault::{self, Intent, Session};
 use super::gles::FramePlan;
 use super::gles::android::assets::{Assets, Image};
-use super::gles::android::composition::{Backend, Stack};
+use super::gles::android::colour;
+use super::gles::android::composition::{Backend, Pictures, Stack};
 use super::gles::android::uniforms::Params;
 use super::gles::shaders::{ALL, Shader};
 use super::gpu_timing;
 use super::probe::checks::{Checks, Failed, Status};
 use super::vulkan_features::{API_VERSION, FEATURES};
+use crate::compositor::Domain;
 use batch::Batch;
 use device::{Adapter, Device};
 use memory::Buffer;
@@ -123,21 +126,33 @@ impl Renderer {
         self.assets.preload(lut)
     }
 
-    pub fn draw(&mut self, plan: &FramePlan, pixels: &[i32]) -> Result<(&[u32], bool), String> {
+    pub(crate) fn draw(
+        &mut self,
+        plan: &FramePlan,
+        pixels: Pictures<'_>,
+        session: &mut Session,
+    ) -> Result<(&[u32], bool), String> {
         if self.size != (plan.output.width, plan.output.height) {
             return Err("Vulkan frame dimensions changed".into());
+        }
+        if matches!(plan.output.domain, Domain::Mastered(_)) && self.targets.len() == 4 {
+            let bytes = self.targets[0].info().range_;
+            self.targets
+                .push(Buffer::new(&self.device, bytes, 34, false)?);
         }
         let count = 1 + plan.layers.len() * ALL.len();
         self.batch
             .begin(&self.device, count as u32, &self.targets[0], &self.timing)?;
-        let (index, fault) = self.compose(plan, pixels)?;
+        let (index, faulted) = self.compose(plan, pixels, session)?;
         let source = &self.targets[index];
+        let values = Values::new(Shader::Present, self.size);
+        colour::present(&values, plan.output.domain, session.intent());
         self.batch.dispatch(
             &self.pipelines,
             Shader::Present,
             self.size,
             [source, source, &self.output],
-            Values::new(Shader::Present, self.size),
+            values,
             None,
         )?;
         self.timing.end(self.batch.command());
@@ -145,11 +160,30 @@ impl Renderer {
         if let Some(sample) = self.timing.collect() {
             gpu_timing::publish(sample);
         }
-        Ok((self.output.words(), fault))
+        Ok((self.output.words(), faulted))
     }
 
     pub fn argb(&mut self, plan: &FramePlan, pixels: &[i32]) -> Result<Vec<i32>, String> {
-        let (rgba, _) = self.draw(plan, pixels)?;
+        let strict = self.strict;
+        let mut session = Session::new(if strict {
+            Intent::Export
+        } else {
+            Intent::Diagnostic
+        });
+        let argb = self.argb_in(plan, Pictures::Argb(pixels), &mut session)?;
+        if strict {
+            fault::publish(&session, || ()).map_err(|hold| hold.retry_reason())?;
+        }
+        Ok(argb)
+    }
+
+    pub(crate) fn argb_in(
+        &mut self,
+        plan: &FramePlan,
+        pixels: Pictures<'_>,
+        session: &mut Session,
+    ) -> Result<Vec<i32>, String> {
+        let (rgba, _faulted) = self.draw(plan, pixels, session)?;
         Ok(rgba
             .iter()
             .map(|pixel| {
@@ -162,6 +196,10 @@ impl Renderer {
 
 impl Backend for Renderer {
     type Texture = Pixels;
+
+    fn backend(&self) -> fault::Backend {
+        fault::Backend::Vulkan
+    }
 
     fn exporting(&self) -> bool {
         self.strict
@@ -185,15 +223,10 @@ impl Backend for Renderer {
         let view = asset
             .map(|p| self.batch.upload(&self.device, p))
             .transpose()?;
-        let next = (0..4)
-            .find(|i| ![stack.current, stack.backdrop, stack.ungraded].contains(i))
+        let next = (0..self.targets.len())
+            .find(|i| !stack.protected().contains(i))
             .ok_or("No free Vulkan target")?;
-        let reference = if shader == Shader::Composite {
-            stack.backdrop
-        } else {
-            stack.ungraded
-        };
-        let buffers = [stack.current, reference, next].map(|i| &self.targets[i]);
+        let buffers = [stack.current, stack.reference(shader), next].map(|i| &self.targets[i]);
         self.batch
             .dispatch(&self.pipelines, shader, self.size, buffers, values, view)?;
         Ok(next)

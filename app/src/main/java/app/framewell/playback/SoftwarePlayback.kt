@@ -25,7 +25,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.put
 
-class SoftwareFrame(val bitmap: Bitmap, val timeUs: Long)
+class SoftwareFrame(val bitmap: Bitmap, val timeUs: Long, internal val project: Project? = null)
 
 @Serializable
 private data class SoftwareTitle(val style: TextStyle, val alpha: Float)
@@ -140,7 +140,7 @@ internal class SoftwarePlayback(
         val bitmap = Bitmap.createBitmap(plan.width, plan.height, Bitmap.Config.ARGB_8888)
         bitmap.setPixels(argb, 0, plan.width, 0, 0, plan.width, plan.height)
         drawTitles(bitmap, plan)
-        return SoftwareFrame(bitmap, timeUs)
+        return SoftwareFrame(bitmap, timeUs, next)
     }
 
     private fun drawTitles(target: Bitmap, plan: SoftwarePlan) {

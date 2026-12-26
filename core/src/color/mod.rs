@@ -3,10 +3,15 @@ pub mod gamut;
 pub mod hdr;
 pub mod input;
 pub mod log2;
+pub mod lut;
+pub mod master;
 pub mod rec709;
+pub mod reference;
 pub mod source;
+pub mod still;
+mod transfer_constants;
 
-use crate::model::{AutoCorrection, SourceProfile};
+use crate::model::{AutoCorrection, ColourTags, SourceProfile};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -20,6 +25,15 @@ enum Request {
     InputTransform {
         profile: SourceProfile,
     },
+    AutoColorSupport {
+        colour: Option<ColourTags>,
+    },
+    InspectLut {
+        text: String,
+    },
+    LutAtlas {
+        text: String,
+    },
 }
 
 pub fn call(request: Value) -> Result<Value, String> {
@@ -30,5 +44,8 @@ pub fn call(request: Value) -> Result<Value, String> {
             strength,
         } => json!(autocorrect::scaled(correction, strength)),
         Request::InputTransform { profile } => json!(input::shader_transform(profile)),
+        Request::AutoColorSupport { colour } => json!(autocorrect::analysis_support(colour)),
+        Request::InspectLut { text } => lut::inspect(&text)?,
+        Request::LutAtlas { text } => lut::atlas(&text)?,
     })
 }

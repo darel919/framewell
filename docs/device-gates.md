@@ -4,7 +4,7 @@ Written 2026-12-25. Covers the steps that need the MatePad Mini or another physi
 
 Source: Continuation PRD v0.5, Section 5 (gates) and Section 6 (test plan). IDs are PRD IDs.
 
-Status: written by reading the repo at HEAD `6a7c865` on `feature/professional-nle-v2`. The working tree had uncommitted changes at the time. No step here has been run on hardware. Each gate's "Status" line is what the repo supports today.
+Status: reviewed against HEAD `4f5fdd0` on `feature/professional-nle-v2`, with uncommitted changes from several workers in the tree. No step here has been run on hardware. Each gate's "Status" line is what the repo supports today. JVM test names were checked against the tree. Names not in the tree are marked as such.
 
 Order: the PRD milestone table puts Gate 1A (milestone B0) before Gate 1 (milestone B). If both are ready, run 1A first.
 
@@ -15,7 +15,7 @@ Paths: Kotlin paths are relative to `app/src/main/java/app/framewell/` unless th
 | Gate | Can run now | Blocked by |
 |---|---|---|
 | 0 Release build, 30-min session | Yes, once a signing file exists | `keystore.properties` is not in the repo (gitignored) |
-| 1 Golden frames, zero-copy, HiSilicon preview | Part A: HiSilicon check, chip readout | No Vulkan path, no `AHardwareBuffer` code, no pixel golden test |
+| 1 Golden frames, zero-copy, HiSilicon preview | Part A: HiSilicon check, chip readout | Vulkan renderer exists, host-compiled only. Zero-copy is an import check. Golden rows have not run on a device |
 | 1A GLES golden parity | No | No pixel harness; tolerance not set |
 | 3 Voiceover, mixer, ducking | Yes, except background playback | Android 17 audio rule cannot run on an Android 12 base device |
 | 4 4K30 background export | Export yes; forced `onTimeout` no | No `onTimeout` trigger in the app |
@@ -24,6 +24,7 @@ Paths: Kotlin paths are relative to `app/src/main/java/app/framewell/` unless th
 | 7 Huawei NPU spike | Steps 1 and 2 | No runtime code; Huawei API facts unverified (PRD Section 9) |
 | 9 Layouts | Yes | Phone-sized screen (second device or display override) |
 | 10 Soak, second device, HarmonyOS install | Soak and install | Second device not named (PRD Section 10, item 6) |
+| Colour and monitor gates G1–G6, E01–E12 | No device run yet | No route has a device record (`docs/colour-support.md` §2). Decisions 11 and 12 in Section 4 |
 
 Decisions needed before the run: Section 4.
 
@@ -102,13 +103,13 @@ Build tools (CI installs 36.0.0): `$ANDROID_HOME/build-tools/36.0.0/apksigner ve
 - CT-0.6: "Manifest check passes. Install works on the MatePad Mini."
 - CT-0.4: "Fresh install runs the benchmark once with no prompt. Result stored per device. Next launch skips it. An OS update triggers a rerun."
 
-**Covered in repo:** `BuildIdentityTest`: `profileStoredByTheSameBuildIsReused`, `appUpdateOrOsBuildChangeForcesRemeasurement` (CT-0.4 rules, JVM). CI (`.github/workflows/ci.yml`) builds the release APK and runs lint and unit tests. That is a build check, not a device check.
+**Covered in repo:** no JVM test for the CT-0.4 rules is in the tree. An earlier draft named `BuildIdentityTest`, which is not. CI (`.github/workflows/ci.yml`) builds the release APK and runs lint and unit tests. That is a build check, not a device check.
 
 **Not covered:** install on device, the 30-minute run, the NPU manifest line on hardware. The manifest declares `android.hardware.npu` with `required="false"`, and no test reads it.
 
 ### Gate 1: golden frames, zero-copy decode, HiSilicon preview
 
-**Status:** Part A runs now. Part B is blocked: the repo has no Vulkan render path, no `AHardwareBuffer` code and no pixel golden test (CT-1.1, CT-1.2, CT-1.3, CT-1.11).
+**Status:** Part A runs now. Part B is blocked. The Vulkan renderer exists in `core/src/render/vulkan/`, but its `zeroCopy` check only imports an `AHardwareBuffer`, and no decode writes to one. The golden rows exist (`core/src/render/golden/report.rs`) but have not run on a device (CT-1.1, CT-1.2, CT-1.3, CT-1.11).
 
 **Part A: runnable now**
 
@@ -119,7 +120,7 @@ Build tools (CI installs 36.0.0): `$ANDROID_HOME/build-tools/36.0.0/apksigner ve
 
 **Part B: blocked until code exists**
 
-- CT-1.1 and CT-1.3 golden frames need the Vulkan path and a pixel harness.
+- CT-1.1 and CT-1.3 golden frames: the Vulkan path and golden harness exist. They need a device run and a tolerance (Section 4, item 3).
 - CT-1.2 zero-copy decode needs the prototype. The PRD says to use the GL-external path if the Vulkan route fails on HarmonyOS.
 - CT-1.11 profiler trace and CT-1.6/CT-1.7 forced-load checks need a method (Section 4, items 2 and 7).
 
@@ -129,9 +130,9 @@ Build tools (CI installs 36.0.0): `$ANDROID_HOME/build-tools/36.0.0/apksigner ve
 - CT-1.5: "On the MatePad Mini, all visible tracks render in preview in stacking order, matching export at sampled timestamps (TL-1, PV-1)."
 - CT-1.1: "Golden-frame tests match the reference output within a tolerance set at the gate, on the MatePad Mini."
 
-**Covered in repo:** `PreviewScaleTest`: `manualFractionsHoldWhilePressureMovesAndAutoFollowsPressureBackToFull`, `autoNeverDropsBelowAQuarterOfTheHeightEvenAtZeroPressure`. `FrameTimingTest`: `aStallLongerThanAFrameCountsEveryMissedFrame`. `GraphicsProbeTest`: `missingReportsAreUnavailableWithReasonAndSelectTheFallbackPath`. `GraphicsCapabilitiesTest`: `encodedVersionsAreShownForSettingsWithTheSelectedPath`. All JVM. `core/tests/render_lut.rs` and `render_phase2_*.rs` are CPU reference tests, not GPU.
+**Covered in repo (JVM):** `PreviewScaleTest` (`ui/viewer/PreviewScaleTest.kt`): `manualFractionsHoldWhilePressureMovesAndAutoFollowsPressureBackToFull`, `autoNeverDropsBelowAQuarterOfTheHeightEvenAtZeroPressure`. `GraphicsCapabilitiesTest`: `encodedVersionsAreShownForSettingsWithTheSelectedPath`. `GraphicsProbeTest` exists (`device/benchmark/GraphicsProbeTest.kt`). Not in the tree, although earlier drafts named them: `FrameTimingTest` and a `GraphicsProbeTest` test named `missingReportsAreUnavailableWithReasonAndSelectTheFallbackPath`. `core/tests/render_lut.rs` and `core/tests/render_phase2_*.rs` are CPU reference tests, not GPU.
 
-**Not covered:** the HiSilicon fix, any GPU output, any golden frame. Tolerance not set (Section 4, item 3).
+**Not covered:** the HiSilicon fix, any GPU output on a device, any golden frame run on a device. Tolerance not set (Section 4, item 3).
 
 ### Gate 1A: GLES golden parity for the effect refactor
 
@@ -155,7 +156,7 @@ Build tools (CI installs 36.0.0): `$ANDROID_HOME/build-tools/36.0.0/apksigner ve
 - Gate 1A: "Every current effect renders the same as PR 1 on GLES (golden tests). A test effect is added with one module and one registration line. Migration tests pass for projects from the previous format. The fallback shows unavailable effects."
 - ARCH-11: "Fallback test: the unavailable indicator appears when the fallback is active."
 
-**Covered in repo:** Rust: `core/tests/render_decisions.rs` `every_builtin_effect_satisfies_the_contract`, `contract_reports_blank_duplicate_and_out_of_range_parameters`, `shipped_parameter_ids_still_resolve`; `core/tests/playback_decisions.rs` `an_active_fallback_reports_every_effect_the_clip_uses`; `core/tests/effect_faults.rs` `a_fault_is_reported_once_and_labels_its_clip_without_fallback`; `core/tests/transition_migration.rs` `legacy_fades_and_transition_in_read_as_unified_transitions`; `core/tests/enum_parity.rs` `blend_mode_and_transition_kind_variants_match_kotlin`; `core/tests/migration.rs` `legacy_projects_open_as_the_current_format_keeping_the_active_timeline_and_inactive_sequences`. JVM: `KeyframeKeyMigrationTest` `savedClipKeyframesLoadUnderTheShippedKeys`, `UnifiedTransitionsTest` `mappingMatchesRustTransitionMigrationExpectations`.
+**Covered in repo:** Rust: `core/tests/render_decisions.rs` `every_builtin_effect_satisfies_the_contract`, `contract_reports_blank_duplicate_and_out_of_range_parameters`, `shipped_parameter_ids_still_resolve`; `core/tests/playback_decisions.rs` `an_active_fallback_reports_every_effect_the_clip_uses`; `core/tests/effect_faults.rs` `a_fault_is_reported_once_and_labels_its_clip_without_fallback`; `core/tests/transition_migration.rs` `legacy_fades_and_transition_in_read_as_unified_transitions`; `core/tests/enum_parity.rs` `blend_mode_and_transition_kind_variants_match_the_wire_fixture`; `core/tests/migration.rs` `legacy_projects_open_as_the_current_format_keeping_the_active_timeline_and_inactive_sequences`. JVM: `KeyframeKeyMigrationTest` `savedClipKeyframesLoadUnderTheShippedKeys`, `UnifiedTransitionsTest` `mappingMatchesRustTransitionMigrationExpectations`.
 
 **Not covered:** any pixel output on GLES. These tests check contracts, mappings and file formats only.
 
@@ -173,7 +174,7 @@ Build tools (CI installs 36.0.0): `$ANDROID_HOME/build-tools/36.0.0/apksigner ve
 4. AU-16: play a test tone at a known level and record the meter. Push input above 0 dBFS and check the clipping warning (`mix_voiceover_clipping`).
 5. AU-5: narration over music with set threshold, amount, attack and release. Measure the music drop and recovery.
 6. AU-7: play a 10-minute mix at the benchmarked track count. Watch for underrun (method to verify).
-7. Background playback: Gate 3 requires the Android 17 audio rule, but the MatePad runs Android 12 base (PRD Section 6). The rule cannot be exercised on this device as written (Section 4, item 5). The manifest declares only `ProxyService` and `ExportService`, neither an audio service.
+7. Background playback: Gate 3 requires the Android 17 audio rule, but the MatePad runs Android 12 base (PRD Section 6). The rule cannot be exercised on this device as written (Section 4, item 5). The manifest declares three services: `RendererProbeService` (no foreground type), `ProxyService` and `ExportService` (both `mediaProcessing`). None is an audio playback service.
 
 **Record:** latency value, measured offset (ms), meter reading, warning state, ducking drop and recovery times, track count.
 
@@ -191,7 +192,7 @@ Build tools (CI installs 36.0.0): `$ANDROID_HOME/build-tools/36.0.0/apksigner ve
 
 ### Gate 4: 4K30 export, 10 minutes, background, forced `onTimeout`
 
-**Status:** Partly runnable. Export pipeline, chunking, checkpoints and pressure gate exist. Missing: a way to force `onTimeout` (no hook in `app/src/main`) and reference frames (no export golden frames in the repo). Covers EX-1, EX-5 to EX-9.
+**Status:** Partly runnable. Export pipeline, chunking, checkpoints and pressure gate exist. Missing: a way to force `onTimeout` (no hook in `app/src/main`), and a 4K reference. The golden export row covers 21 small scenes only (`docs/golden-captures.md`). Covers EX-1, EX-5 to EX-9.
 
 **Preconditions:** Signed release APK (Gate 0). A sequence with a 2160 short edge or larger: delivery presets are listed only when the sequence short edge reaches the target, and a 4K preset never upscales (`docs/delivery.md`). A 10-minute project. Reference frames and the `onTimeout` method chosen (Section 4, items 1 and 4).
 
@@ -211,7 +212,7 @@ Build tools (CI installs 36.0.0): `$ANDROID_HOME/build-tools/36.0.0/apksigner ve
 - EX-6: "Export continues in the background. A forced `onTimeout` stops the service cleanly and the export resumes from checkpoint."
 - EX-7: "Logged wake-lock type. Screen off test completes."
 
-**Covered in repo (JVM):** `ExportInterruptionTest`: `timeoutInterruptingAnUnfinishedRunPausesItSoItResumesFromItsCheckpoints`, `timeoutDoesNotReplaceAnOutcomeTheRunAlreadyReached`. `ChunkResumeTest`: `resumeSkipsChunksWithAValidCheckpoint`. `CheckpointStoreTest`: `chunkWithSameSizeButDifferentBytesIsRejectedOnResume`. `PressureGateTest`: `criticalPressurePausesAtTheCheckpointAndResumesWhenItDrops`. `OutputIntegrityTest`: `frameCountMismatchIsReported`, `audioGapIsReported`. `ExportNotificationTextTest`: `progressLineShowsPercentEtaAndCurrentStep`. `ExportPresetsTest`: `socialAndArchivePresetsStateTheResolutionAndFrameRateTheyExport`.
+**Covered in repo (JVM):** `PressureGateTest` (`export/PressureGateTest.kt`): `criticalPressurePausesAtTheCheckpointAndResumesWhenItDrops`. Not in the tree, although earlier drafts named them: `ExportInterruptionTest`, `ChunkResumeTest`, `CheckpointStoreTest`, `OutputIntegrityTest`, `ExportNotificationTextTest`, `ExportPresetsTest`. Resume at a checkpoint and the output checks are therefore not covered by JVM tests here.
 
 **Not covered:** a real 4K encode, a real forced timeout, wake-lock behaviour on HarmonyOS, golden frame comparison, export time.
 
@@ -236,7 +237,7 @@ Gap: CT-5.5 asks for a cache budget scaled to the Android 17 app memory limit. `
 - CT-5.5: "Idle memory measured 60 seconds after last edit. No limit-based kill in the soak test."
 - CT-5.1: "MatePad reports a value or an \"unavailable\" reason."
 
-**Covered in repo:** `PressureSignalsTest`: `busyCounterIsReportedAsPercentOfElapsedTime`, `missingGpuCounterIsUnavailableInsteadOfThrowing`, `npuUseIsUnavailableRatherThanInvented`. `TimeToFailureConfidenceTest`: `aSingleFreshEstimateIsOnlyLowConfidence`. Rust `core/tests/render.rs`: `critical_thermal_status_pauses_even_while_charging`, `critically_low_unplugged_battery_pauses`, `non_finite_sensor_readings_do_not_raise_pressure`. All pressure rules; no device numbers.
+**Covered in repo:** `PressureSignalsTest`: `busyCounterIsReportedAsPercentOfElapsedTime`, `missingGpuCounterIsUnavailableInsteadOfThrowing`, `npuUseIsUnavailableRatherThanInvented`. Not in the tree, although an earlier draft named it: `TimeToFailureConfidenceTest` (`aSingleFreshEstimateIsOnlyLowConfidence`). Rust `core/tests/render.rs`: `critical_thermal_status_pauses_even_while_charging`, `critically_low_unplugged_battery_pauses`, `non_finite_sensor_readings_do_not_raise_pressure`. All pressure rules; no device numbers.
 
 ### Gate 6: OTG card reader, kill and corruption tests
 
@@ -252,7 +253,7 @@ Gap: CT-5.5 asks for a cache budget scaled to the Android 17 app memory limit. `
 6. Reinsert and relink. Matches relink; a same-name file with different content stays offline (ST-9).
 7. On the PC, compare the card's file list and hashes with step 1 (ST-10).
 
-**B. Kill (PM-4).** Debug build. Edit a project, note the last autosave, then `adb shell run-as app.framewell kill -9 <pid>` (verify on HarmonyOS). Relaunch; loss must be at most one autosave interval. Do not use `am force-stop`: the app classifies it as a user stop (`ExitClassifierTest`). Release build: method in Section 4, item 9.
+**B. Kill (PM-4).** Debug build. Edit a project, note the last autosave, then `adb shell run-as app.framewell kill -9 <pid>` (verify on HarmonyOS). Relaunch; loss must be at most one autosave interval. Do not use `am force-stop`: it is a user stop, not a crash (Section 2). Release build: method in Section 4, item 9.
 
 **C. Corruption (PM-3).** Debug build. Locate the project file with `run-as app.framewell ls files` (location to verify in `core/src/store`). Copy it out first, overwrite the copy in place with junk via `run-as` (exact command to verify), relaunch. The integrity check must restore the newest valid version.
 
@@ -271,16 +272,16 @@ Gap: CT-5.5 asks for a cache budget scaled to the Android 17 app memory limit. `
 - PM-3: "Injected corruption is detected and restored."
 - CT-6.8: "No file is left corrupt at any interruption point."
 
-**Covered in repo:** `SourceReachabilityTest`: `readThatBlocksPastTheTimeoutMarksTheSourceOffline` (timeout is `TIMEOUT_MS = 3_000L` in `media/source/SourceReachability.kt`). `OriginalsPreflightTest`: `offlineSourceIsListedSoExportIsRefusedWithItsName`. `RelinkIdentityTest`: `fileWithSameNameSizeAndTimeButDifferentContentStaysOffline`. Rust `core/tests/store_relink.rs`: `file_with_a_different_edge_hash_stays_offline`. Rust `core/tests/store.rs`: `corrupt_project_restores_newest_valid_backup`. Rust `core/tests/recovery.rs`: `restore_keeps_the_replaced_state_as_a_backup_and_skips_damaged_backups`. Rust `core/src/store/file.rs`: `interrupted_replace_never_exposes_a_partial_file`. `ExitClassifierTest`: `forceStopIsReportedAsUserStoppedOnApi34AndLater`.
+**Covered in repo:** `SourceReachabilityTest`: `readThatBlocksPastTheTimeoutMarksTheSourceOffline` (timeout is `TIMEOUT_MS = 3_000L` in `media/source/SourceReachability.kt`). Not in the tree, although earlier drafts named them: `OriginalsPreflightTest`, `RelinkIdentityTest`. Rust `core/tests/store_relink.rs`: `file_with_a_different_edge_hash_stays_offline`. Rust `core/tests/store.rs`: `corrupt_project_restores_newest_valid_backup`. Rust `core/tests/recovery.rs`: `restore_keeps_the_replaced_state_as_a_backup_and_skips_damaged_backups`. Rust `core/src/store/file.rs`: `interrupted_replace_never_exposes_a_partial_file`. Not in the tree, although an earlier draft named `ExitClassifierTest`. The exit records are read by `diagnostics/ExitReader.kt`, which has no user-stop classification.
 
 **Gaps:**
 
 - The atomic-write test covers three checkpoints (`TempCreated`, `TempWritten`, `Renamed`) with a simulated error. The directory sync after rename has no checkpoint. It is not a power cut.
-- `core/tests/import_fuzz.rs` covers document inputs only. Container and codec fuzzing (GA-4) is absent, and `.github/workflows/` has no nightly job.
+- `core/tests/import_fuzz.rs` covers document inputs only. Container and codec fuzzing (GA-4) is absent. `.github/workflows/nightly-fuzz.yml` exists, but it has not run.
 
 ### Gate 7: Huawei NPU spike (CT-7.1)
 
-**Status:** Blocked. The repo has no Huawei runtime, model conversion or ML code (searches for LiteRT, Whisper, matting, HiAI and CANN found nothing). PRD Section 9 lists the Huawei facts as unverified. Steps 1 and 2 need no Huawei API.
+**Status:** Blocked. The repo has no Huawei runtime and no HiAI binding. The Huawei route only detects `libhiai.so` (`ml/VendorRuntime.kt`) and never runs inference on it. The LiteRT speech path (Whisper, `ml/speech/SpeechTranscriber.kt`) is the only model run in the app. Its accelerator choice is not verified on a device. PRD Section 9 lists the Huawei facts as unverified. Steps 1 and 2 need no Huawei API.
 
 **Steps**
 
@@ -299,11 +300,11 @@ Do not place any Huawei binary in the APK. CT-7.2 requires a written licence rev
 - CT-7.2: "Written licence review exists before any Huawei library ships in the APK. App runs with the runtime absent and takes the fallback."
 - CT-7.3: "Converted model reproduces reference outputs within a tolerance set at the gate, on the NPU."
 
-**Covered in repo:** none for the NPU path. `PressureSignalsTest.npuUseIsUnavailableRatherThanInvented` only checks that NPU use is reported as unavailable. Caption parsing tests (`engine/SubtitleWireTest.kt`, `core/tests/subtitle.rs`) do not touch ML.
+**Covered in repo:** none for the NPU path. `PressureSignalsTest.npuUseIsUnavailableRatherThanInvented` only checks that NPU use is reported as unavailable. Caption parsing tests (`app/src/test/java/app/framewell/engine/SubtitleWireTest.kt`, `core/tests/subtitle.rs`) do not run the speech model.
 
 ### Gate 9: layouts
 
-**Status:** Runs now as manual checks. The 600 dp breakpoint is in code (`COMPACT_WIDTH_DP` in `ui/editor/EditLayouts.kt`). The README says that below 600 dp the panel replaces the viewer. No test covers layout. `scripts/check-touch-targets.sh` (run in CI) checks that each custom gesture region declares a touch size of at least 48 dp. It reads source, not the screen, so the on-device pass in step 6 is still needed.
+**Status:** Runs now as manual checks. The 600 dp breakpoint is in code (`COMPACT_WIDTH_DP` in `ui/editor/EditLayouts.kt`). The README says that below 600 dp the panel replaces the viewer. No test covers the screen layout. `scripts/check-touch-targets.sh` (run in CI) checks that each custom gesture region declares a touch size of at least 48 dp. It reads source, not the screen, so the on-device pass in step 6 is still needed.
 
 **Preconditions:** MatePad in landscape and portrait. A phone-sized screen: a second device, or a display override (`adb shell wm size <W>x<H>`, restore with `adb shell wm size reset`; verify on HarmonyOS).
 
@@ -345,7 +346,29 @@ Do not place any Huawei binary in the APK. CT-7.2 requires a written licence rev
 - RC-3: "Second device named in Section 10, item 6. Gate 1 to 9 results recorded on it."
 - RC-8: "Install test on the MatePad Mini with the release APK."
 
-**Covered in repo:** `core/tests/golden_project.rs` and `GoldenProjectTest` check the file format only. `ExitClassifierTest` labels crash, ANR, low-memory and user-stop exits. No soak test exists.
+**Covered in repo:** `core/tests/golden_project.rs` and `GoldenProjectTest` check the file format only. `diagnostics/ExitReader.kt` reads the platform exit records, with no classification test in the tree. No soak test exists.
+
+### Colour and monitor gates (PRD Section 10 G1–G6, EXT E01–E12)
+
+**Status:** Not runnable as device evidence yet. The routes exist in code, but none has a device record. Per-route status is in `docs/colour-support.md` §2. Host tests are not device evidence (PRD Section 9, step 2).
+
+| Gate | Evidence the PRD requires | Repo status | If it fails |
+|---|---|---|---|
+| G1 Safe delivery | C01, C02, C05 negative tests and publication checks | Output check in `core/src/export/output_integrity.rs`. No device export checked against it | Hold unverified output |
+| G2 SDR accuracy | Range, matrix, identity, grade, scopes, blend and migration tests on qualified SDR routes | Host tests only. No SDR route qualified on a device | Withhold the SDR accuracy claim for that route |
+| G2b Mixed sequences | M01–M15 with SDR and HDR masters, exact file tags, unchanged-frame evidence | `core/tests/mixed_range_*.rs` (`delivery`, `identity`, `render`, `sequence`). Not run under the VPS memory limit | Do not qualify mixed editing for a failing route |
+| G3 HDR signal | PQ and HLG each pass precision, grading, scopes, mixed content and final-file tests | Neither qualified | Hide or disable the affected HDR delivery option, with a reason |
+| G4 Monitoring and E01–E12 | Correct route, simulation disclosure, display changes, no monitor leakage | Monitor code in `core/src/monitor/` and `ui/viewer/ExternalProgramMonitor.kt`. No E01–E12 run | Identify the simulation or the unverified viewing |
+| G5 Operational reliability | Resume, relink, cache, memory and long-run evidence | Resume and relink host tests (`core/tests/store_relink.rs`). No long run | Reject stale segments and keep the project recoverable |
+| G6 Reference display claim | Calibrated physical measurements for the exact device and mode | No meter run | Keep the device-dependent label |
+
+Rules, from PRD Section 10 and Section 9:
+
+- Gates are independent by output and backend. Passing PQ does not qualify HLG, and one encoder does not qualify another. G6 does not block a verified SDR export from an SDR-only device.
+- Device set (PRD Section 9, step 6): one SDR-only device, one PQ-capable device and one HLG-capable device. One device can cover several capabilities if each is verified. Record the model, OS build, GPU, driver, codec, surface format, peak and headroom, active display, renderer, actual route, thermal state and app revision.
+- Physical accuracy (G6) needs a calibrated meter and known playback conditions: display mode, adaptive brightness, ambient light, test window size, warm-up, black level, peak, white point and EOTF tracking. Without that, describe the result as signal verification only. Screenshots cannot certify a display.
+- E01–E12 (PRD Section 13): fake display events for race tests, Android simulated secondary displays for layout and lifecycle, and real wired hardware for connection qualification. Test one SDR TV and one supported HDR chain before claiming either. Record the Android build, device model, adapter or dock, TV model, display mode, renderer and measured behaviour. The E01–E12 mapping to the repo is in `docs/colour-support.md` §11.
+- EXT-08 budgets: at least 30 trials at 1080p on a declared reference device, reporting median, p95 and worst case. Simulated-display success cannot qualify USB-C to HDMI, HDR transport or reference monitoring.
 
 ## 4. Decisions needed before the run
 
@@ -354,13 +377,15 @@ Do not place any Huawei binary in the APK. CT-7.2 requires a written licence rev
 | 1 | How to force `onTimeout`. The app has no hook. | Gate 4, step 4 | EX-6 |
 | 2 | How to create load and pressure. The app has no simulation hook. | Gates 1 (CT-1.6, CT-1.7), 5 | CT-5.3, CT-5.4 |
 | 3 | Golden-frame and audio tolerances. The PRD says "set at the gate"; none is set. | Gates 1, 1A, 4, 7 | CT-1.1, ARCH-4, CT-7.3, AU-15 |
-| 4 | Reference frames. The repo has no export golden frames. | Gates 1A, 4 | EX-2 |
+| 4 | Reference frames. The repo has 21 golden export scenes at 4 by 4, scaled to 256 by 256. It has no 4K or 10-minute reference. | Gates 1A, 4 | EX-2 |
 | 5 | Android 17 audio rule, on a device that runs Android 12 base. | Gate 3, background | PRD Section 6 |
 | 6 | Second device name. | Gate 10 | PRD Section 10, item 6 |
 | 7 | Vulkan path and zero-copy prototype are not in the repo. | Gate 1, Part B | CT-1.1, CT-1.2 |
 | 8 | Power-loss method. | Gate 6, D | CT-6.8 |
 | 9 | Kill method for release builds (`run-as` needs a debug build). | Gate 6, B | PM-4 |
 | 10 | Cache budget scaling. The repo uses a fixed 2 GiB default. | Gate 5 | CT-5.5 |
+| 11 | Reference display measurement for G6: the meter, the exact device and mode. | Colour gate G6 | PRD Section 10 |
+| 12 | Which HDR TV chain and which SDR TV to qualify for E01–E12. | Colour gate G4 | PRD Section 13 |
 
 The PRD test plan names the power-loss test CT-6.1; the Phase 6 table and PRD 1A name it CT-6.8. This runbook uses CT-6.8.
 

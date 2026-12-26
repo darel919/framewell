@@ -1,22 +1,26 @@
-use super::boundary::{guarded, read_string};
+use super::boundary::{guarded, new_ints, read_string};
 use super::origin::FileOrigin;
 use super::sources::SOURCES;
 use crate::model::Renderer;
 use crate::model::{Project, Us};
-use crate::render::gles::frame_plan;
+use crate::render::fault::{GradeStatus, Intent, Session};
+use crate::render::gles::android::composition::Pictures;
+use crate::render::gles::{FramePlan, frame_plan};
 use crate::render::gpu_timing::{self, FrameGpuTime};
+use crate::render::mastering::managed;
 use crate::render::renderer::effective;
 use crate::render::sources::Sources;
 use crate::render::{gles, vulkan};
 use crate::trace;
 use jni::JNIEnv;
 use jni::objects::{JObject, JString};
-use jni::sys::{JNI_FALSE, JNI_TRUE, jboolean, jint, jlong};
+use jni::sys::{JNI_FALSE, JNI_TRUE, jboolean, jint, jintArray, jlong, jstring};
 use std::cell::RefCell;
+use std::collections::BTreeSet;
 
 enum Surface {
-    Vulkan(Box<vulkan::Renderer>, vulkan::Window),
-    Gles(Box<gles::android::Renderer>),
+    Vulkan(Box<vulkan::Renderer>, Option<vulkan::Window>),
+    Gles(Box<gles::android::Renderer>, bool),
 }
 
 impl Surface {
@@ -29,11 +33,19 @@ impl Surface {
         match effective(project.renderer).renderer {
             Renderer::Vulkan => Ok(Self::Vulkan(
                 Box::new(vulkan::Renderer::open(size, false)?),
-                vulkan::Window::open(env, surface, size)?,
+                (!surface.is_null())
+                    .then(|| vulkan::Window::open(env, surface, size))
+                    .transpose()?,
             )),
-            Renderer::OpenGlEs => Ok(Self::Gles(Box::new(gles::android::Renderer::open(
-                env, surface,
-            )?))),
+            Renderer::OpenGlEs => {
+                let local = !surface.is_null();
+                let renderer = if local {
+                    gles::android::Renderer::open(env, surface)?
+                } else {
+                    gles::android::Renderer::external_preview()?
+                };
+                Ok(Self::Gles(Box::new(renderer), local))
+            }
             _ => Err("No GPU renderer selected".into()),
         }
     }
@@ -42,9 +54,9 @@ impl Surface {
         match self {
             Self::Vulkan(renderer, window) => {
                 renderer.resize(size)?;
-                window.resize(size)
+                window.as_ref().map_or(Ok(()), |window| window.resize(size))
             }
-            Self::Gles(_) => Ok(()),
+            Self::Gles(..) => Ok(()),
         }
     }
 }
@@ -55,6 +67,8 @@ struct Preview {
     size: (usize, usize),
     proxies: bool,
     effects: bool,
+    session: Session,
+    grade_unavailable: Vec<String>,
 }
 
 impl Preview {
@@ -73,7 +87,8 @@ impl Preview {
         time_us: Us,
         sources: &mut Sources,
         origin: &FileOrigin<'_, '_, '_>,
-    ) -> Result<bool, String> {
+        capture: bool,
+    ) -> Result<(bool, Option<Vec<i32>>), String> {
         let mut plan = frame_plan(
             &self.project,
             time_us,
@@ -82,17 +97,59 @@ impl Preview {
             self.effects,
         )?;
         plan.rasterize_text(|style, size, scale| origin.text(style, size, scale))?;
-        let pixels = sources.pixels(origin, plan.sources())?;
-        trace::cpu_copy("gpu-upload", "preview", pixels.len() * 4);
-        match &mut self.renderer {
-            Surface::Gles(renderer) => renderer.draw(&plan, &pixels),
-            Surface::Vulkan(renderer, window) => {
-                let (output, fault) = renderer.draw(&plan, &pixels)?;
-                window.present(self.size, output)?;
-                Ok(fault)
+        let decoded;
+        let argb;
+        let pixels = if managed(&self.project) {
+            decoded = sources.frames(origin, plan.sources())?;
+            let bytes = decoded
+                .iter()
+                .map(|frame| frame.width() * frame.height() * 16)
+                .sum();
+            trace::cpu_copy("gpu-upload", "preview-rgba32f", bytes);
+            Pictures::Decoded(&decoded)
+        } else {
+            argb = sources.pixels(origin, plan.sources())?;
+            trace::cpu_copy("gpu-upload", "preview-rgba8", argb.len() * 4);
+            Pictures::Argb(&argb)
+        };
+        self.grade_unavailable.clear();
+        let drawn = match &mut self.renderer {
+            Surface::Gles(renderer, local) if capture => {
+                renderer.draw_program(&plan, pixels, *local, &mut self.session)
             }
-        }
+            Surface::Gles(renderer, _) => renderer
+                .draw(&plan, pixels, &mut self.session)
+                .map(|fault| (fault, None)),
+            Surface::Vulkan(renderer, window) => {
+                let (output, fault) = renderer.draw(&plan, pixels, &mut self.session)?;
+                if let Some(window) = window {
+                    window.present(self.size, output)?;
+                }
+                let frame = capture.then(|| {
+                    output
+                        .iter()
+                        .map(|&pixel| {
+                            let [r, g, b, a] = pixel.to_le_bytes();
+                            i32::from_le_bytes([b, g, r, a])
+                        })
+                        .collect()
+                });
+                Ok((fault, frame))
+            }
+        };
+        self.grade_unavailable = unavailable_clips(&plan, &self.session);
+        drawn
     }
+}
+
+fn unavailable_clips(plan: &FramePlan, session: &Session) -> Vec<String> {
+    plan.layers
+        .iter()
+        .filter(|layer| session.grade_status(&layer.clip.id) == GradeStatus::Unavailable)
+        .map(|layer| layer.clip.id.clone())
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect()
 }
 
 thread_local! {
@@ -124,9 +181,6 @@ pub extern "system" fn Java_app_framewell_engine_NativeCore_openGlSurface(
     guarded(&mut env, (), |env| {
         PREVIEW.set(None);
         gpu_timing::clear();
-        if surface.is_null() {
-            return Err("Invalid preview surface".into());
-        }
         let size = preview_size(width, height)?;
         let project = read_string(env, &project)?;
         let project = serde_json::from_str(&project).map_err(|e| e.to_string())?;
@@ -136,6 +190,8 @@ pub extern "system" fn Java_app_framewell_engine_NativeCore_openGlSurface(
             size,
             proxies: proxies == JNI_TRUE,
             effects: effects == JNI_TRUE,
+            session: Session::new(Intent::Interactive),
+            grade_unavailable: Vec::new(),
         }));
         Ok(())
     });
@@ -150,11 +206,43 @@ pub extern "system" fn Java_app_framewell_engine_NativeCore_drawOpenGl(
     origin: JObject,
 ) -> jboolean {
     guarded(&mut env, JNI_FALSE, |env| {
-        let fault = SOURCES.with(sources, |held| {
-            let origin = FileOrigin::new(&mut *env, origin);
-            with_preview(|preview| preview.draw(time_us, held, &origin))
-        })??;
+        let (fault, _) = draw_frame(env, time_us, sources, origin, false)?;
         Ok(if fault { JNI_TRUE } else { JNI_FALSE })
+    })
+}
+
+fn draw_frame(
+    env: &mut JNIEnv,
+    time_us: jlong,
+    sources: jlong,
+    origin: JObject,
+    capture: bool,
+) -> Result<(bool, Option<Vec<i32>>), String> {
+    SOURCES.with(sources, |held| {
+        let origin = FileOrigin::new(&mut *env, origin);
+        with_preview(|preview| preview.draw(time_us, held, &origin, capture))
+    })?
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_framewell_monitor_MonitorCore_drawGpu(
+    mut env: JNIEnv,
+    _this: JObject,
+    time_us: jlong,
+    sources: jlong,
+    origin: JObject,
+) -> jintArray {
+    guarded(&mut env, std::ptr::null_mut(), |env| {
+        let (width, height) = with_preview(|preview| Ok(preview.size))?;
+        let (fault, pixels) = draw_frame(env, time_us, sources, origin, true)?;
+        let mut frame = vec![i32::from(fault), width as i32, height as i32];
+        if let Some(pixels) = pixels.filter(|_| !fault) {
+            frame
+                .try_reserve_exact(pixels.len())
+                .map_err(|error| error.to_string())?;
+            frame.extend(pixels);
+        }
+        new_ints(env, &frame)
     })
 }
 
@@ -183,4 +271,21 @@ pub extern "system" fn Java_app_framewell_engine_NativeCore_closeOpenGl(
         gpu_timing::publish(FrameGpuTime::Unavailable(gpu_timing::NO_NATIVE_RENDERER));
         Ok(())
     });
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_framewell_engine_NativeCore_gradeUnavailable(
+    mut env: JNIEnv,
+    _this: JObject,
+) -> jstring {
+    guarded(&mut env, std::ptr::null_mut(), |env| {
+        let clips = PREVIEW.with_borrow(|slot| {
+            slot.as_ref()
+                .map_or_else(Vec::new, |preview| preview.grade_unavailable.clone())
+        });
+        let json = serde_json::to_string(&clips).map_err(|e| e.to_string())?;
+        env.new_string(json)
+            .map(JString::into_raw)
+            .map_err(|e| e.to_string())
+    })
 }

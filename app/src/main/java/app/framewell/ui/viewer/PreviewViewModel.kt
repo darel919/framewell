@@ -54,6 +54,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     private var boundEditor: EditorViewModel? = null
     private var binding: Job? = null
 
+    internal var programBlackout = false
     internal val openGl = controller.openGl
     val activePlayer: StateFlow<Player> = controller.activePlayer
     val playing: StateFlow<Boolean> = controller.playing
@@ -67,6 +68,8 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     internal val unavailableSpans: StateFlow<List<UnavailableSpan>> = mutableUnavailable.asStateFlow()
     val settings: StateFlow<PreviewSettings> = mutableSettings.asStateFlow()
     val guides: StateFlow<GuideSettings> = mutableGuides.asStateFlow()
+    private val mutableDisplay = MutableStateFlow(DisplayFacts())
+    val display: StateFlow<DisplayFacts> = mutableDisplay.asStateFlow()
 
     init {
         sampler.start(viewModelScope)
@@ -174,6 +177,10 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     fun setGuides(guides: GuideSettings) {
         guidePreferences.settings = guides
         mutableGuides.value = guides
+    }
+
+    fun reportDisplay(facts: DisplayFacts) {
+        mutableDisplay.value = facts
     }
 
     private fun reportPlaybackFailure(error: Throwable) {

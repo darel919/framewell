@@ -1,0 +1,82 @@
+use super::{Event, Master, Picture, Signal};
+use crate::color::hdr::Hdr;
+use crate::model::Project;
+use crate::render::hdr_display::{
+    PreviewRange, SequenceMaster, preview_range, sequence_master, timeline_hdr,
+};
+use serde::Deserialize;
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Program {
+    pub directory: Option<String>,
+    pub project: Option<Box<Project>>,
+    pub software: bool,
+    pub gpu: bool,
+}
+
+impl Program {
+    pub fn into_event(self) -> Event {
+        let Some((directory, project)) = self.directory.zip(self.project) else {
+            return Event::Program {
+                key: None,
+                picture: None,
+                master: Master::Sdr,
+                signal: Signal::Unavailable,
+            };
+        };
+        let key = format!(
+            "{directory}\0{}\0{}",
+            project.id, project.active_sequence_id
+        );
+        let picture = project
+            .sequence(&project.active_sequence_id)
+            .map(|sequence| Picture {
+                width: sequence.width,
+                height: sequence.height,
+                pixel_width: 1,
+                pixel_height: 1,
+                quarter_turns: 0,
+            });
+        let (master, signal) = program_colour(&project, self.software, self.gpu);
+        Event::Program {
+            key: Some(key),
+            picture,
+            master,
+            signal,
+        }
+    }
+}
+
+fn program_colour(project: &Project, software: bool, gpu: bool) -> (Master, Signal) {
+    let captures = software || gpu;
+    if crate::render::mastering::managed(project) {
+        let master = match sequence_master(project) {
+            SequenceMaster::Sdr => Master::Sdr,
+            SequenceMaster::Pq => Master::Pq,
+            SequenceMaster::Hlg => Master::Hlg,
+            SequenceMaster::Unresolved => Master::Mixed,
+        };
+        let signal = match (captures, master) {
+            (true, Master::Sdr) => Signal::Sdr8,
+            (true, _) => Signal::SdrSimulation8,
+            _ => Signal::Unavailable,
+        };
+        return (master, signal);
+    }
+    let range = preview_range(project, software);
+    let master = match timeline_hdr(project) {
+        Some(Hdr::Pq) => Master::Pq,
+        Some(Hdr::Hlg) => Master::Hlg,
+        None if range == PreviewRange::Sdr => Master::Sdr,
+        None => Master::Mixed,
+    };
+    let signal = match (captures, range) {
+        (true, PreviewRange::Sdr) => Signal::Sdr8,
+        (true, PreviewRange::ToneMappedMixed | PreviewRange::ToneMappedSoftware) => {
+            Signal::SdrSimulation8
+        }
+        _ => Signal::Unavailable,
+    };
+    (master, signal)
+}

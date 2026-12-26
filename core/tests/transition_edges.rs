@@ -1,6 +1,6 @@
 use std::sync::OnceLock;
 
-use framewell_core::compositor::{Frame, Layer, Output, compose, progress_at};
+use framewell_core::compositor::{Domain, Frame, Layer, Output, compose, progress_at};
 use framewell_core::model::{Clip, Transition, TransitionKind};
 use framewell_core::render::grain::GrainAtlas;
 use framewell_core::render::requests::call;
@@ -25,6 +25,7 @@ fn render_at(layers: &[Layer<'_>], width: usize, height: usize, time_us: i64) ->
         width,
         height,
         time_us,
+        domain: Domain::Display,
     };
     compose(layers, output, atlas())
 }

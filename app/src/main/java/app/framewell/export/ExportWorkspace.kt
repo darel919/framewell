@@ -24,6 +24,10 @@ internal class ExportWorkspace(root: File, val key: String) {
     val snapshotDirectory = File(directory, "snapshot")
     val snapshotProject = File(snapshotDirectory, PROJECT_FILE)
 
+    val finalEvidence = File(directory, "delivery-final.json")
+
+    fun chunkEvidence(index: Int): File = File(directory, "delivery-chunk-$index.json")
+
     fun chunk(index: Int): File = File(directory, "chunk-$index.mp4")
 
     fun delete() {

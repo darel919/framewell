@@ -24,7 +24,7 @@ sealed interface ExportState {
         val previewAvailable: Boolean = true,
     ) : ExportState
 
-    data class Paused(val reason: String, val failure: ExportFailure? = null) : ExportState
+    data class Paused(val reason: String, val failure: ExportFailure? = null, val held: Boolean = false) : ExportState
 
     data class Blocked(val missing: List<String>) : ExportState
 

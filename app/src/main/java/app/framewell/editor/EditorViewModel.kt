@@ -20,6 +20,7 @@ import app.framewell.media.MediaImporter
 import app.framewell.media.ProjectMediaCopier
 import app.framewell.media.ProxyService
 import app.framewell.media.removePartials
+import app.framewell.media.source.reprobeColourEvidence
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import app.framewell.ui.mix.VOICEOVER_DIR
@@ -62,7 +63,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
             refreshProjects()
             restoreLastProject()
         }
-        viewModelScope.launch { ProxyService.completed.collect { refreshView() } }
+        viewModelScope.launch { ProxyService.completed.collect { refreshProxies() } }
     }
 
     private val diagnostics get() = (getApplication<Application>() as FramewellApp).diagnostics
@@ -234,7 +235,10 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         diagnostics.projectOpened(directory.name, opened.state.value.project.sequenceId)
         sessionJobs = listOf(
             viewModelScope.launch {
-                combine(opened.state, overlay.offline, ::Pair).collect { (snapshot, offline) -> publish(snapshot, offline) }
+                combine(opened.state, overlay.offline, ::Pair).collect { (snapshot, offline) ->
+                    verifiedProxies = overlay.verifiedProxies(snapshot.project.media)
+                    publish(snapshot, offline)
+                }
             },
             viewModelScope.launch { overlay.watch { opened.state.value.project.media } },
             viewModelScope.launch {
@@ -246,12 +250,14 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    private var verifiedProxies = emptyMap<String, String>()
+
     private suspend fun removePartialFiles(directory: File) = withContext(Dispatchers.IO) {
         listOf(ProjectMediaCopier.MEDIA_DIR, VOICEOVER_DIR).forEach { File(directory, it).removePartials() }
     }
 
     private fun publish(snapshot: SessionState, offline: Set<String>) = mutableState.update {
-        val view = overlay.apply(snapshot.project, offline)
+        val view = overlay.apply(snapshot.project, offline, verifiedProxies)
         val switched = view.sequenceId != it.view.sequenceId
         it.copy(
             session = snapshot,
@@ -263,6 +269,26 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private fun refreshView() = publish(state.value.session, state.value.offlineIds)
+
+    private suspend fun refreshProxies() {
+        val previous = verifiedProxies
+        verifiedProxies = overlay.verifiedProxies(state.value.session.project.media)
+        reprobeReplacedProxies(previous)
+        refreshView()
+    }
+
+    private suspend fun reprobeReplacedProxies(previous: Map<String, String>) {
+        val target = session ?: return
+        val replaced = verifiedProxies.filter { (id, path) -> previous[id] != path }.keys
+        target.state.value.project.media
+            .filter { it.id in replaced && it.kind == MediaKind.video && !it.offline }
+            .forEach { media ->
+                val evidence = withContext(Dispatchers.IO) { reprobeColourEvidence(getApplication(), media) }
+                if (evidence != null && evidence != media.colourEvidence) {
+                    target.applyProject(ProjectCommand.UpdateMedia(media.copy(colourEvidence = evidence)))
+                }
+            }
+    }
 
     suspend fun refreshProjects() {
         val projects = library.list()

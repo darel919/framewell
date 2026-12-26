@@ -1,5 +1,6 @@
 use framewell_core::model::{
-    Clip, FIRST_SEQUENCE_ID, Media, Project, Sequence, Track, Transition, TransitionKind,
+    Clip, ColourStandard, ColourTags, ColourTransfer, FIRST_SEQUENCE_ID, Media, Project, Sequence,
+    Track, Transition, TransitionKind,
 };
 use framewell_core::playback::call;
 use serde_json::{Value, json};
@@ -12,6 +13,16 @@ fn media(id: &str, duration_us: i64) -> Media {
         uri: format!("content://{id}"),
         duration_us,
         ..Media::default()
+    }
+}
+
+fn pq_media(id: &str, duration_us: i64) -> Media {
+    Media {
+        colour: Some(ColourTags {
+            standard: ColourStandard::Bt2020,
+            transfer: ColourTransfer::Pq,
+        }),
+        ..media(id, duration_us)
     }
 }
 
@@ -61,6 +72,43 @@ fn pieces(project: &Project) -> Vec<Value> {
 
 fn needs_layering(project: &Project) -> Value {
     call(json!({ "op": "needsLayering", "project": project })).expect("layering request succeeds")
+}
+
+fn hold_blocked(project: &Project, exporting: bool) -> Value {
+    let reply = call(json!({
+        "op": "dissolveTail",
+        "project": project,
+        "trackId": "v1",
+        "windowStartUs": 0,
+        "windowEndUs": 4 * SECOND_US,
+        "exporting": exporting,
+    }))
+    .expect("dissolve tail request succeeds");
+    let hold = reply
+        .as_array()
+        .expect("pieces are an array")
+        .iter()
+        .find(|piece| piece["kind"] == json!("hold"))
+        .expect("a hold piece");
+    hold["blocked"].clone()
+}
+
+#[test]
+fn an_hdr_hold_uses_a_precision_checked_source_frame_for_export_and_preview() {
+    let mut project = project(2 * SECOND_US, Some(SECOND_US / 2));
+    project.media[0] = pq_media("a", 2 * SECOND_US);
+    assert_eq!(hold_blocked(&project, true), json!(false));
+    assert_eq!(hold_blocked(&project, false), json!(false));
+    let hold = pieces(&project)
+        .into_iter()
+        .find(|piece| piece["kind"] == json!("hold"))
+        .expect("the outgoing frame is held");
+    assert_eq!(hold["precision"], json!("pq"));
+    assert!(
+        hold["name"]
+            .as_str()
+            .is_some_and(|name| name.starts_with("held-"))
+    );
 }
 
 #[test]

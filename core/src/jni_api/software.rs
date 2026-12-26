@@ -3,7 +3,7 @@ use super::origin::FileOrigin;
 use super::sources::SOURCES;
 use crate::model::{Project, Us};
 use crate::render::software::preview::{preview_frame, preview_needs};
-use crate::render::sources::{Origin, Sources};
+use crate::render::sources::Sources;
 use crate::trace;
 use jni::JNIEnv;
 use jni::objects::{JObject, JString};
@@ -32,9 +32,21 @@ fn software_frame(
     project_json: &str,
     time_us: Us,
     sources: &mut Sources,
-    origin: &dyn Origin,
+    origin: &FileOrigin<'_, '_, '_>,
 ) -> Result<Vec<i32>, String> {
     let project: Project = serde_json::from_str(project_json).map_err(|e| e.to_string())?;
+    #[cfg(target_os = "android")]
+    if crate::render::mastering::managed(&project) {
+        let frame = crate::render::software::preview::mastered_frame(
+            &project,
+            time_us,
+            sources,
+            origin,
+            &|style, size, scale| origin.text(style, size, scale),
+        )?;
+        trace::cpu_copy("software-composite", "preview", frame.len() * 4);
+        return Ok(frame);
+    }
     let needs = preview_needs(&project, time_us)?;
     let pixels = sources.pixels(origin, &needs)?;
     let frame = preview_frame(&project, time_us, &pixels)?;

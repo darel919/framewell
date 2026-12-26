@@ -2,62 +2,106 @@ package app.framewell.ui.grade
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.framewell.R
-import app.framewell.model.Clip
-import app.framewell.model.Media
+import app.framewell.model.Project
 import app.framewell.render.scopes.ScopeSignal
-import app.framewell.render.visual.GradeScopePass
 import app.framewell.ui.controls.ChoiceChips
 
+private const val NO_ACCURATE_TAP = "noAccurateTap"
+
 @Composable
-fun ScopesSection(clip: Clip, media: Media?, sourceUs: Long, playing: Boolean) {
+fun ScopesSection(project: Project, clipId: String, playheadUs: Long, playing: Boolean) {
     val context = LocalContext.current
-    val analysis = remember(context) { ScopeAnalysis(context.applicationContext, GradeScopePass()) }
-    var origin by rememberSaveable { mutableStateOf(ScopeOrigin.Graded) }
-    val request = ScopeRequest(
-        media = media,
-        sourceUs = sourceUs,
-        playing = playing,
-        look = if (origin == ScopeOrigin.Graded) GradeLook.of(clip) else null,
-    )
-    val outcome by rememberScopeOutcome(request, analysis)
+    val analysis = remember(context) { ScopeAnalysis(context.applicationContext) }
+    var tap by rememberSaveable { mutableStateOf(ScopeTap.Program) }
+    var view by rememberSaveable { mutableStateOf(WaveformView.Code) }
+    val request = ScopeRequest(project = project, tap = tap, clipId = clipId, timeUs = playheadUs, playing = playing)
+    val snapshot by rememberScopeSnapshot(request, analysis)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         ChoiceChips(
-            options = ScopeOrigin.entries,
-            selected = origin,
+            options = ScopeTap.entries,
+            selected = tap,
             labelOf = { stringResource(it.labelRes) },
-            onSelect = { origin = it },
+            onSelect = { tap = it },
         )
-        Text(stringResource(origin.noteRes), style = MaterialTheme.typography.bodySmall)
-        ScopeBody(outcome = outcome, playing = playing)
+        Text(stringResource(tap.noteRes), style = MaterialTheme.typography.bodySmall)
+        ScopeBody(
+            snapshot = snapshot,
+            request = request,
+            view = view,
+            onViewSelect = { view = it },
+            onShowSource = { tap = ScopeTap.Source },
+        )
     }
 }
 
 @Composable
-private fun ScopeBody(outcome: ScopeOutcome, playing: Boolean) {
-    when {
-        playing -> Text(stringResource(R.string.grade_scopes_paused), style = MaterialTheme.typography.bodySmall)
-        outcome is ScopeOutcome.Ready -> {
-            val signal = when (outcome.frame.signal) {
-                ScopeSignal.SDR -> stringResource(R.string.grade_scope_signal)
-                ScopeSignal.HLG -> stringResource(R.string.grade_scope_hdr_signal, "HLG")
-                ScopeSignal.PQ -> stringResource(R.string.grade_scope_hdr_signal, "PQ")
-            }
-            Text(signal, style = MaterialTheme.typography.bodySmall)
-            ScopeGraphs(outcome.frame)
+private fun ScopeBody(
+    snapshot: ScopeSnapshot,
+    request: ScopeRequest,
+    view: WaveformView,
+    onViewSelect: (WaveformView) -> Unit,
+    onShowSource: () -> Unit,
+) {
+    if (snapshot.request != request) {
+        StaleBody(snapshot.outcome, view, onViewSelect)
+        return
+    }
+    when (val outcome = snapshot.outcome) {
+        ScopeOutcome.Pending -> Text(stringResource(R.string.grade_scope_updating_pending), style = MaterialTheme.typography.bodySmall)
+        ScopeOutcome.Failed -> Text(stringResource(R.string.grade_scope_failed), style = MaterialTheme.typography.bodySmall)
+        is ScopeOutcome.Unavailable -> UnavailableBody(outcome.route, request.tap, onShowSource)
+        is ScopeOutcome.Ready -> ReadyBody(outcome, view, onViewSelect)
+    }
+}
+
+@Composable
+private fun StaleBody(outcome: ScopeOutcome, view: WaveformView, onViewSelect: (WaveformView) -> Unit) {
+    val ready = outcome as? ScopeOutcome.Ready
+    val frameIndex = ready?.route?.evidence?.frameIndex
+    if (ready == null || frameIndex == null) {
+        Text(stringResource(R.string.grade_scope_updating_pending), style = MaterialTheme.typography.bodySmall)
+        return
+    }
+    Text(stringResource(R.string.grade_scope_updating, frameIndex), style = MaterialTheme.typography.bodySmall)
+    ReadyBody(ready, view, onViewSelect)
+}
+
+@Composable
+private fun ReadyBody(ready: ScopeOutcome.Ready, view: WaveformView, onViewSelect: (WaveformView) -> Unit) {
+    val scopes = ready.scopes
+    Text(scopeLabel(ready.route), style = MaterialTheme.typography.bodySmall)
+    if (scopes.signal != ScopeSignal.SDR) {
+        ChoiceChips(
+            options = WaveformView.entries,
+            selected = view,
+            labelOf = { stringResource(viewLabelRes(scopes.signal, it == WaveformView.Luminance)) },
+            onSelect = onViewSelect,
+        )
+    }
+    ScopeGraphs(scopes, ready.images, ready.route, view)
+}
+
+@Composable
+private fun UnavailableBody(route: ScopeRoute, tap: ScopeTap, onShowSource: () -> Unit) {
+    Text(stringResource(reasonRes(route.reason)), style = MaterialTheme.typography.bodySmall)
+    if (tap != ScopeTap.Source && route.reason != NO_ACCURATE_TAP) {
+        TextButton(onClick = onShowSource, modifier = Modifier.heightIn(min = 48.dp)) {
+            Text(stringResource(R.string.grade_scope_show_source))
         }
-        outcome == ScopeOutcome.NoFrame -> Text(stringResource(R.string.grade_scopes_unavailable), style = MaterialTheme.typography.bodySmall)
-        outcome == ScopeOutcome.Failed -> Text(stringResource(R.string.grade_scope_failed), style = MaterialTheme.typography.bodySmall)
     }
 }

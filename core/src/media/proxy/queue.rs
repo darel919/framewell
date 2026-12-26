@@ -1,3 +1,4 @@
+use crate::model::ColourTags;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -13,6 +14,10 @@ pub struct Job {
     pub attempts: u32,
     #[serde(default)]
     pub frame_rate: Option<f64>,
+    #[serde(default)]
+    pub source_fingerprint: String,
+    #[serde(default)]
+    pub source_colour: Option<ColourTags>,
 }
 
 pub fn head(queue: &str) -> Option<Job> {

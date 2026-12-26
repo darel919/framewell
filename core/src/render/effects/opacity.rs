@@ -9,7 +9,14 @@ pub fn effect() -> Effect {
         ID,
         in_use,
         pass,
-        vec![animatable(ID, "Opacity", (0.0, 1.0), 0.01, 1.0)],
+        vec![animatable(
+            ID,
+            "transform_opacity",
+            (0.0, 1.0),
+            0.01,
+            2,
+            1.0,
+        )],
     )
 }
 

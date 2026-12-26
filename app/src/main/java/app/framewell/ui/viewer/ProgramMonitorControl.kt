@@ -1,0 +1,147 @@
+package app.framewell.ui.viewer
+
+import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.framewell.R
+import app.framewell.monitor.MonitorState
+import app.framewell.monitor.ProgramMonitor
+import java.text.NumberFormat
+
+@Composable
+internal fun ProgramMonitorControl() {
+    val controller = LocalProgramMonitor.current ?: return
+    val state by controller.state.collectAsStateWithLifecycle()
+    val current = state ?: return
+    var open by remember { mutableStateOf(false) }
+    TextButton(onClick = { open = true }, modifier = Modifier.heightIn(min = 48.dp)) {
+        Text(stringResource(R.string.program_monitor_title))
+    }
+    if (open) ProgramMonitorDialog(controller, current) { open = false }
+}
+
+@Composable
+private fun ProgramMonitorDialog(controller: ProgramMonitor, state: MonitorState, dismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = dismiss,
+        title = { Text(stringResource(R.string.program_monitor_title)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                MonitorReadout(state)
+                MonitorMode(state.off, controller::setOff)
+                Column(Modifier.selectableGroup()) {
+                    for (display in state.options) {
+                        MonitorChoice(display.name, state.display?.id == display.id, !state.off) {
+                            controller.select(display.id)
+                        }
+                    }
+                }
+                MonitorSwitch(R.string.program_monitor_blackout, state.blackout, !state.off, controller::blackout)
+                MonitorSwitch(R.string.program_monitor_pattern, state.pattern, !state.off && !state.blackout, controller::pattern)
+                Text(stringResource(R.string.program_monitor_mirror_note), style = MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton = { TextButton(onClick = dismiss, modifier = Modifier.heightIn(min = 48.dp)) {
+            Text(stringResource(android.R.string.ok))
+        } },
+    )
+}
+
+@Composable
+private fun MonitorMode(off: Boolean, onOff: (Boolean) -> Unit) {
+    Row(Modifier.selectableGroup()) {
+        MonitorChoice(stringResource(R.string.program_monitor_auto), !off) { onOff(false) }
+        MonitorChoice(stringResource(R.string.program_monitor_off), off) { onOff(true) }
+    }
+}
+
+@Composable
+private fun MonitorChoice(label: String, selected: Boolean, enabled: Boolean = true, select: () -> Unit) {
+    Row(
+        Modifier.heightIn(min = 48.dp)
+            .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = select)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, enabled = enabled, onClick = null)
+        Text(label, Modifier.padding(start = 8.dp))
+    }
+}
+
+@Composable
+private fun MonitorSwitch(@StringRes label: Int, checked: Boolean, enabled: Boolean, change: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = change),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
+        Text(stringResource(label), Modifier.padding(start = 12.dp))
+    }
+}
+
+@Composable
+private fun MonitorReadout(state: MonitorState) {
+    Text(stringResource(statusLabel(state.status)))
+    val display = state.display ?: return
+    Text(display.name)
+    val output = state.size
+    if (output != null && output.size == 2) {
+        val refresh = NumberFormat.getNumberInstance().format(display.refreshMillihz / 1_000.0)
+        Text(stringResource(R.string.program_monitor_surface, output[0], output[1], refresh))
+    }
+    if (state.status == "active" && !state.pattern) {
+        Text(stringResource(signalLabel(state.path)))
+        Text(stringResource(R.string.program_monitor_preview_limit), style = MaterialTheme.typography.bodySmall)
+    }
+    if (state.status == "active" && state.pattern) Text(stringResource(R.string.program_monitor_pattern))
+    Text(if (state.dropped == null) stringResource(R.string.program_monitor_dropped_unknown)
+        else stringResource(R.string.program_monitor_dropped, state.dropped))
+    Text(stringResource(R.string.program_monitor_link_unknown), style = MaterialTheme.typography.bodySmall)
+}
+
+@StringRes
+private fun statusLabel(status: String): Int = when (status) {
+    "off" -> R.string.program_monitor_off
+    "opening", "waiting" -> R.string.program_monitor_starting
+    "active" -> R.string.program_monitor_active
+    "blackout" -> R.string.program_monitor_blackout
+    "failed" -> R.string.program_monitor_failed
+    "unsupported" -> R.string.program_monitor_unsupported
+    "suspended" -> R.string.program_monitor_suspended
+    else -> R.string.program_monitor_unavailable
+}
+
+@StringRes
+private fun signalLabel(path: String): Int = when (path) {
+    "sdr" -> R.string.program_monitor_sdr
+    "pqInSdr" -> R.string.program_monitor_pq_simulation
+    "hlgInSdr" -> R.string.program_monitor_hlg_simulation
+    "mixedInSdr" -> R.string.program_monitor_mixed_simulation
+    else -> R.string.program_monitor_link_unknown
+}

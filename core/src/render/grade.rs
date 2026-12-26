@@ -1,13 +1,28 @@
 use super::curve_lut;
 use crate::model::ColorGrade;
 
-const LUMA: [f32; 3] = [0.299, 0.587, 0.114];
+const CREATIVE_LUMA_REC601_V1: [f32; 3] = [0.299, 0.587, 0.114];
 const MIN_GAMMA: f32 = 0.01;
 const CURVE_STEPS: f32 = 255.0;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CreativeGradeVersion {
+    Rec601V1,
+}
+
+pub const CREATIVE_GRADE_VERSION: CreativeGradeVersion = CreativeGradeVersion::Rec601V1;
+
 pub fn grade_pixel(rgb: [f32; 3], grade: &ColorGrade) -> [f32; 3] {
+    grade_pixel_versioned(rgb, grade, CREATIVE_GRADE_VERSION)
+}
+
+pub fn grade_pixel_versioned(
+    rgb: [f32; 3],
+    grade: &ColorGrade,
+    version: CreativeGradeVersion,
+) -> [f32; 3] {
     let curve = prepared_curve(grade);
-    grade_with_curve(rgb, grade, curve.as_ref())
+    grade_with_curve_version(rgb, grade, curve.as_ref(), version)
 }
 
 pub(crate) fn prepared_curve(grade: &ColorGrade) -> Option<[f32; 256]> {
@@ -19,22 +34,36 @@ pub(crate) fn grade_with_curve(
     grade: &ColorGrade,
     curve: Option<&[f32; 256]>,
 ) -> [f32; 3] {
+    grade_with_curve_version(rgb, grade, curve, CREATIVE_GRADE_VERSION)
+}
+
+fn grade_with_curve_version(
+    rgb: [f32; 3],
+    grade: &ColorGrade,
+    curve: Option<&[f32; 256]>,
+    version: CreativeGradeVersion,
+) -> [f32; 3] {
     let ungraded = clamp_unit(rgb);
     let corrected = match grade.auto {
         Some(auto) => lift_gamma_gain(ungraded, auto.lift, auto.gamma, auto.gain),
         None => ungraded,
     };
     let balanced = lift_gamma_gain(corrected, grade.lift, grade.gamma, grade.gain);
-    let shaped = hue_rotate(
-        saturate(balanced, grade.saturation),
-        grade.hue_degrees.to_radians(),
-    );
+    let shaped = match version {
+        CreativeGradeVersion::Rec601V1 => shape_rec601_v1(balanced, grade),
+    };
     let graded = clamp_unit(shaped.map(|channel| channel + grade.lightness));
     curve.map_or(graded, |table| apply_curve(graded, table))
 }
 
 fn clamp_unit(rgb: [f32; 3]) -> [f32; 3] {
-    rgb.map(|channel| channel.clamp(0.0, 1.0))
+    rgb.map(|channel| {
+        if channel.is_finite() {
+            channel.clamp(0.0, 1.0)
+        } else {
+            0.0
+        }
+    })
 }
 
 fn lift_gamma_gain(rgb: [f32; 3], lift: [f32; 3], gamma: [f32; 3], gain: [f32; 3]) -> [f32; 3] {
@@ -44,8 +73,18 @@ fn lift_gamma_gain(rgb: [f32; 3], lift: [f32; 3], gamma: [f32; 3], gain: [f32; 3
     })
 }
 
-fn saturate(rgb: [f32; 3], amount: f32) -> [f32; 3] {
-    let luma: f32 = LUMA
+fn shape_rec601_v1(rgb: [f32; 3], grade: &ColorGrade) -> [f32; 3] {
+    let saturated = saturate_rec601_v1(rgb, grade.saturation);
+    let radians = grade.hue_degrees.to_radians();
+    if radians == 0.0 {
+        saturated
+    } else {
+        hue_rotate_rec601_v1(saturated, radians)
+    }
+}
+
+fn saturate_rec601_v1(rgb: [f32; 3], amount: f32) -> [f32; 3] {
+    let luma: f32 = CREATIVE_LUMA_REC601_V1
         .iter()
         .zip(rgb)
         .map(|(weight, channel)| weight * channel)
@@ -53,7 +92,7 @@ fn saturate(rgb: [f32; 3], amount: f32) -> [f32; 3] {
     rgb.map(|channel| luma + (channel - luma) * amount)
 }
 
-fn hue_rotate(rgb: [f32; 3], radians: f32) -> [f32; 3] {
+fn hue_rotate_rec601_v1(rgb: [f32; 3], radians: f32) -> [f32; 3] {
     let [red, green, blue] = rgb;
     let luma = 0.299 * red + 0.587 * green + 0.114 * blue;
     let in_phase = 0.596 * red - 0.274 * green - 0.322 * blue;

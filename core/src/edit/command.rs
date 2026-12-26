@@ -1,7 +1,7 @@
 use super::history::Scope;
 use crate::model::{
-    Bin, Clip, ConformMode, EasePreset, LutColourSpace, LutKind, Marker, Media, Renderer,
-    SourceProfile, Track, TrackKind, Us,
+    Bin, Clip, ColourIntent, ConformMode, EasePreset, InputOverride, LutColourSpace, LutKind,
+    Marker, Media, PreMapping, Renderer, SourceProfile, Track, TrackKind, Us,
 };
 use serde::{Deserialize, Serialize};
 
@@ -82,6 +82,17 @@ pub enum ProjectEdit {
     UpdateMedia {
         media: Media,
     },
+    SetAssetInput {
+        media_id: String,
+        assumption: bool,
+        #[serde(default)]
+        input: Option<InputOverride>,
+    },
+    DuplicateSequenceWithMaster {
+        sequence_id: String,
+        name: String,
+        intent: ColourIntent,
+    },
     RemoveMedia {
         media_id: String,
     },
@@ -120,6 +131,21 @@ pub enum ProjectEdit {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum TimelineEdit {
+    SetSequenceMaster {
+        intent: ColourIntent,
+    },
+    ConfirmAutomaticMaster {
+        clip_id: String,
+    },
+    SetClipInput {
+        clip_id: String,
+        #[serde(default)]
+        input: Option<InputOverride>,
+    },
+    SetPreMapping {
+        clip_id: String,
+        mapping: PreMapping,
+    },
     SetSequenceRate {
         fps_num: u32,
         fps_den: u32,

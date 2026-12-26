@@ -17,9 +17,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -30,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.framewell.R
 import app.framewell.editor.EditorViewModel
+import app.framewell.render.visual.GradeUnavailable
 import app.framewell.ui.viewer.guides.GuideOverlay
 import app.framewell.ui.viewer.overlay.TitleOverlay
 
@@ -47,22 +51,92 @@ fun ViewerPanel(
     val frameTiming by preview.frameTiming.collectAsStateWithLifecycle()
     val simplified by preview.simplified.collectAsStateWithLifecycle()
     val unavailable by preview.unavailableSpans.collectAsStateWithLifecycle()
+    val graded by GradeUnavailable.unavailableClipIds.collectAsStateWithLifecycle()
     val guides by preview.guides.collectAsStateWithLifecycle()
     val software by preview.softwareActive.collectAsStateWithLifecycle()
+    val native by preview.openGl.active.collectAsStateWithLifecycle()
     val failure by preview.rendererFailure.collectAsStateWithLifecycle()
+    val display by preview.display.collectAsStateWithLifecycle()
+    val playing by preview.playing.collectAsStateWithLifecycle()
+    val softwareFrame by preview.softwareFrame.collectAsStateWithLifecycle()
+    val settings by preview.settings.collectAsStateWithLifecycle()
+    var pinnedReference by remember { mutableStateOf<PinnedReference?>(null) }
+    var comparing by remember { mutableStateOf(false) }
     LaunchedEffect(editor) { preview.bind(editor) }
     val project = state.view
-    val range = remember(project, software) { previewRange(project, software) }
+    val status = rememberViewerStatus(
+        project,
+        ViewerInput(
+            software = software,
+            media3 = !software && !native,
+            display = display,
+            proxies = playing,
+            gradeUnavailable = graded.isNotEmpty() || isEffectsUnavailableAt(unavailable, playhead),
+        ),
+    )
     val pictureRatio = pictureAspectRatio(project.width, project.height)
+    val comparisonContext = listOf(
+        pinnedReference?.identity?.target,
+        pinnedReference?.identity?.displayAdaptation,
+        pinnedReference?.identity?.zoom,
+        project.activeSequence.colourPolicy,
+        project.activeSequence.width,
+        project.activeSequence.height,
+        status.transform,
+        display,
+        settings.scale,
+        softwareFrame != null,
+        softwareFrame?.project?.activeSequence?.colourPolicy,
+        softwareFrame?.project?.activeSequence?.width,
+        softwareFrame?.project?.activeSequence?.height,
+    )
+    val comparable = remember(comparisonContext) {
+        val reference = pinnedReference
+        val current = softwareFrame
+        reference != null && current != null && referenceIsComparable(reference, current, project, status, display, settings.scale)
+    }
+    DisposableEffect(pinnedReference) {
+        val bitmap = pinnedReference?.bitmap
+        onDispose { bitmap?.recycle() }
+    }
+    val activeReference = pinnedReference
+    val currentFrame = softwareFrame
+    val showComparison = comparing && comparable && activeReference != null && currentFrame != null
+    val visibleReference = activeReference?.takeIf { showComparison }
     Column(modifier = modifier.fillMaxSize()) {
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             val pictureModifier = Modifier.align(Alignment.Center).aspectRatio(pictureRatio)
-            PreviewPicture(preview, pictureModifier)
+            if (visibleReference != null && currentFrame != null) {
+                ReferenceSplitPicture(visibleReference, currentFrame, pictureModifier)
+            } else {
+                PreviewPicture(preview, pictureModifier)
+            }
             PictureFrame(pictureModifier)
-            GuideOverlay(guides, project.width, project.height)
-            TitleOverlay(editor = editor, preview = preview, modifier = Modifier.fillMaxSize())
-            if (simplified) SimplifiedNotice(Modifier.align(Alignment.TopStart).padding(8.dp))
-            PreviewRangeNotice(range, Modifier.align(Alignment.TopStart).padding(8.dp))
+            if (!showComparison) {
+                GuideOverlay(guides, project.width, project.height)
+                TitleOverlay(editor = editor, preview = preview, modifier = Modifier.fillMaxSize())
+            }
+            Column(modifier = Modifier.align(Alignment.TopStart).padding(8.dp)) {
+                ViewerStatusLine(status)
+                if (simplified) SimplifiedNotice(Modifier)
+                ReferenceControls(
+                    hasReference = pinnedReference != null,
+                    comparing = comparing,
+                    canPin = software && softwareFrame != null,
+                    comparable = comparable,
+                    onPin = {
+                        softwareFrame?.let { pinReference(it, project, status, display, settings.scale) }?.let {
+                            pinnedReference = it
+                            comparing = true
+                        }
+                    },
+                    onCompare = { comparing = !comparing },
+                    onClear = {
+                        comparing = false
+                        pinnedReference = null
+                    },
+                )
+            }
             if (software) SoftwareNotice(preview::useProjectRenderer, Modifier.align(Alignment.BottomStart).padding(8.dp))
             if (isEffectsUnavailableAt(unavailable, playhead)) EffectsUnavailableNotice(Modifier.align(Alignment.BottomEnd).padding(8.dp))
             if (frameTiming.dropping) DroppingFramesDot(Modifier.align(Alignment.TopEnd).padding(12.dp))

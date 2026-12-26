@@ -138,13 +138,14 @@ fn argb_channels(pixel: i32) -> [u8; 3] {
 }
 
 fn luma_bin(red: u8, green: u8, blue: u8) -> usize {
-    let [red, green, blue] = [red, green, blue].map(i32::from);
-    ((77 * red + 150 * green + 29 * blue) >> 8) as usize
+    let [red, green, blue] = [red, green, blue].map(|channel| f32::from(channel) / 255.0);
+    signal_bin(0.2126 * red + 0.7152 * green + 0.0722 * blue)
 }
 
 fn chroma_bins(red: u8, green: u8, blue: u8) -> (usize, usize) {
-    let [red, green, blue] = [red, green, blue].map(i32::from);
-    let cb = ((-43 * red - 85 * green + 128 * blue) >> 8) + 128;
-    let cr = ((128 * red - 107 * green - 21 * blue) >> 8) + 128;
-    (cb as usize, cr as usize)
+    let [red, green, blue] = [red, green, blue].map(|channel| f32::from(channel) / 255.0);
+    let luma = 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+    let cb = (blue - luma) / 1.8556;
+    let cr = (red - luma) / 1.5748;
+    (signal_bin(cb + 0.5), signal_bin(cr + 0.5))
 }

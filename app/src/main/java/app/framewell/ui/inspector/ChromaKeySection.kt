@@ -30,13 +30,13 @@ private fun ChromaKeyControls(key: ChromaKey, edit: ClipEdit) {
         labelOf = { stringResource(it.labelRes) },
         onSelect = { color -> edit { c -> c.copy(chromaKey = c.chromaKey?.copy(color = color.rgb)) } },
     )
-    ValueSlider(stringResource(R.string.chroma_similarity), key.similarity, EffectDeclarations.ChromaKey.similarity.range) { v ->
+    ValueSlider(EffectDeclarations.ChromaKey.similarity, key.similarity) { v ->
         edit { c -> c.copy(chromaKey = c.chromaKey?.copy(similarity = v)) }
     }
-    ValueSlider(stringResource(R.string.chroma_smoothness), key.smoothness, EffectDeclarations.ChromaKey.smoothness.range) { v ->
+    ValueSlider(EffectDeclarations.ChromaKey.smoothness, key.smoothness) { v ->
         edit { c -> c.copy(chromaKey = c.chromaKey?.copy(smoothness = v)) }
     }
-    ValueSlider(stringResource(R.string.chroma_spill), key.spill, EffectDeclarations.ChromaKey.spill.range) { v ->
+    ValueSlider(EffectDeclarations.ChromaKey.spill, key.spill) { v ->
         edit { c -> c.copy(chromaKey = c.chromaKey?.copy(spill = v)) }
     }
 }

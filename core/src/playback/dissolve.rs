@@ -1,4 +1,5 @@
-use crate::model::{Clip, Media, MediaKind, Project, Track, Us};
+use crate::interpretation::effective_input;
+use crate::model::{Clip, ColourTransfer, Media, MediaKind, Project, Track, Us};
 use crate::playback::fallback::tail_us;
 use crate::playback::tracks::active_tracks;
 use crate::reference::timeline::classify::classify;
@@ -31,11 +32,22 @@ pub enum TailPiece {
         clip_index: usize,
         source_us: Us,
         name: String,
+        blocked: bool,
+        precision: HeldPrecision,
     },
     Gap {
         start_us: Us,
         end_us: Us,
     },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum HeldPrecision {
+    Sdr8,
+    F16,
+    Pq,
+    Hlg,
 }
 
 #[derive(Clone, Copy)]
@@ -65,6 +77,7 @@ pub fn tail_pieces(
     window: (Us, Us),
     with_tail: bool,
     use_proxies: bool,
+    _exporting: bool,
 ) -> Result<Vec<TailPiece>, String> {
     let track = find_track(project, track_id)?;
     let tails = tails_of(project, track);
@@ -155,12 +168,18 @@ fn footage(
         pieces.push(live(held_us));
     }
     if held_us < end_us {
+        let (name, blocked) = match held_name(tail.outgoing, media, last_us, use_proxies) {
+            Ok(name) => (name, false),
+            Err(_) => (String::new(), true),
+        };
         pieces.push(TailPiece::Hold {
             start_us: held_us,
             end_us,
             clip_index,
             source_us: last_us,
-            name: held_name(media, last_us, use_proxies),
+            name,
+            blocked,
+            precision: held_precision(media, tail.outgoing),
         });
     }
     pieces
@@ -189,15 +208,61 @@ fn snapped(held_us: Us, (start_us, end_us): (Us, Us), frame_us: Us) -> Us {
     }
 }
 
-fn held_name(media: &Media, source_us: Us, use_proxies: bool) -> String {
+fn held_name(
+    clip: &Clip,
+    media: &Media,
+    source_us: Us,
+    use_proxies: bool,
+) -> Result<String, String> {
     let location = source_choice(media, use_proxies);
-    let hash = location
-        .location()
-        .bytes()
-        .fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
-            (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
-        });
-    format!("held-{hash:016x}-{source_us}")
+    let key = crate::render::cache_identity::held_source_key(
+        media,
+        clip,
+        location.location(),
+        source_us,
+    )?;
+    Ok(format!("held-{key}"))
+}
+
+fn held_precision(media: &Media, clip: &Clip) -> HeldPrecision {
+    let transfer = effective_input(media, clip).signal.transfer.or_else(|| {
+        media.colour.and_then(|colour| match colour.transfer {
+            ColourTransfer::Pq => Some(16),
+            ColourTransfer::Hlg => Some(18),
+            ColourTransfer::Sdr | ColourTransfer::Other => None,
+        })
+    });
+    match transfer {
+        Some(16) => HeldPrecision::Pq,
+        Some(18) => HeldPrecision::Hlg,
+        _ if source_depth(media) > 8 => HeldPrecision::F16,
+        _ => HeldPrecision::Sdr8,
+    }
+}
+
+fn source_depth(media: &Media) -> u8 {
+    let Some(evidence) = media.colour_evidence.as_deref() else {
+        return 8;
+    };
+    evidence
+        .container
+        .iter()
+        .chain(&evidence.codec)
+        .filter_map(|observation| observation.bit_depth)
+        .chain(
+            evidence
+                .android_format
+                .iter()
+                .filter_map(|observation| observation.bit_depth),
+        )
+        .chain(
+            evidence
+                .decoder
+                .iter()
+                .filter_map(|decoder| decoder.output.bit_depth),
+        )
+        .max()
+        .unwrap_or(8)
 }
 
 fn push_gap(pieces: &mut Vec<TailPiece>, start_us: Us, end_us: Us) {

@@ -1,61 +1,85 @@
 package app.framewell.ui.grade
 
 import android.content.Context
-import android.net.Uri
 import android.util.Log
-import app.framewell.media.ThumbnailCache
-import app.framewell.model.MediaKind
+import app.framewell.engine.CoreJson
+import app.framewell.engine.NativeCore
+import app.framewell.engine.askCore
+import app.framewell.model.Project
+import app.framewell.playback.PreviewFiles
+import app.framewell.playback.locationUri
 import app.framewell.render.scopes.ScopeAnalyzer
-import app.framewell.render.visual.GradeAssets
-import app.framewell.render.visual.GradeScopePass
-import app.framewell.render.visual.GradeSettings
-import app.framewell.render.visual.clipVisualPlan
+import app.framewell.render.scopes.Scopes
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.put
 
-internal class ScopeAnalysis(
-    private val context: Context,
-    private val pass: GradeScopePass,
-) {
-    private val thumbnails = ThumbnailCache(context)
-    private val assets = GradeAssets()
+internal class ScopeAnalysis(private val context: Context) {
+    private val files = PreviewFiles(context)
+    private val sources = NativeCore.openSources()
+    private val sourceLock = Any()
 
-    suspend fun outcomeFor(request: ScopeRequest): ScopeOutcome {
-        if (request.playing) return ScopeOutcome.Pending
-        return try {
-            frameFor(request)?.let { ScopeOutcome.Ready(it) } ?: ScopeOutcome.NoFrame
-        } catch (error: CancellationException) {
-            throw error
-        } catch (error: Exception) {
-            Log.w(TAG, "Scope analysis failed", error)
-            ScopeOutcome.Failed
-        }
+    suspend fun outcomeFor(request: ScopeRequest): ScopeOutcome = try {
+        withContext(Dispatchers.Default) { measure(request) }
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: Exception) {
+        Log.w(TAG, "Scope analysis failed", error)
+        ScopeOutcome.Failed
     }
 
-    fun close() = pass.close()
+    suspend fun isStillCurrent(latest: ScopeRequest, identity: String): Boolean = try {
+        withContext(Dispatchers.Default) {
+            val projectJson = CoreJson.format.encodeToJsonElement(Project.serializer(), latest.project)
+            routeFor(latest, projectJson, identity).isCurrent
+        }
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: Exception) {
+        Log.w(TAG, "Scope response check failed", error)
+        false
+    }
 
-    private suspend fun frameFor(request: ScopeRequest): ScopeFrame? {
-        val media = request.media ?: return null
-        if (request.look == null && media.kind == MediaKind.video) {
-            val hdr = withContext(Dispatchers.IO) {
-                ScopeAnalyzer.analyzeHdrSource(context, Uri.parse(media.uri), request.sourceUs)
+    fun close() {
+        Thread {
+            synchronized(sourceLock) {
+                NativeCore.closeSources(sources)
+                files.close()
             }
-            if (hdr != null) return withContext(Dispatchers.Default) { hdr.toFrame() }
-        }
-        val source = thumbnails.thumbnail(media, request.sourceUs) ?: return null
-        val measured = request.look?.let { pass.render(source, gradeSettings(it), clipVisualPlan(it.clip, source.width, source.height, true, false, false).input, it.clip.sourceProfile) } ?: source
-        return withContext(Dispatchers.Default) { ScopeAnalyzer.analyze(measured).toFrame() }
+        }.start()
     }
 
-    private suspend fun gradeSettings(look: GradeLook): GradeSettings = withContext(Dispatchers.IO) {
-        GradeSettings.from(
-            color = look.color,
-            lut = assets.lut(look.lutPath),
-            lutKind = look.lutKind,
-            lutIntensity = look.lutIntensity,
-            curve = assets.curve(look.color.curve),
+    private fun measure(request: ScopeRequest): ScopeOutcome {
+        val projectJson = CoreJson.format.encodeToJsonElement(Project.serializer(), request.project)
+        val route = routeFor(request, projectJson, responseIdentity = null)
+        if (!route.analyzable) return ScopeOutcome.Unavailable(route)
+        val scopes = scopesFor(request, route, projectJson.toString()) ?: return ScopeOutcome.Failed
+        return ScopeOutcome.Ready(route, scopes, ScopeImages.render(scopes))
+    }
+
+    private fun routeFor(request: ScopeRequest, projectJson: JsonElement, responseIdentity: String?): ScopeRoute =
+        CoreJson.format.decodeFromJsonElement(
+            ScopeRoute.serializer(),
+            askCore("render", "scopeRoute") {
+                put("project", projectJson)
+                put("tap", request.tap.wire)
+                put("clipId", request.clipId)
+                put("timeUs", request.timeUs)
+                put("cadence", request.cadence)
+                responseIdentity?.let { put("responseIdentity", it) }
+            },
         )
+
+    private fun scopesFor(request: ScopeRequest, route: ScopeRoute, projectJson: String): Scopes? {
+        val location = route.location
+        if (location != null) {
+            return ScopeAnalyzer.analyzeHdrSource(context, locationUri(location), route.sourceUs ?: 0L)
+        }
+        return synchronized(sourceLock) {
+            ScopeAnalyzer.analyzeTap(projectJson, request.timeUs, request.tap.wire, request.clipId, sources, files)
+        }
     }
 
     private companion object {

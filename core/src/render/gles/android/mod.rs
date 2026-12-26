@@ -1,4 +1,5 @@
 pub(crate) mod assets;
+pub(crate) mod colour;
 pub(crate) mod composition;
 mod egl;
 mod gl;
@@ -9,9 +10,10 @@ pub(crate) mod uniforms;
 
 use super::FramePlan;
 use super::shaders::Shader;
+use crate::render::fault::{self, Intent, Session};
 use crate::render::gpu_timing;
 use assets::{Assets, Image};
-use composition::{Backend, Stack};
+use composition::{Backend, Pictures, Stack};
 use egl::Window;
 use jni::JNIEnv;
 use jni::objects::JObject;
@@ -34,6 +36,10 @@ impl Renderer {
         Self::with_window(Window::open(env, surface)?, false)
     }
 
+    pub fn external_preview() -> Result<Self, String> {
+        Self::with_window(Window::offscreen((1, 1))?, false)
+    }
+
     pub fn offscreen(size: (usize, usize)) -> Result<Self, String> {
         Self::with_window(Window::offscreen(size)?, true)
     }
@@ -48,30 +54,9 @@ impl Renderer {
     }
 
     pub fn argb(&mut self, plan: &FramePlan, pixels: &[i32]) -> Result<Vec<i32>, String> {
-        self.render(plan, pixels)?;
-        let (w, h) = (plan.output.width, plan.output.height);
-        let mut data = vec![0u32; w * h];
-        unsafe {
-            gl::glReadPixels(
-                0,
-                0,
-                w as i32,
-                h as i32,
-                gl::RGBA,
-                gl::UNSIGNED_BYTE,
-                data.as_mut_ptr().cast(),
-            );
-        }
-        gl::check("read probe pixels")?;
-        Ok(data
-            .chunks_exact(w)
-            .rev()
-            .flatten()
-            .map(|pixel| {
-                let [r, g, b, a] = pixel.to_le_bytes();
-                i32::from_le_bytes([b, g, r, a])
-            })
-            .collect())
+        let mut session = Session::new(Intent::Diagnostic);
+        self.render(plan, Pictures::Argb(pixels), &mut session)?;
+        read_argb(plan, "read probe pixels")
     }
 
     pub fn preload(&mut self, lut: &crate::render::Lut3d) -> Result<(), String> {
@@ -93,36 +78,107 @@ impl Renderer {
         })
     }
 
-    pub fn encode(&mut self, plan: &FramePlan, pixels: &[i32], pts: i64) -> Result<(), String> {
+    pub(crate) fn encode(
+        &mut self,
+        plan: &FramePlan,
+        pixels: Pictures<'_>,
+        pts: i64,
+        session: &mut Session,
+    ) -> Result<(), String> {
         self.window.timestamp(pts)?;
-        if self.draw(plan, pixels)? {
-            return Err("Could not draw an export effect".into());
-        }
+        self.draw(plan, pixels, session)?;
         Ok(())
     }
 
-    pub fn draw(&mut self, plan: &FramePlan, pixels: &[i32]) -> Result<bool, String> {
-        self.render(plan, pixels).and_then(|fault| {
+    pub(crate) fn draw(
+        &mut self,
+        plan: &FramePlan,
+        pixels: Pictures<'_>,
+        session: &mut Session,
+    ) -> Result<bool, String> {
+        self.targets.release_program_output();
+        self.render(plan, pixels, session).and_then(|fault| {
             self.window.present()?;
             Ok(fault)
         })
     }
 
-    fn render(&mut self, plan: &FramePlan, pixels: &[i32]) -> Result<bool, String> {
+    pub(crate) fn draw_program(
+        &mut self,
+        plan: &FramePlan,
+        pixels: Pictures<'_>,
+        local: bool,
+        session: &mut Session,
+    ) -> Result<(bool, Option<Vec<i32>>), String> {
         self.publish_timing();
         self.timer.begin();
-        let drawn = self.draw_targets(plan, pixels);
+        let composition = self.compose_targets(plan, pixels, session);
+        self.timer.end();
+        let (index, fault) = composition?;
+        if local {
+            self.draw_window(plan, index, session.intent())?;
+            self.window.present()?;
+        }
+        let frame = self.read_program(plan, index).ok();
+        unsafe { gl::glBindFramebuffer(gl::FRAMEBUFFER, 0) };
+        Ok((fault, frame))
+    }
+
+    fn read_program(&mut self, plan: &FramePlan, index: usize) -> Result<Vec<i32>, String> {
+        self.targets.program_output(index)?;
+        self.present(plan, Intent::Interactive)?;
+        read_argb(plan, "read SDR Program pixels")
+    }
+
+    fn render(
+        &mut self,
+        plan: &FramePlan,
+        pixels: Pictures<'_>,
+        session: &mut Session,
+    ) -> Result<bool, String> {
+        self.publish_timing();
+        self.timer.begin();
+        let drawn = self.draw_targets(plan, pixels, session);
         self.timer.end();
         drawn
     }
 
-    fn draw_targets(&mut self, plan: &FramePlan, pixels: &[i32]) -> Result<bool, String> {
+    fn draw_targets(
+        &mut self,
+        plan: &FramePlan,
+        pixels: Pictures<'_>,
+        session: &mut Session,
+    ) -> Result<bool, String> {
+        let (index, fault) = self.compose_targets(plan, pixels, session)?;
+        self.draw_window(plan, index, session.intent())?;
+        Ok(fault)
+    }
+
+    fn compose_targets(
+        &mut self,
+        plan: &FramePlan,
+        pixels: Pictures<'_>,
+        session: &mut Session,
+    ) -> Result<(usize, bool), String> {
         self.targets
             .begin((plan.output.width, plan.output.height))?;
-        let (index, fault) = self.compose(plan, pixels)?;
+        self.compose(plan, pixels, session)
+    }
+
+    fn draw_window(
+        &mut self,
+        plan: &FramePlan,
+        index: usize,
+        intent: Intent,
+    ) -> Result<(), String> {
         self.targets.window(index, self.window.size()?);
-        self.programs.bind(Shader::Present)?.draw()?;
-        Ok(fault)
+        self.present(plan, intent)
+    }
+
+    fn present(&mut self, plan: &FramePlan, intent: Intent) -> Result<(), String> {
+        let program = self.programs.bind(Shader::Present)?;
+        colour::present(program, plan.output.domain, intent);
+        program.draw()
     }
 
     fn publish_timing(&mut self) {
@@ -132,8 +188,42 @@ impl Renderer {
     }
 }
 
+fn read_argb(plan: &FramePlan, action: &str) -> Result<Vec<i32>, String> {
+    let (w, h) = (plan.output.width, plan.output.height);
+    let size = w.checked_mul(h).ok_or("Invalid readback dimensions")?;
+    let mut data = Vec::<u32>::new();
+    data.try_reserve_exact(size)
+        .map_err(|error| error.to_string())?;
+    data.resize(size, 0);
+    unsafe {
+        gl::glReadPixels(
+            0,
+            0,
+            w as i32,
+            h as i32,
+            gl::RGBA,
+            gl::UNSIGNED_BYTE,
+            data.as_mut_ptr().cast(),
+        );
+    }
+    gl::check(action)?;
+    Ok(data
+        .chunks_exact(w)
+        .rev()
+        .flatten()
+        .map(|pixel| {
+            let [r, g, b, a] = pixel.to_le_bytes();
+            i32::from_le_bytes([b, g, r, a])
+        })
+        .collect())
+}
+
 impl Backend for Renderer {
     type Texture = Texture;
+
+    fn backend(&self) -> fault::Backend {
+        fault::Backend::OpenGlEs
+    }
 
     fn exporting(&self) -> bool {
         self.exporting
@@ -150,15 +240,8 @@ impl Backend for Renderer {
         source: Option<&Texture>,
         stack: &Stack,
     ) -> Result<usize, String> {
-        let next = self
-            .targets
-            .target(&[stack.backdrop, stack.current, stack.ungraded])?;
-        let reference = if shader == Shader::Composite {
-            stack.backdrop
-        } else {
-            stack.ungraded
-        };
-        self.targets.inputs(stack.current, reference);
+        let next = self.targets.target(&stack.protected())?;
+        self.targets.inputs(stack.current, stack.reference(shader));
         match source {
             Some(source) => source.bind(2),
             None => Texture::unbind_asset(),

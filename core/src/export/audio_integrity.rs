@@ -42,7 +42,7 @@ pub fn first_issue(expected: &Expectation, timeline: &Timeline, video: &[i64]) -
     }
     let allowances = Allowances::new(expected.rate, sample_rate);
     sequence_issue(audio, allowances.access_unit_us)
-        .or_else(|| alignment_issue(audio, video, allowances))
+        .or_else(|| alignment_issue(expected, audio, video, allowances))
 }
 
 fn sequence_issue(audio: &[i64], access_unit_us: i64) -> Option<Issue> {
@@ -59,9 +59,17 @@ fn sequence_issue(audio: &[i64], access_unit_us: i64) -> Option<Issue> {
     })
 }
 
-fn alignment_issue(audio: &[i64], video: &[i64], allowances: Allowances) -> Option<Issue> {
-    let video_start_us = *video.first()?;
-    let video_end_us = *video.last()? + allowances.frame_us;
+fn alignment_issue(
+    expected: &Expectation,
+    audio: &[i64],
+    video: &[i64],
+    allowances: Allowances,
+) -> Option<Issue> {
+    let (video_start_us, video_end_us) = if expected.audio_only {
+        (0, expected.duration_us)
+    } else {
+        (*video.first()?, *video.last()? + allowances.frame_us)
+    };
     let audio_start_us = *audio.first()?;
     let audio_end_us = *audio.last()? + allowances.access_unit_us;
     start_issue(audio_start_us - video_start_us, allowances)

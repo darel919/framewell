@@ -1,5 +1,5 @@
 framewell-golden chroma_key_green 4 4 tolerance 1
-80807fff 80807fff 949f94ff 0000ffff
-80807fff 80807fff 949f94ff 0000ffff
-80807fff 80807fff 949f94ff 0000ffff
-80807fff 80807fff 949f94ff 0000ffff
+80807fff 80807fff b1ccb1ff 0000ffff
+80807fff 80807fff b1ccb1ff 0000ffff
+80807fff 80807fff b1ccb1ff 0000ffff
+80807fff 80807fff b1ccb1ff 0000ffff

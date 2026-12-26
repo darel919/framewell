@@ -42,6 +42,13 @@ pub const REC709: Primaries = Primaries {
     white: D65,
 };
 
+pub const DISPLAY_P3: Primaries = Primaries {
+    red: [0.680, 0.320],
+    green: [0.265, 0.690],
+    blue: [0.150, 0.060],
+    white: D65,
+};
+
 pub const REC2020: Primaries = Primaries {
     red: [0.708, 0.292],
     green: [0.170, 0.797],
@@ -52,6 +59,21 @@ pub const REC2020: Primaries = Primaries {
 pub fn rec2020_to_rec709() -> &'static Matrix3 {
     static MATRIX: OnceLock<Matrix3> = OnceLock::new();
     MATRIX.get_or_init(|| transform_between(&REC2020, &REC709))
+}
+
+pub fn rec709_to_rec2020() -> &'static Matrix3 {
+    static MATRIX: OnceLock<Matrix3> = OnceLock::new();
+    MATRIX.get_or_init(|| transform_between(&REC709, &REC2020))
+}
+
+pub fn display_p3_to_rec2020() -> &'static Matrix3 {
+    static MATRIX: OnceLock<Matrix3> = OnceLock::new();
+    MATRIX.get_or_init(|| transform_between(&DISPLAY_P3, &REC2020))
+}
+
+pub fn display_p3_to_rec709() -> &'static Matrix3 {
+    static MATRIX: OnceLock<Matrix3> = OnceLock::new();
+    MATRIX.get_or_init(|| transform_between(&DISPLAY_P3, &REC709))
 }
 
 pub fn awg_to_ap0() -> &'static Matrix3 {

@@ -42,13 +42,18 @@ fun LutSection(clip: Clip, directory: File?, editor: EditorViewModel) {
         val target = pendingTarget
         if (uri != null && target != null && directory != null) {
             scope.launchReporting(context, editor, R.string.lut_import_failed) {
-                val path = LutImporter.import(context, directory, uri)
-                editor.editClipIn(target.sequenceId, target.clipId) { it.copy(lutPath = path) }
+                val imported = LutImporter.import(context, directory, uri)
+                editor.editClipIn(target.sequenceId, target.clipId) {
+                    it.copy(lutPath = imported.path, lutColourSpace = LutColourSpace.rec709)
+                }
             }
         }
     }
     InspectorSection(R.string.inspector_lut) {
         Text(clip.lutPath?.let { File(it).name } ?: stringResource(R.string.lut_none))
+        clip.lutPath?.let { path ->
+            LutDetails(record = remember(path) { LutRecord.readFor(path) }, clip = clip)
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(
                 onClick = {
@@ -77,7 +82,7 @@ fun LutSection(clip: Clip, directory: File?, editor: EditorViewModel) {
                 labelOf = { space -> stringResource(lutColourSpaceLabel(space)) },
                 onSelect = { space -> editor.apply(Command.SetLutColourSpace(clip.id, space)) },
             )
-            ValueSlider(stringResource(R.string.lut_intensity), clip.lutIntensity, EffectDeclarations.Lut.lutIntensity.range) { value ->
+            ValueSlider(EffectDeclarations.Lut.lutIntensity, clip.lutIntensity) { value ->
                 editor.editClip(clip.id) { it.copy(lutIntensity = value) }
             }
         }
@@ -89,7 +94,7 @@ private fun kindLabel(kind: LutKind): Int = when (kind) {
     LutKind.conversion -> R.string.lut_kind_conversion
 }
 
-private fun lutColourSpaceLabel(space: LutColourSpace): Int = when (space) {
+internal fun lutColourSpaceLabel(space: LutColourSpace): Int = when (space) {
     LutColourSpace.rec709 -> R.string.lut_colour_space_rec709
     LutColourSpace.hlg -> R.string.lut_colour_space_hlg
     LutColourSpace.pq -> R.string.lut_colour_space_pq

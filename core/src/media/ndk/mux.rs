@@ -1,7 +1,10 @@
 use super::check;
 use super::extractor::Extractor;
 use super::ffi::*;
-use super::format::MediaFormat;
+use super::format::{Key, MediaFormat};
+use crate::export::checkpoint::publish_gate;
+use crate::export::delivery::DeliveryTarget;
+use crate::export::segments::{SegmentFormat, cross_segment_issue, describe, final_format_issue};
 use serde::Deserialize;
 use std::fs::File;
 use std::os::fd::AsRawFd;
@@ -90,6 +93,26 @@ pub struct Assembly {
     audio: Option<Segment>,
     output: String,
     manifest: String,
+    target: Option<DeliveryTarget>,
+}
+
+fn segment_format(format: &MediaFormat) -> SegmentFormat {
+    SegmentFormat {
+        width: format.get_i32(Key::Width),
+        height: format.get_i32(Key::Height),
+        standard: format.get_i32(Key::ColorStandard),
+        transfer: format.get_i32(Key::ColorTransfer),
+        range: format.get_i32(Key::ColorRange),
+        profile: format.get_i32(Key::Profile),
+        config: [c"csd-0", c"csd-1", c"csd-2"]
+            .into_iter()
+            .map(|key| format.config(key))
+            .collect(),
+    }
+}
+
+fn discard_manifest(manifest: &str) -> Result<(), String> {
+    std::fs::remove_file(manifest).map_err(|e| e.to_string())
 }
 
 struct Reader {
@@ -135,9 +158,20 @@ impl Reader {
 }
 
 pub fn assemble(request: Assembly) -> Result<(), String> {
+    let stored = std::fs::read_to_string(&request.manifest).map_err(|e| e.to_string())?;
+    publish_gate(&stored)?;
     let mut mux = Mux::create(&request.output)?;
     let mut parts = request.video.into_iter();
     let mut video = Reader::open(parts.next().ok_or("Missing video parts")?, "video/")?;
+    let first = segment_format(&video.format);
+    if let Some(finding) = request
+        .target
+        .as_ref()
+        .and_then(|target| final_format_issue(&first, target))
+    {
+        discard_manifest(&request.manifest)?;
+        return Err(describe(&finding));
+    }
     let picture = mux.track(&video.format)?;
     let mut audio = request
         .audio
@@ -145,6 +179,7 @@ pub fn assemble(request: Assembly) -> Result<(), String> {
         .transpose()?;
     let sound = audio.as_ref().map(|a| mux.track(&a.format)).transpose()?;
     mux.start()?;
+    let mut segment = 1;
     loop {
         while let Some(pts) = video.time() {
             if let (Some(reader), Some(track)) = (&mut audio, sound) {
@@ -153,12 +188,11 @@ pub fn assemble(request: Assembly) -> Result<(), String> {
             video.copy(&mux, picture, pts)?;
         }
         let Some(part) = parts.next() else { break };
+        segment += 1;
         let next = Reader::open(part, "video/")?;
-        for key in [c"csd-0", c"csd-1", c"csd-2"] {
-            if next.format.config(key) != video.format.config(key) {
-                std::fs::remove_file(&request.manifest).map_err(|e| e.to_string())?;
-                return Err("Incompatible video settings across export checkpoints".into());
-            }
+        if let Some(finding) = cross_segment_issue(&first, &segment_format(&next.format), segment) {
+            discard_manifest(&request.manifest)?;
+            return Err(describe(&finding));
         }
         video = next;
     }

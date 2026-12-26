@@ -1,11 +1,87 @@
 [
   {
-    "formatVersion": 5,
+    "formatVersion": 6,
     "id": "boundary-project",
     "name": "Boundary",
     "media": [
       {
         "id": "media-video",
+        "sourceRevision": 3,
+        "inputOverride": {
+          "signal": {
+            "primaries": 9,
+            "transfer": 16,
+            "matrix": 9,
+            "fullRange": false
+          }
+        },
+        "acceptedInput": {
+          "signal": {
+            "primaries": 9,
+            "transfer": 18,
+            "matrix": 9,
+            "fullRange": false
+          }
+        },
+        "colourEvidence": {
+          "trackIndex": 0,
+          "streamId": 1,
+          "container": [
+            {
+              "signal": {
+                "primaries": 9,
+                "transfer": 16,
+                "matrix": 9,
+                "fullRange": false
+              },
+              "bitDepth": 10,
+              "subsampling": "420",
+              "chromaSiting": "left",
+              "icc": false,
+              "gainMap": false,
+              "staticMetadata": true,
+              "dynamicMetadata": false
+            }
+          ],
+          "codec": [
+            {
+              "signal": {
+                "primaries": 9,
+                "transfer": 16,
+                "matrix": 9,
+                "fullRange": false
+              },
+              "bitDepth": 10,
+              "subsampling": "420"
+            }
+          ],
+          "androidFormat": {
+            "platformCodes": { "range": 2, "standard": 6, "transfer": 6 },
+            "signal": {
+              "primaries": 9,
+              "transfer": 16,
+              "fullRange": false
+            },
+            "staticMetadata": true,
+            "dynamicMetadata": false
+          },
+          "decoder": {
+            "output": {
+              "signal": {
+                "primaries": 9,
+                "transfer": 16,
+                "matrix": 9,
+                "fullRange": false
+              },
+              "bitDepth": 10,
+              "subsampling": "420"
+            },
+            "pixelFormat": 54,
+            "transformations": [
+              "toneMapped"
+            ]
+          }
+        },
         "uri": "content://media/media-video",
         "name": "media-video.bin",
         "kind": "video",
@@ -139,6 +215,18 @@
             "clips": [
               {
                 "id": "clip-media",
+        "inputOverride": {
+          "signal": {
+            "primaries": 1,
+            "transfer": 1,
+            "matrix": 1,
+            "fullRange": true
+          }
+        },
+        "preMapping": {
+          "exposureStops": 0.5,
+          "highlightRecovery": 0.25
+        },
                 "kind": "media",
                 "mediaId": "media-video",
                 "name": "clip-media",
@@ -884,14 +972,40 @@
             "colorArgb": 4294901760
           }
         ],
+        "colourPolicy": {
+          "version": 1,
+          "intent": "automatic",
+          "automaticMaster": "rec709",
+          "originMediaId": "media-video",
+          "legacy": false,
+          "legacyGradeDomain": false
+        },
         "revision": 7
+      },
+      {
+        "id": "sequence-pending",
+        "name": "Pending",
+        "fpsNum": 24,
+        "fpsDen": 1,
+        "width": 1280,
+        "height": 720,
+        "tracks": [],
+        "markers": [],
+        "colourPolicy": {
+          "version": 1,
+          "intent": "automatic",
+          "pendingMediaId": "media-plain",
+          "legacy": false,
+          "legacyGradeDomain": false
+        },
+        "revision": 2
       }
     ],
     "nextId": 42,
     "renderer": "software"
   },
   {
-    "formatVersion": 5,
+    "formatVersion": 6,
     "id": "",
     "name": "Vulkan starter",
     "media": [],
@@ -907,6 +1021,12 @@
         "height": 1080,
         "tracks": [],
         "markers": [],
+        "colourPolicy": {
+          "version": 1,
+          "intent": "hlg",
+          "legacy": false,
+          "legacyGradeDomain": false
+        },
         "revision": 0
       }
     ],
@@ -914,7 +1034,7 @@
     "renderer": "vulkan"
   },
   {
-    "formatVersion": 5,
+    "formatVersion": 6,
     "id": "",
     "name": "OpenGL ES starter",
     "media": [],
@@ -930,6 +1050,12 @@
         "height": 1080,
         "tracks": [],
         "markers": [],
+        "colourPolicy": {
+          "version": 1,
+          "intent": "pq",
+          "legacy": false,
+          "legacyGradeDomain": false
+        },
         "revision": 0
       }
     ],

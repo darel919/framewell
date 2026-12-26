@@ -7,15 +7,19 @@ import app.framewell.engine.CoreJson
 import app.framewell.engine.NativeCore
 import app.framewell.engine.askCore
 import app.framewell.model.Project
+import app.framewell.monitor.MonitorCore
 import app.framewell.render.OutputFormat
 import app.framewell.render.RenderOptions
 import app.framewell.render.health.EffectFaults
+import app.framewell.render.visual.GradeUnavailable
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
@@ -27,7 +31,7 @@ internal class OpenGlPlayback(
     private val onFailure: (Throwable) -> Unit,
 ) {
     private class Content(val project: Project, val options: RenderOptions)
-    private class Session(var content: Content, val surface: Surface) {
+    private class Session(@Volatile var content: Content, val surface: Surface?) {
         val pending = AtomicReference<Long?>()
     }
 
@@ -42,6 +46,7 @@ internal class OpenGlPlayback(
     private var surface: Surface? = null
     private var positionUs = 0L
     private var released = false
+    @Volatile private var monitor: ((Project, Long, IntArray) -> Unit)? = null
 
     val active = enabled.asStateFlow()
 
@@ -65,9 +70,20 @@ internal class OpenGlPlayback(
         connect()
     }
 
+    fun monitor(sink: ((Project, Long, IntArray) -> Unit)?) {
+        if (monitor === sink) return
+        monitor = sink
+        if (released) return
+        when {
+            surface == null -> if (sink == null) disconnect() else connect()
+            sink != null -> show(positionUs)
+        }
+    }
+
     private fun connect() {
         val current = content ?: return
-        val target = surface ?: return
+        val target = surface
+        if (target == null && monitor == null) return
         session?.pending?.set(null)
         session = Session(current, target)
         show(positionUs)
@@ -85,6 +101,7 @@ internal class OpenGlPlayback(
         if (surface === target) {
             surface = null
             disconnect()
+            if (!released && monitor != null) connect()
         }
         val releaseSurface = Runnable {
             target.release()
@@ -134,8 +151,18 @@ internal class OpenGlPlayback(
 
     private fun render(current: Session, timeUs: Long) {
         try {
-            if (connected !== current) open(current) else if (applied !== current.content) update(current)
-            if (NativeCore.drawOpenGl(timeUs, sources, files)) EffectFaults.notifyFault()
+            val picture = current.content
+            if (connected !== current) open(current, picture) else if (applied !== picture) update(picture)
+            val sink = monitor
+            val fault = if (sink == null) {
+                current.surface != null && NativeCore.drawOpenGl(timeUs, sources, files)
+            } else {
+                val frame = MonitorCore.drawGpu(timeUs, sources, files)
+                sink(picture.project, timeUs, frame)
+                frame.firstOrNull() == 1
+            }
+            if (fault) EffectFaults.notifyFault()
+            GradeUnavailable.replaceOpenGl(openGlGrades())
             metrics.rendered()
         } catch (failure: Exception) {
             scope.launch {
@@ -147,9 +174,14 @@ internal class OpenGlPlayback(
         }
     }
 
-    private fun open(next: Session) {
-        val project = next.content.project
-        val options = next.content.options
+    private fun openGlGrades(): Set<String> {
+        val reply = NativeCore.gradeUnavailable()
+        return CoreJson.format.decodeFromString(ListSerializer(String.serializer()), reply).toSet()
+    }
+
+    private fun open(next: Session, picture: Content) {
+        val project = picture.project
+        val options = picture.options
         val output = OutputFormat.of(project, options)
         NativeCore.openGlSurface(
             next.surface,
@@ -160,15 +192,15 @@ internal class OpenGlPlayback(
             !options.disableEffects,
         )
         connected = next
-        applied = next.content
+        applied = picture
     }
 
-    private fun update(next: Session) {
-        val project = next.content.project
-        val options = next.content.options
+    private fun update(picture: Content) {
+        val project = picture.project
+        val options = picture.options
         val output = OutputFormat.of(project, options)
         NativeCore.updateOpenGl(output.width, output.height, options.useProxies, !options.disableEffects)
-        applied = next.content
+        applied = picture
     }
 
     companion object {

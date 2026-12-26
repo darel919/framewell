@@ -1,5 +1,5 @@
 use super::audio_integrity;
-use super::colour;
+use super::colour::{OutputEvidence, Reason, finding};
 use super::geometry::Size;
 use super::issue::Issue;
 use super::timeline::{Expectation, Facts, Timeline};
@@ -13,29 +13,72 @@ use serde_json::Value;
 struct CheckRequest {
     expectation: Expectation,
     timeline: Facts,
+    #[serde(default)]
+    report: bool,
 }
 
 pub fn check(request: &str, video_us: Vec<i64>, audio_us: Vec<i64>) -> Result<Value, String> {
     let request: CheckRequest = serde_json::from_str(request).map_err(|e| e.to_string())?;
-    let timeline = Timeline {
+    let expected = request.expectation;
+    let mut timeline = Timeline {
         video_us,
         audio_us,
         facts: request.timeline,
     };
-    let issue = first_issue(&request.expectation, &timeline);
-    serde_json::to_value(issue).map_err(|e| e.to_string())
+    timeline.video_us.sort_unstable();
+    let issue = first_issue(&expected, &timeline);
+    if !request.report {
+        return serde_json::to_value(issue).map_err(|e| e.to_string());
+    }
+    let facts = &timeline.facts.evidence;
+    serde_json::to_value(OutputEvidence {
+        target: expected.target.as_ref(),
+        file: facts.file.as_ref(),
+        android: facts.android.as_ref(),
+        decode: facts.decode.as_ref(),
+        faults: &facts.faults,
+        encoder: facts.encoder.as_ref(),
+        range: expected.range,
+        route: expected.route.as_deref(),
+        segment: expected.segment,
+        segments: &expected.segments,
+        final_mux: expected.segment.is_none(),
+        metadata_disclosure: expected.target.as_ref().filter(|target| target.depth > 8).map(|_| {
+            "Mastering display, content-light and dynamic metadata are omitted. This is basic HDR delivery."
+        }),
+        decision: if issue.is_some() { "hold" } else { "pass" },
+        issue: issue.as_ref(),
+        recovery: issue.as_ref().map(|_| "Retry after resolving the reported mismatch. The destination has not been changed."),
+    }).map_err(|e| e.to_string())
 }
 
 fn first_issue(expected: &Expectation, timeline: &Timeline) -> Option<Issue> {
-    let mut video = timeline.video_us.clone();
-    video.sort_unstable();
-    frame_count_issue(expected, &video)
+    let video = &timeline.video_us;
+    let evidence = &timeline.facts.evidence;
+    if let Some(finding) = evidence.fault_issue() {
+        return Some(Issue::Delivery { finding });
+    }
+    frame_count_issue(expected, video)
         .or_else(|| raster_issue(expected, timeline.facts.raster))
-        .or_else(|| encoding_issue(expected, &timeline.facts))
-        .or_else(|| colour_issue(expected, timeline))
-        .or_else(|| timing_issue(expected.rate, &video))
-        .or_else(|| duration_issue(expected, &video))
-        .or_else(|| audio_integrity::first_issue(expected, timeline, &video))
+        .or_else(|| timing_issue(expected.rate, video))
+        .or_else(|| duration_issue(expected, video))
+        .or_else(|| audio_integrity::first_issue(expected, timeline, video))
+        .or_else(|| {
+            if expected.audio_only {
+                return None;
+            }
+            let finding = match &expected.target {
+                Some(target) => evidence.first_issue(target, video)?,
+                None => finding(
+                    "deliveryTarget",
+                    "explicit delivery target",
+                    "unavailable",
+                    "export plan",
+                    Reason::Missing,
+                ),
+            };
+            Some(Issue::Delivery { finding })
+        })
 }
 
 fn frame_count_issue(expected: &Expectation, video: &[i64]) -> Option<Issue> {
@@ -52,23 +95,6 @@ fn raster_issue(expected: &Expectation, found: Size) -> Option<Issue> {
         found,
         expected: expected_size,
     })
-}
-
-fn encoding_issue(expected: &Expectation, facts: &Facts) -> Option<Issue> {
-    let mime = expected.mime.as_ref()?;
-    if facts.mime.as_ref() != Some(mime) {
-        return Some(Issue::Codec);
-    }
-    let depth = if expected.hdr { 10 } else { 8 };
-    (facts.bit_depth != Some(depth)).then_some(Issue::Encoding {
-        expected: depth,
-        found: facts.bit_depth,
-    })
-}
-
-fn colour_issue(expected: &Expectation, timeline: &Timeline) -> Option<Issue> {
-    let issue = colour::first_issue(expected.hdr, timeline.facts.colour)?;
-    Some(Issue::Colour { issue })
 }
 
 fn timing_issue(rate: Rate, video: &[i64]) -> Option<Issue> {

@@ -121,8 +121,6 @@
     <string name="grade_saturation">Saturasi</string>
     <string name="grade_scope_vectorscope">Vektorskop</string>
     <string name="grade_scope_waveform">Bentuk gelombang</string>
-    <string name="grade_scopes_paused">Skop diperbarui saat pemutaran dijeda.</string>
-    <string name="grade_scopes_unavailable">Tidak ada bingkai di playhead.</string>
 
     <string name="mix_clip_gain">Gain klip (dB)</string>
     <string name="mix_clip_pan">Pan klip</string>

@@ -18,6 +18,30 @@ pub fn preview_frame(project: &Project, time_us: Us, pixels: &[i32]) -> Result<V
     Ok(argb_from_frame(&frame))
 }
 
+#[cfg(target_os = "android")]
+pub(crate) fn mastered_frame(
+    project: &Project,
+    time_us: Us,
+    sources: &mut crate::render::sources::Sources,
+    origin: &dyn crate::render::sources::Origin,
+    text: &super::decoded::TextRaster<'_>,
+) -> Result<Vec<i32>, String> {
+    let size = preview_size(active_sequence(project)?);
+    let needs = needs(project, time_us, size)?;
+    let frames = sources.frames(origin, &needs)?;
+    let frames = needs
+        .into_iter()
+        .zip(frames)
+        .map(|(need, frame)| (need.media_id, need.source_us, frame))
+        .collect();
+    let source = Decoded {
+        frames,
+        text: Some(text),
+    };
+    let frame = super::frame::render_preview_at(project, time_us, size, &source)?;
+    Ok(argb_from_frame(&frame))
+}
+
 fn decode_sources(
     sources: &[SourceNeed],
     pixels: &[i32],
@@ -44,4 +68,55 @@ fn decode_sources(
                 .ok_or_else(|| format!("source {} has no picture", source.media_id))
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::color::hdr::pq_oetf;
+    use crate::color::master::Master;
+    use crate::compositor::Domain;
+    use crate::model::{ColourStandard, ColourTags, ColourTransfer};
+    use crate::render::fault::{Intent, Session};
+    use crate::render::software::{render_delivery_observed, render_preview_at};
+    use serde_json::json;
+
+    #[test]
+    fn managed_sdr_preview_matches_delivery_on_an_hdr_insert() {
+        let project = serde_json::from_value(json!({
+            "activeSequenceId": "main",
+            "media": [{
+                "id": "pq", "kind": "video", "uri": "pq.mp4", "durationUs": 1_000_000,
+                "width": 1, "height": 1, "colour": {"standard": "BT2020", "transfer": "PQ"}
+            }],
+            "sequences": [{
+                "id": "main", "width": 1, "height": 1, "colourPolicy": {"intent": "rec709"},
+                "tracks": [{"id": "v", "clips": [{"id": "c", "mediaId": "pq", "durationUs": 1_000_000}]}]
+            }]
+        })).expect("SDR sequence with a PQ insert");
+        let size = (1, 1);
+        let code = pq_oetf(203.0) as f32;
+        let source =
+            Frame::from_fn(1, 1, |_, _| [code, code, code, 1.0]).with_colour(Some(ColourTags {
+                standard: ColourStandard::Bt2020,
+                transfer: ColourTransfer::Pq,
+            }));
+        let source = Decoded::new(vec![("pq".to_owned(), 0, source)]);
+        let preview = render_preview_at(&project, 0, size, &source).expect("software preview");
+        let mut session = Session::new(Intent::Export);
+        let delivery = render_delivery_observed(
+            &project,
+            0,
+            size,
+            &source,
+            &mut session,
+            ColourTransfer::Sdr,
+        )
+        .expect("SDR delivery");
+        let gpu =
+            crate::render::gles::frame_plan(&project, 0, size, false, true).expect("GPU plan");
+        assert_eq!(gpu.output.domain, Domain::Mastered(Master::Sdr));
+        assert_eq!(preview, delivery);
+        assert!((preview.pixel(0, 0)[0] - 0.9816).abs() < 0.001);
+    }
 }

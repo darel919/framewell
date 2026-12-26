@@ -5,14 +5,14 @@
     <string name="publish_folder_switch">Save to a folder instead of Movies/Framewell</string>
     <string name="publish_failed">Could not publish the video: %1$s Your rendered video is kept. Export again to publish it without rendering again.</string>
     <string name="check_retry">Nothing was published. Export again to re-render the parts.</string>
+    <string name="check_affected">Affected range: %1$.2f–%2$.2f s. Route: %3$s.</string>
     <string name="check_frame_count">Export check failed: the video has %1$d frames, expected %2$d.</string>
     <string name="check_repeated_frame">Export check failed: a frame repeats at %1$.2f s.</string>
     <string name="check_off_grid">Export check failed: the frame at %1$.2f s is %2$.1f ms off its slot. Half a frame is %3$.1f ms.</string>
     <string name="check_duration">Export check failed: the video is %1$.2f s long, but the timeline is %2$.2f s.</string>
     <string name="check_audio_missing">Export check failed: the audio track is missing.</string>
     <string name="check_raster">Export check failed: the video is %1$dx%2$d, expected %3$dx%4$d.</string>
-    <string name="check_colour_sdr">Export check failed: the video has an HDR colour tag, expected SDR.</string>
-    <string name="check_colour_hdr">Export check failed: the video has an SDR or BT.709 colour tag, expected HDR (BT.2020).</string>
+    <string name="check_delivery">Export check failed: %1$s should be %2$s, but %4$s reports %3$s.</string>
     <string name="check_audio_channels">Export check failed: the audio has %1$d channels, expected %2$d.</string>
     <string name="check_audio_start">Export check failed: the audio starts %1$+.0f ms from the video. The limit is %2$.0f ms.</string>
     <string name="check_audio_end">Export check failed: the audio ends %1$+.0f ms from the video. The limit is %2$.0f ms.</string>

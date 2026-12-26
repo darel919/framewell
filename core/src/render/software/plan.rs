@@ -24,6 +24,8 @@ pub struct SourceNeed {
     pub blend: Option<TimedBlend>,
     #[serde(skip)]
     pub hdr: Option<Hdr>,
+    #[serde(skip)]
+    pub source_revision: Option<u64>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -36,10 +38,15 @@ pub struct PlanRequest {
 pub fn plan_json(request: PlanRequest) -> Result<Value, String> {
     let sequence = active_sequence(&request.project)?;
     let size = preview_size(sequence);
+    let titles = if sequence.colour_policy.legacy {
+        titles(&request.project, request.time_us)?
+    } else {
+        Vec::new()
+    };
     Ok(json!({
         "width": size.0,
         "height": size.1,
-        "titles": titles(&request.project, request.time_us)?,
+        "titles": titles,
         "titleScale": size.1 as f32 / sequence.height.max(1) as f32,
     }))
 }
@@ -140,6 +147,7 @@ pub(crate) fn need(
         width,
         height,
         still: media.kind == MediaKind::Image,
+        source_revision: media.source_revision,
         blend: None,
         hdr: if choice.is_proxy() {
             None

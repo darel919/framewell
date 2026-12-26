@@ -8,9 +8,9 @@ pub fn effect() -> Effect {
         in_use,
         pass,
         vec![
-            control("saturation", "Saturation", (0.0, 2.0), 0.01, 1.0),
-            control("hueDegrees", "Hue (°)", (-180.0, 180.0), 1.0, 0.0),
-            control("lightness", "Lightness", (-0.5, 0.5), 0.01, 0.0),
+            control("saturation", "grade_saturation", (0.0, 2.0), 0.01, 2, 1.0),
+            control("hueDegrees", "grade_hue", (-180.0, 180.0), 1.0, 0, 0.0),
+            control("lightness", "grade_lightness", (-0.5, 0.5), 0.01, 2, 0.0),
         ],
     )
 }

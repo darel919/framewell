@@ -1,5 +1,5 @@
 use super::pattern::SIZE;
-use crate::compositor::{ActiveTransition, Frame, Layer, Output, compose};
+use crate::compositor::{ActiveTransition, Domain, Frame, Layer, Output, compose};
 use crate::model::{Clip, Transform};
 use crate::render::Lut3d;
 use crate::render::grain::GrainAtlas;
@@ -98,10 +98,12 @@ pub fn render(layers: &[Layer<'_>], time_us: i64) -> Scene {
             width: SIZE,
             height: SIZE,
             time_us,
+            domain: Domain::Display,
         },
         gpu_output: Output {
             width: SIZE,
             height: SIZE,
+            domain: Domain::Display,
             time_us: layers
                 .iter()
                 .find_map(|layer| {

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lut_invalid_detail">This file cannot be used as a LUT: %1$s</string>
+    <string name="lut_record_missing">LUT details are not recorded for this file. Import it again to see its digest and size.</string>
+    <string name="lut_points">Table points: %1$d × %1$d × %1$d</string>
+    <string name="lut_digest">Digest: %1$s</string>
+    <string name="lut_atlas_reduced">Shown at %1$d × %1$d × %1$d on this device because of the GPU texture limit. The file has %2$d × %2$d × %2$d points.</string>
+    <string name="lut_assumed_domain">The file does not declare its signal domain. It is read as %1$s. Change the LUT colour space below if this LUT expects another space.</string>
+    <string name="lut_conversion_note">A conversion LUT replaces the built-in log transform and always applies at full strength.</string>
+</resources>

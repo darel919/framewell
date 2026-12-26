@@ -1,0 +1,30 @@
+<resources>
+    <string name="colour_sequence_settings">Sequence Settings</string>
+    <string name="colour_automatic">Automatic</string>
+    <string name="colour_rec709">Rec.709 SDR</string>
+    <string name="colour_pq">Rec.2100 PQ</string>
+    <string name="colour_hlg">Rec.2100 HLG</string>
+    <string name="colour_legacy">Legacy colour</string>
+    <string name="colour_provisional">Provisional SDR</string>
+    <string name="colour_apply">Apply</string>
+    <string name="colour_legacy_note">Uses the saved project’s original colour behavior. Choose a master to upgrade.</string>
+    <string name="colour_explicit_note">Master chosen in Sequence Settings.</string>
+    <string name="colour_origin">Automatically matched to %1$s.</string>
+    <string name="colour_pending_title">Choose how to interpret the first video</string>
+    <string name="colour_pending">%1$s needs an input interpretation. Set it in the clip inspector or choose an explicit master here.</string>
+    <string name="colour_compare_unavailable">A/B picture comparison and clipping measurements are unavailable.</string>
+    <string name="colour_affected_clips">Clips in sequence · %1$d</string>
+    <string name="colour_lut_domains">Authored LUT domains · %1$s</string>
+    <string name="colour_white_peak">White and peak · %1$d / %2$d → %3$d / %4$d cd/m²</string>
+    <string name="colour_delivery_note">Follow Sequence targets use the new master for future jobs. Explicit targets may differ.</string>
+    <string name="colour_limited">Limited YCbCr</string>
+    <string name="colour_full">Full YCbCr</string>
+    <string name="colour_rgb">RGB</string>
+    <string name="colour_use_for_master">Use this input for Automatic</string>
+    <string name="colour_effective">Effective input · %1$s</string>
+    <string name="colour_unavailable">Unavailable</string>
+    <string name="colour_primaries">Primaries</string>
+    <string name="colour_transfer">Transfer</string>
+    <string name="colour_matrix">Matrix</string>
+    <string name="colour_transform_unavailable">Applied conversion evidence is unavailable.</string>
+</resources>

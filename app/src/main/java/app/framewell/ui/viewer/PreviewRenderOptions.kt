@@ -2,6 +2,7 @@ package app.framewell.ui.viewer
 
 import app.framewell.device.DeviceProfile
 import app.framewell.render.RenderOptions
+import app.framewell.render.visual.RenderIntent
 
 internal fun previewRenderOptions(
     settings: PreviewSettings,
@@ -19,4 +20,5 @@ internal fun previewRenderOptions(
     ),
     disableEffects = settings.effectsDisabled,
     awaitDucking = false,
+    intent = RenderIntent.interactive,
 )

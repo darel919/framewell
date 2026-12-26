@@ -44,9 +44,12 @@ app/src/main/java/app/framewell/media/SurfaceDecoderQuirk.kt
 app/src/main/java/app/framewell/media/proxy/NativeProxy.kt
 app/src/main/java/app/framewell/media/proxy/NativeSegmentEncoder.kt
 app/src/main/java/app/framewell/media/proxy/ProxyNotifier.kt
+app/src/main/java/app/framewell/media/proxy/ProxyVerifier.kt
+app/src/main/java/app/framewell/media/source/DecoderColourProbe.kt
 app/src/main/java/app/framewell/media/source/EdgeHasher.kt
 app/src/main/java/app/framewell/media/source/ImageProbe.kt
 app/src/main/java/app/framewell/media/source/RemovableVolume.kt
+app/src/main/java/app/framewell/media/source/SourceColourProbe.kt
 app/src/main/java/app/framewell/media/source/SourceInfo.kt
 app/src/main/java/app/framewell/media/source/SourceReachability.kt
 app/src/main/java/app/framewell/ml/VendorRuntime.kt
@@ -54,6 +57,11 @@ app/src/main/java/app/framewell/ml/speech/SpeechCore.kt
 app/src/main/java/app/framewell/ml/speech/SpeechModelDownload.kt
 app/src/main/java/app/framewell/ml/speech/SpeechTranscriber.kt
 app/src/main/java/app/framewell/ml/speech/WhisperSession.kt
+app/src/main/java/app/framewell/monitor/MonitorCore.kt
+app/src/main/java/app/framewell/monitor/MonitorDisplays.kt
+app/src/main/java/app/framewell/monitor/MonitorOutput.kt
+app/src/main/java/app/framewell/monitor/ProgramMonitor.kt
+app/src/main/java/app/framewell/monitor/ProgramPresentation.kt
 app/src/main/java/app/framewell/playback/AudioFiles.kt
 app/src/main/java/app/framewell/playback/AudioFocus.kt
 app/src/main/java/app/framewell/playback/NativeAudio.kt
@@ -66,3 +74,5 @@ app/src/main/java/app/framewell/render/scopes/ScopeNative.kt
 app/src/main/java/app/framewell/render/timeline/HeldFrameFiles.kt
 app/src/main/java/app/framewell/render/timeline/SpeedSteps.kt
 app/src/main/java/app/framewell/render/visual/GrainFrameNative.kt
+app/src/main/java/app/framewell/render/scopes/ScopeAnalyzer.kt
+app/src/main/java/app/framewell/render/scopes/Scopes.kt

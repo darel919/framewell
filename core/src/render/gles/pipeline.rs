@@ -1,6 +1,7 @@
 use super::shaders::Shader;
 use crate::model::Clip;
 use crate::render::effects::{Effect, builtin_effects};
+use crate::render::fault::stage::{APPLE_LOG2, CONVERSION_LUT};
 use crate::render::plan::colour::{InputStage, input_stage};
 use std::sync::OnceLock;
 
@@ -11,11 +12,19 @@ pub struct Pass {
 }
 
 pub fn passes(clip: &Clip, effects: bool) -> Vec<Pass> {
-    static EFFECTS: OnceLock<Vec<Effect>> = OnceLock::new();
     if !effects {
         return Vec::new();
     }
+    intended_passes(clip)
+}
+
+pub fn intended_passes(clip: &Clip) -> Vec<Pass> {
+    static EFFECTS: OnceLock<Vec<Effect>> = OnceLock::new();
     passes_for(EFFECTS.get_or_init(builtin_effects), clip)
+}
+
+pub fn intended_stages(clip: &Clip) -> Vec<&'static str> {
+    intended_passes(clip).iter().map(|pass| pass.id).collect()
 }
 
 fn passes_for(effects: &[Effect], clip: &Clip) -> Vec<Pass> {
@@ -23,14 +32,14 @@ fn passes_for(effects: &[Effect], clip: &Clip) -> Vec<Pass> {
         .iter()
         .filter_map(|effect| {
             (effect.pass)(clip).map(|shader| Pass {
-                id: effect.id,
+                id: logical_id(effect, shader),
                 shader,
             })
         })
         .collect();
     if input_stage(clip) == InputStage::BuiltIn {
         passes.push(Pass {
-            id: "appleLog2",
+            id: APPLE_LOG2,
             shader: Shader::AppleLog2,
         });
     }
@@ -38,9 +47,23 @@ fn passes_for(effects: &[Effect], clip: &Clip) -> Vec<Pass> {
     passes
 }
 
+fn logical_id(effect: &Effect, shader: Shader) -> &'static str {
+    match shader {
+        Shader::Conversion => CONVERSION_LUT,
+        _ => effect.id,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::{LutKind, SourceProfile};
+
+    fn graded() -> Clip {
+        let mut clip = Clip::default();
+        clip.color.saturation = 0.5;
+        clip
+    }
 
     #[test]
     fn neutral_grade_skips_only_the_grade_pass() {
@@ -51,10 +74,8 @@ mod tests {
                 .any(|pass| pass.shader == Shader::Grade)
         );
 
-        let mut graded = Clip::default();
-        graded.color.saturation = 0.5;
         assert!(
-            passes(&graded, true)
+            passes(&graded(), true)
                 .iter()
                 .any(|pass| pass.shader == Shader::Grade)
         );
@@ -70,5 +91,35 @@ mod tests {
                 shader: Shader::Fade,
             }]
         );
+    }
+
+    #[test]
+    fn a_neutral_grade_is_an_intentional_skip() {
+        assert!(!intended_stages(&Clip::default()).contains(&"grade"));
+    }
+
+    #[test]
+    fn an_active_grade_stays_intended_when_effects_are_disabled() {
+        let clip = graded();
+        assert!(intended_stages(&clip).contains(&"grade"));
+        assert!(passes(&clip, false).is_empty());
+    }
+
+    #[test]
+    fn conversion_lut_and_apple_log_are_named_obligations() {
+        let conversion = Clip {
+            lut_path: Some("camera.cube".into()),
+            lut_kind: LutKind::Conversion,
+            ..Clip::default()
+        };
+        let stages = intended_stages(&conversion);
+        assert!(stages.contains(&CONVERSION_LUT));
+        assert!(!stages.contains(&"lut"));
+
+        let log = Clip {
+            source_profile: SourceProfile::AppleLog2,
+            ..Clip::default()
+        };
+        assert!(intended_stages(&log).contains(&APPLE_LOG2));
     }
 }

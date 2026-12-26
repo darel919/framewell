@@ -58,6 +58,15 @@ fn decode(bytes: Vec<u8>) -> Result<Envelope, StoreError> {
 }
 
 fn ensure_valid(project: &Project, format_version: u32) -> Result<(), StoreError> {
+    if project
+        .sequences
+        .iter()
+        .any(|sequence| !sequence.colour_policy.is_supported())
+    {
+        return Err(StoreError::Invalid(
+            "unsupported required sequence colour policy",
+        ));
+    }
     if format_version > FORMAT_VERSION {
         return Ok(());
     }

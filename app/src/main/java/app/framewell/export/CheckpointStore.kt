@@ -4,6 +4,7 @@ import app.framewell.engine.CoreJson
 import app.framewell.engine.askCore
 import app.framewell.media.writeAtomically
 import java.io.File
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.boolean
@@ -14,7 +15,7 @@ import kotlinx.serialization.json.putJsonObject
 internal class CheckpointStore(private val workspace: ExportWorkspace, private val sources: String = "") {
     private var manifest: String = openManifest()
 
-    fun hasChunk(index: Int): Boolean = isRecorded(index, workspace.chunk(index))
+    fun hasChunk(index: Int): Boolean = workspace.chunkEvidence(index).isFile && isRecorded(index, workspace.chunk(index))
 
     fun hasAudio(): Boolean = isRecorded(null, workspace.audio)
 
@@ -24,6 +25,18 @@ internal class CheckpointStore(private val workspace: ExportWorkspace, private v
 
     fun recordAudio() {
         writeRecord(null, workspace.audio)
+    }
+
+    fun ledger(): JsonElement = askCore("export", "checkpointLedger") {
+        put("manifest", manifest)
+    }
+
+    fun saveLedger(ledger: JsonElement) {
+        manifest = askCore("export", "checkpointSetLedger") {
+            put("manifest", manifest)
+            put("ledger", ledger)
+        }.let(CoreJson::string)
+        workspace.manifest.writeAtomically { temp -> temp.writeText(manifest) }
     }
 
     private fun openManifest(): String = askCore("export", "checkpointOpen") {

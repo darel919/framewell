@@ -4,7 +4,9 @@ import app.framewell.engine.CoreJson
 import app.framewell.model.Rate
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.builtins.nullable
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.jsonObject
 
 @Serializable
 internal data class OutputExpectation(
@@ -13,8 +15,12 @@ internal data class OutputExpectation(
     val frames: Long,
     val hasAudio: Boolean,
     val raster: OutputSize?,
-    val hdr: Boolean,
-    val mime: String? = null,
+    val target: JsonObject?,
+    val audioOnly: Boolean,
+    val range: ExportRange,
+    val route: String,
+    val segment: Int? = null,
+    val segments: JsonArray = JsonArray(emptyList()),
 )
 
 internal class OutputTimeline(
@@ -23,9 +29,7 @@ internal class OutputTimeline(
     val audioSampleRate: Int,
     val audioChannels: Int,
     val raster: OutputSize,
-    val colour: ColourTags,
-    val mime: String? = null,
-    val bitDepth: Int? = null,
+    val evidence: JsonObject,
 )
 
 @Serializable
@@ -33,13 +37,11 @@ private class TimelineFacts(
     val audioSampleRate: Int,
     val audioChannels: Int,
     val raster: OutputSize,
-    val colour: ColourTags,
-    val mime: String? = null,
-    val bitDepth: Int? = null,
+    val evidence: JsonObject,
 )
 
 @Serializable
-private class IntegrityRequest(val expectation: OutputExpectation, val timeline: TimelineFacts)
+private class IntegrityRequest(val expectation: OutputExpectation, val timeline: TimelineFacts, val report: Boolean = true)
 
 @Serializable
 internal sealed interface IntegrityIssue {
@@ -64,16 +66,8 @@ internal sealed interface IntegrityIssue {
     data class Raster(val found: OutputSize, val expected: OutputSize) : IntegrityIssue
 
     @Serializable
-    @SerialName("colour")
-    data class Colour(val issue: ColourIssue) : IntegrityIssue
-
-    @Serializable
-    @SerialName("encoding")
-    data class Encoding(val expected: Int, val found: Int?) : IntegrityIssue
-
-    @Serializable
-    @SerialName("codec")
-    data object Codec : IntegrityIssue
+    @SerialName("delivery")
+    data class Delivery(val finding: DeliveryFinding) : IntegrityIssue
 
     @Serializable
     @SerialName("audioMissing")
@@ -100,14 +94,21 @@ internal sealed interface IntegrityIssue {
     data class AudioOrder(val atUs: Long) : IntegrityIssue
 }
 
+@Serializable
+internal data class DeliveryFinding(
+    val field: String,
+    val expected: String,
+    val observed: String,
+    val source: String,
+    val reason: String,
+)
+
 internal object OutputIntegrity {
-    fun firstIssue(expectation: OutputExpectation, timeline: OutputTimeline): IntegrityIssue? {
-        val facts = TimelineFacts(
-            timeline.audioSampleRate, timeline.audioChannels, timeline.raster, timeline.colour, timeline.mime, timeline.bitDepth,
-        )
+    fun report(expectation: OutputExpectation, timeline: OutputTimeline): JsonObject {
+        val facts = TimelineFacts(timeline.audioSampleRate, timeline.audioChannels, timeline.raster, timeline.evidence)
         val request = IntegrityRequest(expectation, facts)
         val json = CoreJson.format.encodeToString(IntegrityRequest.serializer(), request)
         val response = ExportCore.firstOutputIssue(json, timeline.videoUs, timeline.audioUs)
-        return CoreJson.format.decodeFromJsonElement(IntegrityIssue.serializer().nullable, CoreJson.unwrap(response))
+        return CoreJson.unwrap(response).jsonObject
     }
 }

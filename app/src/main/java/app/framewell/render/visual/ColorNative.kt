@@ -3,6 +3,7 @@ package app.framewell.render.visual
 import android.util.Base64
 import app.framewell.engine.CoreJson
 import app.framewell.engine.NativeCore
+import app.framewell.engine.askCore
 import java.nio.ByteBuffer
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -40,15 +41,18 @@ internal object ColorNative {
     }
 
     fun cubeTexels(text: String): Texels {
-        val texels = decodeTexels("cubeTexels") { put("text", text) }
+        val texels = texelsOf(askCore("color", "lutAtlas") { put("text", text) })
         require(texels.height == texels.width * texels.width) {
             "Cube LUT atlas is ${texels.width}x${texels.height}"
         }
         return texels
     }
 
-    private fun decodeTexels(type: String, fields: JsonObjectBuilder.() -> Unit): Texels {
-        val data = reply(type, fields).jsonObject
+    private fun decodeTexels(type: String, fields: JsonObjectBuilder.() -> Unit): Texels =
+        texelsOf(reply(type, fields))
+
+    private fun texelsOf(element: JsonElement): Texels {
+        val data = element.jsonObject
         return Texels(
             width = data.getValue("width").jsonPrimitive.int,
             height = data.getValue("height").jsonPrimitive.int,

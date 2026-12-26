@@ -1,6 +1,7 @@
 package app.framewell.export
 
 import android.media.MediaMuxer
+import android.media.MediaFormat
 import app.framewell.media.publishFrom
 import app.framewell.media.tempSibling
 import java.io.File
@@ -11,19 +12,26 @@ internal object FinalMuxer {
     private const val VIDEO_PREFIX = "video/"
     private const val AUDIO_PREFIX = "audio/"
 
-    suspend fun assemble(workspace: ExportWorkspace, spans: List<ChunkSpan>, audio: File?, originUs: Long): File =
+    suspend fun assemble(
+        workspace: ExportWorkspace,
+        spans: List<ChunkSpan>,
+        audio: File?,
+        originUs: Long,
+        target: DeliveryTarget,
+    ): File =
         withContext(Dispatchers.IO) {
             val part = workspace.assembled.tempSibling()
             part.delete()
             val videoSegments = spans.map { span -> MediaSegment(workspace.chunk(span.index), span.startUs - originUs) }
-            mux(videoSegments, audio?.let { MediaSegment(it, 0L) }, part)
+            mux(videoSegments, audio?.let { MediaSegment(it, 0L) }, part, target)
             workspace.assembled.publishFrom(part)
             workspace.assembled
         }
 
-    private fun mux(videoSegments: List<MediaSegment>, audio: MediaSegment?, output: File) {
+    private fun mux(videoSegments: List<MediaSegment>, audio: MediaSegment?, output: File, target: DeliveryTarget) {
         val video = SegmentedTrack(videoSegments, VIDEO_PREFIX)
         val videoFormat = checkNotNull(video.format()) { "Rendered video has no video track" }
+        check(videoFormat.getString(MediaFormat.KEY_MIME) == target.mime) { "Mux video codec differs from the delivery target." }
         val audioTrack = audio?.let { SegmentedTrack(listOf(it), AUDIO_PREFIX) }
         val audioFormat = audioTrack?.format()
         val muxer = MediaMuxer(output.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)

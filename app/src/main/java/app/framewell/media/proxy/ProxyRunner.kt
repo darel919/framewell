@@ -15,6 +15,8 @@ internal class ProxyRunner(
     private val cacheLimit: ProxyCacheLimit,
     private val completions: MutableSharedFlow<Pair<String, String>>,
 ) {
+    private val verifier = ProxyVerifier(layout)
+
     suspend fun drain() {
         while (true) {
             val job = queue.head() ?: return
@@ -25,9 +27,12 @@ internal class ProxyRunner(
     private suspend fun runJob(job: ProxyJob) {
         try {
             val segments = encoder.encodeSegments(job)
-            val output = layout.outputFile(job)
-            withContext(Dispatchers.IO) { concatSegments(segments, output) }
-            finish(job, output)
+            val candidate = layout.candidateFile(job.mediaId)
+            withContext(Dispatchers.IO) {
+                concatSegments(segments, candidate)
+                verifier.publish(job, candidate)
+            }
+            finish(job, layout.outputFile(job.mediaId))
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {

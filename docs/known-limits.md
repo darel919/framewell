@@ -1,12 +1,11 @@
 # Known limits (release notes draft)
 
-This is the list CT-RC-10 asks for. Copy the sections into the release notes, and update them when the continuation lands.
+This is the list CT-RC-10 asks for. Copy the sections into the release notes, and update them when the continuation lands. Per-route colour support, evidence levels and PRD acceptance coverage (T01–T24, M01–M15, E01–E12) are in `docs/colour-support.md`.
 
 ## Baseline and method
 
-- Baseline: `HEAD` 5b3c980 (PRD Appendix B). Appendix B row IDs (for example TL-4) are cited as "Appendix B".
-- At the start of this pass the working tree had 44 changed files, six of them in export and media code (`ExportNotifier.kt`, `ExportPipeline.kt`, `ExportService.kt`, `OriginalsPreflight.kt`, `SourceMonitor.kt`, `SourceReachability.kt`). At the end it had 64 changed or untracked files outside `docs/`. None were made in this pass, and none were reviewed here.
-- Rows that a working-tree change may already address carry a "Working tree:" note. Where a value was checked at `HEAD`, the row says so. Re-check every such row before the release notes are final.
+- Working tree: branch `feature/professional-nle-v2`, HEAD `4f5fdd0` at session start, with uncommitted edits from several workers. Re-check every row against the checkout before the release notes are final.
+- Appendix B row IDs (for example TL-4) come from the earlier baseline review at `5b3c980`. They are kept as labels. The current PRD does not include that appendix.
 - Code paths are under `app/src/main/java/app/framewell/` unless they are shown in full.
 - Sources: PRD Appendix B, the README, `docs/generators.md`, `docs/delivery.md`, `docs/device-gates.md`, and code checks. The audit ledger (`docs/audits`) is used only for three carried-over limits it states. Its FAIL rows predate the baseline and were not used.
 - Nothing was built, installed or run on a device for this list.
@@ -31,13 +30,13 @@ This is the list CT-RC-10 asks for. Copy the sections into the release notes, an
 
 | Limit | Evidence |
 |---|---|
-| Blend modes have no effect. The setting is saved in projects but not rendered. | Appendix B §4 item 3, CG-5; `core/src/model/clip.rs:220`; audit ledger item 2 |
-| At `HEAD`, only fade transitions reach the UI. The shader has modes 1 to 3. Outgoing dissolve is drawn from a tail sequence on the Media3 paths and by the Rust renderers in the working tree (`docs/rendering.md`); not run on a device. Working tree: `ui/inspector/TransitionInControls.kt` (untracked) adds cross-dissolve and wipe controls; not read in full. | Appendix B §4 item 4, TL-5; `ui/effects/TransitionsSection.kt` |
+| The Rust renderers apply Normal, Add, Multiply, Screen and Overlay. The software renderer uses `core/src/compositor/blend.rs`. The OpenGL ES renderer passes the mode to `blend.glsl`, and Vulkan uses the same shader table and uniforms (`core/src/render/gles/android/uniforms.rs`, `core/src/render/vulkan/mod.rs`). The Kotlin app has no blend-mode control, and no Media3 path reads the field. Not run on a device. | Appendix B §4 item 3, CG-5; `core/src/compositor/blend.rs` |
+| The transition-in controls show a note that a cross-dissolve applies to the incoming edge only. Transition kinds and their rendering are in `docs/rendering.md`. Not run on a device. | Appendix B §4 item 4, TL-5; `ui/inspector/TransitionInControls.kt`; `ui/inspector/TransitionEdgeControls.kt` |
 | Fade transitions on a clip with sound also fade its audio. | Appendix B §4 item 9; README, Known gaps |
 | A clip whose audio is longer than its video holds the last frame for the difference. | Appendix B §4 item 8; README, Known gaps |
-| At `HEAD`, keyframes have no hold easing in the Kotlin model or the UI. The core has it. Working tree: keyframe UI files mention Hold; not verified. | Appendix B §4 item 5, TL-4; README |
+| Keyframe Hold easing is in the core model (`core/src/model/ease.rs`) and in the Kotlin preset list (`ui/timeline/keyframes/detail/EasePreset.kt`). Not run on a device. | Appendix B §4 item 5, TL-4; README |
 | Keyframe lanes do not zoom. | README, Known gaps |
-| Velocity presets: Linear, Ease In, Ease Out and Ease In-Out only. There is no Hold preset. | Appendix B TL-4a |
+| Clips narrower than 144 dp have no trim handles inside the clip. A selected narrow clip shows 48 dp trim handles just outside its edges. Where it meets a neighbour, the selected clip's handle is drawn on top. An outside handle at time 0 is cut off by the timeline edge. A narrow clip's body stays under 48 dp, because its width is its duration. Not run on a device. | UI-3; `ui/timeline/ClipTrimHandles.kt`; `scripts/touch-target-exemptions.tsv` |
 | On HiSilicon devices, preview of two or more video layers shows only the top layer. Export composites every layer. | Appendix B §4 item 1, TL-1; `media/SurfaceDecoderQuirk.kt`; README |
 | Speed: constant speed, or speed keys (`Clip.speed_keys`) that ramp it. Speed keys need a free timeline gap to grow or shrink into, and a constant speed cannot be set while keys exist. No reverse or freeze. | Appendix B TL-3; `core/src/retime/`; `core/src/edit/speed_keys.rs`; audit ledger F13 |
 | Motion-compensated frame interpolation (smooth retime) runs in the Rust engine for the Software, OpenGL ES and Vulkan renderers, in preview and in native export. It is computed on the CPU, so a blended clip is slower than a plain one. The Media3 fallback still uses the Kotlin pass, and its preview does not blend. | Appendix B TL-3, TL-8; README, Slow motion and Known gaps |
@@ -49,14 +48,15 @@ This is the list CT-RC-10 asks for. Copy the sections into the release notes, an
 
 | Limit | Evidence |
 |---|---|
-| HDR scopes read the ungraded source frame; SDR scopes can analyze the graded preview. | `ScopeAnalyzer.kt`, `ScopeAnalysis.kt` |
-| HDR preview has grading controls, but their device colour accuracy is unverified. Non-HDR exports tone-map HLG and PQ sources to Rec.709 in the Rust engine (CPU, 10-bit decode, reference white 203 nits, highlight roll-off). Main10 exports run on the Software renderer whichever renderer is chosen, because the GLES and Vulkan paths render 8-bit. Mixing HDR and SDR sources in one Main10 export still falls back to Media3. Not run on a device. | Appendix B CG-4; `export/EncodingSettings.kt:37-38` |
+| Scopes replay the render plan for the Source, Clip or Program tap. Clip and Program are SDR 8-bit only, replayed on the CPU at preview resolution, so they can differ from the GPU preview. HDR Clip, HDR or mixed Program, and Simulation show "unavailable" with a reason instead of a value. HDR Source is measured from the ungraded source on the native 10-bit decoder. | `render/scopes/route.rs`, `render/scopes/capture.rs`, `ui/grade/ScopesSection.kt`; P0-E |
+| Scope PQ luminance is absolute nits from linear RGB on the CPU replay. HLG luminance is display-derived at an assumed 1,000 nit peak with system gamma 1.2 (BT.2100 OOTF), not measured on a display, and HLG markers show signal percentages. Playback updates are decimated to about 5 per second and labelled; paused analysis uses every pixel. Scope timing, memory use and device accuracy are not verified on a device. | `render/scopes/axis.rs`, `render/scopes/luminance.rs`, `ui/grade/ScopeGraphs.kt`; P0-E |
 | HDR export presets exist. Their output is not verified. | Appendix B EX-3; `export/ExportPresets.kt:35` |
 | No stabilisation. | Appendix B CG-7; README |
 | No AI matting or background removal. | Appendix B CG-5; audit ledger F20 |
 | No automatic captions. Titles and caption editing exist. | Appendix B CP-2 |
 | No object tracking or reframing. | Appendix B ML-2 |
 | Chroma key is present but not verified on a device. | Appendix B §1 |
+| On the OpenGL ES and Vulkan previews, a clip's grade shows "Grade unavailable" when a scheduled stage is not drawn or was disabled at runtime. The indicator clears after a clean frame. Vulkan and OpenGL ES exports record each missing stage in the checkpoint ledger and hold the chunk when it finishes, so a fault never drops the ledger. The Media3 preview reports each shader draw (clip visual, geometry only, passthrough, program and conversion LUT failures) to Rust, which flags a lost mask or a truncated graph. The Media3 export feeds each frame's verdict into the job's ledger, so only stages that were not drawn hold the chunk. A graded clip whose Media3 plan skips the clip visual pass is never observed, and the export does not check for it. The software preview does not yet read the stages its compositor applied (`render_frame_observed`); the software export does. Host tests cover the shared session and the software render at the first, middle and final frame. The Vulkan, GLES and Media3 paths are not run on a device. | `render/gles/android/composition.rs`, `render/fault`, `render/software/frame.rs`, `export/native/mod.rs`, `compositor/shade.rs`, `jni_api/gles.rs`, `render/visual/ClipVisualShaderProgram.kt`, `export/RenderStage.kt`; P0-B |
 
 Generators (`docs/generators.md`, Known gaps):
 
@@ -81,14 +81,14 @@ Generators (`docs/generators.md`, Known gaps):
 | Limit | Evidence |
 |---|---|
 | The fallback preview path drops grade, effects, adjustments and transitions. A viewer notice exists. Confirm on a device whether they survive. | Appendix B §4 item 2, CT-1A.8; `playback/FallbackPreviewEngine.kt:105` |
-| The source read timeout is 3 s. The probe runs every 800 ms. It does not cover reads during playback or export. | Appendix B ST-5; `media/source/SourceReachability.kt:11`; `media/SourceMonitor.kt:39` (both checked at `HEAD`) |
+| The source read timeout is 3 s. The probe runs every 800 ms. It does not cover reads during playback or export. | Appendix B ST-5; `media/source/SourceReachability.kt:11`; `media/SourceMonitor.kt:51` |
 | The Manual preview-resolution option is not checked on a device. | Appendix B PV-4 |
 | Top-bar placement of the frame-rate readout is not checked. | Appendix B PV-5 |
-| Rendering uses GLES only. The Vulkan path is not built. | CT-0.3; Appendix B Render row |
-| There is no zero-copy hardware-buffer path into the GPU. | Appendix B Render row |
+| Renderers: Vulkan, OpenGL ES and Software exist in the Rust core. Auto tries Vulkan, then OpenGL ES, then Software (`core/src/render/renderer.rs`). None has run on a device. | CT-0.3; `core/src/render/vulkan/` |
+| No zero-copy path into the GPU. The Vulkan `zeroCopy` check imports an allocated hardware buffer and checks the import only. The compositor uploads CPU pixels. | Appendix B Render row; `core/src/render/vulkan/external.rs` |
 | GPU load is read only from a Qualcomm path. Expect Unavailable on the MatePad. | Appendix B Pressure row; `device/pressure/GpuLoadReader.kt` |
 | NPU use reports Unavailable by design. | Appendix B Pressure row; `device/pressure/NpuUseReader.kt` |
-| At `HEAD`, the benchmark runs on first launch with no trigger guard for export or pressure, and no battery threshold. Working tree: `device/benchmark/BenchmarkTrigger.kt` (untracked) takes export, pressure and battery inputs; not verified. | Appendix B CT-0.4; `FramewellApp.kt:26` |
+| The benchmark trigger (`device/benchmark/BenchmarkTrigger.kt`) takes export, pressure and battery inputs. Its behaviour on a device is not verified. | Appendix B CT-0.4; `FramewellApp.kt` |
 | The storage cache limit is a fixed 2 GiB. It is not scaled to device memory. | `device/StorageHousekeeper.kt:44`; `docs/device-gates.md:230` |
 | Undo keeps the last 100 steps, plus a byte budget. | `core/src/jni_api/session.rs:9` (`HISTORY_LIMIT = 100`); Appendix B PM-5 |
 
@@ -96,8 +96,8 @@ Generators (`docs/generators.md`, Known gaps):
 
 | Limit | Evidence |
 |---|---|
-| At `HEAD`, a blocked export does not resume by itself. Export stops while a source is offline. Working tree: `export/MissingSourceGate.kt` (untracked) and `export/ExportPipeline.kt` add a wait-and-resume path; not verified on a device. | README, Known gaps; Appendix B §4 item 7, CT-4.7; Appendix B ST-8 |
-| If the app is killed during a copy to a chosen folder, a partial file stays until the app reopens and the export resumes. The folder picker grants one document, so there is no atomic rename. | Audit ledger item 3; `export/DestinationCopier.kt:41` (opens with `wt` and writes in place) |
+| Missing originals are checked before export by `OriginalsPreflight`, `MissingSourceGate` and `ExportPipeline`, which wait for them. A proxy never satisfies the original-media gate (`core/tests/export_originals.rs`). Resume after a relink is not run on a device. | README, Known gaps; Appendix B §4 item 7, CT-4.7; Appendix B ST-8 |
+| If the app is killed during a copy to a chosen folder, a partial file stays until the app reopens and the export resumes. The folder picker grants one document, so there is no atomic rename. | Audit ledger item 3; `export/DestinationCopier.kt` (opens with `wt` and writes in place) |
 | The audit ledger says the A/V check allows audio to overrun video by about one frame plus AAC priming and one access unit. This was not re-checked in code. | Audit ledger item 1 |
 | Delivery presets are provisional. Platform qualification is BLOCKED: no Instagram or TikTok upload, no VMAF or SSIM, no measured platform output. | `docs/delivery.md`, Qualification |
 | Fast start is not applied. The MP4 is written with MediaMuxer, which writes the index at the end. | `docs/delivery.md`, Encoder properties; `export/FinalMuxer.kt:29` |
@@ -105,10 +105,10 @@ Generators (`docs/generators.md`, Known gaps):
 | Portrait encoding is set for all exports. It is not verified on a device. SDR Rec.709 tags are not verified. | `docs/delivery.md`, Encoder properties |
 | Custom sizes default to H.264 at 30 fps. The short edge is even, from 128 to 4320, and no larger than the sequence. | `docs/delivery.md`, Custom size |
 | AV1 is offered only when a hardware AV1 encoder is found. AV1 device behaviour is unverified, and its royalty status is not checked. | `export/ExportPresets.kt:65`; `export/EncoderCatalog.kt:9`; Appendix B EX-4; CT-RC-4 |
-| 10-bit HEVC and AV1 HDR variants are unverified. | Appendix B EX-3; `export/ExportPresets.kt:35` |
+| 10-bit HDR delivery exists only for HEVC and AV1. An AVC target at 10-bit cannot be resolved (`core/src/export/delivery.rs`). HDR HEVC and AV1 output is unverified. Metadata is written only when verified: the policy is `OmitUnverified`. | Appendix B EX-3; `core/src/export/delivery.rs` |
 | Image-sequence export is not implemented. A design note is in `docs/delivery.md`. | CT-4.10; `docs/delivery.md`, Limits in this change |
 | Subtitle sidecars, batch queue and stems are not implemented. | `docs/delivery.md`, Limits in this change |
-| CT-4.10 requires a device test for audio-only export. No result is recorded in this repo. README lists the test as done. See section 10. | CT-4.10; README, Tested |
+| CT-4.10 requires a device test for audio-only export. No result is recorded in this repo. README lists the test as done. See section 9. | CT-4.10; README, Tested |
 
 ## 7. Storage, safety and updates
 
@@ -117,15 +117,15 @@ Generators (`docs/generators.md`, Known gaps):
 | Projects are stored in app storage only. Export writes to a chosen folder or to the gallery. | Appendix B ST-10 |
 | Editing while a card is disconnected: offline sources are marked. The edit path is not tested. | Appendix B ST-7 |
 | Relink checks identity in two places (Kotlin and core). Whether the two agree is not checked. | Appendix B ST-9 |
-| At `HEAD`, crash recovery has no forced-kill test. Working tree: `core/tests/forced_kill.rs` (untracked) adds one; not read in full. | Appendix B PM-4 |
+| Crash recovery has host tests for a kill during a save and for edits committed before a kill (`core/tests/forced_kill.rs`). No device kill has been run. | Appendix B PM-4 |
 | Frame-accurate scrub: frame accuracy is not tested. | Appendix B GA-8 |
 | Golden-frame export: the Android diagnostics screen encodes each opaque golden scene as a 256 by 256 block upscale with the export encoder, decodes it, and compares the block centres with the reference at 8 code values. Not run on a device. Three transparent scenes are missing, since H.264 keeps no alpha. Project-level golden tests exist. No soak test. | Appendix B GA-10; `docs/golden-captures.md`; `core/src/render/golden/export.rs` |
-| Import fuzzing is a seeded mutation loop only, with no cargo-fuzz target. A nightly workflow exists in the working tree but is not committed, and it has not run. | Appendix B GA-4; `.github/workflows/nightly-fuzz.yml` (untracked) |
+| Import fuzzing is a seeded mutation loop only, with no cargo-fuzz target. A nightly workflow exists at `.github/workflows/nightly-fuzz.yml` and has not run. | Appendix B GA-4 |
 | The app requests internet access. The only HTTP call found is in the update checker. The repo makes no telemetry claim. This is a grep check, not a full audit. | `app/src/main/AndroidManifest.xml:9`; `device/UpdateChecker.kt`; Appendix B GA-2 |
 | The update check runs at most once a day and opens the release page. The user starts the install. The device check is pending. | `ui/update/UpdateSchedule.kt:5`; Appendix B GA-11; CT-RC-5 |
 | The release APK is signed only when `keystore.properties` exists. Otherwise the release build is unsigned. | `app/build.gradle.kts:34-43` |
 | The release workflow publishes a GitHub release on every push to `main`, and needs four repo secrets. Pinned action versions are not checked. | Appendix B §6 and release row; `.github/workflows/release.yml`; CT-RC-5 |
-| The Android unit tests and the Gradle build were not run in the baseline review. | Appendix B §6 (Not verified) |
+| The Android unit tests and the Gradle build were not run in this pass. | Appendix B §6 (Not verified) |
 
 ## 8. Not checked or not decided
 
@@ -137,7 +137,7 @@ Generators (`docs/generators.md`, Known gaps):
 | Graphics: merge the GLES-only build as an interim step, or hold until Vulkan lands. | CT-0.3 (decision for Darrell) |
 | Audit ledger location: keep `docs/audits` in the repo, or move it out. | CT-0.2 (decision for Darrell) |
 | Huawei NPU route is detected only, never used. At run time the app probes `libhiai.so` (`ml/VendorRuntime.kt`); the engine decides the reported state (`core/src/diagnostics/ml/vendor.rs`) and the captions skipped-route list shows it. No inference runs on it: no HiAI binding is built, the library name and runtime reachability are unverified (PRD Section 9), and the CT-7.2 licence review is open. Gate 7 is blocked. | `docs/device-gates.md:281-283`; CT-7.1, CT-7.2 |
-| ML inference: the LiteRT runner (`ml/MlRunner.kt`, `ml/LiteRtEngine.kt`) has no model and no feature calls it, so no path is shown in the UI. NPU, GPU and CPU runs are unverified on any device. No NPU vendor libraries are bundled. | CT-7.5, CT-7.6 |
+| ML inference: the LiteRT runner (`ml/MlRunner.kt`, `ml/LiteRtEngine.kt`) runs one model, Whisper, for captions (`ml/speech/SpeechTranscriber.kt`, called from `ui/captions/CaptionsPanel.kt`). The model is downloaded at run time (`ml/speech/SpeechModelDownload.kt`), not bundled. The accelerator choice (NPU, GPU or CPU) is unverified on any device. No NPU vendor libraries are bundled. | CT-7.5, CT-7.6 |
 
 ## 9. Device evidence conflicts
 
@@ -151,25 +151,21 @@ Resolve these before the release notes list any device results.
 | Appendix B §6 | "device runs (none recorded)". Most rows are Unverified. |
 | CT-4.10 | Audio-only export needs a device test. |
 | `docs/device-gates.md` | A runbook with no results recorded. |
+| Colour routes | No colour route has a device record. See `docs/colour-support.md` §2. |
 
 Action: record the MatePad run (date, build, commit) in `docs/device-gates.md`, or remove the claims from the README. Then update this list.
 
 ## HDR preview
 
-A timeline whose video clips all use HLG, or all use PQ, puts the window in HDR mode, previews through Media3 and plays the original files instead of SDR proxies.
+Managed Program preview uses the native Software, GLES or Vulkan compositor and presents SDR Rec.709. HDR masters are shown through a V2 SDR simulation of the selected sequence master. Media3 uses device colour processing and is labelled as an approximate preview for managed sequences. Mixed `ColorInfo` remains unsupported by the Media3 compositor. Legacy Software preview retains V1.
 
-- Colour accuracy on a device is unverified.
-- The effect pass grades HDR clips in the timeline's HLG or PQ signal with BT.2020 luma, and hands linear light back to Media3. An untouched clip passes through unchanged.
-- Creative LUTs can be marked Rec.709, HLG or PQ for HDR preview; Rec.709 is the default. On SDR preview the LUT is applied directly, regardless of this setting. LUT colour transforms and highlight preservation have not been checked on a device.
-- Curves and LUTs upload as half float on GLES 3 or ES 2 with `OES_texture_half_float`. Other contexts, and the scope analysis pass, still use 8-bit tables, so banding can remain there. The shader's `uCurve` and `uLut` samplers have no `highp` qualifier, so the GPU may still sample them at lower precision.
-- HDR chroma key and hue rotation use BT.2020 weights. HDR scopes decode the source signal and do not show the grade; device decoding and scope accuracy are unverified.
-- HDR preview needs every visible video clip to use the same HDR transfer, because Media3 1.11.2 `DefaultVideoCompositor` rejects mixed `ColorInfo`. A timeline that mixes HLG, PQ or SDR clips, including stills, passes `PreviewRequest::supported` when every clip is one the native path can draw (`render/gles/graph.rs`). It then previews on the native GL or Vulkan path, where the CPU tone-maps each HLG or PQ clip to SDR Rec.709 (`render/sources/mod.rs`, `media/ndk/video.rs`), and the window stays in SDR mode. A mixed timeline with a clip the native path cannot draw goes to Media3, where the mixed-transfer limit above applies. Not run on a device.
-- Still images are decoded by the still path, which does not take the HDR transfer. Whether any still carries an HDR tag was not checked.
-- The Software renderer tone-maps HDR clips to SDR on the CPU through the same `Sources` path, and the window stays in SDR mode while it is active.
-- The viewer shows "Mixed HDR and SDR" or "Software preview" when the picture is tone-mapped (`ui/viewer/PreviewRange.kt`, computed by `render/hdr_display.rs`). A uniform HDR timeline shows no notice.
+- Native HDR video decoding requires the decoder to confirm BT.2020 with the expected PQ or HLG transfer and P010 output. A decoder that cannot confirm them reports a source error.
+- Native GLES and Vulkan upload managed source RGB as RGBA32F. The GLES intermediate carries float bits in RGBA32UI and Vulkan uses float32 storage buffers. Their final SDR surfaces/readback are 8-bit. HDR delivery uses the Software/P010 encoder input path.
+- Media3 records the format of successful LUT and curve uploads. HDR LUTs and HDR effect contexts require half-float storage for these tables. Device colour precision and preview parity still need measurement.
+
 - Before the native proxy path, Media3 proxies used the library default `HDR_MODE_KEEP_HDR` (read from the Media3 1.11.2 bytecode). An HDR source's proxy was then either written HDR-coded or failed with `ExportException` 4003 (from the library code, not run). The Media3 fallback now sets `HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL`. See Proxies.
-- With the Auto renderer on a device where the Vulkan probe passes, `renderer::preview` marks a uniform HDR timeline `unsupportedComposition`. The viewer then shows a renderer failure instead of the Media3 preview. Not checked on a device.
-- HDR media uses its original file, not a proxy, unless it is offline (`reference/timeline/source.rs`). Proxies are always SDR (see Proxies), so an offline HDR clip is decoded as SDR from its proxy, and the window mode treats it as SDR (`render/software/plan.rs` `need`, `render/hdr_display.rs` `source_hdr`). Proxies written before this change are not invalidated. A proxy that Media3 wrote HDR-coded is read as SDR until it is re-made. No migration was added. Not run on a device.
+- Auto no longer reports `unsupportedComposition` when the OpenGL ES probe fails and Vulkan passes. It keeps the Vulkan choice, and Media3 draws the HDR timeline. Explicit Vulkan still reports `unsupportedComposition` for a timeline it cannot draw. Host tests cover the choice only (`render/renderer.rs`). Not checked on a device.
+- HDR media uses its original file, not a proxy, unless it is offline (`reference/timeline/source.rs`). Proxies are always SDR (see Proxies), so an offline HDR clip is decoded as SDR from its proxy, and the window mode treats it as SDR (`render/software/plan.rs` `need`, `render/hdr_display.rs` `source_hdr`). Legacy proxies with no manifest are judged under Proxies. `SourceOverlay` attaches an offline proxy only when `ProxyVerifier.verdict` reports it usable. Not run on a device.
 - The source monitor does not switch the window mode on its own.
 
 ## Proxies
@@ -181,7 +177,14 @@ A timeline whose video clips all use HLG, or all use PQ, puts the window in HDR 
 - HDR (HLG or PQ) sources are tone-mapped on the CPU to BT.709 SDR and tagged SDR. The Media3 fallback uses `HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL`. Tone-map colour is not checked on a device.
 - Media3 takes over one segment when the engine reports a fallback: the video codec is neither AVC nor HEVC, no hardware H.264 encoder takes a YUV layout the engine fills, a decoder, extractor or encoder cannot be created, a codec error happens during the segment, or the segment has neither audio nor video. The fallback is logged, not shown in the UI.
 - Pausing cancels the native call. The partial segment is deleted and restarted on resume, as before.
-- Not verified: device output, A/V sync at segment joins, seeking accuracy of the audio copy, segments with no video frames (possible gap in video), and speed against Media3.
+- A proxy is reused only when the engine wrote a manifest for it. The manifest is written after the finished file is probed, and only when the file is BT.709, limited range, SDR transfer, 8-bit H.264 with the planned duration (`core/src/media/proxy/manifest.rs`). It records the file size, the source fingerprint, the source colour and the baked transform (`sdr-pass/1` or `hdr-to-sdr/1`). A change to the cache identity (`identity.key`) clears the segment checkpoint.
+- A file with no manifest is judged by its tags (`core/src/media/proxy/verdict.rs`). An SDR-tagged file made from an SDR source is migrated, not regenerated. A file that is HDR-coded, untagged, tagged with unknown values, or has no video is not used. When the original is online, the app regenerates it.
+- A manifest stops applying when the source fingerprint, the baked transform, the file size or the probed facts change. A manifest from a newer format, or with no version, is not trusted.
+- A new proxy replaces the old one only after it is verified. The engine writes `proxy.candidate.mp4`, and the app moves it into place atomically with its manifest. A cancelled or failed job keeps the previous `proxy.mp4`.
+- Segment parity: every segment must probe as BT.709 limited SDR 8-bit AVC with the planned duration. Dimensions, audio presence and frame rate must match the first segment. A mismatched segment is rebuilt once on the other route (native or Media3). If it still does not match, the job fails.
+- Thumbnail files and memory entries include the media source revision. Auto Color work is cancelled and any proposal is cleared when its media or clip inputs change. There is no pre-render cache in this checkout. Scope snapshots, output evidence and export checkpoint invalidation are not covered by this change.
+- Probing reads container and codec tags only. The bitstream VUI is not parsed, and the profile is not compared between segments.
+- Not verified: device output; whether Media3 output carries BT.709 limited SDR tags (if not, its proxy is not published); whether the final proxy container carries those tags for native output (if not, nothing is published); A/V sync at segment joins; seeking accuracy of the audio copy; segments with no video frames (possible gap in video); and speed against Media3.
 
 ## Renderer probe (GPU-6)
 
@@ -198,3 +201,63 @@ Auto runs the probe in an isolated process before it picks a GPU renderer. Each 
 | A failed `zeroCopy` check does not fail the renderer. Either way the compositor uploads CPU pixels. | GPU-6; `core/src/render/vulkan/mod.rs` |
 | The Vulkan struct layouts and constants were checked against the NDK 29.0.14206865 headers by a host-compiled comparison. The FFI declarations were checked for parameter count and parameter class only. This does not replace a run on arm64. | NDK headers under `android-sdk/ndk/29.0.14206865`; the comparison is not in the repository |
 | `rendererProbeUs` in the device profile holds the elapsed time of each renderer's probe, Vulkan and OpenGL ES. Individual checks are not timed. | `app/src/main/java/app/framewell/device/benchmark/DeviceProfileStore.kt`; `core/src/render/probe/mod.rs` (`timings`) |
+
+## External Program monitor (G4, EXT-01–08)
+
+- The software, OpenGL ES and Vulkan preview paths expose the completed Program frame. The external surface uses an opaque 8-bit RGB buffer with Android's standard SDR Canvas path. An SDR simulation is identified on the device when the preview renderer has already performed the HDR-to-SDR conversion. Reference-display colour and the physical link's depth, transfer and metadata are unmeasured.
+- OpenGL ES reads an RGBA8 Program target after the existing presentation shader. Vulkan reuses its existing CPU-visible RGBA8 output. The second surface has a one-frame pending queue and its own submission worker. The GLES readback still runs on the preview renderer thread. External raster detail follows the current preview cap and effects settings.
+- Media3 supplies one video output on this version. External picture is unavailable on Media3 and on HDR paths that lack a verified second output. Direct PQ and HLG output, zero-copy GPU fan-out, and independent per-sink HDR-to-SDR conversion still need implementation and qualification.
+- G4 remains open. Run E01–E12 on simulated displays and wired SDR and HDR chains. Record device, firmware, adapter, TV, mode, renderer and Android observations. Measure at least 30 trials for first submission, cable-to-picture time, app-side PTS skew and physical TV latency. Compare drops, p95 render time, GPU memory, audio drift and thermal recovery with single-display playback over 30 minutes.
+
+## Camera profiles, LUTs and Auto Color (P1-B)
+
+- **One input transform.** When a conversion LUT is loaded, the built-in log transform is skipped on the GLES path, so the two never stack. If the conversion LUT cannot be loaded, preview degrades that clip's conversion stage. Export holds on a missing or changed LUT record (`core/src/export/route.rs`, `lut_problem`). No test calls `lut_record_problem`, so T12 is not covered.
+- **Conversion LUT strength is fixed at 100%.** Look LUTs keep the intensity slider. A conversion LUT samples the clip's working-space values, which are the encoded source for SDR, and it ignores the declared LUT colour space.
+- **Look intensity blend.** Intensity mixes the LUT result with the graded value in the working encoding: display-encoded for SDR, and PQ or HLG encoded for HDR. It is not a linear-light blend. At intensity 0 the LUT pass is skipped.
+- **LUT records.** Each import copies the `.cube` file into its own folder with a `lut.json` record: SHA-256 digest, table size, atlas size, whether the domain was declared, and interpolation (trilinear). Every import starts as Rec.709. The LUT section shows the record and lets the user change the colour space, and the choice is saved on the clip.
+- **Accepted and rejected input.** Only 3D `.cube` tables are accepted. Rejected tables report the line and reason at import, for example `LUT_1D_SIZE` tables, unknown keywords, non-finite values, invalid domains and wrong entry counts. `LUT_3D_INPUT_RANGE` is read as a declared domain.
+- **Atlas size.** The GPU atlas keeps the table size when `size × size` fits in 4096 texels. A 65-point table therefore becomes 33 points, which is exact at every shared node of the two grids, and the reduction is recorded as `approximated`. `parse_cube_with_domain` returns the full 65-point table. Current CPU and GPU consumers still call `parse_cube`, so they receive the fitted table.
+- **Atlas precision.** GLES uploads the atlas as 8-bit when half-float textures are unavailable. The upload path does not report this, so that case is not labelled yet.
+- **Residual and out-of-cube values.** The GLSL clamps the LUT input to the cube and adds the LUT's change back to the unclamped light. In HDR this keeps highlights above the cube. In SDR the output is clamped to 0–1 as the display range requires. The formula exists only as GLSL text in `render/working_space.rs`, and no host or device test checks it against independent vectors yet.
+- **Auto Color input.** Auto Color samples five frames from the source media through the thumbnail cache. Those frames are RGB565 decodes stored as JPEG, analysed as gamma-encoded code values in an 8-bit container, before any grade. The analysis never reads the graded preview. HDR clips (PQ or HLG tags) are not analysed: a thumbnail decode is not an HDR measurement, so the button is disabled with a reason.
+- **Auto Color proposals.** A result opens a review dialog showing lift, gamma and gain and any warnings. Apply writes one edit to the auto correction, which can be undone. Manual lift, gamma and gain, saturation, hue, lightness, curve and LUT are kept.
+- **Verification status.** The Rust LUT parser and atlas fitting were built and tested in a scratch crate (6 tests passed). The HDR gate test and the Kotlin changes have not been compiled or run. GLES LUT sampling, LUT intensity at 0%, 50% and 100%, Auto Color on real footage, and LUT replacement at the same path have not run on a device.
+
+## Mixed dynamic range sequences (P0-G)
+
+Status: Cargo and Gradle checks were skipped under the VPS memory limit. This work has not been checked on an Android device.
+
+- **Composition domain.** Export of a PQ or HLG sequence, of a sequence with any HDR clip, or of an HDR target composes in linear BT.2020. Working values are float32, with 1.0 representing 100 nits for an SDR master or 203 nits for an HDR master. The PRD asks for 1,000 nits; see `docs/colour-support.md` §10. An SDR-only sequence with an SDR target keeps the previous encoded-domain path.
+- **GLES and Vulkan.** Both use the same shaders and Rust-generated transfer constants for mastered composition. Managed mixed PQ/HLG/SDR can use either GPU renderer for SDR delivery where the encoder accepts that input. HDR delivery uses Software because the GPU encoder paths output 8-bit SDR.
+- **Media3.** Managed delivery requires a native renderer. Viewer fallback to Media3 is marked approximate because its platform-managed colour processing has no shared V2 composition pass.
+- **HDR to SDR.** The default mapping is the versioned V2 transform (`core/src/color/master/tone.rs`). It maps 203-nit diffuse white to about 96.3 nits, with a knee at 0.9 and an asymptote at 100 nits. Highlight recovery moves the knee to at most 0.99. Legacy decoding keeps V1. PQ superwhite above 1,000 nits and HLG superwhite above 750 nits now compress instead of clipping. This changes values in that range from earlier builds.
+- **Preview of mixed timelines.** Native previews use the same contributor mapping as export. A native SDR preview of an HDR master applies the master’s output shoulder and then the V2 viewing transform. An explicit SDR export uses the V2 delivery transform from the composite. Preview resolution, proxies and 8-bit display quantisation can change the on-screen samples.
+- **Creative LUTs.** A LUT in PQ or HLG space is applied in that space (`core/src/color/master/lut_space.rs`). The CPU, GLES and Vulkan honour the clip's LUT space. The Media3 colour path remains approximate.
+- **Export start.** A sequence without a resolved master cannot start export. Legacy projects keep the inferred master, so existing SDR projects still export. Each LUT's digest is checked against `lut.json` before export; a missing or changed record holds the job.
+- **Held frames.** Tail plans key held images by selected source, source revision, effective interpretation and source timestamp. They request RGBA_F16 for high-precision sources and keep the hold only when a PNG round trip retains the required pixel configuration and PQ or HLG colour space. If extraction or verification fails, export stops instead of inserting a transparent gap (`render/timeline/HeldFrameFiles.kt`, `TailSequenceBuilder.kt`). This Android path is not compiled or device-tested here; M10 reverse-retime and resumed-chunk parity remain unverified.
+- **Reference and diagnostics.** The viewer can pin and split-compare software preview frames when target, display adaptation and zoom match. The comparison is an ARGB_8888 display-path snapshot, not target-pixel evidence. Rust rejects mismatched comparison identities and drops diagnostic overlay requests for export. False-colour, zebra and gamut-warning rendering controls are not wired to the viewer.
+- **Preset impacts and cache identity.** The master-change dialog asks Rust for catalog presets whose output target changes. Source held-frame keys are separate from program, monitor and pre-render key domains; derived keys include sequence target, display adaptation, graph revision and precision. No pre-render cache exists, and the derived identity helper is not evidence that sequential, random-seek and resumed pixels match.
+- **Dynamic metadata.** Detected dynamic HDR metadata is called out as unsupported in the source inspector. The editor does not preserve proprietary dynamic metadata through grading or export. A compatible phone-video base-layer route has not been qualified.
+- **Host coverage.** `core/tests/mixed_range_*.rs` now contains cases named M01–M15 for master stability, mixed composition, range routing, held-frame identity, cache separation, display independence, metadata limits and export diagnostic exclusion. Cargo tests were not run under the VPS memory limit. Reverse retime, real source PTS extraction, device colour parity and chunk-resume pixels remain unverified.
+- **Verification status.** The NDK compiler built all 17 Vulkan shaders. GLES shader driver compilation and device colour parity are unverified. This change ran `rustfmt --edition 2024`, `scripts/check-boundary.sh` and `git diff --check`; Gradle and Cargo checks were not run under the VPS memory limit. Golden references may need regeneration because the composition and LUT changes alter output. Device behaviour is unverified.
+
+### Sequence colour and source interpretation
+
+- Existing projects open in legacy colour mode. Managed sequence intent and input overrides are stored independently. An unresolved Automatic master is provisional.
+- Android import, relink and a replaced proxy collect extractor tags and attempt to observe one decoded image. The Rust MP4 probe (`core/src/export/mp4/`) reads only the box headers, `moov` and the first four samples of the selected video track through the descriptor window, so files of any size are covered. It selects the track by the extractor's track ID and returns no container evidence when that is ambiguous. ICC presence comes from `colr` boxes and chroma siting from the SPS VUI. Fragmented MP4 (`moof`) and other containers have no container evidence. Gain maps are not reported for video. A replaced proxy re-probes its original and saves only changed evidence. There is no track-switch UI, so that trigger is not exercised. Actual decoder transformations, chroma siting and ICC support are not qualified on a device.
+- Sequence Settings displays policy and luminance changes plus affected delivery preset targets. The viewer split comparison uses only software preview frames and does not provide target-pixel or clipping evidence. The use of input interpretation and pre-mapping controls across renderers still needs device qualification.
+
+## Graphics, stills and range capability (P1-A)
+
+Status: implemented by reading only. Cargo and Gradle were not run because the build machine lacks memory. Two scratch `rustc --test` builds passed: the still-image module (8 tests) and the Display P3 matrices in `core/src/color/gamut.rs` (3 tests). The compositor, dissolve and route tests in `core/tests/compositor_mixed_inputs.rs`, `core/tests/compositor_dissolve.rs` and `core/tests/export_mixed_range.rs` were written but not run.
+
+- **Per-element input transforms.** Titles, captions and generators always enter through the SDR graphics transform, whatever their clip source profile says. Adjustment layers take the composite behind them as linear light. Before this change they re-applied the transfer curve to linear values in a mastered render. Stills take their transform from the profile evidence described below.
+- **Capability over the requested range.** Export holds, the renderer choice and the software route use only clips that touch the requested range. A clip that dissolves into the range also counts. The LUT check runs on the same clips, so an off-range clip with a missing LUT no longer holds the job. Per-frame delivery decides mastering from the clips at that frame.
+- **Stills.** The Kotlin adapter passes the first 256 KiB of the file (`PreviewFiles.stillHead`). Rust reads: JPEG ICC profiles (split APP2 segments), JPEG EXIF orientation, JPEG XMP `hdrgm:` markers for Ultra HDR gain maps, XMP markers for dynamic metadata (`hdr10plus` or `st2094`, a heuristic), and PNG alpha and `sRGB`/`iCCP` chunks. Orientation is applied in Rust to the decoded pixels. The Kotlin decode path has not been checked on a device for orientation or colour.
+- **Not decoded.** PNG `iCCP` profiles are compressed and are not inflated, so they are reported as unsupported. HEIF/HEIC colour boxes are not read. ICC profiles with other colorants or LUT-only profiles are unsupported. A still with no profile is read as sRGB. This is an assumption, not measured evidence. Unsupported stills are read as their sRGB base layer.
+- **Named blockers.** An HDR delivery holds with the element name when a still has a gain map, dynamic metadata or an unsupported profile, and video holds name clips with unresolved or unsupported source interpretation. Changed LUT holds name their clip. Only file-path media are inspected for still metadata. Content URIs have no header evidence and are not blocked.
+- **Explicit HDR delivery on an SDR sequence.** The Kotlin request sends `hdrOverride: pq` for HDR10 presets. The route builds `outputTransform: sdrMasterToDiffuseWhite203`, mapping SDR diffuse white to 203 nit with no highlight expansion. HDR detail is not restored. The export screen has a separate proof preview panel naming that transform; its HDR picture simulation remains unavailable on this route.
+- **Mixed transfers and Media3.** The pinned `media3-transformer` 1.11.2 AAR (Gradle cache) contains the string "Format changes are not supported." in `ExoAssetLoaderBaseRenderer`. This is static string evidence, not a device run. Managed mixed-transfer exports use native GLES or Vulkan for SDR when supported, or Software for HDR.
+- **Graphics white.** SDR text and graphics white sit at 203 nit in an HDR master and at 100 nit in an SDR master. The model has no per-sequence graphics-white setting, so the selected white cannot be changed yet.
+- **Dissolves.** Transitions blend in linear light in the mastered domain. The HLG reference display is the existing 1,000 nit, gamma 1.2 model. Untested beyond the host cases above.
+- **Not done.** Clip-level disable does not exist in the model. Muted tracks are excluded.

@@ -5,7 +5,7 @@ import android.net.Uri
 import app.framewell.R
 import app.framewell.engine.CoreException
 import app.framewell.engine.CoreJson
-import app.framewell.engine.NativeCore
+import app.framewell.engine.askCore
 import app.framewell.media.source.readSourceInfo
 import app.framewell.media.writeAtomically
 import java.io.ByteArrayOutputStream
@@ -15,20 +15,23 @@ import java.io.InputStream
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
 object LutImporter {
     private const val LUT_DIRECTORY = "luts"
     private const val MAX_LUT_BYTES = 16 * 1024 * 1024
 
-    suspend fun import(context: Context, projectDir: File, source: Uri): String = withContext(Dispatchers.IO) {
+    class Imported(val path: String, val record: LutRecord)
+
+    suspend fun import(context: Context, projectDir: File, source: Uri): Imported = withContext(Dispatchers.IO) {
         val text = readLimited(context, source)
-        validate(context, text)
+        val record = inspect(context, text)
         val name = File(readSourceInfo(context, source).name).name
-        val target = File(File(File(projectDir, LUT_DIRECTORY), UUID.randomUUID().toString()), name)
+        val directory = File(File(projectDir, LUT_DIRECTORY), UUID.randomUUID().toString())
+        val target = File(directory, name)
         target.writeAtomically { temp -> temp.writeText(text) }
-        target.absolutePath
+        LutRecord.write(directory, record)
+        Imported(target.absolutePath, record)
     }
 
     private fun readLimited(context: Context, source: Uri): String {
@@ -49,15 +52,12 @@ object LutImporter {
         return collected.toByteArray()
     }
 
-    private fun validate(context: Context, text: String) {
-        val request = buildJsonObject {
-            put("type", "parseCube")
-            put("text", text)
-        }.toString()
-        try {
-            CoreJson.unwrap(NativeCore.call(request))
+    private fun inspect(context: Context, text: String): LutRecord {
+        val reply = try {
+            askCore("color", "inspectLut") { put("text", text) }
         } catch (error: CoreException) {
-            throw IOException(context.getString(R.string.lut_invalid), error)
+            throw IOException(context.getString(R.string.lut_invalid_detail, error.message.orEmpty()), error)
         }
+        return CoreJson.format.decodeFromJsonElement(LutRecord.serializer(), reply)
     }
 }

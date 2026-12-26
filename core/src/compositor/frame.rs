@@ -1,11 +1,18 @@
 use crate::model::ColourTags;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Gamut {
+    Rec709,
+    DisplayP3,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Frame {
     width: usize,
     height: usize,
     pixels: Vec<[f32; 4]>,
     colour: Option<ColourTags>,
+    still: Option<Gamut>,
 }
 
 impl Frame {
@@ -16,6 +23,7 @@ impl Frame {
             height,
             pixels,
             colour: None,
+            still: None,
         })
     }
 
@@ -35,7 +43,19 @@ impl Frame {
             height,
             pixels,
             colour: None,
+            still: None,
         }
+    }
+
+    pub fn as_still(self, gamut: Gamut) -> Self {
+        Self {
+            still: Some(gamut),
+            ..self
+        }
+    }
+
+    pub fn still_gamut(&self) -> Option<Gamut> {
+        self.still
     }
 
     pub fn with_colour(self, colour: Option<ColourTags>) -> Self {

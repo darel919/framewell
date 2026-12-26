@@ -32,6 +32,7 @@ impl<T> Default for Assets<T> {
 
 pub trait Image: Sized {
     fn source(size: (usize, usize), pixels: &[i32]) -> Result<Self, String>;
+    fn decoded(frame: &crate::compositor::Frame) -> Result<Self, String>;
     fn curve(table: &[f32; 256]) -> Result<Self, String>;
     fn grain(atlas: &GrainAtlas) -> Result<Self, String>;
     fn lut(lut: &crate::render::Lut3d) -> Result<Self, String>;

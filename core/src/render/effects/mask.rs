@@ -8,12 +8,12 @@ pub fn effect() -> Effect {
         in_use,
         pass,
         vec![
-            control("centerX", "Centre X", (0.0, 1.0), 0.01, 0.5),
-            control("centerY", "Centre Y", (0.0, 1.0), 0.01, 0.5),
-            control("width", "Width", (0.01, 1.0), 0.01, 0.5),
-            control("height", "Height", (0.01, 1.0), 0.01, 0.5),
-            control("rotation", "Rotation (°)", (-180.0, 180.0), 1.0, 0.0),
-            control("feather", "Feather", (0.0, 1.0), 0.01, 0.0),
+            control("centerX", "mask_center_x", (0.0, 1.0), 0.01, 2, 0.5),
+            control("centerY", "mask_center_y", (0.0, 1.0), 0.01, 2, 0.5),
+            control("width", "mask_width", (0.01, 1.0), 0.01, 2, 0.5),
+            control("height", "mask_height", (0.01, 1.0), 0.01, 2, 0.5),
+            control("rotation", "mask_rotation", (-180.0, 180.0), 1.0, 0, 0.0),
+            control("feather", "mask_feather", (0.0, 1.0), 0.01, 2, 0.0),
         ],
     )
 }

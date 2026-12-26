@@ -1,5 +1,7 @@
 use super::assets::{Assets, Image};
+use super::colour;
 use crate::color::input::shader_transform;
+use crate::color::master::Contributor;
 use crate::compositor::motion::sampled_transform;
 use crate::compositor::{Output, fade_gain, progress_at};
 use crate::model::{Clip, Transform, Transition, Us};
@@ -13,6 +15,8 @@ pub struct Params<'a> {
     pub output: Output,
     pub source: (usize, usize),
     pub adjustment: bool,
+    pub native_rgba: bool,
+    pub contributor: Contributor,
     pub transform: Transform,
 }
 
@@ -34,9 +38,16 @@ impl Params<'_> {
             Shader::Geometry | Shader::Fit => self.geometry(p),
             Shader::AppleLog2 => self.apple_log(p)?,
             Shader::Key => self.key(p)?,
+            Shader::CreativeInput | Shader::Linearize => {
+                colour::input(p, self.output.domain, self.contributor, clip.pre_mapping);
+            }
             Shader::Grade => self.grade(p),
             Shader::Curve => assets.curve(clip)?,
-            Shader::Look | Shader::Conversion => assets.lut(p, clip)?,
+            Shader::Conversion => assets.lut(p, clip)?,
+            Shader::Look => {
+                assets.lut(p, clip)?;
+                colour::look(p, self.output.domain, clip.lut_colour_space);
+            }
             Shader::Mask => self.mask(p)?,
             Shader::Grain => self.grain(p, assets)?,
             Shader::Opacity => p.scalar(c"gain", sampled_transform(clip, local).opacity),
@@ -79,6 +90,7 @@ impl Params<'_> {
         );
         p.pair(c"sourceSize", [self.source.0 as f32, self.source.1 as f32]);
         p.integer(c"adjustment", self.adjustment as i32);
+        p.integer(c"nativeRgba", self.native_rgba as i32);
     }
 
     fn key(&self, p: &impl Uniforms) -> Result<(), String> {

@@ -20,15 +20,12 @@ import app.framewell.editor.EditorViewModel
 import app.framewell.model.Clip
 import app.framewell.model.ColorGrade
 import app.framewell.model.EffectDeclarations
-import app.framewell.model.Media
+import app.framewell.model.Project
+import app.framewell.ui.controls.ValueSlider
 import app.framewell.ui.inspector.AutoColorSection
 import app.framewell.ui.inspector.LutSection
 import app.framewell.ui.inspector.editClip
-import app.framewell.ui.viewer.ParamSlider
 import app.framewell.ui.viewer.PreviewViewModel
-import app.framewell.ui.viewer.covers
-import app.framewell.ui.viewer.formatDecimal
-import app.framewell.ui.viewer.sourceTimeAt
 import java.io.File
 
 @Composable
@@ -47,13 +44,12 @@ fun ColorPanel(editor: EditorViewModel, preview: PreviewViewModel, modifier: Mod
         if (clip == null) {
             Text(stringResource(R.string.grade_no_clip), style = MaterialTheme.typography.bodyMedium)
         } else {
-            val sourceUs = if (clip.covers(playheadUs)) clip.sourceTimeAt(playheadUs) else clip.sourceInUs
             GradeEditor(
                 editor = editor,
                 clip = clip,
                 directory = state.directory,
-                media = state.view.mediaById(clip.mediaId),
-                sourceUs = sourceUs,
+                project = state.view,
+                playheadUs = playheadUs,
                 playing = playing,
             )
         }
@@ -65,14 +61,15 @@ private fun GradeEditor(
     editor: EditorViewModel,
     clip: Clip,
     directory: File?,
-    media: Media?,
-    sourceUs: Long,
+    project: Project,
+    playheadUs: Long,
     playing: Boolean,
 ) {
     val edit: ((ColorGrade) -> ColorGrade) -> Unit = { change ->
         editor.editClip(clip.id) { it.copy(color = change(it.color)) }
     }
     val grade = clip.color
+    val media = project.mediaById(clip.mediaId)
     AutoColorSection(clip = clip, media = media, editor = editor)
     ColorWheels(grade = grade, onEdit = edit)
     ToneControls(grade = grade, onEdit = edit)
@@ -80,7 +77,7 @@ private fun GradeEditor(
     ColorCurveEditor(curve = grade.curve, onCommit = { points -> edit { it.copy(curve = points) } })
     LutSection(clip = clip, directory = directory, editor = editor)
     GradeMaskSection(clip = clip, editor = editor)
-    ScopesSection(clip = clip, media = media, sourceUs = sourceUs, playing = playing)
+    ScopesSection(project = project, clipId = clip.id, playheadUs = playheadUs, playing = playing)
     TextButton(onClick = { edit { ColorGrade() } }) {
         Text(stringResource(R.string.grade_reset_all))
     }
@@ -88,25 +85,13 @@ private fun GradeEditor(
 
 @Composable
 private fun ToneControls(grade: ColorGrade, onEdit: ((ColorGrade) -> ColorGrade) -> Unit) {
-    ParamSlider(
-        label = stringResource(R.string.grade_saturation),
-        value = grade.saturation,
-        range = EffectDeclarations.Grade.saturation.range,
-        format = ::formatDecimal,
-        onCommit = { value -> onEdit { it.copy(saturation = value) } },
-    )
-    ParamSlider(
-        label = stringResource(R.string.grade_hue),
-        value = grade.hueDegrees,
-        range = EffectDeclarations.Grade.hueDegrees.range,
-        format = { value -> "%.0f".format(value) },
-        onCommit = { value -> onEdit { it.copy(hueDegrees = value) } },
-    )
-    ParamSlider(
-        label = stringResource(R.string.grade_lightness),
-        value = grade.lightness,
-        range = EffectDeclarations.Grade.lightness.range,
-        format = ::formatDecimal,
-        onCommit = { value -> onEdit { it.copy(lightness = value) } },
-    )
+    ValueSlider(EffectDeclarations.Grade.saturation, grade.saturation) { value ->
+        onEdit { it.copy(saturation = value) }
+    }
+    ValueSlider(EffectDeclarations.Grade.hueDegrees, grade.hueDegrees) { value ->
+        onEdit { it.copy(hueDegrees = value) }
+    }
+    ValueSlider(EffectDeclarations.Grade.lightness, grade.lightness) { value ->
+        onEdit { it.copy(lightness = value) }
+    }
 }

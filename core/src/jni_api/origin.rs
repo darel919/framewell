@@ -2,7 +2,7 @@
 use crate::model::TextStyle;
 use crate::render::sources::Origin;
 use jni::JNIEnv;
-use jni::objects::{JIntArray, JLongArray, JObject, JValue};
+use jni::objects::{JByteArray, JIntArray, JLongArray, JObject, JValue};
 use std::cell::RefCell;
 
 pub struct FileOrigin<'a, 'env, 'object> {
@@ -30,6 +30,10 @@ impl<'a, 'env, 'object> FileOrigin<'a, 'env, 'object> {
 }
 
 impl Origin for FileOrigin<'_, '_, '_> {
+    fn still_head(&self, uri: &str) -> Result<Vec<u8>, String> {
+        self.still_head_bytes(uri)
+    }
+
     fn open(&self, uri: &str) -> Result<(i32, i64, i64), String> {
         let mut env = self.env.borrow_mut();
         open_file(&mut env, &self.target, uri)
@@ -58,6 +62,26 @@ impl Origin for FileOrigin<'_, '_, '_> {
             let mut pixels = vec![0; length as usize];
             env.get_int_array_region(&array, 0, &mut pixels)?;
             Ok(pixels)
+        })
+        .map_err(|e| e.to_string())
+    }
+}
+
+impl FileOrigin<'_, '_, '_> {
+    pub fn still_head_bytes(&self, uri: &str) -> Result<Vec<u8>, String> {
+        let mut env = self.env.borrow_mut();
+        env.with_local_frame(4, |env| -> jni::errors::Result<_> {
+            let uri = env.new_string(uri)?;
+            let result = env
+                .call_method(
+                    &self.target,
+                    "stillHead",
+                    "(Ljava/lang/String;)[B",
+                    &[JValue::Object(&uri)],
+                )?
+                .l()?;
+            let array = JByteArray::from(result);
+            env.convert_byte_array(&array)
         })
         .map_err(|e| e.to_string())
     }

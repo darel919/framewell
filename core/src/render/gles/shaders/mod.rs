@@ -36,7 +36,7 @@ const PRESENT: &str = r#"
 layout(location = 0) out vec4 result;
 void main() {
     vec4 pixel = uintBitsToFloat(texture(previous, uv));
-    result = vec4(pixel.rgb * pixel.a, 1.0);
+    result = presentPixel(pixel);
 }
 "#;
 
@@ -54,8 +54,14 @@ pub fn blend_index(mode: BlendMode) -> i32 {
 }
 
 pub fn fragment(shader: Shader) -> String {
-    if shader == Shader::Present {
-        return [HEADER, PRESENT].concat();
-    }
-    [HEADER, &stages::source(shader), STORE].concat()
+    let source = stages::source(
+        shader,
+        include_str!(concat!(env!("OUT_DIR"), "/colour.glsl")),
+    );
+    let output = if shader == Shader::Present {
+        PRESENT
+    } else {
+        STORE
+    };
+    [HEADER, &source, output].concat()
 }

@@ -1,5 +1,7 @@
 mod blend;
-mod still;
+#[cfg(target_os = "android")]
+mod managed;
+pub(crate) mod still;
 
 use crate::media::ndk;
 use crate::model::Us;
@@ -10,6 +12,9 @@ use still::Still;
 pub trait Origin {
     fn open(&self, uri: &str) -> Result<(i32, i64, i64), String>;
     fn still(&self, uri: &str, size: (usize, usize)) -> Result<Vec<i32>, String>;
+    fn still_head(&self, _uri: &str) -> Result<Vec<u8>, String> {
+        Err("The still header is unavailable".to_owned())
+    }
 }
 
 pub trait Stream {
@@ -24,6 +29,8 @@ struct Slot {
 #[derive(Default)]
 pub struct Sources {
     slots: HashMap<String, Slot>,
+    #[cfg(target_os = "android")]
+    managed: managed::Managed,
 }
 
 impl Sources {
@@ -32,6 +39,10 @@ impl Sources {
         origin: &dyn Origin,
         needs: impl IntoIterator<Item = &'a SourceNeed>,
     ) -> Result<Vec<i32>, String> {
+        #[cfg(target_os = "android")]
+        {
+            self.managed = managed::Managed::default();
+        }
         let mut pixels = Vec::new();
         for need in needs {
             let picture = self.picture(origin, need)?;
@@ -50,7 +61,17 @@ impl Sources {
     }
 
     pub fn release(&mut self) {
+        *self = Self::default();
+    }
+
+    #[cfg(target_os = "android")]
+    pub(crate) fn frames<'a>(
+        &mut self,
+        origin: &dyn Origin,
+        needs: impl IntoIterator<Item = &'a SourceNeed>,
+    ) -> Result<Vec<crate::compositor::Frame>, String> {
         self.slots.clear();
+        self.managed.frames(origin, needs)
     }
 
     fn picture(&mut self, origin: &dyn Origin, need: &SourceNeed) -> Result<Vec<i32>, String> {

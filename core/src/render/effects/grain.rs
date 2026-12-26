@@ -8,9 +8,9 @@ pub fn effect() -> Effect {
         in_use,
         pass,
         vec![
-            control("amount", "Grain amount", (0.0, 1.0), 0.01, 0.5),
-            control("size", "Grain size", (0.5, 3.0), 0.01, 1.0),
-            control("chroma", "Grain color", (0.0, 1.0), 0.01, 0.5),
+            control("amount", "effects_grain_amount", (0.0, 1.0), 0.01, 2, 0.5),
+            control("size", "effects_grain_size", (0.5, 3.0), 0.01, 2, 1.0),
+            control("chroma", "effects_grain_color", (0.0, 1.0), 0.01, 2, 0.5),
         ],
     )
 }

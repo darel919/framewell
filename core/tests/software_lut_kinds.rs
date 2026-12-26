@@ -1,4 +1,4 @@
-use framewell_core::compositor::{Frame, Layer, Output, compose};
+use framewell_core::compositor::{Domain, Frame, Layer, Output, compose};
 use framewell_core::model::{Clip, LutKind, SourceProfile};
 use framewell_core::render::grain::GrainAtlas;
 use framewell_core::render::{Lut3d, LutDomain};
@@ -39,6 +39,7 @@ fn through_lut(clip: &Clip, lut: &Lut3d, source: &Frame) -> Frame {
         width: SIZE,
         height: SIZE,
         time_us: 0,
+        domain: Domain::Display,
     };
     compose(&layers, output, atlas())
 }

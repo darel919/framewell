@@ -1,0 +1,134 @@
+use framewell_core::color::hdr::{hlg_display_nits_to_signal, pq_oetf};
+use framewell_core::color::master::{Master, encode_composite};
+use framewell_core::compositor::{
+    ActiveTransition, Domain, Frame, Layer, Output, compose, compose_onto,
+};
+use framewell_core::model::{
+    Clip, ClipKind, ColourIntent, ColourTransfer, PreMapping, Project, Renderer, SourceProfile,
+    TransitionKind,
+};
+use framewell_core::render::grain::GrainAtlas;
+use framewell_core::render::hdr_display::{
+    DisplayFacts, SequenceMaster, ViewerRequest, viewer_status,
+};
+use std::sync::OnceLock;
+
+fn atlas() -> &'static GrainAtlas {
+    static ATLAS: OnceLock<GrainAtlas> = OnceLock::new();
+    ATLAS.get_or_init(GrainAtlas::generate)
+}
+
+fn output() -> Output {
+    Output {
+        width: 1,
+        height: 1,
+        time_us: 0,
+        domain: Domain::Mastered(Master::Pq),
+    }
+}
+
+fn frame(code: f32, alpha: f32) -> Frame {
+    Frame::new(1, 1, vec![[code, code, code, alpha]]).expect("pixel frame")
+}
+
+fn layer<'a>(source: &'a Frame, clip: &'a Clip, transition: Option<ActiveTransition>) -> Layer<'a> {
+    Layer {
+        source,
+        clip,
+        lut: None,
+        transition,
+    }
+}
+
+#[test]
+fn m06_matched_sdr_pq_and_hlg_whites_stay_stable_through_crossfade_and_translucent_graphics() {
+    let sdr = frame(1.0, 1.0);
+    let pq = frame(pq_oetf(203.0) as f32, 1.0);
+    let hlg = frame(hlg_display_nits_to_signal([203.0; 3])[0] as f32, 1.0);
+    let shade = frame(0.0, 0.5);
+    let sdr_clip = Clip {
+        source_profile: SourceProfile::Rec709,
+        ..Clip::default()
+    };
+    let pq_clip = Clip {
+        source_profile: SourceProfile::Pq,
+        ..Clip::default()
+    };
+    let hlg_clip = Clip {
+        source_profile: SourceProfile::Hlg,
+        ..Clip::default()
+    };
+    let title = Clip {
+        kind: ClipKind::Title,
+        ..Clip::default()
+    };
+    let mut composed = compose(&[layer(&sdr, &sdr_clip, None)], output(), atlas());
+    for (source, clip) in [(&pq, &pq_clip), (&hlg, &hlg_clip)] {
+        composed = compose_onto(
+            &composed,
+            &[layer(
+                source,
+                clip,
+                Some(ActiveTransition {
+                    kind: TransitionKind::CrossDissolve,
+                    progress: 0.5,
+                }),
+            )],
+            output(),
+            atlas(),
+        );
+        let overlaid = compose_onto(&composed, &[layer(&shade, &title, None)], output(), atlas());
+        let px = overlaid.pixel(0, 0);
+        assert!((px[0] - px[1]).abs() < 1e-5);
+        assert!((px[1] - px[2]).abs() < 1e-5);
+        assert!((px[0] - 0.5).abs() < 0.003);
+    }
+}
+
+#[test]
+fn m07_pre_mapping_recovery_changes_the_sdr_highlight_and_default_reset_restores_reference() {
+    let code = pq_oetf(1500.0) as f32;
+    let encode = |mapping| {
+        let composite = framewell_core::color::master::to_composite(
+            framewell_core::color::master::Contributor::Pq,
+            Master::Sdr,
+            [code; 3],
+            mapping,
+        );
+        encode_composite(Master::Sdr, ColourTransfer::Sdr, composite)[0]
+    };
+    let reference = encode(PreMapping::default());
+    let recovered = encode(PreMapping {
+        exposure_stops: 0.0,
+        highlight_recovery: 0.8,
+    });
+    assert_ne!(reference, recovered);
+    assert_eq!(encode(PreMapping::default()), reference);
+}
+
+#[test]
+fn m12_display_changes_affect_viewer_status_without_changing_the_sequence_master() {
+    let mut project = Project::default();
+    project.sequences[0].colour_policy.intent = ColourIntent::Pq;
+    let request = |display| ViewerRequest {
+        project: Box::new(project.clone()),
+        software: false,
+        proxies: false,
+        grade_unavailable: false,
+        source: false,
+        media3: false,
+        display,
+    };
+    let hdr_display = DisplayFacts {
+        hdr_types: Some(vec![2]),
+        window_hdr: true,
+    };
+    let available = viewer_status(&request(hdr_display), Renderer::Vulkan);
+    let disconnected = viewer_status(&request(DisplayFacts::default()), Renderer::Vulkan);
+    assert_eq!(available.master, SequenceMaster::Pq);
+    assert_eq!(disconnected.master, SequenceMaster::Pq);
+    assert_eq!(
+        project.sequences[0].colour_policy.master(),
+        Some(ColourIntent::Pq)
+    );
+}

@@ -1,0 +1,132 @@
+use super::vocabulary::{Backend, Cause, Severity, Span};
+use crate::model::Us;
+use serde::{Deserialize, Serialize};
+
+const MAX_SUBSTITUTIONS: usize = 256;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Substitution {
+    pub clip_id: String,
+    pub stage: String,
+    pub backend: Backend,
+    pub start_us: Us,
+    pub end_us: Us,
+    pub severity: Severity,
+    pub cause: Cause,
+    pub reason: String,
+}
+
+impl Substitution {
+    pub fn span(&self) -> Span {
+        Span {
+            start_us: self.start_us,
+            end_us: self.end_us,
+        }
+    }
+
+    fn same_fault(&self, other: &Self) -> bool {
+        self.clip_id == other.clip_id
+            && self.stage == other.stage
+            && self.backend == other.backend
+            && self.severity == other.severity
+            && self.cause == other.cause
+            && self.span().touches(other.span())
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Ledger {
+    substitutions: Vec<Substitution>,
+    first_error: Option<String>,
+    dropped: usize,
+}
+
+impl Ledger {
+    pub fn record(&mut self, substitution: Substitution) {
+        if self.first_error.is_none() {
+            self.first_error = Some(substitution.reason.clone());
+        }
+        self.merge_or_push(substitution);
+    }
+
+    fn merge_or_push(&mut self, substitution: Substitution) {
+        if let Some(known) = self
+            .substitutions
+            .iter_mut()
+            .rev()
+            .find(|known| known.same_fault(&substitution))
+        {
+            known.start_us = known.start_us.min(substitution.start_us);
+            known.end_us = known.end_us.max(substitution.end_us);
+        } else if substitution.severity == Severity::Refused
+            || self.substitutions.len() < MAX_SUBSTITUTIONS
+        {
+            self.substitutions.push(substitution);
+        } else {
+            self.dropped += 1;
+        }
+    }
+
+    pub fn supersede(&mut self, clip_id: &str, span: Span) {
+        self.substitutions.retain(|known| {
+            known.severity != Severity::Refused
+                || known.clip_id != clip_id
+                || !known.span().overlaps(span)
+        });
+    }
+
+    pub fn first_error(&self) -> Option<&str> {
+        self.first_error.as_deref()
+    }
+
+    pub fn substitutions(&self) -> &[Substitution] {
+        &self.substitutions
+    }
+
+    pub fn dropped(&self) -> usize {
+        self.dropped
+    }
+
+    pub fn refusals(&self) -> impl Iterator<Item = &Substitution> {
+        self.substitutions
+            .iter()
+            .filter(|known| known.severity == Severity::Refused)
+    }
+
+    pub fn refusals_within(&self, span: Span) -> Vec<Substitution> {
+        self.refusals()
+            .filter(|known| known.span().overlaps(span))
+            .cloned()
+            .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn substitution(start_us: i64, end_us: i64, reason: &str) -> Substitution {
+        Substitution {
+            clip_id: "clip".into(),
+            stage: "grade".into(),
+            backend: Backend::Media3,
+            start_us,
+            end_us,
+            severity: Severity::Substituted,
+            cause: Cause::Failed,
+            reason: reason.into(),
+        }
+    }
+
+    #[test]
+    fn contiguous_records_merge_and_the_first_error_is_kept() {
+        let mut ledger = Ledger::default();
+        ledger.record(substitution(0, 100, "first"));
+        ledger.record(substitution(100, 200, "second"));
+        assert_eq!(ledger.substitutions().len(), 1);
+        assert_eq!(ledger.substitutions()[0].end_us, 200);
+        assert_eq!(ledger.first_error(), Some("first"));
+    }
+}

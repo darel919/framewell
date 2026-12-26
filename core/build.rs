@@ -1,5 +1,11 @@
+#[path = "src/render/gles/shaders/constants.rs"]
+mod constants;
+#[path = "src/color/gamut.rs"]
+pub mod gamut;
 #[path = "src/render/gles/shaders/stages.rs"]
 mod stages;
+#[path = "src/color/transfer_constants.rs"]
+pub mod transfer_constants;
 
 use stages::{ALL, Shader};
 use std::env;
@@ -11,14 +17,18 @@ fn main() {
     println!("cargo:rerun-if-changed=src/render/gles/shaders");
     println!("cargo:rerun-if-changed=src/render/vulkan/kernel.comp");
     println!("cargo:rerun-if-env-changed=GLSLC");
+    println!("cargo:rerun-if-changed=src/color/gamut.rs");
+    println!("cargo:rerun-if-changed=src/color/transfer_constants.rs");
+    let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
+    let constants = constants::source();
+    fs::write(out.join("colour.glsl"), &constants).unwrap();
     if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("android") {
         return;
     }
-    let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
     let compiler = compiler();
     let mut entries = String::new();
     for shader in ALL {
-        let (source, names) = kernel(shader);
+        let (source, names) = kernel(shader, &constants);
         let path = out.join(format!("{shader:?}.comp"));
         let binary = path.with_extension("spv");
         fs::write(&path, source).unwrap();
@@ -56,11 +66,11 @@ fn compiler() -> PathBuf {
     "glslc".into()
 }
 
-fn kernel(shader: Shader) -> (String, Vec<String>) {
+fn kernel(shader: Shader, constants: &str) -> (String, Vec<String>) {
     let mut names = vec!["resolution".to_owned()];
     let mut uniforms = String::from("layout(offset=0) vec2 resolution;\n");
     let mut body = String::new();
-    for line in stages::source(shader).lines() {
+    for line in stages::source(shader, constants).lines() {
         if let Some(declaration) = line.strip_prefix("uniform ") {
             let (ty, fields) = declaration.trim_end_matches(';').split_once(' ').unwrap();
             for field in fields.split(", ") {

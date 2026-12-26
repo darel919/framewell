@@ -16,6 +16,9 @@ fn ensure_sequences(project: &Project) -> Result<(), &'static str> {
         if sequence.id.is_empty() || !ids.insert(sequence.id.as_str()) {
             return Err("sequence ids must be unique and not empty");
         }
+        if !sequence.colour_policy.is_supported() {
+            return Err("unsupported required sequence colour policy");
+        }
         if sequence.fps_num == 0 || sequence.fps_den == 0 {
             return Err("sequence frame rate must be positive");
         }

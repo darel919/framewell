@@ -61,7 +61,7 @@ fn key_alpha(rgb: [f32; 3]) -> f32 {
 
 fn chroma([red, green, blue]: [f32; 3]) -> [f32; 2] {
     [
-        -0.169 * red - 0.331 * green + 0.5 * blue,
-        0.5 * red - 0.419 * green - 0.081 * blue,
+        -0.114_572 * red - 0.385_428 * green + 0.5 * blue,
+        0.5 * red - 0.454_153 * green - 0.045_847 * blue,
     ]
 }

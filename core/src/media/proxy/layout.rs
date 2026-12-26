@@ -6,12 +6,18 @@ pub struct Names {
     pub root: &'static str,
     pub queue_file: &'static str,
     pub output: &'static str,
+    pub manifest: &'static str,
+    pub identity: &'static str,
+    pub candidate: &'static str,
 }
 
 pub const NAMES: Names = Names {
     root: "proxies",
     queue_file: "queue.json",
     output: "proxy.mp4",
+    manifest: "manifest.json",
+    identity: "identity.key",
+    candidate: "proxy.candidate.mp4",
 };
 
 pub fn segment_name(index: usize) -> String {
@@ -21,6 +27,6 @@ pub fn segment_name(index: usize) -> String {
 pub fn stale_names(names: Vec<String>) -> Vec<String> {
     names
         .into_iter()
-        .filter(|name| name.as_str() != NAMES.output)
+        .filter(|name| name.as_str() != NAMES.output && name.as_str() != NAMES.manifest)
         .collect()
 }

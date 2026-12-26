@@ -62,6 +62,7 @@ enum Call {
     Playback(Value),
     Render(Value),
     Interaction(Value),
+    Interpretation(Value),
     Stabilise(Value),
     Speech(Value),
 }
@@ -114,6 +115,7 @@ pub fn call(request: &str) -> Result<Value, String> {
             Call::Diagnostics(request) => crate::diagnostics::call(request)?,
             Call::Playback(request) => crate::playback::call(request)?,
             Call::Render(request) => crate::render::requests::call(request)?,
+            Call::Interpretation(request) => crate::interpretation::call(request)?,
             Call::Interaction(request) => crate::interaction::call(request)?,
             Call::Stabilise(request) => crate::stabilise::call(request)?,
             Call::Speech(request) => crate::speech::call(request)?,

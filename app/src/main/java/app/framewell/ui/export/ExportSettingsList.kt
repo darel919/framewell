@@ -35,11 +35,11 @@ import app.framewell.ui.controls.SwitchRow
 @Composable
 internal fun ExportSettingsList(
     starter: ExportStarter,
+    state: ExportSettingsState,
     sequence: Project,
     selection: ExportRange?,
     modifier: Modifier = Modifier,
 ) {
-    val state = rememberExportSettings(starter, sequence)
     LazyColumn(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         startItem(canStart = state.canStart, onStart = { state.request()?.let(starter.start) })
         state.selected?.let { preset ->
@@ -50,6 +50,11 @@ internal fun ExportSettingsList(
                 audioOnly = state.audioOnly,
                 onBitrate = state::overrideBitrate,
             )
+        }
+        state.selected?.takeIf { it.hdr && !state.audioOnly }?.let {
+            item(key = "hdr-disclosure") {
+                Text(stringResource(R.string.export_metadata_basic_hdr), style = MaterialTheme.typography.bodySmall)
+            }
         }
         audioOnlyItem(audioOnly = state.audioOnly, onAudioOnly = { state.audioOnly = it })
         folderItem(saveToFolder = state.saveToFolder, onSaveToFolder = { state.saveToFolder = it })

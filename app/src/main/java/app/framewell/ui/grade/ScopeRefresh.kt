@@ -8,24 +8,56 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.filterNot
+import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.sample
 
-private const val MIN_REFRESH_INTERVAL_MS = 200L
+private const val PLAYBACK_UPDATE_MILLIS = 200L
 
 @Composable
-internal fun rememberScopeOutcome(request: ScopeRequest, analysis: ScopeAnalysis): State<ScopeOutcome> {
-    val outcome = remember { mutableStateOf<ScopeOutcome>(ScopeOutcome.Pending) }
+internal fun rememberScopeSnapshot(request: ScopeRequest, analysis: ScopeAnalysis): State<ScopeSnapshot> {
+    val snapshot = remember { mutableStateOf(ScopeSnapshot(request = null, outcome = ScopeOutcome.Pending)) }
     val latest by rememberUpdatedState(request)
     LaunchedEffect(analysis) {
         try {
-            snapshotFlow { latest }.conflate().collect { target ->
-                outcome.value = analysis.outcomeFor(target)
-                delay(MIN_REFRESH_INTERVAL_MS)
+            scopeRequests { latest }.collectLatest { target ->
+                val outcome = analysis.outcomeFor(target)
+                if (isCurrent(analysis, latest, target, outcome)) {
+                    snapshot.value = ScopeSnapshot(target, outcome)
+                }
             }
         } finally {
             analysis.close()
         }
     }
-    return outcome
+    return snapshot
+}
+
+private fun scopeRequests(latest: () -> ScopeRequest): Flow<ScopeRequest> {
+    val changes = snapshotFlow { latest() }.distinctUntilChanged()
+    val playback = changes
+        .filter { it.playing }
+        .sample(PLAYBACK_UPDATE_MILLIS)
+        .filter { latest().playing }
+    return merge(changes.filterNot { it.playing }, playback)
+}
+
+private suspend fun isCurrent(
+    analysis: ScopeAnalysis,
+    latest: ScopeRequest,
+    target: ScopeRequest,
+    outcome: ScopeOutcome,
+): Boolean {
+    val identity = outcome.identity() ?: return target == latest
+    return analysis.isStillCurrent(latest, identity)
+}
+
+private fun ScopeOutcome.identity(): String? = when (this) {
+    is ScopeOutcome.Ready -> route.identity
+    is ScopeOutcome.Unavailable -> route.identity
+    ScopeOutcome.Pending, ScopeOutcome.Failed -> null
 }

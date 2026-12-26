@@ -106,6 +106,7 @@ fn probe_json(probe: Option<&Probe>) -> Value {
         "width": probe.width,
         "height": probe.height,
         "hasAudio": probe.has_audio,
+        "audioMime": probe.audio_mime,
         "frameRate": probe.frame_rate,
         "video": probe.video.as_ref().map(video_json),
     })

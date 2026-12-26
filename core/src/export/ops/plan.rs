@@ -1,5 +1,8 @@
-use crate::export::{identity, naming, plan, range, route, sources};
+use crate::export::delivery::DeliveryTarget;
+use crate::export::segments::{self, SegmentFormat};
+use crate::export::{identity, naming, originals, plan, range, route, sources};
 use crate::model::Project;
+use crate::render::fault::Ledger;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -7,6 +10,13 @@ use serde_json::{Value, json};
 #[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Request {
     RenderRoute(route::Request),
+    DeliveryFaults {
+        ledger: Ledger,
+    },
+    SegmentFormats {
+        segments: Vec<SegmentFormat>,
+        target: Option<DeliveryTarget>,
+    },
     VideoDepth {
         mime: String,
         profile: Option<i32>,
@@ -24,6 +34,7 @@ pub enum Request {
         timeline: plan::Facts,
         audio_only: bool,
         range: range::ExportRange,
+        target: Option<DeliveryTarget>,
     },
     TimelineFacts {
         project: Box<Project>,
@@ -37,6 +48,9 @@ pub enum Request {
     MissingSources {
         project: Box<Project>,
         readable: Vec<String>,
+    },
+    OriginalsOnly {
+        project: Box<Project>,
     },
     GalleryFileName {
         project_name: String,
@@ -53,6 +67,13 @@ pub fn call(request: Request) -> Result<Value, String> {
             json!(crate::media::source::depth::probe(&mime, profile, &config))
         }
         Request::RenderRoute(request) => json!(route::route(request)?),
+        Request::SegmentFormats { segments, target } => json!(
+            segments::segments_issue(&segments, target.as_ref())
+                .map(|finding| segments::describe(&finding))
+        ),
+        Request::DeliveryFaults { ledger } => {
+            json!(ledger.refusals().collect::<Vec<_>>())
+        }
         Request::ExportIdentity {
             snapshot_sha256,
             preset,
@@ -71,17 +92,23 @@ pub fn call(request: Request) -> Result<Value, String> {
             timeline,
             audio_only,
             range,
+            target,
         } => json!(plan::first_problem(
             preset_available,
             timeline,
             audio_only,
-            range
+            range,
+            target.as_ref()
         )),
         Request::TimelineFacts { project } => json!(plan::facts(&project)),
         Request::NeededMediaIds { project } => json!(sources::needed_media_ids(&project)),
         Request::NeededSources { project } => json!(sources::needed(&project)),
         Request::MissingSources { project, readable } => {
             json!(sources::missing(&project, &readable))
+        }
+        Request::OriginalsOnly { mut project } => {
+            originals::original_only(&mut project);
+            json!(project)
         }
         Request::GalleryFileName { project_name } => {
             json!(naming::gallery_file_name(&project_name))

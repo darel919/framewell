@@ -1,10 +1,13 @@
-use framewell_core::model::{GradeMask, MaskShape};
+use framewell_core::color::hdr::Hdr;
+use framewell_core::model::{GradeMask, MaskShape, Project};
 use framewell_core::render::ducking::curve::{CurveRequest, source_db};
 use framewell_core::render::effects::{
     Effect, Parameter, builtin_effects, contract_violations, keyframeable_ids,
 };
+use framewell_core::render::hdr_display::{PreviewRange, preview_range};
 use framewell_core::render::plan::mask::coverage;
 use framewell_core::render::requests::call;
+use framewell_core::render::software::plan::needs;
 use serde_json::{Value, json};
 
 const TOLERANCE: f64 = 1e-4;
@@ -39,10 +42,11 @@ fn sequence_project(fps: (u32, u32), media: Value, tracks: Value) -> Value {
 fn parameter(id: &'static str, default: f32) -> Parameter {
     Parameter {
         id,
-        label: "Label",
+        label_key: "label",
         min: 0.0,
         max: 1.0,
         step: 0.01,
+        decimals: 2,
         default,
         keyframeable: false,
     }
@@ -442,4 +446,51 @@ fn motion_plan_follows_the_pyramid_schedule() {
     assert_eq!(levels[3]["divisor"], json!(4));
     assert_eq!(levels[3]["cellsWidth"], json!(240));
     assert_eq!(levels[3]["cellsHeight"], json!(135));
+}
+
+fn pq_project(offline: bool, proxy: Option<&str>) -> Project {
+    let mut media = json!({
+        "id": "m1", "uri": "file:///m1.mp4", "kind": "video", "width": 1920, "height": 1080,
+        "offline": offline, "colour": {"standard": "BT2020", "transfer": "PQ"},
+    });
+    if let Some(path) = proxy {
+        media["proxyPath"] = json!(path);
+    }
+    serde_json::from_value(json!({
+        "activeSequenceId": "seq",
+        "media": [media],
+        "sequences": [{
+            "id": "seq", "name": "Main", "width": 1920, "height": 1080,
+            "tracks": [{"id": "v1", "kind": "video", "clips": [{
+                "id": "c1", "mediaId": "m1", "startUs": 0, "durationUs": 1_000_000, "sourceInUs": 0,
+            }]}],
+        }],
+    }))
+    .expect("proxy project fixture")
+}
+
+#[test]
+fn an_offline_verified_sdr_proxy_is_the_source_and_is_not_decoded_as_hdr() {
+    let project = pq_project(true, Some("/cache/m1/proxy.mp4"));
+    assert_eq!(preview_range(&project, false), PreviewRange::Sdr);
+    let found = needs(&project, 0, (1920, 1080)).expect("needs resolve");
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].location, "/cache/m1/proxy.mp4");
+    assert_eq!(found[0].hdr, None);
+}
+
+#[test]
+fn relinking_the_original_drops_the_stale_proxy_and_restores_its_hdr_source() {
+    let project = pq_project(false, Some("/cache/m1/proxy.mp4"));
+    assert_eq!(preview_range(&project, false), PreviewRange::Hdr);
+    let found = needs(&project, 0, (1920, 1080)).expect("needs resolve");
+    assert_eq!(found[0].location, "file:///m1.mp4");
+    assert_eq!(found[0].hdr, Some(Hdr::Pq));
+}
+
+#[test]
+fn an_offline_original_without_a_verified_proxy_provides_no_source() {
+    let project = pq_project(true, None);
+    let found = needs(&project, 0, (1920, 1080)).expect("needs resolve");
+    assert!(found.is_empty());
 }

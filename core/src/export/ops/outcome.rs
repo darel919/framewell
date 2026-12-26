@@ -29,6 +29,9 @@ pub enum Request {
         busy: bool,
         has_pending: bool,
     },
+    InspectDeliveryFile {
+        path: std::path::PathBuf,
+    },
     FrameCountMatches {
         found: i64,
         expected: i64,
@@ -69,6 +72,7 @@ pub fn call(request: Request) -> Result<Value, String> {
             busy,
             has_pending,
         } => json!(outcome::launch_step(crashed, busy, has_pending)),
+        Request::InspectDeliveryFile { path } => json!(crate::export::mp4::inspect(&path)),
         Request::FrameCountMatches { found, expected } => {
             json!(output_integrity::frame_count_mismatch(found, expected).is_none())
         }

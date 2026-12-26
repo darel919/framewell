@@ -9,6 +9,7 @@ pub const TEXTURE0: u32 = 0x84C0;
 pub const MIN_FILTER: u32 = 0x2801;
 pub const MAG_FILTER: u32 = 0x2800;
 pub const NEAREST: i32 = 0x2600;
+pub const RGBA32F: i32 = 0x8814;
 pub const RGBA32UI: i32 = 0x8D70;
 pub const RGBA_INTEGER: u32 = 0x8D99;
 pub const RGBA8: i32 = 0x8058;

@@ -1,7 +1,9 @@
 mod apply;
+mod atlas;
 mod cube;
 mod domain;
 mod error;
+mod info;
 
 pub use cube::{parse_cube, parse_cube_with_domain};
 pub use domain::LutDomain;

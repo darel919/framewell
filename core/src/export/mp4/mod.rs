@@ -1,0 +1,103 @@
+mod boxes;
+mod config;
+mod samples;
+#[cfg(test)]
+mod tests;
+mod track;
+mod window;
+
+use super::bitstream::{Header, Signal};
+use boxes::walk;
+use serde::{Deserialize, Serialize};
+use std::ops::Range;
+use std::path::Path;
+use track::{TrackEntry, read_tracks, video_track};
+use window::Window;
+
+const PROBE_SAMPLES: u32 = 4;
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Inspection {
+    pub container: String,
+    pub tracks: Vec<SampleDescription>,
+    pub samples: u32,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SampleDescription {
+    pub mime: String,
+    pub container_colour: Vec<Signal>,
+    #[serde(default)]
+    pub icc: bool,
+    pub headers: Vec<Header>,
+    pub hdr_metadata: bool,
+}
+
+#[derive(Default)]
+struct Layout {
+    file_type: bool,
+    media_data: Vec<Range<u64>>,
+    movie: Option<Range<u64>>,
+}
+
+pub fn inspect(path: &Path) -> Option<Inspection> {
+    let mut window = Window::open(path, 0, None)?;
+    let layout = layout(&mut window)?;
+    let mut videos = read_tracks(&mut window, layout.movie?)?
+        .into_iter()
+        .filter(|track| track.video);
+    let video = videos.next()?;
+    if videos.next().is_some() {
+        return None;
+    }
+    video_track(&mut window, video.media_info?)?.inspect(&mut window, &layout.media_data)
+}
+
+pub fn probe(
+    path: &Path,
+    start: u64,
+    length: Option<u64>,
+    track_id: Option<u32>,
+    mime: &str,
+) -> Option<SampleDescription> {
+    let mut window = Window::open(path, start, length)?;
+    let layout = layout(&mut window)?;
+    let tracks = read_tracks(&mut window, layout.movie?)?;
+    let selected = select_track(tracks, track_id)?;
+    video_track(&mut window, selected.media_info?)?.probe(
+        &mut window,
+        &layout.media_data,
+        mime,
+        PROBE_SAMPLES,
+    )
+}
+
+fn select_track(tracks: Vec<TrackEntry>, track_id: Option<u32>) -> Option<TrackEntry> {
+    let mut videos = tracks.into_iter().filter(|track| track.video);
+    match track_id {
+        Some(id) => videos.find(|track| track.id == Some(id)),
+        None => {
+            let only = videos.next()?;
+            videos.next().is_none().then_some(only)
+        }
+    }
+}
+
+fn layout(window: &mut Window) -> Option<Layout> {
+    let mut layout = Layout::default();
+    let length = window.length();
+    walk(window, 0..length, |_, atom| {
+        match &atom.kind {
+            b"ftyp" => layout.file_type = true,
+            b"mdat" => layout.media_data.push(atom.payload),
+            b"moof" => return None,
+            b"moov" if layout.movie.is_some() => return None,
+            b"moov" => layout.movie = Some(atom.payload),
+            _ => {}
+        }
+        Some(())
+    })?;
+    layout.file_type.then_some(layout)
+}

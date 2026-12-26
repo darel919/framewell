@@ -31,4 +31,6 @@
     <string name="check_codec">Video hasil ekspor menggunakan kodek yang salah.</string>
     <string name="check_depth">Video %1$d-bit yang diminta tidak dapat diverifikasi.</string>
     <string name="export_compatibility">Ekspor kompatibilitas Media3</string>
+    <string name="export_held_hdr_unavailable">Ekspor dihentikan: transisi membekukan frame HDR, yang belum dapat mempertahankan presisi highlight-nya. Perpendek transisi agar klip tidak habis.</string>
+    <string name="export_held_frame_missing">Ekspor dihentikan: frame yang dibutuhkan untuk transisi tidak dapat dibaca dari sumber. Tautkan ulang atau impor ulang klip, lalu ekspor lagi.</string>
 </resources>

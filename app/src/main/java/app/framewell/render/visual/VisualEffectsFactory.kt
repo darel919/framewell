@@ -12,8 +12,13 @@ import app.framewell.render.timeline.TitleSegment
 import app.framewell.render.timeline.TrackSegmenter
 import app.framewell.render.visual.retime.MotionRetimeEffect
 
-internal class VisualEffectsFactory(private val context: RenderContext, visibleVideo: List<Track>, opaque: Boolean) {
-    private val stages = StageSettings(context, GradeAssets(), opaque)
+internal class VisualEffectsFactory(
+    private val context: RenderContext,
+    visibleVideo: List<Track>,
+    opaque: Boolean,
+    intent: RenderIntent = RenderIntent.interactive,
+) {
+    private val stages = StageSettings(context, GradeAssets(), opaque, intent)
     private val layers = AdjustmentLayers.plan(context, visibleVideo)
 
     fun compositionEffects(textTracks: List<Track>): List<Effect> {

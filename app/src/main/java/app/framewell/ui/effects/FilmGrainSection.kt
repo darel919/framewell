@@ -32,13 +32,13 @@ fun FilmGrainSection(clip: Clip, editor: EditorViewModel) {
 
 @Composable
 private fun GrainControls(grain: FilmGrain, edit: ClipEdit) {
-    ValueSlider(stringResource(R.string.effects_grain_amount), grain.amount, EffectDeclarations.Grain.amount.range) { value ->
+    ValueSlider(EffectDeclarations.Grain.amount, grain.amount) { value ->
         edit { it.copy(filmGrain = it.filmGrain?.copy(amount = value)) }
     }
-    ValueSlider(stringResource(R.string.effects_grain_size), grain.size, EffectDeclarations.Grain.size.range) { value ->
+    ValueSlider(EffectDeclarations.Grain.size, grain.size) { value ->
         edit { it.copy(filmGrain = it.filmGrain?.copy(size = value)) }
     }
-    ValueSlider(stringResource(R.string.effects_grain_color), grain.chroma, EffectDeclarations.Grain.chroma.range) { value ->
+    ValueSlider(EffectDeclarations.Grain.chroma, grain.chroma) { value ->
         edit { it.copy(filmGrain = it.filmGrain?.copy(chroma = value)) }
     }
     TextButton(onClick = { edit { it.copy(filmGrain = null) } }) {

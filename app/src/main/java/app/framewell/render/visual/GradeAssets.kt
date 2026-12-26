@@ -51,6 +51,6 @@ internal class GradeAssets {
             null
         }
 
-        private fun keyOf(file: File): String = "${file.path}:${file.lastModified()}"
+        private fun keyOf(file: File): String = "${file.path}:${file.length()}:${file.lastModified()}"
     }
 }

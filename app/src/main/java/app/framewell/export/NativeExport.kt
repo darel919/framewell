@@ -21,6 +21,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.job
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
@@ -30,6 +31,8 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 @Serializable
 internal data class RenderRoute(
@@ -39,15 +42,21 @@ internal data class RenderRoute(
     val video: JsonObject?,
     val nativeAudio: Boolean,
     val compatibility: String?,
-)
+    val problem: String?,
+    val target: JsonObject?,
+) {
+    val description: String get() = if (video != null) renderer.toString() else "Media3"
+}
 
-internal fun renderRoute(project: Project, preset: ExportPreset, job: PendingExport, size: OutputSize?): RenderRoute {
+internal fun renderRoute(project: Project, preset: ExportPreset, job: PendingExport, size: OutputSize?, range: ExportRange): RenderRoute {
     val reply = askCore("export", "renderRoute") {
         putProject(project)
-        put("hdr", preset.hdr)
+        putPreset(preset)
+        put("range", CoreJson.format.encodeToJsonElement(ExportRange.serializer(), range))
         put("software", job.software)
         job.retryRenderer?.let { put("retryRenderer", CoreJson.format.encodeToJsonElement(Renderer.serializer(), it)) }
         put("audioOnly", job.audioOnly)
+        if (preset.hdr) put("hdrOverride", "pq")
         putEncoders(size?.let { EncoderCatalog.matching(preset, it) }.orEmpty(), preset.videoMime)
     }
     return CoreJson.format.decodeFromJsonElement(RenderRoute.serializer(), reply).also { route ->
@@ -60,9 +69,9 @@ internal fun JsonObjectBuilder.putEncoders(encoders: List<MediaCodecInfo>, mime:
         encoders.forEach { encoder ->
             addJsonObject {
                 put("name", encoder.name)
-                putJsonArray("formats") {
-                    encoder.getCapabilitiesForType(mime).colorFormats.forEach { add(it) }
-                }
+                val capabilities = encoder.getCapabilitiesForType(mime)
+                putJsonArray("formats") { capabilities.colorFormats.forEach { add(it) } }
+                putJsonArray("profiles") { capabilities.profileLevels.forEach { add(it.profile) } }
             }
         }
     }
@@ -76,10 +85,14 @@ internal class ExportCallbacks(
 ) : Closeable {
     private val files = PreviewFiles(context)
     private var lastUpdate = 0L
+    var encoderName: String? = null
+        private set
 
     fun open(uri: String): LongArray = files.open(uri)
 
     fun still(uri: String, width: Int, height: Int): IntArray = files.still(uri, width, height)
+
+    fun stillHead(uri: String): ByteArray = files.stillHead(uri)
 
     fun progress(fraction: Float): Boolean {
         val now = SystemClock.elapsedRealtime()
@@ -91,24 +104,29 @@ internal class ExportCallbacks(
     }
 
     fun encoder(name: String) {
+        encoderName = name
         Log.i(TAG, "NDK encoder=$name")
     }
 
     override fun close() = files.close()
 }
 
+internal class RenderOutcome(val evidence: JsonObject, val ledger: JsonElement, val held: String?)
+
 internal class NativeExport(
     private val context: Context,
     private val project: Project,
     private val preset: ExportPreset,
     private val size: OutputSize,
+    private val delivery: DeliveryTarget?,
 ) {
     suspend fun render(
         range: ExportRange,
         target: File,
         video: JsonObject?,
+        ledger: JsonElement?,
         onProgress: (Float) -> Unit,
-    ) = withContext(Dispatchers.IO) {
+    ): RenderOutcome = withContext(Dispatchers.IO) {
         val part = target.tempSibling()
         val request = buildJsonObject {
             putProject(project)
@@ -117,16 +135,27 @@ internal class NativeExport(
             put("range", CoreJson.format.encodeToJsonElement(ExportRange.serializer(), range))
             put("size", CoreJson.format.encodeToJsonElement(OutputSize.serializer(), size))
             put("video", video ?: JsonNull)
+            put("target", delivery?.wire ?: JsonNull)
+            put("ledger", ledger ?: JsonNull)
         }
-        try {
-            ExportCallbacks(context, currentCoroutineContext().job, onProgress).use {
-                ExportCore.renderPart(request.toString(), it)
+        val (reply, encoder) = try {
+            ExportCallbacks(context, currentCoroutineContext().job, onProgress).use { callbacks ->
+                CoreJson.unwrap(ExportCore.renderPart(request.toString(), callbacks)).jsonObject to callbacks.encoderName
             }
         } finally {
             currentCoroutineContext().ensureActive()
         }
-        if (video != null) requireEveryFrame(part, expectedFrames(range.durationUs, preset.frameRate))
-        target.publishFrom(part)
+        val held = reply["held"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.content
+        if (held == null) target.publishFrom(part) else part.delete()
+        RenderOutcome(
+            evidence = buildJsonObject {
+                put("videoEncoder", encoder)
+                put("requestedEncoder", video?.get("name")?.jsonPrimitive?.content)
+                put("requestedInputFormat", video?.get("format") ?: JsonNull)
+            },
+            ledger = reply.getValue("ledger"),
+            held = held,
+        )
     }
 }
 
@@ -135,10 +164,12 @@ internal suspend fun assembleNative(
     spans: List<ChunkSpan>,
     audio: File?,
     originUs: Long,
+    delivery: DeliveryTarget,
 ): File = withContext(Dispatchers.IO) {
     val part = workspace.assembled.tempSibling()
     val request = buildJsonObject {
         put("output", part.path)
+        put("target", delivery.wire)
         put("manifest", workspace.manifest.path)
         putJsonArray("video") {
             spans.forEach { span ->

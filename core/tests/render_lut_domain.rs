@@ -1,4 +1,4 @@
-use framewell_core::compositor::{Frame, Layer, Output, compose};
+use framewell_core::compositor::{Domain, Frame, Layer, Output, compose};
 use framewell_core::model::Clip;
 use framewell_core::render::grain::GrainAtlas;
 use framewell_core::render::{LutError, parse_cube, parse_cube_with_domain};
@@ -74,7 +74,7 @@ fn grid_65() -> String {
 }
 
 #[test]
-fn full_precision_keeps_a_65_point_grid_that_the_shipping_parse_halves() {
+fn the_shipping_parse_fits_a_65_point_grid_to_the_atlas_limit() {
     let text = grid_65();
     let full = parse_cube_with_domain(&text).expect("65 point cube parses");
     assert_eq!(full.size, 65);
@@ -98,6 +98,7 @@ fn the_software_compositor_applies_the_declared_domain() {
         width: 1,
         height: 1,
         time_us: 0,
+        domain: Domain::Display,
     };
     let frame = compose(&layers, output, atlas());
     let pixel = frame.pixel(0, 0);

@@ -121,8 +121,6 @@
     <string name="grade_saturation">Saturation</string>
     <string name="grade_scope_vectorscope">Vectorscope</string>
     <string name="grade_scope_waveform">Waveform</string>
-    <string name="grade_scopes_paused">Scopes update when playback pauses.</string>
-    <string name="grade_scopes_unavailable">No frame available at the playhead.</string>
 
     <string name="mix_clip_gain">Clip gain (dB)</string>
     <string name="mix_clip_pan">Clip pan</string>

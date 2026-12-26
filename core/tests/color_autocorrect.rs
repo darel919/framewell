@@ -1,5 +1,6 @@
-use framewell_core::color::autocorrect::{Outcome, Warning, analyze};
-use framewell_core::model::AutoCorrection;
+use framewell_core::color::autocorrect::{Outcome, Warning, analysis_support, analyze};
+use framewell_core::model::{AutoCorrection, ColourStandard, ColourTags, ColourTransfer};
+use serde_json::json;
 use std::collections::BTreeSet;
 
 const TOLERANCE: f32 = 0.01;
@@ -110,5 +111,25 @@ fn assert_near(expected: f32, actual: f32) {
     assert!(
         (expected - actual).abs() <= TOLERANCE,
         "expected {expected} within {TOLERANCE} but was {actual}",
+    );
+}
+
+#[test]
+fn hdr_sources_are_refused_for_auto_colour_until_qualified() {
+    let hdr = ColourTags {
+        standard: ColourStandard::Bt2020,
+        transfer: ColourTransfer::Pq,
+    };
+    let sdr = ColourTags {
+        standard: ColourStandard::Bt709,
+        transfer: ColourTransfer::Sdr,
+    };
+    assert_eq!(
+        serde_json::to_value(analysis_support(Some(hdr))).expect("serializes"),
+        json!({"status": "unsupported", "reason": "hdrNotQualified"}),
+    );
+    assert_eq!(
+        serde_json::to_value(analysis_support(Some(sdr))).expect("serializes"),
+        json!({"status": "supported"}),
     );
 }

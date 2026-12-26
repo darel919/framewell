@@ -1,9 +1,10 @@
-use super::boundary::{guarded, read_string};
+use super::boundary::{envelope, guarded, read_string};
 use super::origin::FileOrigin;
 use crate::export::native::{Host, render};
 use crate::media::ndk::mux;
 use jni::JNIEnv;
 use jni::objects::{JObject, JString, JValue};
+use jni::sys::jstring;
 
 impl Host for FileOrigin<'_, '_, '_> {
     fn text(
@@ -49,13 +50,19 @@ pub extern "system" fn Java_app_framewell_export_ExportCore_renderPart(
     _this: JObject,
     request: JString,
     target: JObject,
-) {
-    guarded(&mut env, (), |env| {
+) -> jstring {
+    guarded(&mut env, std::ptr::null_mut(), |env| {
         let json = read_string(env, &request)?;
         let request = serde_json::from_str(&json).map_err(|e| e.to_string())?;
-        let host = FileOrigin::new(env, target);
-        render(request, &host)
-    });
+        let outcome = {
+            let host = FileOrigin::new(env, target);
+            render(request, &host)
+        };
+        envelope(
+            env,
+            outcome.and_then(|outcome| serde_json::to_value(outcome).map_err(|e| e.to_string())),
+        )
+    })
 }
 
 #[unsafe(no_mangle)]

@@ -95,8 +95,10 @@ class ExportService : Service() {
 
     private fun settle(outcome: ExportState) {
         val settlement = settlementOf(outcome)
-        if (settlement.discardsOutput) pendingStore.load()?.let(::discardUnpublishedOutput)
+        val pending = pendingStore.load()
+        if (settlement.discardsOutput) pending?.let(::discardUnpublishedOutput)
         if (!settlement.keepsJob) pendingStore.clear()
+        if (outcome is ExportState.Done) pending?.let { deleteWorkspaceOf(this, it) }
         publish(outcome)
     }
 
@@ -125,12 +127,7 @@ class ExportService : Service() {
 
     private fun discardUnpublishedOutput(job: PendingExport) {
         runCatching {
-            val document = job.destination
-            if (document == null) {
-                GalleryPublisher(this).discardPending(job.mediaUri?.let(Uri::parse))
-            } else if (job.copyStarted) {
-                DestinationCopier(contentResolver).discard(Uri.parse(document))
-            }
+            GalleryPublisher(this).discardPending(job.mediaUri?.let(Uri::parse))
         }.onFailure { Log.w(TAG, "Could not remove the unpublished output", it) }
     }
 
@@ -163,7 +160,6 @@ class ExportService : Service() {
             range: ExportRange? = null,
         ) {
             check(!ExportStatus.busy) { "An export is already running." }
-            require(destination != null || !audioOnly) { "Audio-only exports need a folder." }
             destination?.let { keepWriteAccess(context, it) }
             val job = try {
                 ExportJobFactory(workspaceRoot(context)).create(

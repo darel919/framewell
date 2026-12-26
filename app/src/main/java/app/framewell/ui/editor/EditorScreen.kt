@@ -27,7 +27,9 @@ import app.framewell.editor.EditorViewModel
 import app.framewell.ui.export.ExportScreen
 import app.framewell.ui.export.rememberExportStarter
 import app.framewell.ui.media.MediaScreen
+import app.framewell.ui.viewer.ExternalProgramMonitor
 import app.framewell.ui.viewer.HdrDisplay
+import app.framewell.ui.viewer.ProgramMonitorControl
 import app.framewell.ui.viewer.PreviewViewModel
 import app.framewell.ui.viewer.TheatreMode
 import java.io.File
@@ -44,28 +46,30 @@ fun EditorScreen(
     val starter = rememberExportStarter(editor, projectDir, state.view.name)
     val chrome = rememberEditorChrome()
     HdrDisplay(state.view, preview)
-    when {
-        chrome.exporting -> {
-            BackHandler { chrome.exporting = false }
-            ExportScreen(
+    ExternalProgramMonitor(editor, preview) {
+        when {
+            chrome.exporting -> {
+                BackHandler { chrome.exporting = false }
+                ExportScreen(
+                    editor = editor,
+                    starter = starter,
+                    onClose = { chrome.exporting = false },
+                    modifier = modifier.fillMaxSize(),
+                )
+            }
+            chrome.importing -> MediaScreen(
                 editor = editor,
-                starter = starter,
-                onClose = { chrome.exporting = false },
+                onClose = { chrome.importing = false },
                 modifier = modifier.fillMaxSize(),
             )
+            chrome.theatre -> TheatreMode(
+                editor = editor,
+                preview = preview,
+                onExit = { chrome.theatre = false },
+                modifier = modifier.fillMaxSize(),
+            )
+            else -> EditorChromeScaffold(state, editor, preview, chrome, onOpenSettings, modifier)
         }
-        chrome.importing -> MediaScreen(
-            editor = editor,
-            onClose = { chrome.importing = false },
-            modifier = modifier.fillMaxSize(),
-        )
-        chrome.theatre -> TheatreMode(
-            editor = editor,
-            preview = preview,
-            onExit = { chrome.theatre = false },
-            modifier = modifier.fillMaxSize(),
-        )
-        else -> EditorChromeScaffold(state, editor, preview, chrome, onOpenSettings, modifier)
     }
 }
 
@@ -122,6 +126,7 @@ private fun EditorColumn(
                     onExport = { chrome.exporting = true },
                     onOpenSettings = onOpenSettings,
                 )
+                ProgramMonitorControl()
                 if (compact) BarReadouts(state, editor, preview, Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
             }
         },

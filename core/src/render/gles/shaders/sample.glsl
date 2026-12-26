@@ -1,10 +1,10 @@
 uniform vec4 crop;
-uniform bool adjustment;
+uniform bool adjustment, nativeRgba;
 uniform vec2 sourceSize;
 vec4 sampleAt(ivec2 p) {
     p = clamp(p, ivec2(0), ivec2(sourceSize) - 1);
-    vec4 c = adjustment ? previousAt(p)
-                        : texelFetch(asset, p, 0).bgra;
+    vec4 c = adjustment ? previousAt(p) : texelFetch(asset, p, 0);
+    if (!adjustment && !nativeRgba) c = c.bgra;
     return vec4(c.rgb * c.a, c.a);
 }
 vec4 renderPixel() {

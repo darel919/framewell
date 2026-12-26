@@ -3,8 +3,8 @@ use super::command::{ClipMove, Command, ProjectEdit, TimelineEdit};
 use super::library::{add_bin, add_media, remove_bin, remove_media, update_bin, update_media};
 use super::sequence::{self, SequenceFormat};
 use super::{
-    clip, conform, insert, lut_kind, marker, overwrite, rate, renderer, slide, source_profile,
-    speed_keys, track, trim,
+    clip, colour, conform, insert, lut_kind, marker, overwrite, rate, renderer, slide,
+    source_profile, speed_keys, track, trim,
 };
 use crate::model::{Project, Sequence};
 
@@ -31,6 +31,16 @@ fn project_edit(project: &mut Project, edit: ProjectEdit) -> Result<(), EditErro
         ProjectEdit::SetRenderer { renderer: chosen } => renderer::set(project, chosen),
         ProjectEdit::AddMedia { media } => add_media(project, media),
         ProjectEdit::UpdateMedia { media } => update_media(project, media),
+        ProjectEdit::SetAssetInput {
+            media_id,
+            assumption,
+            input,
+        } => colour::set_asset_input(project, &media_id, input, assumption),
+        ProjectEdit::DuplicateSequenceWithMaster {
+            sequence_id,
+            name,
+            intent,
+        } => colour::duplicate_with_master(project, &sequence_id, name, intent),
         ProjectEdit::RemoveMedia { media_id } => remove_media(project, &media_id),
         ProjectEdit::AddBin { bin } => add_bin(project, bin),
         ProjectEdit::UpdateBin { bin } => update_bin(project, bin),
@@ -79,6 +89,16 @@ fn timeline_edit(
     edit: TimelineEdit,
 ) -> Result<(), EditError> {
     match edit {
+        TimelineEdit::SetSequenceMaster { intent } => colour::set_master(project, sequence, intent),
+        TimelineEdit::ConfirmAutomaticMaster { clip_id } => {
+            colour::confirm_automatic(project, sequence, &clip_id)
+        }
+        TimelineEdit::SetClipInput { clip_id, input } => {
+            colour::set_clip_input(project, sequence, &clip_id, input)
+        }
+        TimelineEdit::SetPreMapping { clip_id, mapping } => {
+            colour::set_pre_mapping(project, sequence, &clip_id, mapping)
+        }
         TimelineEdit::SetSequenceRate { fps_num, fps_den } => {
             rate::set_sequence_rate(project, sequence, fps_num, fps_den)
         }

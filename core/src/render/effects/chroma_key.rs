@@ -8,9 +8,9 @@ pub fn effect() -> Effect {
         in_use,
         pass,
         vec![
-            control("similarity", "Similarity", (0.0, 1.0), 0.01, 0.4),
-            control("smoothness", "Smoothness", (0.0, 1.0), 0.01, 0.1),
-            control("spill", "Spill", (0.0, 1.0), 0.01, 0.2),
+            control("similarity", "chroma_similarity", (0.0, 1.0), 0.01, 2, 0.4),
+            control("smoothness", "chroma_smoothness", (0.0, 1.0), 0.01, 2, 0.1),
+            control("spill", "chroma_spill", (0.0, 1.0), 0.01, 2, 0.2),
         ],
     )
 }

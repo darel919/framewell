@@ -4,7 +4,8 @@ use super::format::{Key, MediaFormat};
 use super::mux::Mux;
 use super::yuv::Layout;
 use crate::compositor::Frame;
-use crate::export::route::{P010, SURFACE, Video};
+use crate::export::delivery::DeliveryTarget;
+use crate::export::route::{SURFACE, Video};
 use crate::render::gles::android::Renderer;
 
 const CODEC_CONFIG: u32 = 2;
@@ -20,6 +21,31 @@ pub struct Encoder {
     written: bool,
 }
 
+#[derive(Clone, Copy)]
+pub struct Signal {
+    pub standard: i32,
+    pub range: i32,
+    pub profile: Option<i32>,
+}
+
+impl Signal {
+    pub fn sdr(high_profile: bool) -> Self {
+        Self {
+            standard: 1,
+            range: 2,
+            profile: high_profile.then_some(8),
+        }
+    }
+
+    pub fn of(target: &DeliveryTarget) -> Self {
+        Self {
+            standard: target.android_standard(),
+            range: target.android_range(),
+            profile: Some(target.android_profile),
+        }
+    }
+}
+
 pub struct Settings<'a> {
     pub mime: &'a str,
     pub bitrate: i32,
@@ -30,7 +56,7 @@ pub struct Settings<'a> {
 }
 
 impl Settings<'_> {
-    fn format(&self) -> Result<MediaFormat, String> {
+    fn format(&self, signal: Signal) -> Result<MediaFormat, String> {
         let mut format = MediaFormat::new(self.mime)?;
         format.set_i32(Key::Width, self.size.0 as i32);
         format.set_i32(Key::Height, self.size.1 as i32);
@@ -39,22 +65,32 @@ impl Settings<'_> {
         format.set(c"max-bframes", 0);
         format.set(c"bitrate", self.bitrate);
         format.set(c"color-format", self.video.format);
-        format.set_i32(Key::ColorRange, 2);
-        format.set_i32(Key::ColorTransfer, self.video.transfer);
-        let hdr = self.video.format == P010;
-        format.set_i32(Key::ColorStandard, if hdr { 6 } else { 1 });
-        if hdr {
-            format.set_i32(Key::Profile, 2);
-        } else if self.high_profile {
-            format.set_i32(Key::Profile, 8);
+        self.signal(&mut format, signal);
+        if let Some(profile) = signal.profile {
+            format.set_i32(Key::Profile, profile);
         }
         Ok(format)
+    }
+
+    fn signal(&self, format: &mut MediaFormat, signal: Signal) {
+        format.set_i32(Key::ColorRange, signal.range);
+        format.set_i32(Key::ColorTransfer, self.video.transfer);
+        format.set_i32(Key::ColorStandard, signal.standard);
     }
 }
 
 impl Encoder {
     pub fn video(settings: Settings, path: &str) -> Result<(Self, Option<Renderer>), String> {
-        let format = settings.format()?;
+        let signal = Signal::sdr(settings.high_profile);
+        Self::video_with(settings, signal, path)
+    }
+
+    pub fn video_with(
+        settings: Settings,
+        signal: Signal,
+        path: &str,
+    ) -> Result<(Self, Option<Renderer>), String> {
+        let format = settings.format(signal)?;
         let codec = Codec::encoder(Some(&settings.video.name), &format)?;
         let mut encoder = Self::open(codec, path)?;
         let surface = settings.video.format == SURFACE;
@@ -66,11 +102,7 @@ impl Encoder {
         encoder.codec.start()?;
         if !surface {
             let mut input = encoder.codec.input_format()?;
-            input.set_i32(
-                Key::ColorStandard,
-                if settings.video.format == P010 { 6 } else { 1 },
-            );
-            input.set_i32(Key::ColorRange, 2);
+            settings.signal(&mut input, signal);
             encoder.layout = Some(Layout::read(&input, 0, settings.video.format)?);
         }
         Ok((encoder, renderer))

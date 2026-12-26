@@ -30,6 +30,8 @@ pub enum Request {
         with_tail: bool,
         #[serde(default)]
         use_proxies: bool,
+        #[serde(default)]
+        exporting: bool,
     },
     TimelineIndex {
         timeline: timeline::Timeline,
@@ -83,12 +85,14 @@ pub fn call(request: Request) -> Result<Value, String> {
             window_end_us,
             with_tail,
             use_proxies,
+            exporting,
         } => json!(dissolve::tail_pieces(
             &project,
             &track_id,
             (window_start_us, window_end_us),
             with_tail,
             use_proxies,
+            exporting,
         )?),
         Request::TimelineIndex { timeline, time_us } => json!(timeline.index_at(time_us)),
         Request::TimelineOffsetMs {

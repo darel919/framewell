@@ -1,4 +1,4 @@
-use framewell_core::compositor::{Frame, Layer, Output, compose};
+use framewell_core::compositor::{Domain, Frame, Layer, Output, compose};
 use framewell_core::model::{Clip, Keyframe};
 use framewell_core::render::grain::GrainAtlas;
 use std::collections::BTreeMap;
@@ -45,6 +45,7 @@ fn keyframed_opacity_is_sampled_at_the_clip_local_time() {
         width: 1,
         height: 1,
         time_us: 2 * SECOND + SECOND / 4,
+        domain: Domain::Display,
     };
     let [red, green, blue, alpha] = compose(&layers, output, atlas()).pixel(0, 0);
     for channel in [red, green, blue] {

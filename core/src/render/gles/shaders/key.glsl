@@ -1,6 +1,7 @@
 uniform vec3 keyColor, keyParams;
 vec2 chroma(vec3 c) {
-    return vec2(dot(c, vec3(-0.169, -0.331, 0.5)), dot(c, vec3(0.5, -0.419, -0.081)));
+    float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
+    return vec2((c.b - luma) / 1.8556, (c.r - luma) / 1.5748);
 }
 vec4 renderPixel() {
     vec4 c = readPixel(previous);

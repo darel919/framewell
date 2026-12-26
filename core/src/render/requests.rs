@@ -37,6 +37,11 @@ enum Request {
     DuckingCurve(ducking::curve::CurveRequest),
     MotionPlan(retime::PlanRequest),
     TransitionChoice(crate::edit::transition::ChoiceRequest),
+    FaultHold(super::fault::HoldRequest),
+    Media3Observe(super::fault::Media3Request),
+    ScopeRoute(super::scopes::wire::RouteRequest),
+    ReferenceCompare(super::reference_frame::CompareRequest),
+    DiagnosticOverlays(super::reference_frame::DiagnosticRequest),
 }
 
 pub fn call(request: Value) -> Result<Value, String> {
@@ -88,5 +93,40 @@ pub fn call(request: Value) -> Result<Value, String> {
         Request::DuckingCurve(request) => json!(ducking::curve::curve(request)),
         Request::MotionPlan(request) => json!(retime::motion_plan(request)),
         Request::TransitionChoice(request) => json!(crate::edit::transition::chosen(request)),
+        Request::FaultHold(request) => json!(super::fault::hold(request)),
+        Request::Media3Observe(request) => json!(super::fault::media3_verdict(request)),
+        Request::ScopeRoute(request) => super::scopes::wire::route(request)?,
+        Request::ReferenceCompare(request) => json!(super::reference_frame::compare(request)?),
+        Request::DiagnosticOverlays(request) => json!(super::reference_frame::diagnostics(request)),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn hold_reply(severity: &str) -> Value {
+        call(json!({
+            "op": "faultHold",
+            "ledger": {
+                "substitutions": [{
+                    "clipId": "clip-a",
+                    "stage": "grade",
+                    "backend": "openGlEs",
+                    "startUs": 0,
+                    "endUs": 100,
+                    "severity": severity,
+                    "cause": "notDrawn",
+                    "reason": "grade was scheduled but not drawn"
+                }]
+            }
+        }))
+        .expect("fault hold request runs")
+    }
+
+    #[test]
+    fn only_refused_stages_hold_a_publication() {
+        assert_eq!(hold_reply("substituted"), Value::Null);
+        assert_eq!(hold_reply("refused")["refusals"][0]["stage"], "grade");
+    }
 }

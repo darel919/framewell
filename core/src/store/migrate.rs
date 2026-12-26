@@ -4,10 +4,26 @@ use crate::model::{FIRST_SEQUENCE_ID, FORMAT_VERSION};
 
 type Step = fn(Value) -> Value;
 
-const STEPS: [Step; FORMAT_VERSION as usize - 1] =
-    [keep_shape, sequences_from_timeline, keep_shape, keep_shape];
+const STEPS: [Step; FORMAT_VERSION as usize - 1] = [
+    keep_shape,
+    sequences_from_timeline,
+    keep_shape,
+    keep_shape,
+    legacy_colour,
+];
 
 const TIMELINE_FIELDS: [&str; 6] = ["fpsNum", "fpsDen", "width", "height", "tracks", "markers"];
+
+fn legacy_colour(mut value: Value) -> Value {
+    if let Some(sequences) = value.get_mut("sequences").and_then(Value::as_array_mut) {
+        for sequence in sequences.iter_mut().filter_map(Value::as_object_mut) {
+            sequence.entry("colourPolicy").or_insert_with(
+                || json!({ "version": 1, "legacy": true, "legacyGradeDomain": true }),
+            );
+        }
+    }
+    value
+}
 
 fn keep_shape(value: Value) -> Value {
     value

@@ -5,6 +5,7 @@ pub enum Shader {
     AppleLog2,
     Conversion,
     Key,
+    CreativeInput,
     Grade,
     Curve,
     Look,
@@ -12,17 +13,19 @@ pub enum Shader {
     Grain,
     Opacity,
     Fade,
+    Linearize,
     Transition,
     Composite,
     Present,
 }
 
-pub const ALL: [Shader; 15] = [
+pub const ALL: [Shader; 17] = [
     Shader::Fit,
     Shader::Geometry,
     Shader::AppleLog2,
     Shader::Conversion,
     Shader::Key,
+    Shader::CreativeInput,
     Shader::Grade,
     Shader::Curve,
     Shader::Look,
@@ -30,12 +33,19 @@ pub const ALL: [Shader; 15] = [
     Shader::Grain,
     Shader::Opacity,
     Shader::Fade,
+    Shader::Linearize,
     Shader::Transition,
     Shader::Composite,
     Shader::Present,
 ];
 
-pub fn source(shader: Shader) -> String {
+pub fn source(shader: Shader, constants: &str) -> String {
+    let colour = match shader {
+        Shader::CreativeInput | Shader::Linearize | Shader::Look | Shader::Present => {
+            [constants, include_str!("colour.glsl")].concat()
+        }
+        _ => String::new(),
+    };
     let coordinate = match shader {
         Shader::Geometry | Shader::Mask => include_str!("geometry.glsl"),
         Shader::Fit => {
@@ -46,8 +56,30 @@ pub fn source(shader: Shader) -> String {
     let body = match shader {
         Shader::Fit | Shader::Geometry => include_str!("sample.glsl"),
         Shader::AppleLog2 => include_str!("log.glsl"),
-        Shader::Conversion | Shader::Look => include_str!("lut.glsl"),
+        Shader::Conversion => include_str!("lut.glsl"),
+        Shader::Look => concat!("#define LOOK\n", include_str!("lut.glsl")),
         Shader::Key => include_str!("key.glsl"),
+        Shader::CreativeInput => concat!(
+            include_str!("contributor.glsl"),
+            r#"
+vec4 renderPixel() {
+    vec4 c = readPixel(previous);
+    vec3 code = contributor == 0 ? clamp(c.rgb, 0.0, 1.0) : encode709(creativeLight(c.rgb));
+    return vec4(code, c.a);
+}
+"#
+        ),
+        Shader::Linearize => concat!(
+            include_str!("contributor.glsl"),
+            r#"
+vec4 renderPixel() {
+    vec4 c = readPixel(previous);
+    vec3 light = creativeLight(readPixel(referenceImage).rgb);
+    vec3 residual = light - clamp(light, 0.0, 1.0);
+    return vec4(to2020 * (decode709(c.rgb) + residual), c.a);
+}
+"#
+        ),
         Shader::Grade => include_str!("grade.glsl"),
         Shader::Curve => include_str!("curve.glsl"),
         Shader::Mask => include_str!("mask.glsl"),
@@ -57,7 +89,7 @@ pub fn source(shader: Shader) -> String {
         }
         Shader::Transition => include_str!("transition.glsl"),
         Shader::Composite => include_str!("blend.glsl"),
-        Shader::Present => "",
+        Shader::Present => include_str!("present.glsl"),
     };
-    [coordinate, body].concat()
+    [&colour, coordinate, body].concat()
 }

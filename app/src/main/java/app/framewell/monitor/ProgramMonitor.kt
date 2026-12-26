@@ -1,0 +1,229 @@
+package app.framewell.monitor
+
+import android.app.Activity
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.view.Surface
+import android.view.WindowManager
+import app.framewell.engine.CoreJson
+import app.framewell.model.Project
+import app.framewell.playback.SoftwareFrame
+import java.io.File
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.serialization.json.JsonObjectBuilder
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+
+internal class ProgramMonitor(
+    private val activity: Activity,
+    private val gpuSink: (((Project, Long, IntArray) -> Unit)?) -> Unit,
+    private val latestSoftwareFrame: () -> SoftwareFrame?,
+    blackout: Boolean,
+    private val storeBlackout: (Boolean) -> Unit,
+) {
+    private val main = Handler(Looper.getMainLooper())
+    private val displays = MonitorDisplays(activity, main, ::discover)
+    private val output = MonitorOutput(main)
+    private val preferences = activity.getSharedPreferences("program_monitor", Context.MODE_PRIVATE)
+    private val handle = MonitorCore.open(preferences.getBoolean(OFF, false))
+    private val mutableState = MutableStateFlow<MonitorState?>(null)
+    private var window: ProgramPresentation? = null
+    private var surface: Surface? = null
+    private var target: MonitorOutput.Target? = null
+    private var resumed = false
+    private var closed = false
+    private var software = false
+    private var gpu = false
+    @Volatile private var project: Project? = null
+
+    val state = mutableState.asStateFlow()
+
+    init {
+        displays.start()
+        send("blackout") { put("enabled", blackout) }
+    }
+
+    fun resume(value: Boolean) {
+        resumed = value
+        discover(null)
+    }
+
+    fun program(directory: File?, project: Project, software: Boolean, gpu: Boolean) {
+        val routeChanged = this.software != software || this.gpu != gpu
+        this.project = project.takeIf { directory != null }
+        this.software = software
+        this.gpu = gpu
+        val message = buildJsonObject {
+            put("directory", directory?.absolutePath)
+            if (directory != null) put("project", CoreJson.format.encodeToJsonElement(Project.serializer(), project))
+            put("software", software)
+            put("gpu", gpu)
+        }
+        apply(decode(message.toString(), program = true))
+        if (routeChanged) configureOutput()
+    }
+
+    fun softwareFrame(frame: SoftwareFrame?) {
+        val current = target ?: return
+        if (!software || state.value?.feed != true || state.value?.pattern == true) return
+        when {
+            frame == null -> output.black(current)
+            frame.project == project -> output.bitmap(current, frame.timeUs, frame.bitmap)
+        }
+    }
+
+    fun setOff(value: Boolean) {
+        send("off") { put("off", value) }
+        preferences.edit().putBoolean(OFF, value).apply()
+    }
+
+    fun select(id: Int) = send("select") { put("id", id) }
+
+    fun blackout(value: Boolean) {
+        send("blackout") { put("enabled", value) }
+        storeBlackout(value)
+    }
+
+    fun pattern(value: Boolean) = send("pattern") { put("enabled", value) }
+
+    private fun discover(connectionChanged: Int?) = send("discover") {
+        put("host", displays.host)
+        put("active", resumed && displays.awake)
+        put("anotherDisplayReported", displays.externalReported())
+        if (connectionChanged != null) put("connectionChanged", connectionChanged)
+        val options = displays.presentations().map {
+            CoreJson.format.encodeToJsonElement(MonitorDisplay.serializer(), it)
+        }
+        put("displays", kotlinx.serialization.json.JsonArray(options))
+    }
+
+    private fun send(event: String, payload: JsonObjectBuilder.() -> Unit = {}) {
+        if (closed) return
+        val message = buildJsonObject {
+            put("event", event)
+            payload()
+        }
+        apply(decode(message.toString()))
+    }
+
+    private fun decode(message: String, program: Boolean = false): MonitorState =
+        CoreJson.format.decodeFromString(MonitorState.serializer(), MonitorCore.update(handle, message, program))
+
+    private fun apply(next: MonitorState) {
+        val previous = state.value
+        mutableState.value = next
+        if (!next.show || window?.generation != next.windowGeneration) dismiss()
+        if (next.show && window == null) show(next)
+        if (state.value !== next) return
+        window?.conceal(!next.reveal)
+        if (previous?.ticket != next.ticket || previous?.size != next.size || previous?.feed != next.feed) {
+            configureOutput()
+        }
+    }
+
+    private fun show(next: MonitorState) {
+        val display = next.display?.id?.let(displays::display)
+        if (display == null) {
+            failed(next.ticket)
+            return
+        }
+        val presentation = ProgramPresentation(activity, display, next.windowGeneration, ::ready, ::lost)
+        window = presentation
+        presentation.setOnDismissListener { lost(presentation) }
+        try {
+            presentation.show()
+        } catch (_: WindowManager.InvalidDisplayException) {
+            failed(next.ticket)
+        } catch (_: WindowManager.BadTokenException) {
+            failed(next.ticket)
+        } catch (_: SecurityException) {
+            failed(next.ticket)
+        }
+    }
+
+    private fun ready(presentation: ProgramPresentation, current: Surface, width: Int, height: Int) {
+        main.post {
+            if (window !== presentation || !current.isValid) return@post
+            val replaced = surface != null && surface !== current
+            if (replaced) detachOutput()
+            surface = current
+            val currentTicket = state.value?.ticket ?: return@post
+            send("ready") {
+                put("ticket", ticket(currentTicket))
+                put("width", width)
+                put("height", height)
+                put("replaced", replaced)
+            }
+            if (target == null) configureOutput()
+        }
+    }
+
+    private fun lost(presentation: ProgramPresentation) {
+        main.post {
+            if (window === presentation) state.value?.ticket?.let(::failed)
+        }
+    }
+
+    private fun failed(ticket: MonitorTicket) {
+        if (state.value?.ticket != ticket) return
+        send("failed") { put("ticket", ticket(ticket)) }
+        main.post { discover(null) }
+    }
+
+    private fun configureOutput() {
+        detachOutput()
+        val next = state.value ?: return
+        val current = surface ?: return
+        val attached = MonitorOutput.Target(
+            current,
+            next.viewport,
+            submitted = { pts, dropped -> submitted(next.ticket, pts, dropped) },
+            failed = { failed(next.ticket) },
+        )
+        target = attached
+        when {
+            !next.feed -> output.black(attached)
+            next.pattern -> output.pattern(attached)
+            software -> softwareFrame(latestSoftwareFrame())
+            gpu -> gpuSink { rendered, timeUs, pixels ->
+                if (rendered == project) output.gpu(attached, timeUs, pixels)
+            }
+        }
+    }
+
+    private fun submitted(ticket: MonitorTicket, timeUs: Long, dropped: Long) = send("submitted") {
+        put("ticket", ticket(ticket))
+        put("ptsUs", timeUs)
+        put("dropped", dropped)
+    }
+
+    private fun detachOutput() {
+        target?.valid = false
+        target = null
+        gpuSink(null)
+    }
+
+    private fun dismiss() {
+        val previous = window
+        window = null
+        surface = null
+        detachOutput()
+        previous?.dismiss()
+    }
+
+    fun close() {
+        closed = true
+        dismiss()
+        displays.stop()
+        output.close()
+        MonitorCore.close(handle)
+    }
+
+    private fun ticket(ticket: MonitorTicket) = CoreJson.format.encodeToJsonElement(MonitorTicket.serializer(), ticket)
+
+    private companion object {
+        const val OFF = "off"
+    }
+}

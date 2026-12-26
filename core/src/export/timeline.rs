@@ -1,9 +1,11 @@
-use super::colour::ColourTags;
+use super::colour::Observations;
+use super::delivery::DeliveryTarget;
 use super::geometry::Size;
+use super::range::ExportRange;
 use crate::model::Rate;
 use serde::Deserialize;
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Expectation {
     pub rate: Rate,
@@ -11,22 +13,27 @@ pub struct Expectation {
     pub frames: i64,
     pub has_audio: bool,
     pub raster: Option<Size>,
-    pub hdr: bool,
-    pub mime: Option<String>,
+    pub target: Option<DeliveryTarget>,
+    #[serde(default)]
+    pub audio_only: bool,
+    pub range: Option<ExportRange>,
+    pub route: Option<String>,
+    pub segment: Option<usize>,
+    #[serde(default)]
+    pub segments: Vec<serde_json::Value>,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Facts {
     pub audio_sample_rate: i64,
     pub audio_channels: i64,
     pub raster: Size,
-    pub colour: ColourTags,
-    pub mime: Option<String>,
-    pub bit_depth: Option<u8>,
+    #[serde(default)]
+    pub evidence: Observations,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub struct Timeline {
     pub video_us: Vec<i64>,
     pub audio_us: Vec<i64>,

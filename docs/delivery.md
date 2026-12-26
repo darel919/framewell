@@ -1,7 +1,7 @@
 # Delivery presets and export sizing
 
 Scope: F18 (delivery controls) and F37 (Instagram Reels, Stories and TikTok presets).
-Code: `app/src/main/java/app/framewell/export/` and `ui/export/`.
+Code: `app/src/main/java/app/framewell/export/` and `ui/export/` (Kotlin adapters). Rust decides the presets, bitrates, delivery targets and output checks in `core/src/export/` (`presets/`, `delivery.rs`, `colour.rs`, `signal.rs`, `output_integrity.rs`).
 
 ## Output size
 
@@ -49,7 +49,7 @@ Bitrate ladder rungs come from the PRD engineering test ranges. They are not pla
 
 - Codec H.264, 30 fps, default bitrate 11 kbps per short-edge pixel, clamped to 1–40 Mbps.
 - Short edge must be an even whole number from 128 to 4320, and no larger than the sequence short edge.
-- The size must pass `MediaCodecList` for that encoder (`areSizeAndRateSupported`) and the default bitrate must fall inside the encoder's bitrate range. Otherwise the UI names the output size the device cannot encode.
+- The size must pass `MediaCodecList` for that encoder (`areSizeAndRateSupported`, called from `export/EncoderCatalog.kt`) and the default bitrate must fall inside the encoder's bitrate range. Otherwise the UI names the output size the device cannot encode.
 
 ## Range export
 
@@ -66,16 +66,33 @@ Only Media3 `Transformer` settings are used.
 
 | Property | Request | Status |
 |---|---|---|
-| H.264 High profile (delivery presets) | `VideoEncoderSettings.setEncodingProfileLevel(AVCProfileHigh)`. Media3 resolves the request against encoder support. | Requested. Not verified in the output. |
+| H.264 High profile (delivery presets) | `VideoEncoderSettings.setEncodingProfileLevel(target.androidProfile, NO_VALUE)` when a `DeliveryTarget` resolves. For 8-bit AVC the profile value is 8, which is AVC High (`export/EncodingSettings.kt:57`). Media3 resolves the request against encoder support. | Requested. Not verified in the output. |
 | I-frame interval 1 s (delivery presets) | `VideoEncoderSettings.setiFrameIntervalSeconds(1f)` | Requested. GOP length not measured in the output. |
 | Closed GOP | Not exposed by Media3 settings | Not requested. Not verified. |
 | Fast start (moov before mdat) | Not applied. `FinalMuxer` uses `MediaMuxer`, which writes moov at the end. Media3's streamable option belongs to `InAppMp4Muxer`, which this path does not use. | Not applied. Not verified. |
 | AAC-LC 128 kbps (delivery presets) | `AudioEncoderSettings.setBitrate(128000)` | Requested. Bitrate not measured. |
 | AAC 48 kHz stereo | Not settable through Media3 encoder settings. Media3 picks the closest sample rate the audio encoder supports, based on the source. | Not enforced. Not verified. |
 | Portrait raster | `Transformer.Builder.setPortraitEncodingEnabled(true)`, so portrait frames are encoded in portrait orientation | Set for all exports. Not verified on device. |
-| SDR Rec.709 tagging | Existing HDR mode `TONE_MAP_HDR_TO_SDR` for non-HDR presets | Existing behaviour. Tags not verified. |
+| HDR mode | `HDR_MODE_KEEP_HDR` for HDR targets. `HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL` for all other targets (`export/EncodingSettings.kt:34`). | Set in code. The colour tags in the file are not verified on a device. See "Colour tags and metadata". |
 
-Frame count, timestamps, duration and A/V alignment are verified on every export by the existing `OutputCheck` path. The rows above are not covered by that check.
+Frame count, timestamps, duration and A/V alignment are checked on every export by `OutputCheck`. Colour tags and metadata are checked in Rust (see the next section). Rows in the table above with no check are unverified.
+
+## Colour tags and metadata
+
+Targets come from `core/src/export/delivery.rs` (`DeliveryTarget::build`). The values below are what the code requests. They are not measured from an output.
+
+| Target | Transfer | Primaries and matrix | Depth | Peak | Range |
+|---|---|---|---|---|---|
+| SDR | BT.709 (1) | BT.709 (1) | 8-bit | 100 nit | limited |
+| PQ | ST 2084 (16) | BT.2020 (9) | 10-bit | 1,000 nit | limited |
+| HLG | ARIB STD-B67 (18) | BT.2020 (9) | 10-bit | 1,000 nit | limited |
+
+- Accepted codec and depth pairs: AVC at 8-bit (profile 8), HEVC at 8-bit and 10-bit, and AV1 at 8-bit and 10-bit. AVC at 10-bit is rejected with "unsupported delivery codec and depth".
+- Container colour is required for delivery presets and for any depth above 8 (`require_container_colour`).
+- Metadata policy is `OmitUnverified`. An output that carries HDR metadata gets an `hdrMetadata` finding, "omit unverified metadata", from `track_issue` in `core/src/export/colour.rs`.
+- Chain: `output_integrity::check` → `first_issue` → `track_issue` → `colour_issue` (`core/src/export/signal.rs`). A failed check reports one reason: missing, unspecified, unsupported, contradictory, mismatch or failed. The recovery text is "Retry after resolving the reported mismatch. The destination has not been changed." (`core/src/export/output_integrity.rs`).
+- `export/OutputProbe.kt` has no colour fields. Its checks do not read tags.
+- Not verified: whether Media3 and `MediaMuxer` write these tags to the file on a device, and whether a device decoder reads them the same way.
 
 ## Qualification: BLOCKED
 
@@ -89,12 +106,11 @@ Platform qualification is BLOCKED. No result below is PASS.
 
 Until the blocked items are run, these presets stay labelled provisional, and optimization claims for platform quality or compression avoidance stay unqualified.
 
-## Limits in this change
+## Limits
 
-- Not built or run in this change. Compile, lint, unit tests and device checks are pending.
-- No new Android unit tests were added. Test directories were outside the change scope.
-- Subtitle sidecars, batch queue, stems and image sequences are not implemented here.
-- `docs/app-contract.md` still shows the old `ExportPreset` and `ExportPresets.available()` signatures.
+- The colour changes on this branch were not compiled or run here. Per-route evidence is in `docs/colour-support.md`.
+- Subtitle sidecars, batch queue, stems and image sequences are not implemented.
+- `docs/app-contract.md` shows `ExportPresets.available()` with no argument. The code takes the sequence (`export/ExportPresets.kt:14`).
 
 ## Image-sequence export: design note
 
@@ -114,7 +130,7 @@ Status: design only. No code. This note covers the image-sequence part of CT-4.1
 1. No frame source. Transformer produces only encoded files, and no code hands rendered frames to app code. Media3 1.11.2 support for frame output was not checked in this pass.
 2. Many files, one destination. The publish path copies one file. A sequence needs a folder with many documents. A 60-second, 30 fps sequence is 1,800 files.
 3. Checkpoints hash each file. Hashing every frame adds a full read pass per frame.
-4. Verification reads the sample count and raster only. `export/OutputProbe.kt:28-50` reads timestamps, raster and audio format. It does not read colour or HDR tags. CT-4.10 says colour and HDR tagging is checked with `OutputProbe.kt`. At this revision that is not true, so the check must be added before the metadata claim is made.
+4. Verification reads the sample count and raster only. `export/OutputProbe.kt:28-50` reads timestamps, raster and audio format. It has no colour or HDR tag fields. The Rust colour check in "Colour tags and metadata" applies to MP4 outputs. A PNG folder has no equivalent, so one must be added before any metadata claim is made. CT-4.10 is not met for colour tags at this revision.
 5. Pending jobs store `audioOnly` as a Boolean. A third mode needs a default, so saved jobs resume as video.
 
 ### Frame source options

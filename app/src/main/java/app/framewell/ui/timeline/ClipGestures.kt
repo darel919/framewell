@@ -4,6 +4,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -14,6 +15,7 @@ import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalViewConfiguration
+import app.framewell.ui.controls.MIN_TOUCH_TARGET
 
 private class LongPressFlag {
     var fired = false
@@ -117,17 +119,19 @@ private fun Modifier.dragGestures(
     val delta by rememberUpdatedState(onDelta)
     val end by rememberUpdatedState(onEnd)
     val cancel by rememberUpdatedState(onCancel)
-    return pointerInput(enabled) {
-        if (enabled) {
-            detectDragGestures(
-                onDragStart = { begin() },
-                onDrag = { change, amount ->
-                    change.consume()
-                    delta(amount)
-                },
-                onDragEnd = { end() },
-                onDragCancel = { cancel() },
-            )
+    return this
+        .heightIn(min = MIN_TOUCH_TARGET)
+        .pointerInput(enabled) {
+            if (enabled) {
+                detectDragGestures(
+                    onDragStart = { begin() },
+                    onDrag = { change, amount ->
+                        change.consume()
+                        delta(amount)
+                    },
+                    onDragEnd = { end() },
+                    onDragCancel = { cancel() },
+                )
+            }
         }
-    }
 }

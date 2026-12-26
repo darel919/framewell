@@ -37,6 +37,7 @@ internal fun probeAudioVisual(context: Context, uri: Uri): ProbedMedia? =
                     hasAudio = it.hasAudio,
                     frameRate = it.frameRate,
                     videoFacts = it.video,
+                    colourEvidence = it.video?.let { video -> probeSourceColour(file, video.mime) },
                 )
             }
         }

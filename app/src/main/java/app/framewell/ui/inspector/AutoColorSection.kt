@@ -7,7 +7,9 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -34,6 +36,14 @@ import kotlinx.coroutines.withContext
 
 private const val DEFAULT_STRENGTH = 1f
 
+internal data class AutoColourProposal(
+    val sequenceId: String,
+    val clipId: String,
+    val correction: ColorCorrection,
+    val warnings: Set<AutoColorWarning>,
+    val partial: Boolean,
+)
+
 @Composable
 fun AutoColorSection(clip: Clip, media: Media?, editor: EditorViewModel) {
     val context = LocalContext.current
@@ -41,19 +51,66 @@ fun AutoColorSection(clip: Clip, media: Media?, editor: EditorViewModel) {
     val frames = remember(context) { AutoColorFrames(context.applicationContext) }
     var strength by rememberSaveable { mutableStateOf(DEFAULT_STRENGTH) }
     var running by remember { mutableStateOf(false) }
+    var proposal by remember { mutableStateOf<AutoColourProposal?>(null) }
+    var generation by remember { mutableIntStateOf(0) }
+    var analysisJob by remember { mutableStateOf<Job?>(null) }
+    val analysisIdentity = listOf(
+        clip.id,
+        clip.sourceInUs,
+        clip.durationUs,
+        clip.speed,
+        clip.inputOverride,
+        clip.sourceProfile,
+        clip.preMapping,
+        media?.id,
+        media?.uri,
+        media?.sourceRevision,
+        media?.offline,
+        media?.colour,
+        media?.inputOverride,
+        media?.acceptedInput,
+    )
+    LaunchedEffect(analysisIdentity) {
+        generation += 1
+        analysisJob?.cancel()
+        analysisJob = null
+        running = false
+        proposal = null
+    }
+    val support = remember(media?.id, media?.colour, media?.inputOverride, media?.acceptedInput) {
+        AutoColorAnalyzer.support(media?.colour)
+    }
     InspectorSection(R.string.auto_colour_title) {
         Text(stringResource(R.string.auto_colour_note), style = MaterialTheme.typography.bodySmall)
+        if (media != null && support.hdrNotQualified) {
+            Text(stringResource(R.string.auto_colour_hdr_blocked), style = MaterialTheme.typography.bodySmall)
+        }
         ValueSlider(stringResource(R.string.auto_colour_strength), strength, 0f..1f) { strength = it }
         OutlinedButton(
             onClick = {
                 media?.let { source ->
                     running = true
-                    scope.launchAutoColour(context, editor, frames, editor.state.value.view.sequenceId, clip, source, strength) {
-                        running = false
-                    }
+                    generation += 1
+                    val requestGeneration = generation
+                    analysisJob = scope.launchAutoColour(
+                        context,
+                        editor,
+                        frames,
+                        editor.state.value.view.sequenceId,
+                        clip,
+                        source,
+                        strength,
+                        onProposal = { if (requestGeneration == generation) proposal = it },
+                        onFinished = {
+                            if (requestGeneration == generation) {
+                                running = false
+                                analysisJob = null
+                            }
+                        },
+                    )
                 }
             },
-            enabled = media != null && !running,
+            enabled = media != null && support.analysable && !running,
         ) {
             Text(stringResource(R.string.auto_colour_action))
         }
@@ -63,6 +120,18 @@ fun AutoColorSection(clip: Clip, media: Media?, editor: EditorViewModel) {
         ) {
             Text(stringResource(R.string.auto_colour_remove))
         }
+    }
+    proposal?.let { pending ->
+        AutoColorProposalDialog(
+            values = pending.correction.describe(context),
+            warnings = warningsText(context, pending.warnings, pending.partial),
+            onApply = {
+                applyAutoCorrection(editor, pending.sequenceId, pending.clipId, pending.correction)
+                editor.post(UserMessage.Toast(context.getString(R.string.auto_colour_applied)))
+                proposal = null
+            },
+            onDismiss = { proposal = null },
+        )
     }
 }
 
@@ -74,6 +143,7 @@ private fun CoroutineScope.launchAutoColour(
     clip: Clip,
     media: Media,
     strength: Float,
+    onProposal: (AutoColourProposal) -> Unit,
     onFinished: () -> Unit,
 ): Job = launchReporting(context, editor, R.string.auto_colour_failed) {
     try {
@@ -84,11 +154,15 @@ private fun CoroutineScope.launchAutoColour(
                 editor.post(blocker(context, R.string.auto_colour_failed, R.string.auto_colour_no_frames))
             AutoColorOutcome.NoSignal ->
                 editor.post(blocker(context, R.string.auto_colour_skipped, R.string.auto_colour_no_signal))
-            is AutoColorOutcome.Corrected -> {
-                applyAutoCorrection(editor, sequenceId, clip.id, outcome.correction.scaled(strength))
-                val partial = sampled.pixels.size < sampled.requested
-                editor.post(UserMessage.Toast(summary(context, outcome.warnings, partial)))
-            }
+            is AutoColorOutcome.Corrected -> onProposal(
+                AutoColourProposal(
+                    sequenceId = sequenceId,
+                    clipId = clip.id,
+                    correction = outcome.correction.scaled(strength),
+                    warnings = outcome.warnings,
+                    partial = sampled.pixels.size < sampled.requested,
+                ),
+            )
         }
     } finally {
         onFinished()
@@ -108,11 +182,11 @@ private fun clearAutoCorrection(editor: EditorViewModel, clipId: String) {
 private fun blocker(context: Context, @StringRes title: Int, @StringRes detail: Int): UserMessage.Blocker =
     UserMessage.Blocker(context.getString(title), context.getString(detail))
 
-private fun summary(context: Context, warnings: Set<AutoColorWarning>, partial: Boolean): String {
-    val parts = mutableListOf(R.string.auto_colour_applied)
-    if (partial) parts += R.string.auto_colour_partial
-    parts += warnings.map(::warningText)
-    return parts.joinToString(" ") { context.getString(it) }
+private fun warningsText(context: Context, warnings: Set<AutoColorWarning>, partial: Boolean): String {
+    val parts = mutableListOf<String>()
+    if (partial) parts += context.getString(R.string.auto_colour_partial)
+    parts += warnings.map { context.getString(warningText(it)) }
+    return parts.joinToString(" ")
 }
 
 @StringRes

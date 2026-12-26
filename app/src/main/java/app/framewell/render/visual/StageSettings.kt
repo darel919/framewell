@@ -19,6 +19,7 @@ internal class StageSettings(
     private val context: RenderContext,
     private val assets: GradeAssets,
     private val opaque: Boolean,
+    private val intent: RenderIntent = RenderIntent.interactive,
 ) {
     private val unfaded: (Long) -> Float = { 1f }
 
@@ -38,6 +39,7 @@ internal class StageSettings(
             stageId = CLIP_VISUAL_STAGE,
             geometryPlan = geometryPlan(clip, adjustment = false),
             spaces = WorkingSpaces.of(context.project, clip),
+            intent = intent,
         )
     }
 
@@ -57,6 +59,7 @@ internal class StageSettings(
             stageId = ADJUSTMENT_VISUAL_STAGE,
             geometryPlan = geometryPlan(clip, adjustment = true),
             spaces = WorkingSpaces.of(context.project, clip),
+            intent = intent,
         )
     }
 

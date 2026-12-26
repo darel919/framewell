@@ -9,5 +9,17 @@ pub fn normalized(pixel: u32) -> Rgb {
 }
 
 pub fn luma([red, green, blue]: Rgb) -> f32 {
-    0.299 * red + 0.587 * green + 0.114 * blue
+    0.2126 * red + 0.7152 * green + 0.0722 * blue
+}
+
+#[cfg(test)]
+mod tests {
+    use super::luma;
+
+    #[test]
+    fn signal_luma_uses_rec709_weights() {
+        assert!((luma([1.0, 0.0, 0.0]) - 0.2126).abs() < 1e-7);
+        assert!((luma([0.0, 1.0, 0.0]) - 0.7152).abs() < 1e-7);
+        assert!((luma([0.0, 0.0, 1.0]) - 0.0722).abs() < 1e-7);
+    }
 }

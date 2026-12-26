@@ -13,6 +13,8 @@ pub struct Sequence {
     pub tracks: Vec<Track>,
     pub markers: Vec<Marker>,
     pub revision: u64,
+    #[serde(skip_serializing_if = "SequenceColourPolicy::is_default")]
+    pub colour_policy: SequenceColourPolicy,
 }
 
 impl Default for Sequence {
@@ -27,6 +29,7 @@ impl Default for Sequence {
             tracks: Vec::new(),
             markers: Vec::new(),
             revision: 0,
+            colour_policy: SequenceColourPolicy::default(),
         }
     }
 }

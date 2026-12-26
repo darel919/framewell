@@ -3,6 +3,7 @@ mod delivery;
 mod generic;
 
 use crate::export::geometry;
+use crate::model::ColourIntent;
 use serde::Serialize;
 
 #[derive(Debug, Clone, Copy, Serialize)]
@@ -119,6 +120,43 @@ pub struct CatalogEntry {
     pub output: geometry::Size,
 }
 
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MasterPresetImpact {
+    pub preset_id: String,
+    pub from_target: Option<&'static str>,
+    pub to_target: Option<&'static str>,
+}
+
+pub fn master_change_impacts(from: ColourIntent, to: ColourIntent) -> Vec<MasterPresetImpact> {
+    if from == to {
+        return Vec::new();
+    }
+    all()
+        .into_iter()
+        .filter_map(|preset| {
+            let from_target = target_for(preset.hdr, from);
+            let to_target = target_for(preset.hdr, to);
+            (from_target != to_target).then_some(MasterPresetImpact {
+                preset_id: preset.id,
+                from_target,
+                to_target,
+            })
+        })
+        .collect()
+}
+
+fn target_for(hdr: bool, master: ColourIntent) -> Option<&'static str> {
+    if !hdr {
+        return Some("rec709");
+    }
+    match master {
+        ColourIntent::Pq => Some("pq"),
+        ColourIntent::Hlg => Some("hlg"),
+        ColourIntent::Automatic | ColourIntent::Rec709 => None,
+    }
+}
+
 pub fn catalog(source: geometry::Size) -> Vec<CatalogEntry> {
     all()
         .into_iter()
@@ -141,3 +179,5 @@ fn all() -> Vec<Preset> {
     presets.extend(delivery::all());
     presets
 }
+
+pub use master_change_impacts as impact_of_master_change;

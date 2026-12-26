@@ -17,6 +17,7 @@ internal class VisualSettings(
     private val geometryPlan: Lazy<VisualPlan>,
     val spaces: WorkingSpaces,
     val straightInput: Boolean = false,
+    val intent: RenderIntent = RenderIntent.interactive,
 ) {
     fun geometryOnly(): VisualSettings {
         val geometry = geometryPlan.value
@@ -34,8 +35,15 @@ internal class VisualSettings(
             geometryPlan = lazyOf(geometry),
             spaces = spaces,
             straightInput = straightInput,
+            intent = intent,
         )
     }
+}
+
+enum class RenderIntent(val substitutes: Boolean) {
+    interactive(substitutes = true),
+    diagnostic(substitutes = false),
+    export(substitutes = false),
 }
 
 internal const val GEOMETRY_ONLY_STAGE = "geometryOnly"

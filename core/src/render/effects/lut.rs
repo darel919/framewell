@@ -10,9 +10,10 @@ pub fn effect() -> Effect {
         pass,
         vec![control(
             "lutIntensity",
-            "LUT intensity",
+            "lut_intensity",
             (0.0, 1.0),
             0.01,
+            2,
             1.0,
         )],
     )

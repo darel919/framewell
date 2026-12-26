@@ -1,4 +1,5 @@
 use super::EditError;
+use super::library::mark_source_changed;
 use super::rules::{not_found, position_of};
 use crate::model::{Project, Sequence, validate};
 use std::io::{self, Write};
@@ -260,6 +261,7 @@ fn restore_body(
     target.fps_den = source.fps_den;
     target.width = source.width;
     target.height = source.height;
+    target.colour_policy = source.colour_policy.clone();
     target.tracks = source.tracks.clone();
     target.markers = source.markers.clone();
     target.revision += 1;
@@ -269,6 +271,11 @@ fn restore_body(
 fn restore_library(project: &mut Project, snapshot: &Project) {
     project.name = snapshot.name.clone();
     project.renderer = snapshot.renderer;
+    for previous in &snapshot.media {
+        if project.media.iter().find(|media| media.id == previous.id) != Some(previous) {
+            mark_source_changed(project, &previous.id);
+        }
+    }
     project.media = snapshot.media.clone();
     project.bins = snapshot.bins.clone();
     project

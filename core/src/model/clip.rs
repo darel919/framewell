@@ -52,6 +52,10 @@ pub struct Clip {
     pub lut_colour_space: LutColourSpace,
     #[serde(skip_serializing_if = "SourceProfile::is_auto")]
     pub source_profile: SourceProfile,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub input_override: Option<InputOverride>,
+    #[serde(skip_serializing_if = "PreMapping::is_default")]
+    pub pre_mapping: PreMapping,
     pub film_grain: Option<FilmGrain>,
     pub chroma_key: Option<ChromaKey>,
     pub mask: Option<GradeMask>,
@@ -123,6 +127,8 @@ impl Default for Clip {
             lut_kind: LutKind::Look,
             lut_colour_space: LutColourSpace::Rec709,
             source_profile: SourceProfile::Auto,
+            input_override: None,
+            pre_mapping: PreMapping::default(),
             film_grain: None,
             chroma_key: None,
             mask: None,

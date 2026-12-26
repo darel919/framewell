@@ -1,4 +1,5 @@
 mod clip;
+mod colour;
 mod command;
 mod conform;
 mod duplicate;

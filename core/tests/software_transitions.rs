@@ -1,4 +1,6 @@
-use framewell_core::compositor::{ActiveTransition, Frame, Layer, Output, compose, progress_at};
+use framewell_core::compositor::{
+    ActiveTransition, Domain, Frame, Layer, Output, compose, progress_at,
+};
 use framewell_core::model::{Clip, Transition, TransitionKind};
 use framewell_core::render::grain::GrainAtlas;
 use std::sync::OnceLock;
@@ -26,6 +28,7 @@ fn render(layers: &[Layer<'_>]) -> Frame {
         width: 2,
         height: 1,
         time_us: 0,
+        domain: Domain::Display,
     };
     compose(layers, output, atlas())
 }
@@ -66,6 +69,7 @@ fn outgoing_at_midpoint(kind: TransitionKind) -> Frame {
         width: 2,
         height: 1,
         time_us: DURATION_US / 2,
+        domain: Domain::Display,
     };
     compose(&layers, output, atlas())
 }

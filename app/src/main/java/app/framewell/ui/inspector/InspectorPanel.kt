@@ -23,6 +23,7 @@ import app.framewell.editor.EditorViewModel
 import app.framewell.model.Clip
 import app.framewell.model.ClipKind
 import app.framewell.model.Media
+import app.framewell.model.MediaKind
 import app.framewell.model.TrackKind
 import app.framewell.ui.viewer.PreviewViewModel
 
@@ -92,6 +93,7 @@ private fun MediaClipSections(
     edit: ClipEdit,
 ) {
     StabiliseSection(clip, media, editor)
+    if (media?.kind == MediaKind.video) SourceInputSection(clip, media, editor)
     SourceProfileSection(clip, editor)
     SpeedSection(clip, editor, preview, edit)
     AudioSection(clip, hasEmbeddedSound, edit)

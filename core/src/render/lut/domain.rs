@@ -17,6 +17,11 @@ impl LutDomain {
     }
 
     pub fn is_valid(self) -> bool {
-        (0..3).all(|channel| self.min[channel] < self.max[channel])
+        (0..3).all(|channel| {
+            self.min[channel].is_finite()
+                && self.max[channel].is_finite()
+                && self.min[channel] < self.max[channel]
+                && (self.max[channel] - self.min[channel]).is_finite()
+        })
     }
 }

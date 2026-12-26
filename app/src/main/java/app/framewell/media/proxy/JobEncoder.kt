@@ -1,9 +1,12 @@
 package app.framewell.media.proxy
 
+import android.util.Log
 import app.framewell.device.Pressure
 import app.framewell.device.PressureLevel
 import app.framewell.media.publishFrom
 import app.framewell.media.tempSibling
+import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -14,7 +17,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
-import java.io.File
 
 internal class JobEncoder(
     private val transcoder: ProxyTranscoder,
@@ -22,26 +24,78 @@ internal class JobEncoder(
     private val pressure: StateFlow<Pressure>,
     private val report: (ProxyProgress) -> Unit,
 ) {
+    private val verifier = ProxyVerifier(layout)
+
     suspend fun encodeSegments(job: ProxyJob): List<SegmentFile> {
         val segments = planSegments(job.durationUs)
-        withContext(Dispatchers.IO) { layout.checkpointDir(job.mediaId).mkdirs() }
-        for (segment in segments) encodeSegment(job, segments.size, segment)
+        val routes = mutableMapOf<Int, Route>()
+        withContext(Dispatchers.IO) { prepareCheckpoint(job) }
+        for (segment in segments) encodeSegment(job, segments.size, segment, routes, Route.Native)
+        verifySegments(job, segments, routes)
+        Log.i(TAG, "${job.name}: ${routes.values.count { it == Route.Media3 }} of ${segments.size} segments used Media3")
         return segments.map { SegmentFile(layout.segmentFile(job.mediaId, it.index), it.lengthUs) }
     }
 
-    private suspend fun encodeSegment(job: ProxyJob, count: Int, segment: Segment) {
-        val target = layout.segmentFile(job.mediaId, segment.index)
-        while (!target.isFile) {
-            awaitUnpaused(job, count, segment)
-            encodeUnlessPaused(job, count, segment, target)
+    private fun prepareCheckpoint(job: ProxyJob) {
+        layout.checkpointDir(job.mediaId).mkdirs()
+        val identity = verifier.identity(job)
+        if (layout.readIdentity(job.mediaId) == identity) return
+        layout.clear(job.mediaId)
+        layout.writeIdentity(job.mediaId, identity)
+    }
+
+    private suspend fun verifySegments(job: ProxyJob, segments: List<Segment>, routes: MutableMap<Int, Route>) {
+        val mismatches = parityMismatches(job, segments, routes)
+        if (mismatches.isEmpty()) return
+        val indices = mismatches.map { it.index }.distinct()
+        Log.w(TAG, "${job.name}: segments $indices differ from the others, rebuilding them on the other route")
+        for (index in indices) rebuildSegment(job, segments, index, routes)
+        val remaining = parityMismatches(job, segments, routes)
+        if (remaining.isNotEmpty()) {
+            val fields = remaining.joinToString { "${it.index} ${it.field}" }
+            throw IOException("Proxy segments still differ after a rebuild: $fields")
         }
     }
 
-    private suspend fun encodeUnlessPaused(job: ProxyJob, count: Int, segment: Segment, target: File) {
+    private suspend fun parityMismatches(
+        job: ProxyJob,
+        segments: List<Segment>,
+        routes: Map<Int, Route>,
+    ): List<ParityMismatch> = withContext(Dispatchers.IO) { verifier.parity(job, segments, routes) }
+
+    private suspend fun rebuildSegment(job: ProxyJob, segments: List<Segment>, index: Int, routes: MutableMap<Int, Route>) {
+        val segment = segments.first { it.index == index }
+        val alternate = routes[index]?.alternate() ?: Route.Media3
+        withContext(Dispatchers.IO) { layout.segmentFile(job.mediaId, index).delete() }
+        encodeSegment(job, segments.size, segment, routes, alternate)
+    }
+
+    private suspend fun encodeSegment(
+        job: ProxyJob,
+        count: Int,
+        segment: Segment,
+        routes: MutableMap<Int, Route>,
+        preferred: Route,
+    ) {
+        val target = layout.segmentFile(job.mediaId, segment.index)
+        while (!target.isFile) {
+            awaitUnpaused(job, count, segment)
+            encodeUnlessPaused(job, count, segment, target, preferred)?.let { routes[segment.index] = it }
+        }
+    }
+
+    private suspend fun encodeUnlessPaused(
+        job: ProxyJob,
+        count: Int,
+        segment: Segment,
+        target: File,
+        preferred: Route,
+    ): Route? {
         val temp = target.tempSibling()
         withContext(Dispatchers.IO) { temp.delete() }
-        val finished = coroutineScope { raceEncodeAgainstPause(job, count, segment, temp) }
-        if (finished) withContext(Dispatchers.IO) { target.publishFrom(temp) }
+        val route = coroutineScope { raceEncodeAgainstPause(job, count, segment, temp, preferred) } ?: return null
+        withContext(Dispatchers.IO) { target.publishFrom(temp) }
+        return route
     }
 
     private suspend fun CoroutineScope.raceEncodeAgainstPause(
@@ -49,8 +103,9 @@ internal class JobEncoder(
         count: Int,
         segment: Segment,
         temp: File,
-    ): Boolean {
-        val encoding = async { transcoder.encode(job, segment, temp) }
+        preferred: Route,
+    ): Route? {
+        val encoding = async { transcoder.encode(job, segment, temp, preferred) }
         val paused = async { pressure.first { it.level == PressureLevel.Pause } }
         val ticker = launch { reportEvery(job, count, segment) }
         val finished = select {
@@ -59,7 +114,7 @@ internal class JobEncoder(
         }
         if (finished) paused.cancel() else encoding.cancel()
         ticker.cancel()
-        return finished
+        return if (finished) encoding.await() else null
     }
 
     private suspend fun awaitUnpaused(job: ProxyJob, count: Int, segment: Segment) {
@@ -79,6 +134,7 @@ internal class JobEncoder(
         (segment.index + percent / PERCENT_SCALE) / count
 
     private companion object {
+        const val TAG = "JobEncoder"
         const val PROGRESS_INTERVAL_MS = 500L
         const val PERCENT_SCALE = 100f
     }

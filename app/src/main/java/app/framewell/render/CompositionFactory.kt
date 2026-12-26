@@ -38,7 +38,12 @@ class CompositionFactory(context: Context) {
         val clock = if (clocked) listOf(blankSequence(context, black = videoTracks.isEmpty())) else emptyList()
         val tails = TailSegmenter(context, previewTail).plan(videoTracks)
         val composited = videoTracks.size + clock.size + tails.size > 1
-        val visuals = VisualEffectsFactory(context, videoTracks + textTracks, opaque = !composited)
+        val visuals = VisualEffectsFactory(
+            context,
+            videoTracks + textTracks,
+            opaque = !composited,
+            intent = options.intent,
+        )
         val sequences = clock + sequencesFor(context, videoTracks, audioTracks, visuals, tails, previewTail)
         val builder = Composition.Builder(sequences.ifEmpty { listOf(blankSequence(context, black = false)) })
         if (composited) builder.setVideoCompositorSettings(OutputSizeSettings(context.output))

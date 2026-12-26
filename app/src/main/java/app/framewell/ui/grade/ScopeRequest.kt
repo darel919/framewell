@@ -2,38 +2,40 @@ package app.framewell.ui.grade
 
 import androidx.annotation.StringRes
 import app.framewell.R
-import app.framewell.model.Clip
-import app.framewell.model.ColorGrade
-import app.framewell.model.LutKind
-import app.framewell.model.Media
+import app.framewell.model.Project
+import app.framewell.render.scopes.Scopes
 
-internal enum class ScopeOrigin(@StringRes val labelRes: Int, @StringRes val noteRes: Int) {
-    Source(R.string.grade_scope_source, R.string.grade_scope_source_note),
-    Graded(R.string.grade_scope_graded, R.string.grade_scope_graded_note),
-}
-
-internal data class GradeLook(
-    val clip: Clip,
-    val color: ColorGrade,
-    val lutPath: String?,
-    val lutKind: LutKind,
-    val lutIntensity: Float,
+internal enum class ScopeTap(
+    val wire: String,
+    @StringRes val labelRes: Int,
+    @StringRes val noteRes: Int,
 ) {
-    companion object {
-        fun of(clip: Clip): GradeLook = GradeLook(clip, clip.color, clip.lutPath, clip.lutKind, clip.lutIntensity)
-    }
+    Source("source", R.string.grade_scope_source, R.string.grade_scope_note_source),
+    Clip("clip", R.string.grade_scope_clip, R.string.grade_scope_note_clip),
+    Program("program", R.string.grade_scope_program, R.string.grade_scope_note_program),
+    Simulation("simulation", R.string.grade_scope_simulation, R.string.grade_scope_note_simulation),
 }
 
 internal data class ScopeRequest(
-    val media: Media?,
-    val sourceUs: Long,
+    val project: Project,
+    val tap: ScopeTap,
+    val clipId: String,
+    val timeUs: Long,
     val playing: Boolean,
-    val look: GradeLook?,
-)
+) {
+    val cadence: String get() = if (playing) CADENCE_PLAYBACK else CADENCE_PAUSED
+
+    companion object {
+        const val CADENCE_PAUSED = "paused"
+        const val CADENCE_PLAYBACK = "playback"
+    }
+}
 
 internal sealed interface ScopeOutcome {
     data object Pending : ScopeOutcome
-    data object NoFrame : ScopeOutcome
     data object Failed : ScopeOutcome
-    class Ready(val frame: ScopeFrame) : ScopeOutcome
+    class Unavailable(val route: ScopeRoute) : ScopeOutcome
+    class Ready(val route: ScopeRoute, val scopes: Scopes, val images: ScopeBitmaps) : ScopeOutcome
 }
+
+internal data class ScopeSnapshot(val request: ScopeRequest?, val outcome: ScopeOutcome)

@@ -10,13 +10,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -24,9 +28,19 @@ import app.framewell.R
 import app.framewell.export.ExportPreview
 import app.framewell.export.ExportState
 import app.framewell.ui.time.formatUs
+import app.framewell.ui.viewer.ViewerStatus
+import app.framewell.ui.viewer.ViewerStatusLine
 
 @Composable
-internal fun ExportPreviewPane(running: ExportState.Running?, aspectRatio: Float, modifier: Modifier = Modifier) {
+internal fun ExportPreviewPane(
+    state: ExportState,
+    status: ViewerStatus,
+    aspectRatio: Float,
+    proofDescriptionRes: Int?,
+    modifier: Modifier = Modifier,
+) {
+    val running = state as? ExportState.Running
+    val held = (state as? ExportState.Paused)?.takeIf { it.held }
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -35,20 +49,72 @@ internal fun ExportPreviewPane(running: ExportState.Running?, aspectRatio: Float
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        Text(stringResource(R.string.export_program_preview_title), style = MaterialTheme.typography.labelMedium)
+        ViewerStatusLine(status, headlineRes = held?.let { R.string.export_held_title })
+        proofDescriptionRes?.let { description -> DeliveryProofPreview(description) }
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-            if (running == null) {
-                Text(
+            when {
+                held != null -> ExportHeld(held)
+                proofDescriptionRes != null -> Text(
+                    stringResource(R.string.export_proof_preview_unavailable),
+                    style = MaterialTheme.typography.bodyMedium,
+                    textAlign = TextAlign.Center,
+                )
+                running == null -> Text(
                     stringResource(R.string.export_preview_idle),
                     style = MaterialTheme.typography.bodyMedium,
                     textAlign = TextAlign.Center,
                 )
-            } else if (!running.previewAvailable) {
-                Text(running.note.orEmpty(), textAlign = TextAlign.Center)
-            } else {
-                FrameSurface(Modifier.aspectRatio(aspectRatio))
+                !running.previewAvailable -> Text(running.note.orEmpty(), textAlign = TextAlign.Center)
+                else -> FrameSurface(Modifier.aspectRatio(aspectRatio))
             }
         }
         running?.let { Playhead(it) }
+    }
+}
+
+@Composable
+private fun DeliveryProofPreview(descriptionRes: Int) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics { liveRegion = LiveRegionMode.Polite },
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+    ) {
+        Column(
+            modifier = Modifier.padding(8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                stringResource(R.string.export_proof_preview_title),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(stringResource(descriptionRes), style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+        }
+    }
+}
+
+@Composable
+private fun ExportHeld(held: ExportState.Paused) {
+    Column(
+        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(
+            stringResource(R.string.export_held_title),
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.Center,
+        )
+        Text(
+            held.failure?.detail ?: held.reason,
+            style = MaterialTheme.typography.bodyMedium,
+            textAlign = TextAlign.Center,
+        )
     }
 }
 

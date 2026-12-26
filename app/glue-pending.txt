@@ -216,8 +216,6 @@ app/src/main/java/app/framewell/render/audio/ducking/DuckingWindow.kt
 app/src/main/java/app/framewell/render/audio/ducking/TimedSource.kt
 app/src/main/java/app/framewell/render/health/EffectFaults.kt
 app/src/main/java/app/framewell/render/health/UnavailableEffects.kt
-app/src/main/java/app/framewell/render/scopes/ScopeAnalyzer.kt
-app/src/main/java/app/framewell/render/scopes/Scopes.kt
 app/src/main/java/app/framewell/render/timeline/GapImageFiles.kt
 app/src/main/java/app/framewell/render/timeline/MediaItemFactory.kt
 app/src/main/java/app/framewell/render/timeline/SegmentClassifier.kt
@@ -241,7 +239,6 @@ app/src/main/java/app/framewell/render/visual/EffectPassLog.kt
 app/src/main/java/app/framewell/render/visual/GlScratch.kt
 app/src/main/java/app/framewell/render/visual/GlTextures.kt
 app/src/main/java/app/framewell/render/visual/GradeAssets.kt
-app/src/main/java/app/framewell/render/visual/GradeScopePass.kt
 app/src/main/java/app/framewell/render/visual/GradeSettings.kt
 app/src/main/java/app/framewell/render/visual/GrainAtlas.kt
 app/src/main/java/app/framewell/render/visual/GrainFrame.kt

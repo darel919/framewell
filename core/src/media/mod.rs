@@ -3,7 +3,7 @@ pub mod ndk;
 pub mod proxy;
 pub mod source;
 
-use proxy::{layout, queue, segments};
+use proxy::{identity, layout, manifest, parity, queue, segments, verdict};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use source::{reachability, relink, track};
@@ -24,6 +24,10 @@ enum Request {
     RelinkMatches(relink::Query),
     DescribeVideoTrack(track::TrackRequest),
     VideoTrackColour(track::TrackRequest),
+    ProxyJudge(verdict::Query),
+    ProxyBuild(manifest::Query),
+    ProxyIdentity(identity::Query),
+    ProxyParity(parity::Query),
 }
 
 pub fn call(request: Value) -> Result<Value, String> {
@@ -42,5 +46,9 @@ pub fn call(request: Value) -> Result<Value, String> {
         Request::RelinkMatches(query) => json!(relink::matches(&query)),
         Request::DescribeVideoTrack(request) => json!(track::describe(request)),
         Request::VideoTrackColour(request) => json!(track::tags(&request)),
+        Request::ProxyJudge(query) => json!(verdict::judge(&query)),
+        Request::ProxyBuild(query) => json!(manifest::build(&query)?),
+        Request::ProxyIdentity(query) => json!(identity::key(&query.fingerprint, query.source)),
+        Request::ProxyParity(query) => json!(parity::check(&query)),
     })
 }

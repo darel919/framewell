@@ -1,3 +1,4 @@
+use crate::render::fault::{Intent, Ledger, Session, publish};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -7,7 +8,7 @@ pub struct FileRecord {
     pub sha256: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Manifest {
     pub key: String,
     #[serde(default)]
@@ -16,6 +17,12 @@ pub struct Manifest {
     pub chunks: BTreeMap<usize, FileRecord>,
     #[serde(default)]
     pub audio: Option<FileRecord>,
+    #[serde(default, skip_serializing_if = "is_clean")]
+    pub ledger: Ledger,
+}
+
+fn is_clean(ledger: &Ledger) -> bool {
+    ledger.substitutions().is_empty() && ledger.dropped() == 0 && ledger.first_error().is_none()
 }
 
 impl Manifest {
@@ -25,6 +32,7 @@ impl Manifest {
             sources: sources.to_owned(),
             chunks: BTreeMap::new(),
             audio: None,
+            ledger: Ledger::default(),
         }
     }
 }
@@ -66,6 +74,21 @@ pub fn record(
         None => manifest.audio = Some(file),
     }
     render(&manifest)
+}
+
+pub fn ledger(manifest: &str) -> Result<Ledger, String> {
+    parse(manifest).map(|manifest| manifest.ledger)
+}
+
+pub fn set_ledger(manifest: &str, ledger: Ledger) -> Result<String, String> {
+    let mut manifest = parse(manifest)?;
+    manifest.ledger = ledger;
+    render(&manifest)
+}
+
+pub fn publish_gate(manifest: &str) -> Result<(), String> {
+    let session = Session::resume(Intent::Export, ledger(manifest)?);
+    publish(&session, || ()).map_err(|hold| hold.retry_reason())
 }
 
 fn parse(text: &str) -> Result<Manifest, String> {

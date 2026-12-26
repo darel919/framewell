@@ -48,6 +48,7 @@ fun SequenceDialogs(action: SequenceAction?, state: EditorState, editor: EditorV
             onConfirm = changeRate,
             onDismiss = onDone,
         )
+        SequenceAction.Master -> SequenceMasterDialog(view, editor, onDone)
         SequenceAction.Delete -> ConfirmDialog(
             title = stringResource(R.string.sequence_delete_title, view.sequenceName),
             text = stringResource(R.string.sequence_delete_detail),
