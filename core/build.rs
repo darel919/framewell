@@ -45,13 +45,13 @@ fn compiler() -> PathBuf {
         return path.into();
     }
     let linker = PathBuf::from(env::var_os("RUSTC_LINKER").unwrap_or_default());
-    if let Some(bin) = linker.parent() {
-        if let (Some(host), Some(ndk)) = (
+    if let Some(bin) = linker.parent()
+        && let (Some(host), Some(ndk)) = (
             bin.parent().and_then(|p| p.file_name()),
             bin.ancestors().nth(5),
-        ) {
-            return ndk.join("shader-tools").join(host).join("glslc");
-        }
+        )
+    {
+        return ndk.join("shader-tools").join(host).join("glslc");
     }
     "glslc".into()
 }
