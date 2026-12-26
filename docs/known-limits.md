@@ -1,6 +1,6 @@
 # Known limits (release notes draft)
 
-> CI on commit `6d9b3d1` passed Rust formatting, clippy and tests, and the Android debug and release builds, lint and unit tests. Notes below that say Cargo or Gradle were not run describe the moment they were written. Nothing has been run on a device, so every device statement still holds.
+> CI on commit `af4a66a` passed Rust formatting, clippy and tests, and the Android debug and release builds, lint and unit tests. Notes below that say Cargo or Gradle were not run describe the moment they were written. Nothing has been run on a device, so every device statement still holds.
 
 This is the list CT-RC-10 asks for. Copy the sections into the release notes, and update them when the continuation lands. Per-route colour support, evidence levels and PRD acceptance coverage (T01–T24, M01–M15, E01–E12) are in `docs/colour-support.md`.
 
@@ -266,3 +266,5 @@ Status: implemented by reading only. Cargo and Gradle were not run because the b
 - **Not done.** Clip-level disable does not exist in the model. Muted tracks are excluded.
 
 - **HDR held frames below Android 14.** A PQ or HLG held frame cannot be verified before API 34, so it is not produced on Android 12 and 13.
+
+- **Graphics white on the Media3 route.** The Media3 clip shader (`render/visual/ClipShaderSource.kt`) still uses a fixed 203 cd/m² in its key and Rec.709 LUT steps on HDR timelines. A sequence with another graphics white may not match export if that route draws it. Not checked on a device.
