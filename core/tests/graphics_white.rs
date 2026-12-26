@@ -37,13 +37,27 @@ impl FrameSource for TitleRaster {
     }
 }
 
+fn rendered_title_pixel(project: &Project) -> [f32; 4] {
+    use framewell_core::model::ColourTransfer;
+    use framewell_core::render::fault::{Intent, Session};
+    use framewell_core::render::software::render_delivery_observed;
+
+    render_delivery_observed(
+        project,
+        0,
+        (1, 1),
+        &TitleRaster,
+        &mut Session::new(Intent::Export),
+        ColourTransfer::Pq,
+    )
+    .unwrap()
+    .pixel(0, 0)
+}
+
 #[test]
 fn title_delivery_and_gpu_planning_use_the_sequence_setting() {
     use framewell_core::color::hdr::pq_eotf;
-    use framewell_core::model::ColourTransfer;
-    use framewell_core::render::fault::{Intent, Session};
     use framewell_core::render::gles::{Input, frame_plan};
-    use framewell_core::render::software::render_delivery_observed;
     use serde_json::json;
 
     let mut project: Project = serde_json::from_value(json!({
@@ -55,19 +69,7 @@ fn title_delivery_and_gpu_planning_use_the_sequence_setting() {
         }]
     }))
     .unwrap();
-    let render = |project| {
-        render_delivery_observed(
-            project,
-            0,
-            (1, 1),
-            &TitleRaster,
-            &mut Session::new(Intent::Export),
-            ColourTransfer::Pq,
-        )
-        .unwrap()
-        .pixel(0, 0)
-    };
-    assert!((pq_eotf(f64::from(render(&project)[0])) - 203.0).abs() < 0.1);
+    assert!((pq_eotf(f64::from(rendered_title_pixel(&project)[0])) - 203.0).abs() < 0.1);
 
     apply(
         &mut project,
@@ -77,7 +79,7 @@ fn title_delivery_and_gpu_planning_use_the_sequence_setting() {
         ),
     )
     .unwrap();
-    let [r, g, b, _] = render(&project);
+    let [r, g, b, _] = rendered_title_pixel(&project);
     for channel in [r, g, b] {
         assert!((pq_eotf(f64::from(channel)) - 300.0).abs() < 0.1);
     }
