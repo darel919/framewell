@@ -2,6 +2,7 @@ package app.framewell.playback
 
 import app.framewell.engine.CoreJson
 import app.framewell.engine.askCore
+import app.framewell.model.Project
 import app.framewell.model.Renderer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -49,6 +50,14 @@ internal fun stallStep(waiting: Boolean, sinceMs: Long?, nowMs: Long): StallStep
 internal fun isAtEnd(positionMs: Long, durationMs: Long?): Boolean = askCore("playback", "isAtEnd") {
     put("positionMs", positionMs)
     put("durationMs", durationMs)
+}.jsonPrimitive.boolean
+
+internal fun engineMixesAudio(project: Project): Boolean = askCore("playback", "engineMixesAudio") {
+    put("project", CoreJson.format.encodeToJsonElement(Project.serializer(), project))
+}.jsonPrimitive.boolean
+
+internal fun pausesOnFocusChange(change: Int): Boolean = askCore("playback", "pausesOnFocusChange") {
+    put("change", change)
 }.jsonPrimitive.boolean
 
 @Serializable

@@ -1,5 +1,6 @@
 package app.framewell.engine
 
+import app.framewell.playback.AudioFiles
 import app.framewell.playback.PreviewFiles
 
 object NativeCore {
@@ -25,6 +26,14 @@ object NativeCore {
     external fun drawOpenGl(timeUs: Long, sources: Long, origin: PreviewFiles): Boolean
     external fun closeOpenGl()
     external fun softwareFrame(projectJson: String, timeUs: Long, sources: Long, origin: PreviewFiles): IntArray
+    external fun openAudioTransport(projectJson: String, origin: AudioFiles): Long
+    external fun playAudioTransport(transport: Long)
+    external fun pauseAudioTransport(transport: Long)
+    external fun seekAudioTransport(transport: Long, positionUs: Long)
+    external fun volumeAudioTransport(transport: Long, volume: Float)
+    external fun statusAudioTransport(transport: Long): LongArray
+    external fun errorAudioTransport(transport: Long): String
+    external fun closeAudioTransport(transport: Long)
     external fun listBackups(directory: String): String
     external fun restoreBackup(directory: String, id: Long): String
     external fun createAudioChain(effectsJson: String, sampleRate: Int): Long

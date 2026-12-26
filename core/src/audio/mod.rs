@@ -1,6 +1,7 @@
 mod analysis;
 mod dsp;
 mod effects;
+pub mod mixdown;
 
 pub use analysis::{
     LevelReading, compensate_latency, detect_beats, ducking_gain, envelope_db, integrated_lufs,

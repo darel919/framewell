@@ -122,6 +122,18 @@ Preview pictures come from the engine, not from `MediaMetadataRetriever`. `rende
 - The pictures still reach the renderers as ARGB pixels. Handing the codec output to the GPU as an `AHardwareBuffer` without those copies needs a texture input in the OpenGL ES and Vulkan renderers, which is not built. Until then the `gpu-upload` and `picture-to-argb` lines appear for every video frame.
 - Not run on a device. The 100-seek frame-counter check and the trace review are still open.
 
+## Preview audio and clock (software, OpenGL ES and Vulkan)
+
+Sound and the clock for these previews come from `playback/transport/`, not from a Media3 player. The same `audio/mixdown/` mixer feeds native export and preview.
+
+- `Transport` mixes the active sequence from the playhead to the end. Per clip it applies gain, pan, fades, clip effects and track effects, decoded sequentially through `media/ndk/pcm.rs`. A worker thread fills a 400 ms ring buffer. The AAudio data callback (`media/ndk/audio_out.rs`, power-saving mode, 48 kHz float stereo) only copies from the ring.
+- The audio stream is the master clock. The position is the frames the callback consumed, minus the frames still queued in the device, which `AAudioStream_getTimestamp` reports. The viewer polls it every 33 ms and the picture follows. A stalled mixer holds the picture, and an unplugged output pauses at the same position.
+- The stream ends at the project end. `play` at the end restarts from zero. A `seek` within 40 ms of the running position is ignored, so the option change at play and pause does not restart sound.
+- Play, pause and seek never wait for decoders. `open` resolves one file descriptor per audible source on the JNI thread. Decoders open on the worker thread.
+- Audio focus is a Java-only API, so `playback/AudioFocus.kt` requests and abandons it. The loss rule is `pauses_on_focus_change`, a Rust op.
+- Rust decides the route per project (`engineMixesAudio`, `audio::mixdown::engine_mixes_all`). Speed changes, speed keyframes and ducking have no Rust time-stretcher or ducking source yet, so a project with any of them keeps the Media3 audio-only player as before. No project plays without sound. A mix or decode failure raises the renderer failure dialog.
+- Not run on a device. Sync of a flash and a tone at 5 s, the 10-run play and pause log, and the audio-focus cases are still open.
+
 ## Work still required (outside `render/`)
 
 1. A `VideoGraph.Factory` that composites with a blend program. It reads the accumulated backdrop from a ping-pong pair of framebuffer textures, applies the equations above in premultiplied form, and releases its GL objects on cancel and on error.

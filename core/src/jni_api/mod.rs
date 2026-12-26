@@ -19,6 +19,7 @@ mod software;
 mod sources;
 mod stateless;
 mod subtitle;
+mod transport;
 
 use crate::registry::Registry;
 use boundary::{envelope, guarded, read_string};

@@ -12,6 +12,7 @@ internal data class LoadedComposition(val project: Project, val identity: JsonEl
 
 internal class PreviewContent(val project: Project, val options: RenderOptions) {
     val nativeVideo: Boolean = OpenGlPlayback.supports(project)
+    val nativeAudio: Boolean by lazy { engineMixesAudio(project) }
 
     fun loadIdentity(): LoadedComposition {
         val format = OutputFormat.of(project, options)

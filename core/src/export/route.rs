@@ -1,8 +1,9 @@
-use crate::model::{Clip, ClipKind, ColourTransfer, MediaKind, Project, Renderer, Track};
-use crate::reference::timeline::selection::{TrackList, media_of, plays_sound, track_list};
+use crate::audio::mixdown::engine_mixes_all;
+use crate::model::{Clip, ClipKind, ColourTransfer, MediaKind, Project, Renderer};
+use crate::reference::timeline::selection::{TrackList, media_of, track_list};
 use crate::render::output::active_sequence;
 use crate::render::renderer::{effective, unavailable_reason};
-use crate::retime::{blend_for_clip, is_keyed};
+use crate::retime::blend_for_clip;
 use serde::{Deserialize, Serialize};
 
 pub const PLANAR: i32 = 19;
@@ -77,7 +78,7 @@ pub fn route(request: Request) -> Result<Route, String> {
                 project.active_sequence_id, renderer, video.name, video.transfer
             );
             route.video = Some(video);
-            route.native_audio = audio_tracks(project)?.all(|track| supports_audio(project, track));
+            route.native_audio = engine_mixes_all(project);
         }
         Err(reason) => {
             route.unavailable = renderer == Renderer::Vulkan;
@@ -142,24 +143,4 @@ fn clip_transfer(project: &Project, clip: &Clip) -> Result<Option<i32>, &'static
         Some(ColourTransfer::Pq) => 6,
         _ => 3,
     }))
-}
-
-pub fn audio_tracks(project: &Project) -> Result<impl Iterator<Item = &Track>, String> {
-    let sequence = active_sequence(project)?;
-    let mut indices = track_list(project, TrackList::AudibleAudio);
-    if !sequence
-        .tracks
-        .iter()
-        .any(|t| t.kind == crate::model::TrackKind::Audio && t.solo)
-    {
-        indices.extend(track_list(project, TrackList::SoundingVideo));
-    }
-    Ok(indices.into_iter().map(move |i| &sequence.tracks[i]))
-}
-
-fn supports_audio(project: &Project, track: &Track) -> bool {
-    track.ducking.is_none()
-        && track.clips.iter().all(|clip| {
-            !plays_sound(clip, media_of(project, clip)) || (!is_keyed(clip) && clip.speed == 1.0)
-        })
 }

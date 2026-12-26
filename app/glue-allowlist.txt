@@ -51,6 +51,9 @@ app/src/main/java/app/framewell/ml/speech/SpeechCore.kt
 app/src/main/java/app/framewell/ml/speech/SpeechModelDownload.kt
 app/src/main/java/app/framewell/ml/speech/SpeechTranscriber.kt
 app/src/main/java/app/framewell/ml/speech/WhisperSession.kt
+app/src/main/java/app/framewell/playback/AudioFiles.kt
+app/src/main/java/app/framewell/playback/AudioFocus.kt
+app/src/main/java/app/framewell/playback/NativeAudio.kt
 app/src/main/java/app/framewell/playback/PreviewFiles.kt
 app/src/main/java/app/framewell/playback/SoftwarePlayback.kt
 app/src/main/java/app/framewell/portable/ProjectArchiveExporter.kt

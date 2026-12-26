@@ -12,6 +12,7 @@ mod position;
 mod stall;
 mod timeline;
 mod tracks;
+pub mod transport;
 
 use serde_json::Value;
 

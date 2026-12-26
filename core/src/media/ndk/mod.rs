@@ -1,4 +1,6 @@
 #[cfg(target_os = "android")]
+mod audio_out;
+#[cfg(target_os = "android")]
 mod codec;
 #[cfg(target_os = "android")]
 mod extractor;
@@ -15,6 +17,19 @@ use crate::media::decode::stream::Source;
 use crate::media::source::probe::Probe;
 use crate::model::Us;
 use crate::render::sources::Stream;
+
+pub type Fill = Box<dyn FnMut(&mut [f32]) + Send>;
+
+pub trait AudioOut: Send {
+    fn start(&mut self) -> Result<(), String>;
+    fn presented_frames(&self) -> Option<i64>;
+    fn disconnected(&self) -> bool;
+}
+
+#[cfg(target_os = "android")]
+pub fn open_audio_out(rate: i32, fill: Fill) -> Result<Box<dyn AudioOut>, String> {
+    audio_out::open(rate, fill)
+}
 
 #[cfg(target_os = "android")]
 pub fn open_pcm(
@@ -51,6 +66,11 @@ fn check(status: i32, action: &str) -> Result<(), String> {
 
 #[cfg(not(target_os = "android"))]
 const UNAVAILABLE: &str = "Media decoding runs only on Android";
+
+#[cfg(not(target_os = "android"))]
+pub fn open_audio_out(_rate: i32, _fill: Fill) -> Result<Box<dyn AudioOut>, String> {
+    Err(UNAVAILABLE.to_owned())
+}
 
 #[cfg(not(target_os = "android"))]
 pub fn open_pcm(

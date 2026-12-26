@@ -5,6 +5,8 @@ use serde::Serialize;
 const MIN_DRIFT_US: Us = 40_000;
 const MICROS_PER_SECOND: f64 = 1_000_000.0;
 const DB_SCALE: f64 = 20.0;
+const FOCUS_LOSS: i32 = -1;
+const FOCUS_LOSS_TRANSIENT: i32 = -2;
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 pub struct PlaybackRate {
@@ -31,4 +33,21 @@ pub fn playback_rate(clip: &Clip) -> PlaybackRate {
     let speed = playback_speed(clip);
     let pitch = if clip.preserve_pitch { 1.0 } else { speed };
     PlaybackRate { speed, pitch }
+}
+
+pub fn pauses_on_focus_change(change: i32) -> bool {
+    matches!(change, FOCUS_LOSS | FOCUS_LOSS_TRANSIENT)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_lost_focus_pauses_playback() {
+        assert!(pauses_on_focus_change(-1));
+        assert!(pauses_on_focus_change(-2));
+        assert!(!pauses_on_focus_change(-3));
+        assert!(!pauses_on_focus_change(1));
+    }
 }

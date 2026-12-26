@@ -42,6 +42,9 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
     private val softwareState = MutableStateFlow(false)
     private val failureState = MutableStateFlow<RendererFailure?>(null)
     private val softwarePlayback = SoftwarePlayback(appContext, scope, ::failSoftware)
+    private val audio = NativeAudio(appContext, scope, playingState, ::clockStopped) { failComposition(it, true) }
+    private val clock = PreviewClock(audio) { engine }
+    private var mediaSound = false
     private var activeRenderer = Renderer.auto
     private var rendererOverride: Renderer? = null
     internal val openGl = OpenGlPlayback(appContext, scope, metrics) { failComposition(it, playingState.value) }
@@ -84,7 +87,7 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
         content = next
         if (previous?.project?.renderer != next.project.renderer) rendererOverride = null
         if (unloaded) return true
-        return applyAt(next, previous?.project, currentPositionUs(), player.playWhenReady)
+        return applyAt(next, previous?.project, currentPositionUs(), playingState.value)
     }
 
     private fun applyAt(next: PreviewContent, previousProject: Project?, positionUs: Long, resume: Boolean): Boolean {
@@ -103,8 +106,10 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
             if (!openGl.active.value) replaceEngine(compositionEngine(layered = false))
             fallbackState.value = false
             openGl.load(next.project, next.options, positionUs)
-            reload(positionUs, resume, next.options.copy(includeVideo = false))
+            loadSound(next, positionUs, resume)
         } else {
+            audio.clear()
+            mediaSound = false
             openGl.clear()
             selectEngine(next.project, previousProject, CompositionPreviewEngine.needsLayering(next.project))
             reload(positionUs, resume, next.options)
@@ -141,20 +146,26 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
 
     fun seekTo(timeUs: Long) {
         if (!unloaded) {
-            if (softwareState.value) seekSoftware(timeUs) else if (content != null) engine.seekTo(timeUs)
+            if (softwareState.value) seekSoftware(timeUs) else if (content != null) clock.seek(timeUs)
         }
         positionState.value = timeUs
     }
 
+    fun setVolume(volume: Float) = audio.setVolume(volume)
+
     fun play() {
         if (unloaded) return
         if (softwareState.value) return playSoftware()
+        if (audio.active) {
+            audio.play()
+            return
+        }
         if (isAtEnd(player.currentPosition, player.duration.takeIf { it != C.TIME_UNSET })) seekTo(0L)
         player.play()
     }
 
     fun pause() {
-        if (softwareState.value) pauseSoftware() else player.pause()
+        if (softwareState.value) pauseSoftware() else clock.stop()
     }
 
     fun dismissRendererFailure() {
@@ -180,6 +191,7 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
     }
 
     fun release() {
+        audio.release()
         engine.release()
         openGl.release()
         softwarePlayback.release()
@@ -193,6 +205,8 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
         unloaded = true
         loaded = null
         pausePlayback()
+        audio.clear()
+        mediaSound = false
         softwarePlayback.stop()
         openGl.clear()
         softwarePlayback.releaseDecoders()
@@ -212,6 +226,7 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
         unload()
         softwarePlayback.clear()
         softwareState.value = false
+        audio.clear()
         content = null
         positionState.value = 0L
         playingState.value = false
@@ -228,7 +243,20 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
     private fun restart(resume: Boolean) {
         val current = content ?: return
         loaded = null
+        audio.clear()
         applyAt(current, current.project, positionState.value, resume)
+    }
+
+    private fun loadSound(next: PreviewContent, positionUs: Long, resume: Boolean) {
+        if (next.nativeAudio) {
+            if (mediaSound) replaceEngine(compositionEngine(layered = false))
+            mediaSound = false
+            audio.load(next.project, positionUs, resume)
+        } else {
+            audio.clear()
+            mediaSound = true
+            reload(positionUs, resume, next.options.copy(includeVideo = false))
+        }
     }
 
     private fun reload(positionUs: Long, resume: Boolean, options: RenderOptions) {
@@ -266,7 +294,12 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
     }
 
     private fun pausePlayback() {
-        if (softwareState.value) pauseSoftware() else player.pause()
+        if (softwareState.value) pauseSoftware() else clock.stop()
+        positionState.value = currentPositionUs()
+    }
+
+    private fun clockStopped() {
+        if (softwareState.value) softwarePlayback.stop()
         positionState.value = currentPositionUs()
     }
 
@@ -276,7 +309,7 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
         if (loaded == key) return false
         loaded = key
         softwarePlayback.show(next.project, timeUs)
-        reload(timeUs, false, next.options.copy(includeVideo = false))
+        loadSound(next, timeUs, false)
         positionState.value = timeUs
         if (resume) playSoftware()
         return true
@@ -284,7 +317,9 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
 
     private fun enterSoftware() {
         openGl.clear()
-        player.pause()
+        clock.stop()
+        audio.clear()
+        mediaSound = false
         playingState.value = false
         fallbackState.value = false
         loaded = null
@@ -303,22 +338,24 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
         val current = content ?: return
         val start = positionState.value
         val from = if (start >= current.project.durationUs) 0L else start
-        engine.seekTo(from)
-        player.play()
-        playingState.value = true
-        softwarePlayback.play(current.project, engine::positionUs, ::audioEnded, ::stoppedAtEnd)
+        clock.seek(from)
+        if (audio.active) {
+            if (!audio.play()) return
+        } else {
+            player.play()
+            playingState.value = true
+        }
+        softwarePlayback.play(current.project, clock::positionUs, clock::ended, ::stoppedAtEnd)
     }
 
-    private fun audioEnded(): Boolean = player.playbackState == Player.STATE_ENDED
-
     private fun stoppedAtEnd() {
-        player.pause()
+        clock.stop()
         playingState.value = false
         positionState.value = softwarePlayback.positionUs()
     }
 
     private fun pauseSoftware() {
-        player.pause()
+        clock.stop()
         softwarePlayback.stop()
         playingState.value = false
         positionState.value = softwarePlayback.positionUs()
@@ -327,12 +364,12 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
     private fun seekSoftware(timeUs: Long) {
         val current = content ?: return
         if (playingState.value) pauseSoftware()
-        engine.seekTo(timeUs)
+        clock.seek(timeUs)
         softwarePlayback.show(current.project, timeUs)
     }
 
     private fun currentPositionUs(): Long =
-        if (softwareState.value) softwarePlayback.positionUs() else engine.positionUs()
+        if (softwareState.value) softwarePlayback.positionUs() else clock.positionUs()
 
     private fun messageOf(cause: Throwable): String = cause.message ?: appContext.getString(R.string.error_unexpected)
 

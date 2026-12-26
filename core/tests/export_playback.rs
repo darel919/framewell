@@ -387,3 +387,42 @@ fn two_visible_picture_tracks_need_layered_preview() {
         json!(true)
     );
 }
+
+fn audio_project(speed: f64) -> Value {
+    json!({
+        "media": [{ "id": "a", "name": "a", "uri": "content://a", "kind": "audio", "hasAudio": true }],
+        "activeSequenceId": "sequence-main",
+        "sequences": [{
+            "id": "sequence-main",
+            "tracks": [{
+                "id": "a1",
+                "kind": "audio",
+                "clips": [{
+                    "id": "c1",
+                    "kind": "media",
+                    "mediaId": "a",
+                    "startUs": 0,
+                    "durationUs": 1000,
+                    "speed": speed,
+                }],
+            }],
+        }],
+    })
+}
+
+#[test]
+fn the_engine_mixes_unchanged_speed_audio_and_leaves_retimed_audio_to_media3() {
+    let mixes =
+        |speed| playback(json!({ "op": "engineMixesAudio", "project": audio_project(speed) }));
+    assert_eq!(mixes(1.0), json!(true));
+    assert_eq!(mixes(2.0), json!(false));
+}
+
+#[test]
+fn only_a_lost_audio_focus_pauses_preview() {
+    let pauses = |change| playback(json!({ "op": "pausesOnFocusChange", "change": change }));
+    assert_eq!(pauses(-1), json!(true));
+    assert_eq!(pauses(-2), json!(true));
+    assert_eq!(pauses(-3), json!(false));
+    assert_eq!(pauses(1), json!(false));
+}

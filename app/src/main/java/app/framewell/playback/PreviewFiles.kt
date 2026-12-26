@@ -11,6 +11,9 @@ import java.io.Closeable
 import java.io.File
 import java.io.IOException
 
+internal fun locationUri(location: String): Uri =
+    if (location.contains("://")) Uri.parse(location) else Uri.fromFile(File(location))
+
 @Keep
 class PreviewFiles(private val context: Context) : Closeable {
     private var source: MediaFile? = null
@@ -18,7 +21,7 @@ class PreviewFiles(private val context: Context) : Closeable {
     @Synchronized
     fun open(location: String): LongArray = runCatching {
         source?.close()
-        val file = MediaFile.open(context, uriOf(location)).also { source = it }
+        val file = MediaFile.open(context, locationUri(location)).also { source = it }
         longArrayOf(file.fd.toLong(), file.offset, file.length)
     }.getOrElse { failure ->
         Log.w(TAG, "Cannot open a preview source", failure)
@@ -27,7 +30,7 @@ class PreviewFiles(private val context: Context) : Closeable {
 
     @Synchronized
     fun still(location: String, width: Int, height: Int): IntArray = runCatching {
-        decodeStill(uriOf(location), width, height)
+        decodeStill(locationUri(location), width, height)
     }.getOrElse { failure ->
         Log.w(TAG, "Cannot decode a preview still", failure)
         IntArray(0)
@@ -61,9 +64,6 @@ class PreviewFiles(private val context: Context) : Closeable {
         while (bounds.outWidth / (sample * 2) >= width && bounds.outHeight / (sample * 2) >= height) sample *= 2
         return sample
     }
-
-    private fun uriOf(location: String): Uri =
-        if (location.contains("://")) Uri.parse(location) else Uri.fromFile(File(location))
 
     private companion object {
         const val TAG = "PreviewFiles"

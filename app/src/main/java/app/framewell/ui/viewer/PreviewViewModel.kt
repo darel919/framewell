@@ -74,7 +74,10 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             combine(controller.activePlayer, mutableSettings.map(::effectiveVolume).distinctUntilChanged()) { active, volume ->
                 active to volume
-            }.collect { (active, volume) -> active.volume = volume }
+            }.collect { (active, volume) ->
+                active.volume = volume
+                controller.setVolume(volume)
+            }
         }
         viewModelScope.launch { CacheRelease.released.collect { releaseFor(it) } }
         viewModelScope.launch { (application as FramewellApp).foreground.collect { if (it) controller.restore() } }

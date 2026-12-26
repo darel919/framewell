@@ -181,6 +181,7 @@ app/src/main/java/app/framewell/playback/PlaybackMetrics.kt
 app/src/main/java/app/framewell/playback/PlaybackMonitor.kt
 app/src/main/java/app/framewell/playback/PlaybackTimeline.kt
 app/src/main/java/app/framewell/playback/PlaylistGeneration.kt
+app/src/main/java/app/framewell/playback/PreviewClock.kt
 app/src/main/java/app/framewell/playback/PreviewContent.kt
 app/src/main/java/app/framewell/playback/PreviewController.kt
 app/src/main/java/app/framewell/playback/PreviewEngine.kt

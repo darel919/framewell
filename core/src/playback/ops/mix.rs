@@ -1,4 +1,5 @@
-use crate::model::{Clip, Us};
+use crate::audio::mixdown::engine_mixes_all;
+use crate::model::{Clip, Project, Us};
 use crate::playback::mix;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -22,6 +23,12 @@ pub enum Request {
     PlaybackRate {
         clip: Box<Clip>,
     },
+    EngineMixesAudio {
+        project: Box<Project>,
+    },
+    PausesOnFocusChange {
+        change: i32,
+    },
 }
 
 pub fn call(request: Request) -> Result<Value, String> {
@@ -39,5 +46,7 @@ pub fn call(request: Request) -> Result<Value, String> {
             tolerance_us,
         } => json!(mix::needs_realign(position_us, master_us, tolerance_us)),
         Request::PlaybackRate { clip } => json!(mix::playback_rate(&clip)),
+        Request::EngineMixesAudio { project } => json!(engine_mixes_all(&project)),
+        Request::PausesOnFocusChange { change } => json!(mix::pauses_on_focus_change(change)),
     })
 }
