@@ -1,9 +1,11 @@
 use crate::color::transfer_constants::DIFFUSE_WHITE_NITS;
 use serde::{Deserialize, Serialize};
 
-pub const DEFAULT_GRAPHICS_WHITE_NITS: u32 = DIFFUSE_WHITE_NITS as u32;
-pub const GRAPHICS_WHITE_PRESETS_NITS: [u32; 4] = [100, DEFAULT_GRAPHICS_WHITE_NITS, 300, 400];
+pub const DEFAULT_GRAPHICS_WHITE_NITS: u32 = 203;
+pub(crate) const GRAPHICS_WHITE_PRESETS_NITS: [u32; 4] =
+    [100, DEFAULT_GRAPHICS_WHITE_NITS, 300, 400];
 const GRAPHICS_WHITE_POLICY_VERSION: u32 = 2;
+const _: () = assert!(DEFAULT_GRAPHICS_WHITE_NITS as f64 == DIFFUSE_WHITE_NITS);
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

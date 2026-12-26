@@ -4,7 +4,7 @@ use framewell_core::model::Project;
 use serde_json::Value;
 
 use super::items::{Field, Item, Shape, Variant, wire_name};
-use super::model::{emitted, parse, read_sources};
+use super::model::{emitted, generate, parse, read_sources};
 use super::types::{Ty, parse_type};
 
 const FIXTURE: &str = include_str!("../../tests/fixtures/boundary_projects.json");
@@ -135,4 +135,12 @@ fn boundary_fixture_sets_every_state_field_and_variant() {
     );
     let missing = coverage.missing(&emitted(&files, &items));
     assert!(missing.is_empty(), "fixture misses: {missing:?}");
+}
+
+#[test]
+fn every_public_model_constant_can_be_written_as_kotlin() {
+    let files = read_sources("src/model");
+    let items = parse(&files);
+    let kotlin = generate(&files, &items);
+    assert!(kotlin.contains("const val DEFAULT_GRAPHICS_WHITE_NITS = 203\n"));
 }
