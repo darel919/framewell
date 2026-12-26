@@ -10,7 +10,7 @@ Two paths, chosen by the sequence and the target (`docs/colour-support.md` §3 a
 
 - SDR-only sequence, SDR target: gamma-encoded RGB in [0, 1], composed in the encoded domain. The decoder's transfer function is not removed and there is no linear-light step. This is the Media3 path and the earlier native path.
 - PQ or HLG sequence, a sequence with any HDR clip, or an HDR target: linear BT.2020 in float32, composed in Rust (`core/src/color/master/`). Here 1.0 is 100 nit for an SDR master and 203 nit for an HDR master. The PRD asks for 1,000 nit. That is not yet implemented.
-- Creative grade luma uses Rec.601 weights (0.299, 0.587, 0.114) on encoded values (`CREATIVE_LUMA_601_V1` in `core/src/render/working_space.rs`). This is open item C04.
+- Creative grade saturation and hue use Rec.709 weights (0.2126, 0.7152, 0.0722) on encoded values (`CREATIVE_LUMA_REC709_V1` in `core/src/render/grade.rs`). This closes C04.
 - Primaries, transfer functions and the HDR-to-SDR transform run in the Rust mastered path. The Media3 paths do not apply them. Managed PQ and HLG previews on Media3 are labelled approximate.
 
 ## Alpha convention

@@ -56,8 +56,8 @@ fn sdr_lut_lookup_uses_the_clip_declared_transfer_function() {
     assert_eq!(pq.sdr, pq.hdr);
 
     let grade_shader = shaders::fragment(Shader::Grade);
-    assert!(grade_shader.contains("saturateRec601V1"));
-    assert!(grade_shader.contains("hueRotateRec601V1"));
+    assert!(grade_shader.contains("saturateRec709V1"));
+    assert!(grade_shader.contains("hueRotateRec709V1"));
     let key_shader = shaders::fragment(Shader::Key);
     assert!(key_shader.contains("0.2126, 0.7152, 0.0722"));
 

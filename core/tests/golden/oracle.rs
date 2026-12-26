@@ -52,7 +52,7 @@ pub fn opaque(rgb: [f32; 3]) -> Rgba {
 }
 
 pub fn luma([red, green, blue]: [f32; 3]) -> f32 {
-    0.299 * red + 0.587 * green + 0.114 * blue
+    0.2126 * red + 0.7152 * green + 0.0722 * blue
 }
 
 pub fn saturate(rgb: [f32; 3], amount: f32) -> [f32; 3] {

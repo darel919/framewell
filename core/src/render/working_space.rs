@@ -3,8 +3,7 @@ use crate::model::LutColourSpace;
 use serde::Serialize;
 
 const SDR: &str = "
-const vec3 CREATIVE_LUMA_601_V1 = vec3(0.299, 0.587, 0.114);
-const vec3 LUMA = CREATIVE_LUMA_601_V1;
+const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
 vec3 toWorking(vec3 color) { return color; }
 vec3 fromWorking(vec3 color) { return color; }
 vec3 keyWorking(vec3 color) { return color; }
@@ -12,17 +11,16 @@ vec2 chromaOf(vec3 c) {
     float y = dot(c, vec3(0.2126, 0.7152, 0.0722));
     return vec2((c.b - y) / 1.8556, (c.r - y) / 1.5748);
 }
-vec3 hueRotateRec601V1(vec3 c, float angle) {
+vec3 hueRotate(vec3 c, float angle) {
     if (angle == 0.0) return c;
-    mat3 toYiq = mat3(0.299, 0.596, 0.211, 0.587, -0.274, -0.523, 0.114, -0.322, 0.312);
-    mat3 toRgb = mat3(1.0, 1.0, 1.0, 0.956, -0.272, -1.106, 0.621, -0.647, 1.703);
-    vec3 yiq = toYiq * c;
+    float y = dot(c, LUMA);
+    vec2 chroma = chromaOf(c);
     float cs = cos(angle);
     float sn = sin(angle);
-    yiq = vec3(yiq.x, cs * yiq.y - sn * yiq.z, sn * yiq.y + cs * yiq.z);
-    return toRgb * yiq;
+    float pb = cs * chroma.x + sn * chroma.y;
+    float pr = cs * chroma.y - sn * chroma.x;
+    return vec3(y + 1.5748 * pr, y - 0.18732427 * pb - 0.46812427 * pr, y + 1.8556 * pb);
 }
-vec3 hueRotate(vec3 c, float angle) { return hueRotateRec601V1(c, angle); }
 vec3 restoreHighlights(vec3 source, vec3 graded) { return graded; }
 ";
 

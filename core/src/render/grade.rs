@@ -1,16 +1,20 @@
 use super::curve_lut;
 use crate::model::ColorGrade;
 
-const CREATIVE_LUMA_REC601_V1: [f32; 3] = [0.299, 0.587, 0.114];
+const CREATIVE_LUMA_REC709_V1: [f32; 3] = [0.2126, 0.7152, 0.0722];
+const PB_SCALE: f32 = 1.8556;
+const PR_SCALE: f32 = 1.5748;
+const GREEN_FROM_PB: f32 = -0.187_324_27;
+const GREEN_FROM_PR: f32 = -0.468_124_27;
 const MIN_GAMMA: f32 = 0.01;
 const CURVE_STEPS: f32 = 255.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CreativeGradeVersion {
-    Rec601V1,
+    Rec709V1,
 }
 
-pub const CREATIVE_GRADE_VERSION: CreativeGradeVersion = CreativeGradeVersion::Rec601V1;
+pub const CREATIVE_GRADE_VERSION: CreativeGradeVersion = CreativeGradeVersion::Rec709V1;
 
 pub fn grade_pixel(rgb: [f32; 3], grade: &ColorGrade) -> [f32; 3] {
     grade_pixel_versioned(rgb, grade, CREATIVE_GRADE_VERSION)
@@ -50,7 +54,7 @@ fn grade_with_curve_version(
     };
     let balanced = lift_gamma_gain(corrected, grade.lift, grade.gamma, grade.gain);
     let shaped = match version {
-        CreativeGradeVersion::Rec601V1 => shape_rec601_v1(balanced, grade),
+        CreativeGradeVersion::Rec709V1 => shape_rec709_v1(balanced, grade),
     };
     let graded = clamp_unit(shaped.map(|channel| channel + grade.lightness));
     curve.map_or(graded, |table| apply_curve(graded, table))
@@ -73,37 +77,41 @@ fn lift_gamma_gain(rgb: [f32; 3], lift: [f32; 3], gamma: [f32; 3], gain: [f32; 3
     })
 }
 
-fn shape_rec601_v1(rgb: [f32; 3], grade: &ColorGrade) -> [f32; 3] {
-    let saturated = saturate_rec601_v1(rgb, grade.saturation);
+fn shape_rec709_v1(rgb: [f32; 3], grade: &ColorGrade) -> [f32; 3] {
+    let saturated = saturate_rec709_v1(rgb, grade.saturation);
     let radians = grade.hue_degrees.to_radians();
     if radians == 0.0 {
         saturated
     } else {
-        hue_rotate_rec601_v1(saturated, radians)
+        hue_rotate_rec709_v1(saturated, radians)
     }
 }
 
-fn saturate_rec601_v1(rgb: [f32; 3], amount: f32) -> [f32; 3] {
-    let luma: f32 = CREATIVE_LUMA_REC601_V1
+fn luma_rec709(rgb: [f32; 3]) -> f32 {
+    CREATIVE_LUMA_REC709_V1
         .iter()
         .zip(rgb)
         .map(|(weight, channel)| weight * channel)
-        .sum();
+        .sum()
+}
+
+fn saturate_rec709_v1(rgb: [f32; 3], amount: f32) -> [f32; 3] {
+    let luma = luma_rec709(rgb);
     rgb.map(|channel| luma + (channel - luma) * amount)
 }
 
-fn hue_rotate_rec601_v1(rgb: [f32; 3], radians: f32) -> [f32; 3] {
-    let [red, green, blue] = rgb;
-    let luma = 0.299 * red + 0.587 * green + 0.114 * blue;
-    let in_phase = 0.596 * red - 0.274 * green - 0.322 * blue;
-    let quadrature = 0.211 * red - 0.523 * green + 0.312 * blue;
+fn hue_rotate_rec709_v1(rgb: [f32; 3], radians: f32) -> [f32; 3] {
+    let [red, _, blue] = rgb;
+    let luma = luma_rec709(rgb);
+    let pb = (blue - luma) / PB_SCALE;
+    let pr = (red - luma) / PR_SCALE;
     let (sin, cos) = radians.sin_cos();
-    let turned_i = cos * in_phase - sin * quadrature;
-    let turned_q = sin * in_phase + cos * quadrature;
+    let turned_pb = cos * pb + sin * pr;
+    let turned_pr = cos * pr - sin * pb;
     [
-        luma + 0.956 * turned_i + 0.621 * turned_q,
-        luma - 0.272 * turned_i - 0.647 * turned_q,
-        luma - 1.106 * turned_i + 1.703 * turned_q,
+        luma + PR_SCALE * turned_pr,
+        luma + GREEN_FROM_PB * turned_pb + GREEN_FROM_PR * turned_pr,
+        luma + PB_SCALE * turned_pb,
     ]
 }
 

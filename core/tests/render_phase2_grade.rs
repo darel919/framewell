@@ -39,11 +39,11 @@ fn each_grade_control_matches_its_reference_on_known_pixels() {
     );
     assert_rgb(
         grade_pixel([1.0, 0.0, 0.0], &with(|g| g.saturation = 0.0)),
-        [0.299; 3],
+        [0.2126; 3],
     );
     assert_rgb(
         grade_pixel([1.0, 0.0, 0.0], &with(|g| g.hue_degrees = 180.0)),
-        [0.0, 0.598, 0.599],
+        [0.0000, 0.4252, 0.4252],
     );
     assert_rgb(grade_pixel(GREY, &with(|g| g.lightness = 0.1)), [0.6; 3]);
     assert_rgb(

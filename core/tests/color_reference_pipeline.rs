@@ -170,8 +170,8 @@ fn ten_bit_pq_identity_keeps_adjacent_codes_distinct() {
 }
 
 #[test]
-fn creative_saturation_and_hue_stay_on_their_versioned_rec601_weights() {
-    let version = CreativeGradeVersion::Rec601V1;
+fn creative_saturation_and_hue_stay_on_their_versioned_rec709_weights() {
+    let version = CreativeGradeVersion::Rec709V1;
     let desaturated = ColorGrade {
         saturation: 0.0,
         ..ColorGrade::default()
@@ -182,7 +182,7 @@ fn creative_saturation_and_hue_stay_on_their_versioned_rec601_weights() {
             &desaturated,
             version,
         )),
-        [0.299; 3],
+        [0.2126; 3],
         1e-6,
     );
 
