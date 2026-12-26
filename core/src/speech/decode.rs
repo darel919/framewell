@@ -1,6 +1,6 @@
 use super::tokens::{
-    is_timestamp, EOT, LANGUAGE_FIRST, LANGUAGE_LAST, NO_TIMESTAMPS, PROMPT_LEN, SOT,
-    TIMESTAMP_BEGIN, TRANSCRIBE, VOCAB_SIZE,
+    EOT, LANGUAGE_FIRST, LANGUAGE_LAST, NO_TIMESTAMPS, PROMPT_LEN, SOT, TIMESTAMP_BEGIN,
+    TRANSCRIBE, VOCAB_SIZE, is_timestamp,
 };
 
 const MAX_INITIAL_TIMESTAMP: u32 = 50;
@@ -156,11 +156,7 @@ fn argmax(values: &[f32]) -> usize {
         .iter()
         .enumerate()
         .fold((0, f32::NEG_INFINITY), |best, (index, &value)| {
-            if value > best.1 {
-                (index, value)
-            } else {
-                best
-            }
+            if value > best.1 { (index, value) } else { best }
         })
         .0
 }
