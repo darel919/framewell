@@ -5,6 +5,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
@@ -19,6 +20,7 @@ import app.framewell.model.Project
 import app.framewell.model.Track
 import app.framewell.model.TrackKind
 import app.framewell.render.timeline.TrackSelection
+import app.framewell.ui.controls.MIN_TOUCH_TARGET
 
 @Composable
 fun TrackRow(
@@ -39,6 +41,7 @@ fun TrackRow(
         modifier = Modifier
             .fillMaxWidth()
             .height(track.displayHeight())
+            .heightIn(min = MIN_TOUCH_TARGET)
             .background(laneColor(track, selected, project))
             .pointerInput(Unit) { detectTapGestures(onTap = { actions.tapBackground() }) },
     ) {

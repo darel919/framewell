@@ -4,6 +4,7 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -20,6 +21,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.framewell.editor.EditorViewModel
+import app.framewell.ui.controls.MIN_TOUCH_TARGET
 import app.framewell.ui.settings.SnapFeedbackPreferences
 import app.framewell.ui.viewer.PreviewViewModel
 
@@ -66,7 +68,7 @@ fun TimelinePanel(editor: EditorViewModel, preview: PreviewViewModel, modifier: 
     }
 }
 
-private fun Modifier.focusOnPress(focus: FocusRequester): Modifier = pointerInput(focus) {
+private fun Modifier.focusOnPress(focus: FocusRequester): Modifier = heightIn(min = MIN_TOUCH_TARGET).pointerInput(focus) {
     awaitEachGesture {
         awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
         focus.requestFocus()

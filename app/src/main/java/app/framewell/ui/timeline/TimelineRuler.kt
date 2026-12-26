@@ -5,6 +5,7 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -21,6 +22,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.framewell.R
+import app.framewell.ui.controls.MIN_TOUCH_TARGET
 import app.framewell.ui.viewer.formatClock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -82,6 +84,7 @@ fun TimelineRuler(ts: TimelineState, actions: TimelineActions, width: Dp) {
 }
 
 private fun Modifier.seekGestures(ts: TimelineState, actions: TimelineActions, scope: CoroutineScope): Modifier = this
+    .heightIn(min = MIN_TOUCH_TARGET)
     .pointerInput(ts) {
         detectTapGestures(onTap = { actions.seek(ts.pxToUs(it.x)) })
     }

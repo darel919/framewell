@@ -5,6 +5,7 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -36,6 +37,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import app.framewell.R
+import app.framewell.ui.controls.MIN_TOUCH_TARGET
 import app.framewell.ui.timeline.keyframes.KEYFRAME_TOUCH
 import app.framewell.ui.timeline.keyframes.SCRUB_SPAN
 import app.framewell.ui.timeline.keyframes.VALUE_FIELD_WIDTH
@@ -94,6 +96,7 @@ private fun ValueScrubBox(
     val colors = MaterialTheme.colorScheme
     Box(
         modifier
+            .heightIn(min = MIN_TOUCH_TARGET)
             .clip(MaterialTheme.shapes.small)
             .background(colors.surfaceContainerHighest)
             .valueSemantics(readout) { currentEdit(draft ?: currentValue) }

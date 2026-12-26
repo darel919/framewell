@@ -52,6 +52,10 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.1" "build-tools;36.0.0" "ndk;29.0.14206865"
       - name: Add Rust Android target
         run: rustup target add aarch64-linux-android
+      - name: Self-test the touch-target check
+        run: bash scripts/check-touch-targets.sh --self-test
+      - name: Check touch targets
+        run: bash scripts/check-touch-targets.sh
       - name: Build, lint and unit test
         run: ./gradlew --continue :app:assembleDebug :app:assembleRelease :app:lintDebug :app:testDebugUnitTest
       - name: Upload lint report

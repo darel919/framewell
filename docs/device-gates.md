@@ -303,7 +303,7 @@ Do not place any Huawei binary in the APK. CT-7.2 requires a written licence rev
 
 ### Gate 9: layouts
 
-**Status:** Runs now as manual checks. The 600 dp breakpoint is in code (`COMPACT_WIDTH_DP` in `ui/editor/EditLayouts.kt`). The README says that below 600 dp the panel replaces the viewer. No test covers layout or touch targets.
+**Status:** Runs now as manual checks. The 600 dp breakpoint is in code (`COMPACT_WIDTH_DP` in `ui/editor/EditLayouts.kt`). The README says that below 600 dp the panel replaces the viewer. No test covers layout. `scripts/check-touch-targets.sh` (run in CI) checks that each custom gesture region declares a touch size of at least 48 dp. It reads source, not the screen, so the on-device pass in step 6 is still needed.
 
 **Preconditions:** MatePad in landscape and portrait. A phone-sized screen: a second device, or a display override (`adb shell wm size <W>x<H>`, restore with `adb shell wm size reset`; verify on HarmonyOS).
 

@@ -3,6 +3,7 @@ package app.framewell.ui.timeline.keyframes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -26,6 +27,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.framewell.R
+import app.framewell.ui.controls.MIN_TOUCH_TARGET
 
 private const val CURVE_ASPECT = 1.6f
 private val CURVE_WIDTH = 240.dp
@@ -52,6 +54,7 @@ fun BezierCurveEditor(handles: EaseHandles, onCommit: (EaseHandles) -> Unit, mod
             .aspectRatio(CURVE_ASPECT)
             .onSizeChanged { canvas = Size(it.width.toFloat(), it.height.toFloat()) }
             .semantics { contentDescription = description }
+            .heightIn(min = MIN_TOUCH_TARGET)
             .pointerInput(handles) {
                 var active: EaseHandle? = null
                 var point = Offset.Zero

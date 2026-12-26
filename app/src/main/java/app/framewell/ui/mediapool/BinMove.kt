@@ -3,6 +3,7 @@ package app.framewell.ui.mediapool
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -25,6 +26,7 @@ import app.framewell.R
 import app.framewell.editor.EditorViewModel
 import app.framewell.engine.ProjectCommand
 import app.framewell.model.Bin
+import app.framewell.ui.controls.MIN_TOUCH_TARGET
 
 fun movableParents(bins: List<Bin>, bin: Bin): List<Bin> = bins.filter { canMoveBin(bins, bin, it.id) }
 
@@ -81,6 +83,7 @@ private fun ParentOption(label: String, selected: Boolean, onSelect: () -> Unit)
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = MIN_TOUCH_TARGET)
             .selectable(selected = selected, role = Role.RadioButton, onClick = onSelect)
             .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,

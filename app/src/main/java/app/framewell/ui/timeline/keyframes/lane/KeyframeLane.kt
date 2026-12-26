@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -29,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import app.framewell.R
 import app.framewell.model.Keyframe
 import app.framewell.render.visual.Animatable
+import app.framewell.ui.controls.MIN_TOUCH_TARGET
 import app.framewell.ui.timeline.keyframes.KEY_HIT_SLOP
 import app.framewell.ui.timeline.keyframes.KEY_RADIUS
 import app.framewell.ui.timeline.keyframes.KeyframeContext
@@ -79,7 +81,7 @@ private fun Modifier.keyTap(
     slopPx: Float,
     context: () -> KeyframeContext,
     property: Animatable,
-): Modifier = pointerInput(keys, widthPx) {
+): Modifier = heightIn(min = MIN_TOUCH_TARGET).pointerInput(keys, widthPx) {
     detectTapGestures(
         onTap = { at ->
             val ctx = context()
@@ -102,7 +104,7 @@ private fun Modifier.keyDrag(
     context: () -> KeyframeContext,
     property: Animatable,
     draft: MutableState<LaneDrag?>,
-): Modifier = pointerInput(keys, widthPx) {
+): Modifier = heightIn(min = MIN_TOUCH_TARGET).pointerInput(keys, widthPx) {
     detectHorizontalDragGestures(
         onDragStart = { at ->
             val ctx = context()

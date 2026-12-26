@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -34,6 +35,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.framewell.model.Project
+import app.framewell.ui.controls.MIN_TOUCH_TARGET
 import app.framewell.ui.viewer.PreviewViewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -140,7 +142,7 @@ private fun PlayheadLine(ts: TimelineState) {
     )
 }
 
-private fun Modifier.pinchZoom(ts: TimelineState): Modifier = pointerInput(ts) {
+private fun Modifier.pinchZoom(ts: TimelineState): Modifier = heightIn(min = MIN_TOUCH_TARGET).pointerInput(ts) {
     awaitEachGesture {
         awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
         var previousSpan = 0f

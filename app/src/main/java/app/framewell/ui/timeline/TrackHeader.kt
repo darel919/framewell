@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
@@ -38,6 +39,7 @@ import app.framewell.model.Project
 import app.framewell.model.Track
 import app.framewell.model.TrackKind
 import app.framewell.model.TrackRole
+import app.framewell.ui.controls.MIN_TOUCH_TARGET
 import app.framewell.ui.viewer.MeterBar
 import app.framewell.ui.viewer.TipIconButton
 import app.framewell.ui.viewer.rememberTrackLevelDb
@@ -54,6 +56,7 @@ fun TrackHeader(track: Track, project: Project, playhead: State<Long>, selected:
             .dimWhenInactive(project, track)
             .width(HEADER_WIDTH)
             .height(track.displayHeight())
+            .heightIn(min = MIN_TOUCH_TARGET)
             .background(background)
             .clickable { actions.tapTrack(track) }
             .padding(horizontal = 6.dp),
