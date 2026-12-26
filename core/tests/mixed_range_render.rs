@@ -238,7 +238,7 @@ fn t09_changing_the_viewer_route_relabels_the_preview_and_keeps_master_and_progr
     );
     assert_eq!(
         software.reason,
-        Some(framewell_core::render::hdr_display::Reason::SoftwareRenderer)
+        Some(framewell_core::render::hdr_display::Reason::SdrOutput)
     );
     assert_eq!(
         program_pixels(&compose(&layers, output(), atlas())),
