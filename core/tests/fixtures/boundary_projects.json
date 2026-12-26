@@ -219,6 +219,7 @@
                   }
                 },
                 "lutPath": "luts/look.cube",
+                "lutColourSpace": "pq",
                 "lutIntensity": 0.75,
                 "filmGrain": {
                   "amount": 0.5,
@@ -315,6 +316,7 @@
                     }
                   ]
                 },
+                "lutColourSpace": "hlg",
                 "lutKind": "conversion",
                 "sourceProfile": "appleLog2",
                 "transitionOut": {
