@@ -8,7 +8,9 @@ use super::replay::{Titles, source_frame};
 use super::route::{Analysis, Route};
 use super::signal::Signal;
 use super::tap::Tap;
-use crate::compositor::{Domain, Frame};
+#[cfg(any(target_os = "android", test))]
+use crate::compositor::Domain;
+use crate::compositor::Frame;
 use crate::model::{Project, Us};
 use crate::render::sources::{Origin, Sources};
 
@@ -81,6 +83,7 @@ fn measure_codes(
     .ok_or_else(|| "the scope frame has no pixels".to_owned())
 }
 
+#[cfg(any(target_os = "android", test))]
 fn measure_linear(
     width: usize,
     height: usize,

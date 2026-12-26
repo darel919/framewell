@@ -80,35 +80,6 @@ pub fn sequence_color(sequence: &Sequence) -> Result<SequenceColor<'_>, &'static
     })
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::model::{Sequence, SequenceColourPolicy};
-
-    #[test]
-    fn working_scale_reports_the_composite_reference_white() {
-        for (intent, expected) in [
-            (ColourIntent::Rec709, 100),
-            (ColourIntent::Pq, 203),
-            (ColourIntent::Hlg, 203),
-        ] {
-            let sequence = Sequence {
-                colour_policy: SequenceColourPolicy {
-                    intent,
-                    ..Default::default()
-                },
-                ..Default::default()
-            };
-            assert_eq!(
-                sequence_color(&sequence)
-                    .expect("supported sequence colour")
-                    .working_scale_nits,
-                expected
-            );
-        }
-    }
-}
-
 pub(crate) fn consider_original(policy: &mut SequenceColourPolicy, clip: &Clip, media: &Media) {
     if policy.legacy
         || policy.intent != ColourIntent::Automatic
@@ -151,6 +122,35 @@ pub(crate) fn consider_timeline(project: &Project, sequence: &mut Sequence) {
             .find(|media| Some(media.id.as_str()) == clip.media_id.as_deref());
         if let Some(media) = original {
             consider_original(colour_policy, clip, media);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::{Sequence, SequenceColourPolicy};
+
+    #[test]
+    fn working_scale_reports_the_composite_reference_white() {
+        for (intent, expected) in [
+            (ColourIntent::Rec709, 100),
+            (ColourIntent::Pq, 203),
+            (ColourIntent::Hlg, 203),
+        ] {
+            let sequence = Sequence {
+                colour_policy: SequenceColourPolicy {
+                    intent,
+                    ..Default::default()
+                },
+                ..Default::default()
+            };
+            assert_eq!(
+                sequence_color(&sequence)
+                    .expect("supported sequence colour")
+                    .working_scale_nits,
+                expected
+            );
         }
     }
 }
