@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -48,7 +49,8 @@ fun SourceInputSection(clip: Clip, media: Media, editor: EditorViewModel) {
         } else {
             InputSummary(report, effective)
             InputChoices(report, effective, clip, media, editor)
-            val policy = editor.state.value.view.activeSequence.colourPolicy
+            val state by editor.state.collectAsStateWithLifecycle()
+            val policy = state.view.activeSequence.colourPolicy
             if (policy.intent == ColourIntent.automatic && policy.pendingMediaId == media.id &&
                 !policy.legacy && report.master != null
             ) {

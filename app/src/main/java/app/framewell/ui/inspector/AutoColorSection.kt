@@ -121,13 +121,14 @@ fun AutoColorSection(clip: Clip, media: Media?, editor: EditorViewModel) {
             Text(stringResource(R.string.auto_colour_remove))
         }
     }
+    val appliedMessage = stringResource(R.string.auto_colour_applied)
     proposal?.let { pending ->
         AutoColorProposalDialog(
             values = pending.correction.describe(context),
             warnings = warningsText(context, pending.warnings, pending.partial),
             onApply = {
                 applyAutoCorrection(editor, pending.sequenceId, pending.clipId, pending.correction)
-                editor.post(UserMessage.Toast(context.getString(R.string.auto_colour_applied)))
+                editor.post(UserMessage.Toast(appliedMessage))
                 proposal = null
             },
             onDismiss = { proposal = null },

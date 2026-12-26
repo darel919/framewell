@@ -81,6 +81,7 @@ internal class HeldFrameFiles(context: Context) {
         if (precision == "sdr8") return true
         if (bitmap.config != Bitmap.Config.RGBA_F16) return false
         val colorSpace = bitmap.colorSpace ?: return false
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return false
         return when (precision) {
             "pq" -> colorSpace.id == ColorSpace.get(ColorSpace.Named.BT2020_PQ).id
             "hlg" -> colorSpace.id == ColorSpace.get(ColorSpace.Named.BT2020_HLG).id
