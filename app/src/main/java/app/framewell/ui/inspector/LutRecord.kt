@@ -17,6 +17,7 @@ internal data class LutRecord(
     val domainMax: List<Float>,
     val interpretation: String,
     val interpolation: String,
+    val atlasPrecision: String? = null,
 ) {
     val declaredDomain: Boolean get() = interpretation == DECLARED
 

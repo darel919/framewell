@@ -70,6 +70,16 @@ fn cube_info_reports_the_atlas_reduction_and_undeclared_domain() {
 }
 
 #[test]
+fn the_native_atlas_keeps_float_precision_that_an_eight_bit_atlas_would_round() {
+    let text = cube_text(33, linear);
+    let info = Lut3d::cube_info(&text).expect("33 point cube parses");
+    assert_eq!(info.atlas_precision, "float32");
+    let fitted = parse_cube(&text).expect("33 point cube parses").for_atlas();
+    let node = [3, 7, 29].map(|step| step as f32 / 32.0);
+    assert_close(fitted.lut.apply(node), linear(node));
+}
+
+#[test]
 fn one_dimensional_tables_are_rejected_with_a_clear_message() {
     let error = parse_cube("LUT_1D_SIZE 2\n0 0 0\n1 1 1\n").expect_err("1D table is rejected");
     assert_eq!(error, LutError::OneDimensional { line: 1 });

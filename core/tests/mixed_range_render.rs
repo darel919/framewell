@@ -173,3 +173,23 @@ fn t08_pq_and_hlg_preserve_highlight_separation_through_the_sdr_rolloff() {
         }
     }
 }
+
+#[test]
+fn t19_zero_alpha_and_superwhite_layers_stay_finite() {
+    let transparent = frame(1.0, 0.0);
+    let superwhite = frame(1.0, 1.0);
+    let sdr_clip = Clip {
+        source_profile: SourceProfile::Rec709,
+        ..Clip::default()
+    };
+    let pq_clip = Clip {
+        source_profile: SourceProfile::Pq,
+        ..Clip::default()
+    };
+    let empty = compose(&[layer(&transparent, &sdr_clip, None)], output(), atlas());
+    let [red, green, blue, alpha] = empty.pixel(0, 0);
+    assert!([red, green, blue].iter().all(|channel| channel.is_finite()));
+    assert_eq!(alpha, 0.0);
+    let bright = compose(&[layer(&superwhite, &pq_clip, None)], output(), atlas());
+    assert!(bright.pixel(0, 0).iter().all(|channel| channel.is_finite()));
+}

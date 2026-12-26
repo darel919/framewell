@@ -307,3 +307,44 @@ fn first_submission_is_measured_once_for_each_surface_generation() {
     });
     assert_eq!(again.first_submission_us, Some(45));
 }
+
+#[test]
+fn thirty_attach_and_remove_cycles_never_let_a_stale_surface_submit() {
+    let mut monitor = Monitor::new(false);
+    project(&mut monitor, "a");
+    for cycle in 0..30 {
+        let pending = discover(&mut monitor, vec![tv(8)]).ticket;
+        let removed = discover(&mut monitor, vec![]);
+        assert_eq!(removed.status, Status::NoDisplay, "cycle {cycle}");
+        let late_ready = monitor.apply(Event::Ready {
+            ticket: pending,
+            width: 1920,
+            height: 1080,
+            replaced: false,
+            hdr: 0,
+        });
+        assert_eq!(late_ready.status, Status::NoDisplay, "cycle {cycle}");
+        let late_submit = monitor.apply(Event::Submitted {
+            ticket: pending,
+            dropped: 0,
+            pts_us: 2_000_000,
+            sample: Sample::default(),
+        });
+        assert_eq!(late_submit.status, Status::NoDisplay, "cycle {cycle}");
+    }
+    let current = discover(&mut monitor, vec![tv(8)]).ticket;
+    monitor.apply(Event::Ready {
+        ticket: current,
+        width: 1920,
+        height: 1080,
+        replaced: false,
+        hdr: 0,
+    });
+    let first = monitor.apply(Event::Submitted {
+        ticket: current,
+        dropped: 0,
+        pts_us: 2_000_000,
+        sample: Sample::default(),
+    });
+    assert_eq!(first.status, Status::Active);
+}

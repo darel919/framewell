@@ -2,6 +2,7 @@ use super::cube::parse_cube_file;
 use super::{Lut3d, LutDomain, LutError, MIN_SIZE};
 
 const STANDARD_FALLBACKS: [usize; 4] = [33, 17, 9, 5];
+pub const NATIVE_ATLAS_PRECISION: &str = "float32";
 
 pub struct FittedLut {
     pub lut: Lut3d,

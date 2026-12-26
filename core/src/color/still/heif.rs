@@ -203,6 +203,9 @@ fn associate(
             if item == primary && &property.kind == b"colr" {
                 record_colour(parse_colour(property.data), colour, conflict);
             }
+            if item == primary && is_dolby_vision(&property.kind) {
+                scan.dynamic_metadata = true;
+            }
             if &property.kind == b"auxC" && is_gain_map(property.data) {
                 scan.gain_map = true;
             }
@@ -253,6 +256,10 @@ fn apply_colour(colour: Colour, scan: &mut Scan) {
         Colour::Signal(signal) => scan.signal = Some(signal),
         Colour::Unsupported => scan.icc = Some(IccKind::Unsupported(UNSUPPORTED_COLOUR)),
     }
+}
+
+fn is_dolby_vision(kind: &[u8; 4]) -> bool {
+    matches!(kind, b"dvcC" | b"dvvC")
 }
 
 fn is_gain_map(data: &[u8]) -> bool {

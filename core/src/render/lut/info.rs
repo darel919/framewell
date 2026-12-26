@@ -1,3 +1,4 @@
+use super::atlas::NATIVE_ATLAS_PRECISION;
 use super::cube::parse_cube_file;
 use super::{Lut3d, LutDomain, LutError};
 
@@ -5,6 +6,7 @@ use super::{Lut3d, LutDomain, LutError};
 pub struct LutInfo {
     pub size: usize,
     pub atlas_size: usize,
+    pub atlas_precision: &'static str,
     pub approximated: bool,
     pub domain: LutDomain,
     pub declared_domain: bool,
@@ -19,6 +21,7 @@ impl Lut3d {
         Ok(LutInfo {
             size,
             atlas_size: fitted.lut.size,
+            atlas_precision: NATIVE_ATLAS_PRECISION,
             approximated: fitted.approximated,
             domain,
             declared_domain: file.domain_declared,

@@ -114,11 +114,10 @@ pub fn preview(request: RendererRequest) -> Preview {
 }
 
 fn requires_mastered_video(project: &Project) -> bool {
-    super::mastering::managed(project)
-        && matches!(
-            sequence_master(project),
-            SequenceMaster::Pq | SequenceMaster::Hlg
-        )
+    matches!(
+        sequence_master(project),
+        SequenceMaster::Pq | SequenceMaster::Hlg
+    ) && (super::mastering::managed(project) || super::mastering::custom_graphics_white(project))
 }
 
 fn compose(
@@ -181,4 +180,40 @@ fn auto_keeps_a_passing_renderer_instead_of_reporting_an_unsupported_composition
         (explicit.renderer, explicit.reason),
         (OpenGlEs, Some("probeFailed"))
     );
+}
+
+#[cfg(test)]
+mod media3_graphics_white_tests {
+    use super::*;
+    use serde_json::{Value, json};
+
+    fn pq_project(policy: Value) -> Project {
+        serde_json::from_value(json!({
+            "activeSequenceId": "main",
+            "media": [{
+                "id": "m", "kind": "video", "uri": "m.mp4", "durationUs": 1_000_000,
+                "width": 64, "height": 64,
+                "colour": {"standard": "BT2020", "transfer": "PQ"},
+            }],
+            "sequences": [{
+                "id": "main", "width": 64, "height": 64, "colourPolicy": policy,
+                "tracks": [{"id": "v", "kind": "video", "clips": [{
+                    "id": "c", "mediaId": "m", "startUs": 0, "durationUs": 1_000_000,
+                }]}],
+            }],
+        }))
+        .expect("test project")
+    }
+
+    #[test]
+    fn an_hdr_master_with_a_custom_graphics_white_is_not_drawn_by_media3() {
+        let project = pq_project(json!({"legacy": true, "graphicsWhiteNits": 300}));
+        assert!(requires_mastered_video(&project));
+    }
+
+    #[test]
+    fn an_hdr_master_at_the_default_graphics_white_keeps_the_media3_route() {
+        let project = pq_project(json!({"legacy": true}));
+        assert!(!requires_mastered_video(&project));
+    }
 }

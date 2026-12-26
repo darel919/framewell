@@ -293,6 +293,40 @@ fn a_heif_gain_map_auxiliary_item_is_a_stated_base_layer() {
     );
 }
 
+fn dolby_vision_config() -> Vec<u8> {
+    bmff(b"dvcC", &[0x01, 0x00, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00])
+}
+
+#[test]
+fn a_dolby_vision_config_on_the_heif_primary_item_is_held_as_dynamic_metadata() {
+    let head = heif_file(
+        &[nclx_colr(1, 13, 6, true), dolby_vision_config()],
+        &[(1, vec![1, 2])],
+    );
+    let report = inspect(&head);
+    assert!(report.dynamic_metadata);
+    assert!(hdr_limitation(&report).is_some());
+    let interpretation = interpret(&report);
+    assert!(interpretation.base_layer);
+    assert!(
+        interpretation
+            .notes
+            .iter()
+            .any(|note| note.contains("Dynamic HDR metadata"))
+    );
+}
+
+#[test]
+fn a_dolby_vision_config_on_another_heif_item_is_not_the_primary_colour() {
+    let head = heif_file(
+        &[nclx_colr(1, 13, 6, true), dolby_vision_config()],
+        &[(1, vec![1]), (2, vec![2])],
+    );
+    let report = inspect(&head);
+    assert!(!report.dynamic_metadata);
+    assert!(hdr_limitation(&report).is_none());
+}
+
 #[test]
 fn a_heif_hdr_transfer_is_held_and_never_read_as_hdr() {
     let report = inspect(&heif_file(&[nclx_colr(9, 16, 9, false)], &[(1, vec![1])]));

@@ -15,6 +15,7 @@ pub fn inspect(text: &str) -> Result<Value, String> {
         "digest": digest(text),
         "size": info.size,
         "atlasSize": info.atlas_size,
+        "atlasPrecision": info.atlas_precision,
         "approximated": info.approximated,
         "domainMin": info.domain.min,
         "domainMax": info.domain.max,
@@ -63,4 +64,33 @@ fn digest(text: &str) -> String {
         .iter()
         .map(|byte| format!("{byte:02x}"))
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ORIGINAL: &str =
+        "LUT_3D_SIZE 2\n0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n";
+    const REPLACED: &str =
+        "LUT_3D_SIZE 2\n0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n0.5 1 1\n";
+
+    #[test]
+    fn a_lut_replaced_at_its_path_stops_matching_the_saved_record() {
+        let folder =
+            std::env::temp_dir().join(format!("framewell-lut-record-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).expect("temporary LUT folder");
+        let path = folder.join("look.cube");
+        let record = folder.join("lut.json");
+        let path_text = path.to_string_lossy().into_owned();
+        std::fs::write(&path, ORIGINAL).expect("write original LUT");
+        std::fs::write(&record, json!({ "digest": digest(ORIGINAL) }).to_string())
+            .expect("write record");
+        assert_eq!(check_record(&path_text, ORIGINAL), Ok(()));
+        std::fs::write(&path, REPLACED).expect("replace LUT at the same path");
+        assert_eq!(check_record(&path_text, REPLACED), Err(CHANGED_RECORD));
+        std::fs::remove_file(&record).expect("remove record");
+        assert_eq!(check_record(&path_text, REPLACED), Err(MISSING_RECORD));
+        std::fs::remove_dir_all(&folder).expect("remove temporary LUT folder");
+    }
 }
