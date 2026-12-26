@@ -11,7 +11,7 @@ pub fn sampled_transform(clip: &Clip, clip_time_us: Us) -> Transform {
         x: at("x", base.x),
         y: at("y", base.y),
         scale: at("scale", base.scale),
-        rotation: at("rotation", base.rotation),
+        rotation: at("rotation", base.rotation) % 360.0,
         crop_left: at("cropLeft", base.crop_left),
         crop_top: at("cropTop", base.crop_top),
         crop_right: at("cropRight", base.crop_right),
