@@ -1,6 +1,6 @@
+use super::block;
 use super::pixels::{rgba_bytes, within_tolerance};
 use super::scenes::Case;
-use super::yuv420;
 use crate::compositor::Frame;
 use crate::export::route::{self, BUFFERS, SDR, Video};
 use crate::media::ndk::encode::{Encoder, Settings};
@@ -41,28 +41,33 @@ pub fn verify(scene: &Case, temp_dir: &Path, encoders: &[route::Encoder]) -> Ver
     let Some((name, format)) = route::encoder_input(encoders, BUFFERS) else {
         return Verdict::Missing("no hardware H.264 encoder accepts NV12 or I420 input".into());
     };
-    let Some(expected) = yuv420::project(reference.width, &reference.pixels) else {
-        return Verdict::Fail("the reference cannot be split into 4:2:0 blocks".into());
-    };
+    let source = scene.frame.software();
     let path = temp_dir.join(format!("golden-export-{}.mp4", scene.name));
     let input = EncoderInput { name, format };
-    match round_trip(&scene.frame.software(), &path, input) {
-        Ok(captured) => {
-            match within_tolerance(scene.name, &captured, &expected, reference.width, TOLERANCE) {
-                Ok(()) => Verdict::Pass,
-                Err(reason) => Verdict::Fail(reason),
-            }
-        }
+    let verdict = round_trip(&block::upscale(&source), &path, input)
+        .and_then(|decoded| block::sample_centres(&decoded, (source.width(), source.height())))
+        .and_then(|sampled| {
+            let captured = rgba_bytes(&argb_from_frame(&sampled));
+            within_tolerance(
+                scene.name,
+                &captured,
+                &reference.pixels,
+                reference.width,
+                TOLERANCE,
+            )
+        });
+    match verdict {
+        Ok(()) => Verdict::Pass,
         Err(reason) => Verdict::Fail(reason),
     }
 }
 
-fn round_trip(frame: &Frame, path: &Path, input: EncoderInput) -> Result<Vec<u8>, String> {
+fn round_trip(frame: &Frame, path: &Path, input: EncoderInput) -> Result<Frame, String> {
     let result = encode(frame, path, input).and_then(|()| decode(path));
     let removed =
         std::fs::remove_file(path).map_err(|error| format!("cannot delete the temp file: {error}"));
     match (result, removed) {
-        (Ok(captured), Ok(())) => Ok(captured),
+        (Ok(decoded), Ok(())) => Ok(decoded),
         (Err(reason), _) | (Ok(_), Err(reason)) => Err(reason),
     }
 }
@@ -91,12 +96,11 @@ fn encode(frame: &Frame, path: &Path, input: EncoderInput) -> Result<(), String>
     encoder.finish(false, FRAME_US)
 }
 
-fn decode(path: &Path) -> Result<Vec<u8>, String> {
+fn decode(path: &Path) -> Result<Frame, String> {
     let file =
         File::open(path).map_err(|error| format!("cannot reopen the encoded file: {error}"))?;
     let length = file.metadata().map_err(|error| error.to_string())?.len();
     let length = i64::try_from(length).map_err(|_| "the encoded file is too large".to_owned())?;
     let mut decoder = Decoder::open((file.as_raw_fd(), 0, length), 0, false)?;
-    let frame = decoder.picture(0, None)?;
-    Ok(rgba_bytes(&argb_from_frame(&frame)))
+    decoder.picture(0, None)
 }

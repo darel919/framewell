@@ -1,5 +1,7 @@
 mod golden;
 
+use framewell_core::compositor::Frame;
+use framewell_core::render::golden::block::{self, BLOCK};
 use std::collections::HashSet;
 
 #[test]
@@ -76,14 +78,23 @@ fn engine_capture_comparator_covers_the_fixture_catalogue() {
 }
 
 #[test]
-fn export_model_keeps_flat_colour_and_rejects_partial_blocks() {
-    let flat = [[200, 100, 50, 255]; 16];
-    let projected = framewell_core::render::golden::yuv420::project(4, &flat)
-        .expect("a 4 by 4 frame splits into whole 2 by 2 blocks");
-    for pixel in projected {
-        for (channel, expected) in pixel.iter().zip([200, 100, 50]) {
-            assert!(channel.abs_diff(expected) <= 1, "{pixel:?}");
+fn export_block_centres_recover_each_reference_pixel() {
+    let source = Frame::from_fn(4, 4, |x, y| {
+        [x as f32 / 3.0, y as f32 / 3.0, (x * y) as f32 / 9.0, 1.0]
+    });
+    let enlarged = block::upscale(&source);
+    let disturbed = Frame::from_fn(enlarged.width(), enlarged.height(), |x, y| {
+        if x % BLOCK == 0 || y % BLOCK == 0 {
+            [1.0, 0.0, 0.0, 1.0]
+        } else {
+            enlarged.pixel(x, y)
         }
-    }
-    assert!(framewell_core::render::golden::yuv420::project(3, &flat[..12]).is_none());
+    });
+    assert_eq!(block::sample_centres(&disturbed, (4, 4)), Ok(source));
+}
+
+#[test]
+fn export_rejects_decoded_frames_of_another_size() {
+    let source = Frame::from_fn(4, 4, |_, _| [0.5, 0.5, 0.5, 1.0]);
+    assert!(block::sample_centres(&source, (4, 4)).is_err());
 }
