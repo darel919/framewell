@@ -141,15 +141,10 @@ app/src/main/java/app/framewell/library/ProjectBackups.kt
 app/src/main/java/app/framewell/library/ProjectLibrary.kt
 app/src/main/java/app/framewell/media/AtomicFile.kt
 app/src/main/java/app/framewell/media/ImportException.kt
-app/src/main/java/app/framewell/media/PcmDecoder.kt
 app/src/main/java/app/framewell/media/Relinker.kt
 app/src/main/java/app/framewell/media/SourceMonitor.kt
 app/src/main/java/app/framewell/media/ThumbnailCache.kt
 app/src/main/java/app/framewell/media/WaveformCache.kt
-app/src/main/java/app/framewell/media/decode/PcmSamples.kt
-app/src/main/java/app/framewell/media/decode/PcmStream.kt
-app/src/main/java/app/framewell/media/decode/PeakAccumulator.kt
-app/src/main/java/app/framewell/media/decode/StereoResampler.kt
 app/src/main/java/app/framewell/media/proxy/JobEncoder.kt
 app/src/main/java/app/framewell/media/proxy/ProxyCacheLimit.kt
 app/src/main/java/app/framewell/media/proxy/ProxyConcatenator.kt
@@ -161,7 +156,6 @@ app/src/main/java/app/framewell/media/proxy/ProxyRunner.kt
 app/src/main/java/app/framewell/media/proxy/ProxyTranscoder.kt
 app/src/main/java/app/framewell/media/proxy/SegmentPlan.kt
 app/src/main/java/app/framewell/media/source/AvProbe.kt
-app/src/main/java/app/framewell/media/source/FrameRateProbe.kt
 app/src/main/java/app/framewell/media/source/MediaProbe.kt
 app/src/main/java/app/framewell/media/source/ReachabilityDecision.kt
 app/src/main/java/app/framewell/media/source/RelinkDecision.kt
@@ -223,7 +217,6 @@ app/src/main/java/app/framewell/render/audio/ducking/DuckingCurves.kt
 app/src/main/java/app/framewell/render/audio/ducking/DuckingGain.kt
 app/src/main/java/app/framewell/render/audio/ducking/DuckingNative.kt
 app/src/main/java/app/framewell/render/audio/ducking/DuckingWindow.kt
-app/src/main/java/app/framewell/render/audio/ducking/EnvelopeAccumulator.kt
 app/src/main/java/app/framewell/render/audio/ducking/TimedSource.kt
 app/src/main/java/app/framewell/render/health/EffectFaults.kt
 app/src/main/java/app/framewell/render/health/UnavailableEffects.kt

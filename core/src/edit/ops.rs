@@ -140,6 +140,7 @@ fn timeline_edit(
             clip_id,
             timeline_us,
         } => speed_keys::remove_key(project, sequence, &clip_id, timeline_us),
+        TimelineEdit::ClearSpeedKeys { clip_id } => speed_keys::clear(project, sequence, &clip_id),
         TimelineEdit::SetClipConform { clip_id, mode } => {
             conform::set_clip_conform(project, sequence, &clip_id, mode)
         }

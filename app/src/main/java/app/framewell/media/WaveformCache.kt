@@ -2,7 +2,6 @@ package app.framewell.media
 
 import android.content.Context
 import android.net.Uri
-import app.framewell.media.decode.PeakAccumulator
 import app.framewell.model.Media
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -20,9 +19,10 @@ class WaveformCache(private val context: Context) {
     }
 
     private fun computePeaks(media: Media): FloatArray {
-        val accumulator = PeakAccumulator(FRAMES_PER_PEAK)
-        PcmDecoder.decode(context, Uri.parse(media.uri), WAVEFORM_RATE_HZ) { stereo -> accumulator.push(stereo) }
-        return accumulator.finish()
+        return MediaJob.peaks(context, Uri.parse(media.uri), WAVEFORM_RATE_HZ, FRAMES_PER_PEAK).use { job ->
+            job.consume()
+            job.finish()
+        }
     }
 
     private fun readPeaks(file: File): FloatArray? {

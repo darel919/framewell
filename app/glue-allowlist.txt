@@ -32,7 +32,10 @@ app/src/main/java/app/framewell/export/GalleryPublisher.kt
 app/src/main/java/app/framewell/export/OriginalsPreflight.kt
 app/src/main/java/app/framewell/export/OutputCheck.kt
 app/src/main/java/app/framewell/export/WakeLockGuard.kt
+app/src/main/java/app/framewell/media/MediaFile.kt
 app/src/main/java/app/framewell/media/MediaImporter.kt
+app/src/main/java/app/framewell/media/MediaJob.kt
+app/src/main/java/app/framewell/media/NativeMedia.kt
 app/src/main/java/app/framewell/media/ProjectMediaCopier.kt
 app/src/main/java/app/framewell/media/ProxyService.kt
 app/src/main/java/app/framewell/media/SurfaceDecoderQuirk.kt

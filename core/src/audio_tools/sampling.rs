@@ -1,4 +1,5 @@
 use crate::model::{Clip, Us};
+use crate::retime::{is_keyed, source_span, speed_curve};
 use serde::Serialize;
 
 const DECODE_SHORTFALL_TOLERANCE_US: Us = 100_000;
@@ -18,7 +19,7 @@ pub struct EnvelopeSpan {
 }
 
 pub fn source_peak_range(clip: &Clip, peak_hop_us: Us) -> PeakWindow {
-    let source_end_us = clip.source_in_us + scaled(clip.duration_us, clip.speed);
+    let source_end_us = clip.source_in_us + source_span(clip, clip.duration_us);
     PeakWindow {
         first: clip.source_in_us / peak_hop_us,
         last: (source_end_us + peak_hop_us - 1) / peak_hop_us - 1,
@@ -47,30 +48,31 @@ pub fn sample_envelope(
 ) -> Vec<f32> {
     let span = envelope_span(clip, origin_us, peak_hop_us, peaks.len());
     let frames = ((span.duration_us + hop_us - 1) / hop_us).max(0) as usize;
+    let curve = speed_curve(clip);
+    let mut from_us = clip.source_in_us;
     (0..frames)
         .map(|frame| {
-            let from_us = source_us_at(clip, (frame as Us) * hop_us);
-            let to_us = source_us_at(clip, (frame as Us + 1) * hop_us);
-            max_peak(peaks, origin_us, peak_hop_us, from_us, to_us)
+            let end = ((frame as Us + 1) * hop_us).min(clip.duration_us);
+            let to_us = clip.source_in_us + curve.source_span(end);
+            let peak = max_peak(peaks, origin_us, peak_hop_us, from_us, to_us);
+            from_us = to_us;
+            peak
         })
         .collect()
 }
 
-fn scaled(us: Us, speed: f32) -> Us {
-    (us as f64 * f64::from(speed)) as Us
-}
-
 fn covered_duration_us(clip: &Clip, decoded_end_us: Us) -> Us {
-    let covered = ((decoded_end_us - clip.source_in_us) as f64 / f64::from(clip.speed)) as Us;
+    let source_us = decoded_end_us - clip.source_in_us;
+    let covered = if is_keyed(clip) {
+        speed_curve(clip).timeline_for_source(source_us)
+    } else {
+        (source_us as f64 / f64::from(clip.speed)) as Us
+    };
     if covered >= clip.duration_us - DECODE_SHORTFALL_TOLERANCE_US {
         clip.duration_us
     } else {
         covered.max(0)
     }
-}
-
-fn source_us_at(clip: &Clip, local_us: Us) -> Us {
-    clip.source_in_us + scaled(local_us.min(clip.duration_us), clip.speed)
 }
 
 fn max_peak(peaks: &[f32], origin_us: Us, peak_hop_us: Us, from_us: Us, to_us: Us) -> f32 {

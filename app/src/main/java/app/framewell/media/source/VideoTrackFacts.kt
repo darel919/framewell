@@ -1,14 +1,15 @@
 package app.framewell.media.source
 
-import android.media.MediaFormat
 import app.framewell.engine.CoreJson
 import app.framewell.engine.askCore
 import app.framewell.model.MediaColour
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.nullable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
+@Serializable
 internal data class VideoTrackFacts(
     val mime: String,
     val profile: Int?,
@@ -29,13 +30,3 @@ internal data class VideoTrackFacts(
         put("colourRange", colourRange)
     }
 }
-
-internal fun videoTrackFacts(format: MediaFormat): VideoTrackFacts = VideoTrackFacts(
-    mime = format.getString(MediaFormat.KEY_MIME).orEmpty(),
-    profile = format.optionalInt(MediaFormat.KEY_PROFILE),
-    colourStandard = format.optionalInt(MediaFormat.KEY_COLOR_STANDARD),
-    colourTransfer = format.optionalInt(MediaFormat.KEY_COLOR_TRANSFER),
-    colourRange = format.optionalInt(MediaFormat.KEY_COLOR_RANGE),
-)
-
-private fun MediaFormat.optionalInt(key: String): Int? = if (containsKey(key)) getInteger(key) else null

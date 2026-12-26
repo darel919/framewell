@@ -34,6 +34,7 @@ internal object DuckingNative {
         put("endUs", source.endUs)
         put("sourceInUs", source.sourceInUs)
         put("speed", source.speed)
+        source.speedKeys?.let { put("speedKeys", it) }
     }
 
     private fun level(decibels: Float): JsonElement = if (decibels.isFinite()) JsonPrimitive(decibels) else JsonNull

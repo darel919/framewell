@@ -202,6 +202,9 @@ pub enum TimelineEdit {
         clip_id: String,
         timeline_us: Us,
     },
+    ClearSpeedKeys {
+        clip_id: String,
+    },
     SetClipConform {
         clip_id: String,
         mode: ConformMode,

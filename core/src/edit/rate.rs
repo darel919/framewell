@@ -68,7 +68,7 @@ fn scale_keyframes(keyframes: &mut BTreeMap<String, Vec<Keyframe>>, from: Us, to
     }
 }
 
-fn scale_key_times(keys: &mut [Keyframe], from: Us, to: Us) {
+pub(super) fn scale_key_times(keys: &mut [Keyframe], from: Us, to: Us) {
     if from <= 0 {
         return;
     }

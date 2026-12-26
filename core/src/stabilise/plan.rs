@@ -1,4 +1,6 @@
+use super::analysis::MIN_FRAMES;
 use crate::model::{Clip, Us};
+use crate::reference::timeline::source::source_time;
 use serde::Serialize;
 
 const FRAME_INTERVAL_US: Us = 200_000;
@@ -21,15 +23,20 @@ pub struct PlannedFrame {
     pub source_us: Us,
 }
 
-pub fn plan(clip: &Clip, media_width: u32, media_height: u32) -> Plan {
+pub fn plan(clip: &Clip, media_width: u32, media_height: u32) -> Result<Plan, String> {
     let (width, height) = analysis_size(media_width, media_height);
     let count = sample_count(clip.duration_us);
+    if count < MIN_FRAMES {
+        return Err(
+            "clip is too short for stabilisation: at least two samples are required".into(),
+        );
+    }
     let frames = (0..count).map(|index| sample(clip, index, count)).collect();
-    Plan {
+    Ok(Plan {
         width,
         height,
         frames,
-    }
+    })
 }
 
 fn sample_count(duration_us: Us) -> usize {
@@ -40,7 +47,7 @@ fn sample_count(duration_us: Us) -> usize {
 
 fn sample(clip: &Clip, index: usize, count: usize) -> PlannedFrame {
     let time_us = clip.duration_us * (2 * index as Us + 1) / (2 * count as Us);
-    let source_us = clip.source_in_us + (time_us as f64 * f64::from(clip.speed)).round() as Us;
+    let source_us = source_time(clip, clip.start_us + time_us);
     PlannedFrame { time_us, source_us }
 }
 

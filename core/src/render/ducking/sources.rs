@@ -1,4 +1,4 @@
-use crate::model::{Clip, ClipKind, Project, TrackKind, Us};
+use crate::model::{Clip, ClipKind, Keyframe, Project, TrackKind, Us};
 use crate::reference::timeline::{classify, source};
 use crate::render::output::active_sequence;
 use serde::{Deserialize, Serialize};
@@ -19,6 +19,8 @@ pub struct Source {
     pub end_us: Us,
     pub source_in_us: Us,
     pub speed: f32,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub speed_keys: Vec<Keyframe>,
 }
 
 pub fn sources(request: SourcesRequest) -> Result<Vec<Source>, String> {
@@ -54,5 +56,6 @@ fn source_of(project: &Project, clip: &Clip) -> Option<Source> {
         end_us: clip.end_us(),
         source_in_us: clip.source_in_us,
         speed: source::playback_speed(clip),
+        speed_keys: clip.speed_keys.clone(),
     })
 }

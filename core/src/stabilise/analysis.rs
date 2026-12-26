@@ -3,7 +3,7 @@ use super::motion::displacement;
 use super::path::{accumulate, smooth};
 use serde::{Deserialize, Serialize};
 
-const MIN_FRAMES: usize = 2;
+pub(super) const MIN_FRAMES: usize = 2;
 const SMOOTHING_HALF_WINDOW_US: i64 = 750_000;
 const MAX_ZOOM: f32 = 1.2;
 const MIN_VISIBLE_SHARE: f32 = 0.1;

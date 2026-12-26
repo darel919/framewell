@@ -1,6 +1,8 @@
-use framewell_core::model::{Easing, Keyframe, Rate};
+use framewell_core::model::{Clip, Easing, Keyframe, Rate};
 use framewell_core::render::keyframe_value;
-use framewell_core::retime::{RetimeError, SpeedCurve, audio_mapping, blend_wanted, frame_blend};
+use framewell_core::retime::{
+    RetimeError, SpeedCurve, audio_mapping, blend_wanted, frame_blend, speed_curve, speed_steps,
+};
 
 const SOURCE_US: i64 = 6_000_000;
 
@@ -162,4 +164,44 @@ fn invalid_speed_curves_are_rejected() {
         .err(),
         Some(RetimeError::UnorderedKeyframes)
     );
+}
+
+#[test]
+fn speed_steps_follow_key_boundaries_and_integrated_source_deltas() {
+    let clip = Clip {
+        start_us: 1_000_000,
+        duration_us: 90_000,
+        preserve_pitch: false,
+        speed_keys: vec![
+            ease_key(0, 0.1),
+            ease_key(50_000, 3.0),
+            ease_key(50_001, 0.1),
+        ],
+        ..Clip::default()
+    };
+    let start = clip.start_us + 5_000;
+    let steps = speed_steps(&clip, start, clip.end_us());
+    assert_eq!(steps[0].start_us, start);
+    assert_eq!(steps[0].source_offset_us, 0);
+    assert!(
+        steps
+            .iter()
+            .any(|step| step.end_us == clip.start_us + 50_000)
+    );
+    assert_eq!(steps.last().expect("last step").end_us, clip.end_us());
+    let curve = speed_curve(&clip);
+    for pair in steps.windows(2) {
+        assert_eq!(pair[0].end_us, pair[1].start_us);
+        assert!(pair[0].source_offset_us < pair[1].source_offset_us);
+    }
+    for step in steps {
+        let from = curve.source_at(step.start_us - clip.start_us);
+        let to = curve.source_at(step.end_us - clip.start_us);
+        assert!(step.end_us - step.start_us > 1);
+        assert_eq!(
+            step.speed,
+            (to - from) as f32 / (step.end_us - step.start_us) as f32
+        );
+        assert_eq!(step.pitch, step.speed);
+    }
 }

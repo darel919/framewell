@@ -43,8 +43,8 @@ internal class MotionInterpolator {
         textures.recycle(texture)
     }
 
-    fun reset() {
-        textures.recycleAll()
+    fun reset(inFlight: GlTextureInfo?) {
+        textures.recycleAll(inFlight)
         motion = null
     }
 

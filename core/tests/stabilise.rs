@@ -64,3 +64,23 @@ fn texture(x: i64, y: i64) -> u8 {
     hash = hash.wrapping_mul(0xBF58_476D_1CE4_E5B9);
     (hash >> 56) as u8
 }
+
+#[test]
+fn planning_uses_integrated_source_times_and_rejects_a_single_sample() {
+    let mut request = json!({
+        "op": "plan", "mediaWidth": 1920, "mediaHeight": 1080,
+        "clip": {
+            "startUs": 1_000_000, "sourceInUs": 50_000, "durationUs": 400_000,
+            "speedKeys": [
+                {"value": 2.0, "outEasing": "hold"},
+                {"timeUs": 200_000, "value": 0.5}
+            ]
+        }
+    });
+    let plan = call(request.clone()).expect("two samples");
+    assert_eq!(plan["frames"][0]["sourceUs"], 250_000);
+    assert_eq!(plan["frames"][1]["sourceUs"], 500_000);
+    request["clip"]["durationUs"] = json!(399_999);
+    let error = call(request).expect_err("one sample is insufficient");
+    assert!(error.contains("too short"));
+}

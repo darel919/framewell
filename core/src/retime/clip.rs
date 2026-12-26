@@ -13,15 +13,7 @@ pub fn speed_curve(clip: &Clip) -> SpeedCurve {
 }
 
 pub fn source_span(clip: &Clip, offset_us: Us) -> Us {
-    if !is_keyed(clip) {
-        return (offset_us as f64 * f64::from(clip.speed)).floor() as Us;
-    }
-    let curve = speed_curve(clip);
-    if offset_us < 0 {
-        -curve.source_at(-offset_us)
-    } else {
-        curve.source_at(offset_us)
-    }
+    speed_curve(clip).source_span(offset_us)
 }
 
 pub fn speed_at(clip: &Clip, offset_us: Us) -> f32 {

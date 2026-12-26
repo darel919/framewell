@@ -255,3 +255,35 @@ fn planner_parses_the_wire_request_sent_by_the_kotlin_adapter() {
         }))
     );
 }
+
+#[test]
+fn audio_peaks_and_decode_coverage_follow_the_speed_keys() {
+    use framewell_core::audio_tools::sampling::{
+        envelope_span, sample_envelope, source_peak_range,
+    };
+    use framewell_core::model::{Easing, Keyframe};
+
+    let mut keyed = clip("ramp", 500_000, 600_000);
+    keyed.source_in_us = 100_000;
+    keyed.speed_keys = vec![
+        Keyframe {
+            value: 2.0,
+            out_easing: Easing::Hold,
+            ..Keyframe::default()
+        },
+        Keyframe {
+            time_us: 300_000,
+            value: 1.0,
+            ..Keyframe::default()
+        },
+    ];
+    let range = source_peak_range(&keyed, 100_000);
+    assert_eq!((range.first, range.last), (1, 9));
+    let peaks = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7];
+    let span = envelope_span(&keyed, 100_000, 100_000, peaks.len());
+    assert_eq!(span.duration_us, 400_000);
+    assert_eq!(
+        sample_envelope(&keyed, &peaks, 100_000, 100_000, 100_000),
+        [0.2, 0.4, 0.6, 0.7]
+    );
+}

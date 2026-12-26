@@ -1,4 +1,5 @@
-use crate::model::{Clip, ClipKind};
+use crate::model::{Clip, ClipKind, ConformMode};
+use crate::retime::is_keyed;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -24,6 +25,10 @@ impl AttributeGroup {
     }
 }
 
+pub(super) fn supports_speed(clip: &Clip) -> bool {
+    clip.kind == ClipKind::Media && clip.conform_mode == ConformMode::RealTime && !is_keyed(clip)
+}
+
 pub fn available(source: &Clip) -> Vec<AttributeGroup> {
     let mut groups = vec![
         AttributeGroup::Motion,
@@ -33,7 +38,7 @@ pub fn available(source: &Clip) -> Vec<AttributeGroup> {
         AttributeGroup::Lut,
         AttributeGroup::Grain,
     ];
-    if source.kind == ClipKind::Media {
+    if supports_speed(source) {
         groups.push(AttributeGroup::Speed);
     }
     groups.push(AttributeGroup::Audio);

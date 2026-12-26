@@ -51,11 +51,23 @@ fn trim_single(
 fn move_edge(clip: &mut Clip, edge: Edge, delta: Us, ripple: bool) {
     match edge {
         Edge::Start => move_start(clip, delta, ripple),
-        Edge::End => clip.duration_us += delta,
+        Edge::End => move_end(clip, delta),
     }
 }
 
-fn move_start(clip: &mut Clip, delta: Us, ripple: bool) {
+pub(super) fn move_end(clip: &mut Clip, delta: Us) {
+    clip.duration_us += delta;
+    if clip.duration_us > 0
+        && clip
+            .speed_keys
+            .last()
+            .is_some_and(|key| key.time_us > clip.duration_us)
+    {
+        clip.speed_keys = split_keys(&clip.speed_keys, clip.duration_us).0;
+    }
+}
+
+pub(super) fn move_start(clip: &mut Clip, delta: Us, ripple: bool) {
     let removed = source_span(clip, delta.max(0));
     clip.speed_keys = head_keys(&clip.speed_keys, delta);
     if !ripple {
@@ -112,7 +124,7 @@ fn roll(
     };
     let mut left_clip = track.clips[left].clone();
     let mut right_clip = track.clips[right].clone();
-    left_clip.duration_us += delta;
+    move_end(&mut left_clip, delta);
     move_start(&mut right_clip, delta, false);
     fit_fades(&mut left_clip);
     fit_fades(&mut right_clip);

@@ -11,6 +11,7 @@ import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.put
 
 internal class DuckingCurves(private val appContext: Context) {
@@ -47,6 +48,7 @@ internal class DuckingCurves(private val appContext: Context) {
                     endUs = source.endUs,
                     sourceInUs = source.sourceInUs,
                     speed = source.speed,
+                    speedKeys = source.speedKeys,
                 )
             }
     }
@@ -64,4 +66,5 @@ private data class SourceReply(
     val endUs: Long,
     val sourceInUs: Long,
     val speed: Float,
+    val speedKeys: JsonArray? = null,
 )

@@ -4,7 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.util.Log
 import app.framewell.engine.SubtitleCue
-import app.framewell.media.PcmDecoder
+import app.framewell.media.MediaJob
 import app.framewell.ml.InferenceRoute
 import app.framewell.ml.LiteRtEngine
 import app.framewell.ml.MlOpening
@@ -83,11 +83,14 @@ internal class SpeechTranscriber(private val context: Context, private val liste
 
     private fun streamAudio(handle: Long, whisper: WhisperSession, uri: Uri, clip: SpeechClip) {
         try {
-            PcmDecoder.decode(context, uri, SPEECH_SAMPLE_RATE, clip.sourceInUs, onOrigin = { SpeechCore.origin(handle, it) }) { chunk ->
-                val progress = SpeechCore.push(handle, chunk)
-                listener.onProgress(SpeechPhase.Transcribing, fraction(progress.processedUs - clip.sourceInUs, clip.sourceSpanUs))
-                drainWindows(handle, whisper, flush = false)
-                if (progress.complete) throw ClipComplete
+            MediaJob.stream(context, uri, SPEECH_SAMPLE_RATE, clip.sourceInUs).use { job ->
+                SpeechCore.origin(handle, job.origin)
+                job.consume { chunk ->
+                    val progress = SpeechCore.push(handle, chunk)
+                    listener.onProgress(SpeechPhase.Transcribing, fraction(progress.processedUs - clip.sourceInUs, clip.sourceSpanUs))
+                    drainWindows(handle, whisper, flush = false)
+                    if (progress.complete) throw ClipComplete
+                }
             }
         } catch (complete: ClipComplete) {
             Log.i(TAG, complete.message.orEmpty())

@@ -1,5 +1,6 @@
 use super::window::{SILENCE_DB, Window, window};
-use crate::model::{Ducking, Us};
+use crate::model::{Ducking, Keyframe, Us};
+use crate::retime::SpeedCurve;
 use serde::Deserialize;
 
 #[derive(Deserialize)]
@@ -18,6 +19,8 @@ pub struct Span {
     end_us: Us,
     source_in_us: Us,
     speed: f32,
+    #[serde(default)]
+    speed_keys: Vec<Keyframe>,
 }
 
 pub fn curve(request: CurveRequest) -> Vec<f32> {
@@ -36,10 +39,14 @@ pub fn source_db(request: &CurveRequest) -> Vec<f32> {
 }
 
 fn fill(decibels: &mut [f32], span: &Span, envelope: &[Option<f32>], window: Window) {
+    let Ok(curve) = SpeedCurve::new(span.speed_keys.clone(), span.speed) else {
+        return;
+    };
     let first = windows_covering(span.start_us, window);
     let last = windows_covering(span.end_us, window).min(decibels.len());
     for (index, slot) in decibels.iter_mut().enumerate().take(last).skip(first) {
-        let offset = source_us(index, span, window) / window.window_us;
+        let local_us = index as Us * window.window_us - span.start_us;
+        let offset = (span.source_in_us + curve.source_span(local_us)) / window.window_us;
         let level = usize::try_from(offset)
             .ok()
             .and_then(|offset| envelope.get(offset));
@@ -54,11 +61,6 @@ fn level_db(level: Option<f32>) -> f32 {
         Some(decibels) if decibels.is_finite() => decibels.max(SILENCE_DB),
         _ => SILENCE_DB,
     }
-}
-
-fn source_us(index: usize, span: &Span, window: Window) -> Us {
-    let timeline_offset = index as Us * window.window_us - span.start_us;
-    span.source_in_us + (timeline_offset as f64 * f64::from(span.speed)) as Us
 }
 
 fn windows_covering(time_us: Us, window: Window) -> usize {

@@ -33,6 +33,9 @@ fun SpeedSection(clip: Clip, editor: EditorViewModel, preview: PreviewViewModel,
     InspectorSection(R.string.inspector_speed) {
         if (keyed) {
             Text(stringResource(R.string.speed_keys_active), style = MaterialTheme.typography.bodySmall)
+            OutlinedButton(onClick = { editor.apply(Command.ClearSpeedKeys(clip.id)) }) {
+                Text(stringResource(R.string.speed_keys_clear))
+            }
         } else {
             ValueSlider(stringResource(R.string.speed_label), clip.speed, MIN_SPEED..MAX_SPEED) { speed ->
                 editor.apply(Command.SetSpeed(clip.id, speed))

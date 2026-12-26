@@ -130,3 +130,17 @@ fn locked_track_clips_are_never_paste_targets() {
 
     assert_eq!(edits, json!([]));
 }
+
+#[test]
+fn constant_speed_paste_skips_keyed_sources_and_targets() {
+    let mut ramp = clip("ramp", ClipKind::Media);
+    ramp.speed_keys.push(Keyframe {
+        value: 0.5,
+        ..Keyframe::default()
+    });
+    let mut fast = clip("fast", ClipKind::Media);
+    fast.speed = 2.0;
+    let doc = document(vec![track("v", false, vec![ramp.clone(), fast.clone()])]);
+    assert_eq!(paste(&doc, &["ramp"], &fast, json!(["Speed"])), json!([]));
+    assert_eq!(paste(&doc, &["fast"], &ramp, json!(["Speed"])), json!([]));
+}

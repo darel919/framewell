@@ -113,9 +113,12 @@ fn ensure_speed_keys(clip: &Clip) -> Result<(), EditError> {
     if clip.speed_keys.is_empty() {
         return Ok(());
     }
-    clip.speed_keys
-        .iter()
-        .try_for_each(|key| ensure_speed(key.value))?;
+    for key in &clip.speed_keys {
+        if !(0..=clip.duration_us).contains(&key.time_us) {
+            return Err(EditError::Invalid("speed keys must be inside the clip"));
+        }
+        ensure_speed(key.value)?;
+    }
     SpeedCurve::new(clip.speed_keys.clone(), clip.speed)
         .map(drop)
         .map_err(|_| EditError::Invalid("speed keys must be in increasing time order"))

@@ -135,3 +135,34 @@ fn quiet_narration_below_threshold_leaves_music_untouched() {
         "gains dipped below unity"
     );
 }
+
+#[test]
+fn ducking_samples_the_source_curve_across_a_speed_change() {
+    use framewell_core::render::ducking::curve::{CurveRequest, source_db};
+    use framewell_core::render::requests::call;
+    use serde_json::json;
+
+    let sources = call(json!({
+        "op": "duckingSources", "sourceTrackId": "voice",
+        "project": {
+            "activeSequenceId": "seq",
+            "media": [{"id": "m", "kind": "audio"}],
+            "sequences": [{"id": "seq", "tracks": [{
+                "id": "voice", "kind": "audio", "clips": [{
+                    "mediaId": "m", "durationUs": 40_000, "sourceInUs": 10_000,
+                    "speedKeys": [
+                        {"value": 2.0, "outEasing": "hold"},
+                        {"timeUs": 20_000, "value": 1.0}
+                    ]
+                }]
+            }]}]
+        }
+    }))
+    .expect("ducking sources");
+    let request: CurveRequest = serde_json::from_value(json!({
+        "ducking": {}, "durationUs": 40_000, "sources": sources,
+        "envelopes": [[0, -1, -2, -3, -4, -5, -6]]
+    }))
+    .expect("curve request");
+    assert_eq!(source_db(&request), [-1.0, -3.0, -5.0, -6.0]);
+}

@@ -61,6 +61,7 @@
     <string name="speed_at_playhead">Speed at playhead</string>
     <string name="speed_key_add">Add speed key</string>
     <string name="speed_key_remove">Remove speed key</string>
+    <string name="speed_keys_clear">Clear all speed keys</string>
     <string name="speed_keys_active">Speed keys set the speed. Remove every key to return to a constant speed.</string>
     <string name="speed_keys_outside">Move the playhead inside the clip to edit speed keys.</string>
     <string name="audio_gain_label">Gain (dB)</string>

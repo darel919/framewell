@@ -26,16 +26,5 @@ data class Rate(val num: Int = 0, val den: Int = 1) {
         private const val MICROS_PER_SECOND = 1_000_000L
 
         fun whole(framesPerSecond: Int): Rate = Rate(framesPerSecond, 1)
-
-        val CommonRates: List<Rate> = listOf(
-            Rate(24000, 1001),
-            Rate(24, 1),
-            Rate(25, 1),
-            Rate(30000, 1001),
-            Rate(30, 1),
-            Rate(50, 1),
-            Rate(60000, 1001),
-            Rate(60, 1),
-        )
     }
 }

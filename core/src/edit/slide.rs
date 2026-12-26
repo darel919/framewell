@@ -1,7 +1,7 @@
 use super::EditError;
 use super::rules::{ensure_clear, ensure_unlocked, fit_fades, locate_clip, validate_clip};
+use super::trim::{move_end, move_start};
 use crate::model::{Clip, Media, Project, Sequence, Track, Us};
-use crate::retime::source_span;
 
 pub fn slide(
     project: &Project,
@@ -45,14 +45,10 @@ fn slide_one(
     let left = left_neighbour(track, index);
     let right = right_neighbour(track, index);
     if let Some(left) = left {
-        track.clips[left].duration_us += delta_us;
+        move_end(&mut track.clips[left], delta_us);
     }
     if let Some(right) = right {
-        let next = &mut track.clips[right];
-        next.start_us += delta_us;
-        next.duration_us -= delta_us;
-        let span = source_span(next, delta_us);
-        next.source_in_us += span;
+        move_start(&mut track.clips[right], delta_us, false);
     }
     track.clips[index].start_us += delta_us;
     for changed in [Some(index), left, right].into_iter().flatten() {

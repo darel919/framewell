@@ -10,6 +10,17 @@ impl SpeedCurve {
         self.integrate(timeline_us).round() as Us
     }
 
+    pub(crate) fn source_span(&self, offset_us: Us) -> Us {
+        if self.keys.is_empty() {
+            return (offset_us as f64 * f64::from(self.default_speed)).floor() as Us;
+        }
+        if offset_us < 0 {
+            -self.source_at(-offset_us)
+        } else {
+            self.source_at(offset_us)
+        }
+    }
+
     pub fn timeline_for_source(&self, source_us: Us) -> Us {
         if source_us <= 0 {
             return 0;
@@ -25,7 +36,11 @@ impl SpeedCurve {
                 high = mid;
             }
         }
-        high
+        if self.source_at(high) > source_us {
+            low
+        } else {
+            high
+        }
     }
 
     fn integrate(&self, timeline_us: Us) -> f64 {

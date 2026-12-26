@@ -5,6 +5,7 @@ mod color;
 mod device;
 mod export;
 mod grain_frame;
+mod media;
 mod recovery;
 mod reference;
 mod scope;

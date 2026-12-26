@@ -143,3 +143,28 @@ fn speed_key_past_the_clip_end_is_rejected_and_the_project_is_unchanged() {
     );
     assert_eq!(project, before);
 }
+
+#[test]
+fn full_length_speedup_keeps_keys_reachable_and_can_be_cleared() {
+    let mut project = project();
+    project.media[0].duration_us = 10_000_000;
+    project.sequences[0].tracks[0].clips[0].duration_us = 10_000_000;
+    set_key(&mut project, 9_000_000, 3.0).expect("3x on full media");
+    let fast = clip(&project);
+    assert_eq!(fast.duration_us, 3_333_333);
+    assert!(fast.speed_keys[0].time_us <= fast.duration_us);
+    set_key(&mut project, 0, 4.0).expect("shorten the ramp again");
+    let ramp = clip(&project);
+    assert_eq!(ramp.speed_keys.len(), 2);
+    assert_eq!(ramp.speed_keys[1].time_us, ramp.duration_us);
+    let span = speed_curve(ramp).source_at(ramp.duration_us);
+    assert!((9_999_990..=10_000_000).contains(&span));
+    let clear = serde_json::from_value(serde_json::json!({
+        "scope": "timeline", "sequenceId": FIRST_SEQUENCE_ID,
+        "op": "clearSpeedKeys", "clipId": "c1"
+    }))
+    .expect("clear command");
+    apply(&mut project, clear).expect("clear without a playhead");
+    assert!(clip(&project).speed_keys.is_empty());
+    assert_eq!(clip(&project).duration_us, span);
+}

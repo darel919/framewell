@@ -198,3 +198,41 @@ fn slide_cases() -> Vec<Case> {
 fn slide_table() {
     slide_cases().into_iter().for_each(run);
 }
+
+#[test]
+fn slide_and_roll_slice_keyed_neighbours_at_the_new_cut() {
+    use framewell_core::edit::{Edge, TrimMode, apply};
+    use framewell_core::model::{Easing, Keyframe};
+
+    let mut project = three_clips(1.0);
+    project.sequences[0].tracks[0].clips[2].speed_keys = vec![
+        Keyframe {
+            value: 2.0,
+            out_easing: Easing::Hold,
+            ..Keyframe::default()
+        },
+        Keyframe {
+            time_us: 1_000_000,
+            value: 0.5,
+            ..Keyframe::default()
+        },
+    ];
+    apply(&mut project, slide("b", 500)).expect("slide into keyed clip");
+    let right = &project.sequences[0].tracks[0].clips[2];
+    assert_eq!(right.source_in_us, 5_000_000);
+    assert_eq!(right.speed_keys[1].time_us, 500_000);
+
+    let roll = TimelineEdit::Trim {
+        clip_id: "c".into(),
+        edge: Edge::End,
+        delta_us: -1_100_000,
+        mode: TrimMode::Roll,
+    };
+    project.sequences[0].tracks[0]
+        .clips
+        .push(clip("d", "video", 6000, 1000, 2000));
+    apply(&mut project, Command::timeline(common::SEQUENCE, roll)).expect("roll back");
+    let left = &project.sequences[0].tracks[0].clips[2];
+    assert_eq!(left.speed_keys[1].time_us, 400_000);
+    assert_eq!(left.speed_keys[1].value, 2.0);
+}

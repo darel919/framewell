@@ -39,7 +39,7 @@ pub fn call(request: Value) -> Result<Value, String> {
             clip,
             media_width,
             media_height,
-        } => json!(plan::plan(&clip, media_width, media_height)),
+        } => json!(plan::plan(&clip, media_width, media_height)?),
         Request::Analyse { frames } => json!(analysis::analyse(&frames)?),
         Request::Apply {
             clip,

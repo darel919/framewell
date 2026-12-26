@@ -77,6 +77,7 @@ sealed interface Command {
     @Serializable @SerialName("setSpeed") data class SetSpeed(val clipId: String, val speed: Float) : Command
     @Serializable @SerialName("setSpeedKey") data class SetSpeedKey(val clipId: String, val timelineUs: Long, val speed: Float, val preset: CorePreset) : Command
     @Serializable @SerialName("removeSpeedKey") data class RemoveSpeedKey(val clipId: String, val timelineUs: Long) : Command
+    @Serializable @SerialName("clearSpeedKeys") data class ClearSpeedKeys(val clipId: String) : Command
     @Serializable @SerialName("setClipConform") data class SetClipConform(val clipId: String, val mode: ConformMode) : Command
     @Serializable @SerialName("setSourceProfile") data class SetSourceProfile(val clipId: String, val profile: SourceProfile) : Command
     @Serializable @SerialName("setLutKind") data class SetLutKind(val clipId: String, val kind: LutKind) : Command

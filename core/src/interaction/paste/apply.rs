@@ -1,8 +1,8 @@
-use super::groups::AttributeGroup;
+use super::groups::{AttributeGroup, supports_speed};
 use super::property;
 use crate::edit::TimelineEdit;
 use crate::interaction::{selection, view};
-use crate::model::{Clip, ClipKind, ConformMode, Project};
+use crate::model::{Clip, Project};
 use crate::render::effects::keyframeable_ids;
 use std::collections::HashSet;
 
@@ -88,9 +88,5 @@ fn copy_property(clip: &mut Clip, source: &Clip, key: &str) {
 }
 
 fn speed_pastes(source: &Clip, target: &Clip) -> bool {
-    realtime_media(source) && realtime_media(target) && source.speed != target.speed
-}
-
-fn realtime_media(clip: &Clip) -> bool {
-    clip.kind == ClipKind::Media && clip.conform_mode == ConformMode::RealTime
+    supports_speed(source) && supports_speed(target) && source.speed != target.speed
 }
