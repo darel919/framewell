@@ -67,8 +67,10 @@ internal class SoftwarePlayback(
 
     fun release() {
         stop()
-        decoder.release()
+        releaseDecoders()
     }
+
+    fun releaseDecoders() = decoder.release()
 
     private suspend fun playFrom(fromUs: Long, onEnd: () -> Unit) {
         val startedAt = SystemClock.elapsedRealtime()

@@ -28,7 +28,7 @@ import app.framewell.ui.time.usToSecondsText
 
 private val FADE_PRESETS_US = listOf(0L, 500_000L, 1_000_000L, 2_000_000L)
 private const val MIN_SLIDER_SECONDS = 0.1f
-private val FADE_CHIP_MIN_HEIGHT = 40.dp
+private val FADE_CHIP_MIN_HEIGHT = 48.dp
 
 @Composable
 fun TransitionsSection(clip: Clip, editor: EditorViewModel) {

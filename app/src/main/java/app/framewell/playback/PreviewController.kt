@@ -40,6 +40,7 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
     private val playingState = MutableStateFlow(false)
     private var content: Content? = null
     private var loaded: LoadedComposition? = null
+    private var unloaded = false
     private var pendingUpdate: Job? = null
     private val fallbackState = MutableStateFlow(false)
     private var failedLayered = false
@@ -82,6 +83,7 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
         val previous = content
         content = next
         if (previous?.project?.renderer != next.project.renderer) rendererOverride = null
+        if (unloaded) return true
         return applyAt(next, previous?.project, currentPositionUs(), player.playWhenReady)
     }
 
@@ -141,11 +143,14 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
     fun setPreviewFrameRate(fps: Float) = metrics.setPreviewFrameRate(fps)
 
     fun seekTo(timeUs: Long) {
-        if (softwareState.value) seekSoftware(timeUs) else if (content != null) engine.seekTo(timeUs)
+        if (!unloaded) {
+            if (softwareState.value) seekSoftware(timeUs) else if (content != null) engine.seekTo(timeUs)
+        }
         positionState.value = timeUs
     }
 
     fun play() {
+        if (unloaded) return
         if (softwareState.value) return playSoftware()
         if (isAtEnd(player.currentPosition, player.duration.takeIf { it != C.TIME_UNSET })) seekTo(0L)
         player.play()
@@ -173,6 +178,30 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
         softwarePlayback.release()
         scope.cancel()
     }
+
+    fun unload() {
+        if (unloaded || content == null) return
+        unloaded = true
+        loaded = null
+        pausePlayback()
+        softwarePlayback.release()
+        fallbackState.value = false
+        replaceEngine(compositionEngine(layered = false))
+    }
+
+    fun restore() {
+        if (!unloaded) return
+        unloaded = false
+        restart(resume = false)
+    }
+
+    fun close() {
+        unload()
+        content = null
+        unloaded = false
+    }
+
+    fun releaseDecoders() = softwarePlayback.releaseDecoders()
 
     private fun restart(resume: Boolean) {
         val current = content ?: return

@@ -5,10 +5,13 @@ import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.Player
+import app.framewell.FramewellApp
 import app.framewell.R
 import app.framewell.device.DeviceBenchmark
 import app.framewell.device.DeviceProfile
 import app.framewell.device.PressureSampler
+import app.framewell.device.response.cache.CacheRelease
+import app.framewell.device.response.cache.ReleaseEvent
 import app.framewell.editor.EditorViewModel
 import app.framewell.model.Project
 import app.framewell.playback.PreviewController
@@ -71,7 +74,19 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
                 active to volume
             }.collect { (active, volume) -> active.volume = volume }
         }
+        viewModelScope.launch { CacheRelease.released.collect { releaseFor(it) } }
+        viewModelScope.launch { (application as FramewellApp).foreground.collect { if (it) controller.restore() } }
     }
+
+    private fun releaseFor(event: ReleaseEvent) {
+        when (event) {
+            ReleaseEvent.PROJECT_CLOSED -> if (!editorOpen()) controller.close()
+            ReleaseEvent.BACKGROUNDED -> controller.unload()
+            ReleaseEvent.MEMORY_TRIM -> controller.releaseDecoders()
+        }
+    }
+
+    private fun editorOpen(): Boolean = boundEditor?.state?.value?.isOpen == true
 
     private suspend fun measuredProfile(): DeviceProfile? = try {
         benchmark.run()
@@ -175,6 +190,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     )
 
     private fun apply(composition: Composition) {
+        if (!editorOpen()) return
         val resumeAt = playheads.resumeAt(composition.project, positionUs.value)
         if (controller.update(composition.project, composition.options)) controller.seekTo(resumeAt)
         if (composition.options.useProxies) controller.play()

@@ -26,7 +26,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlin.math.max
 
-internal val RULER_HEIGHT: Dp = 28.dp
+internal val RULER_HEIGHT: Dp = 48.dp
 private val MIN_TICK_SPACING: Dp = 72.dp
 private const val LABEL_INSET_PX = 4f
 private const val TICK_MARGIN_PX = 60f
