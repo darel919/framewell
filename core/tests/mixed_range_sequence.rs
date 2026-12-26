@@ -119,7 +119,7 @@ fn m02_and_m03_pq_and_hlg_masters_survive_sdr_majority_reversal() {
             .map(|index| media(&format!("hdr-{index}"), hdr_transfer))
             .collect::<Vec<_>>();
         assets.extend((0..12).map(|index| media(&format!("sdr-{index}"), ColourTransfer::Sdr)));
-        let mut project = project(assets);
+        let mut project = project_with(assets);
         set_master(&mut project, intent);
         for index in 0..10 {
             add_clip(
