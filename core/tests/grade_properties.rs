@@ -13,7 +13,7 @@ fn half_saturation_keeps_the_luma_and_halves_the_chroma_about_it() {
         ..ColorGrade::default()
     };
     let rendered = grade_pixel([0.9, 0.2, 0.4], &grade);
-    let expected = [0.66605, 0.31605, 0.41605];
+    let expected = [0.63163, 0.28163, 0.38163];
     for (value, want) in rendered.iter().zip(expected) {
         assert!(
             (value - want).abs() < TOLERANCE,

@@ -6,7 +6,7 @@ use std::sync::OnceLock;
 const TOLERANCE: f32 = 1e-4;
 const SIZE: usize = 8;
 const SOURCE: [f32; 4] = [0.8, 0.2, 0.4, 1.0];
-const LUMA: f32 = 0.4022;
+const LUMA: f32 = 0.342;
 
 fn atlas() -> &'static GrainAtlas {
     static ATLAS: OnceLock<GrainAtlas> = OnceLock::new();
