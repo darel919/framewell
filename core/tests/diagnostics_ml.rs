@@ -216,6 +216,18 @@ fn attempts_out_of_route_order_are_rejected() {
     assert!(call(out_of_order).is_err());
 }
 
+#[test]
+fn a_loadable_vendor_runtime_is_reported_as_detected_and_never_used() {
+    assert_eq!(ask(json!({ "op": "vendorLibrary" })), json!("hiai"));
+    let detected = text(json!({ "op": "vendorStatus", "error": null }));
+    assert!(detected.starts_with("Huawei runtime libhiai.so is detected"));
+    assert!(detected.ends_with("so the NPU route is not used"));
+    assert_eq!(
+        text(json!({ "op": "vendorStatus", "error": "library not found" })),
+        "Huawei runtime libhiai.so is not available: library not found",
+    );
+}
+
 fn coverage(model: &str, npu: &[&str], gpu: &[&str], cpu: &[&str]) -> String {
     text(json!({
         "op": "operatorCoverage",

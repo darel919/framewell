@@ -136,7 +136,7 @@ Generators (`docs/generators.md`, Known gaps):
 | Name and logo policy, and name checks (GitHub, trademark registers, Google Play, App Store). | CT-RC-6; Appendix B GA-13 |
 | Graphics: merge the GLES-only build as an interim step, or hold until Vulkan lands. | CT-0.3 (decision for Darrell) |
 | Audit ledger location: keep `docs/audits` in the repo, or move it out. | CT-0.2 (decision for Darrell) |
-| Huawei NPU runtime is not built. Gate 7 is blocked. | `docs/device-gates.md:281-283`; CT-7.1, CT-7.2 |
+| Huawei NPU route is detected only, never used. At run time the app probes `libhiai.so` (`ml/VendorRuntime.kt`); the engine decides the reported state (`core/src/diagnostics/ml/vendor.rs`) and the captions skipped-route list shows it. No inference runs on it: no HiAI binding is built, the library name and runtime reachability are unverified (PRD Section 9), and the CT-7.2 licence review is open. Gate 7 is blocked. | `docs/device-gates.md:281-283`; CT-7.1, CT-7.2 |
 | ML inference: the LiteRT runner (`ml/MlRunner.kt`, `ml/LiteRtEngine.kt`) has no model and no feature calls it, so no path is shown in the UI. NPU, GPU and CPU runs are unverified on any device. No NPU vendor libraries are bundled. | CT-7.5, CT-7.6 |
 
 ## 9. Device evidence conflicts

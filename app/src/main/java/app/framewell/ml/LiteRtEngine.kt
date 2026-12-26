@@ -33,7 +33,7 @@ internal class LiteRtEngine(context: Context) : MlEngine<CompiledModel>, AutoClo
 }
 
 private fun unavailableReason(route: InferenceRoute): String = when (route) {
-    InferenceRoute.Npu -> "LiteRT offers no NPU accelerator on this device. The Huawei NPU route needs Huawei's SDK, which is not integrated"
+    InferenceRoute.Npu -> "LiteRT offers no NPU accelerator on this device. ${VendorRuntime.npuReason()}"
     else -> "LiteRT offers no ${route.tag} accelerator on this device"
 }
 
