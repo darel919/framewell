@@ -49,7 +49,7 @@ fn render_video(request: &Request, video: &Video, host: &dyn Host) -> Result<(),
         bitrate: request.preset.video_bitrate as i32,
         size,
         fps: rate.fps() as f32,
-        delivery: request.preset.delivery.is_some(),
+        high_profile: request.preset.delivery.is_some(),
         video,
     };
     let (mut encoder, mut gpu) = Encoder::video(settings, &request.path)?;

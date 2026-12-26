@@ -23,7 +23,11 @@ pub enum Hdr {
 
 impl Hdr {
     pub fn of(tags: Option<ColourTags>) -> Option<Self> {
-        match tags?.transfer {
+        Self::of_transfer(tags?.transfer)
+    }
+
+    pub fn of_transfer(transfer: ColourTransfer) -> Option<Self> {
+        match transfer {
             ColourTransfer::Hlg => Some(Self::Hlg),
             ColourTransfer::Pq => Some(Self::Pq),
             _ => None,

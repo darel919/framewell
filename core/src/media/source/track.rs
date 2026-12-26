@@ -62,13 +62,19 @@ pub fn tags(request: &TrackRequest) -> Option<ColourTags> {
             Some("BT2020") => ColourStandard::Bt2020,
             _ => ColourStandard::Other,
         },
-        transfer: match request.colour_transfer.map(transfer_label) {
-            Some("SDR") => ColourTransfer::Sdr,
-            Some("HLG") => ColourTransfer::Hlg,
-            Some("PQ") => ColourTransfer::Pq,
-            _ => ColourTransfer::Other,
-        },
+        transfer: request
+            .colour_transfer
+            .map_or(ColourTransfer::Other, transfer),
     })
+}
+
+pub fn transfer(code: i32) -> ColourTransfer {
+    match code {
+        3 => ColourTransfer::Sdr,
+        7 => ColourTransfer::Hlg,
+        6 => ColourTransfer::Pq,
+        _ => ColourTransfer::Other,
+    }
 }
 
 fn optional<T: ToString>(value: Option<T>) -> String {

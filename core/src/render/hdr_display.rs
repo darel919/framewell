@@ -1,6 +1,7 @@
 use crate::color::hdr::Hdr;
 use crate::model::Project;
 use crate::reference::timeline::selection::{TrackList, media_of, track_list};
+use crate::reference::timeline::source::source_hdr;
 use crate::render::output::active_sequence;
 use serde::{Deserialize, Serialize};
 
@@ -58,7 +59,7 @@ fn visible_transfers(project: &Project) -> Vec<Option<Hdr>> {
         .into_iter()
         .flat_map(|index| &sequence.tracks[index].clips)
         .filter_map(|clip| media_of(project, clip))
-        .map(|media| Hdr::of(media.colour))
+        .map(source_hdr)
         .collect()
 }
 

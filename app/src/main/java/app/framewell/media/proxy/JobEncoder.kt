@@ -1,6 +1,5 @@
 package app.framewell.media.proxy
 
-import android.net.Uri
 import app.framewell.device.Pressure
 import app.framewell.device.PressureLevel
 import app.framewell.media.publishFrom
@@ -51,7 +50,7 @@ internal class JobEncoder(
         segment: Segment,
         temp: File,
     ): Boolean {
-        val encoding = async { transcoder.encode(Uri.parse(job.sourceUri), segment, job.sourceHeight, temp) }
+        val encoding = async { transcoder.encode(job, segment, temp) }
         val paused = async { pressure.first { it.level == PressureLevel.Pause } }
         val ticker = launch { reportEvery(job, count, segment) }
         val finished = select {

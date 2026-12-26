@@ -129,6 +129,7 @@ class ProxyService : Service() {
                 projectDir = projectDir.path,
                 durationUs = media.durationUs,
                 sourceHeight = media.height,
+                frameRate = media.frameRate?.let { rate -> rate.num.toDouble() / rate.den },
             )
             appScope.launch {
                 queueFor(app).add(job)

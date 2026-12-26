@@ -146,7 +146,6 @@ app/src/main/java/app/framewell/media/ThumbnailCache.kt
 app/src/main/java/app/framewell/media/WaveformCache.kt
 app/src/main/java/app/framewell/media/proxy/JobEncoder.kt
 app/src/main/java/app/framewell/media/proxy/ProxyCacheLimit.kt
-app/src/main/java/app/framewell/media/proxy/ProxyConcatenator.kt
 app/src/main/java/app/framewell/media/proxy/ProxyJob.kt
 app/src/main/java/app/framewell/media/proxy/ProxyLayout.kt
 app/src/main/java/app/framewell/media/proxy/ProxyProgress.kt

@@ -146,10 +146,7 @@ impl Decoder {
 
     pub fn picture(&mut self, time: i64, size: Option<(usize, usize)>) -> Result<Frame, String> {
         let frame = self.decoded(time, size)?;
-        Ok(match self.tone_map {
-            Some(hdr) => frame.converted(Some(SDR), |rgb| to_rec709(hdr, rgb)),
-            None => frame,
-        })
+        Ok(self.tone_mapped_frame(frame))
     }
 
     pub fn scope_picture(&mut self, time: i64, max_edge: usize) -> Result<Frame, String> {
@@ -167,6 +164,52 @@ impl Decoder {
             )
         });
         picture.layout.decode(&picture.bytes, size)
+    }
+
+    pub fn oriented_size(&mut self) -> Result<(usize, usize), String> {
+        let mut waiting = 0;
+        while self.layout.is_none() {
+            self.feed_inputs(1, WAIT_US)?;
+            match self.poll(WAIT_US)? {
+                Poll::Ready(picture) => self.queue.push_back(picture),
+                Poll::Waiting if waiting >= STALL_LIMIT => {
+                    return Err("Video decoder stalled".into());
+                }
+                Poll::Waiting => waiting += 1,
+                Poll::Progress => {}
+            }
+        }
+        self.layout
+            .map(Layout::oriented_size)
+            .ok_or_else(|| "The video decoder reported no format".into())
+    }
+
+    pub fn next_frame(
+        &mut self,
+        size: Option<(usize, usize)>,
+        from_us: i64,
+    ) -> Result<Option<(i64, Frame)>, String> {
+        loop {
+            let picture = match self.queue.pop_front() {
+                Some(picture) => picture,
+                None => match self.read()? {
+                    Some(picture) => picture,
+                    None => return Ok(None),
+                },
+            };
+            if picture.time < from_us {
+                continue;
+            }
+            let frame = self.tone_mapped_frame(picture.layout.decode(&picture.bytes, size)?);
+            return Ok(Some((picture.time, frame)));
+        }
+    }
+
+    fn tone_mapped_frame(&self, frame: Frame) -> Frame {
+        match self.tone_map {
+            Some(hdr) => frame.converted(Some(SDR), |rgb| to_rec709(hdr, rgb)),
+            None => frame,
+        }
     }
 
     fn decoded(&mut self, time: i64, size: Option<(usize, usize)>) -> Result<Frame, String> {

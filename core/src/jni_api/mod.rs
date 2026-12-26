@@ -11,6 +11,8 @@ mod gles;
 mod grain_frame;
 mod media;
 mod origin;
+#[cfg(target_os = "android")]
+mod proxy;
 mod recovery;
 mod reference;
 mod scope;

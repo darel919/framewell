@@ -15,6 +15,10 @@ impl SourceChoice {
     pub fn location(&self) -> &str {
         &self.location
     }
+
+    pub fn is_proxy(&self) -> bool {
+        self.proxy
+    }
 }
 
 pub fn playback_speed(clip: &Clip) -> f32 {
@@ -42,5 +46,13 @@ pub fn source_choice(media: &Media, use_proxies: bool) -> SourceChoice {
             location: media.uri.clone(),
             proxy: false,
         },
+    }
+}
+
+pub fn source_hdr(media: &Media) -> Option<Hdr> {
+    if source_choice(media, false).is_proxy() {
+        None
+    } else {
+        Hdr::of(media.colour)
     }
 }

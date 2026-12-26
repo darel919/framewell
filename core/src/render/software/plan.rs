@@ -132,15 +132,20 @@ pub(crate) fn need(
     use_proxies: bool,
 ) -> SourceNeed {
     let (width, height) = fit(media, size);
+    let choice = source_choice(media, use_proxies);
     SourceNeed {
         media_id: media.id.clone(),
-        location: source_choice(media, use_proxies).location().to_owned(),
+        location: choice.location().to_owned(),
         source_us,
         width,
         height,
         still: media.kind == MediaKind::Image,
         blend: None,
-        hdr: Hdr::of(media.colour),
+        hdr: if choice.is_proxy() {
+            None
+        } else {
+            Hdr::of(media.colour)
+        },
     }
 }
 

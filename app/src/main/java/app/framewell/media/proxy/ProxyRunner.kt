@@ -26,7 +26,7 @@ internal class ProxyRunner(
         try {
             val segments = encoder.encodeSegments(job)
             val output = layout.outputFile(job)
-            withContext(Dispatchers.IO) { ProxyConcatenator.concat(segments, output) }
+            withContext(Dispatchers.IO) { concatSegments(segments, output) }
             finish(job, output)
         } catch (error: CancellationException) {
             throw error

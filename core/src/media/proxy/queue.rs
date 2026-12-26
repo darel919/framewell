@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Job {
     pub media_id: String,
@@ -11,6 +11,8 @@ pub struct Job {
     pub source_height: u32,
     #[serde(default)]
     pub attempts: u32,
+    #[serde(default)]
+    pub frame_rate: Option<f64>,
 }
 
 pub fn head(queue: &str) -> Option<Job> {

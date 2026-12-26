@@ -10,5 +10,6 @@ internal data class ProxyJob(
     val projectDir: String,
     val durationUs: Long,
     val sourceHeight: Int,
+    val frameRate: Double? = null,
     val attempts: Int = 0,
 )

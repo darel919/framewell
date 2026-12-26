@@ -17,6 +17,7 @@ pub struct Encoder {
     track: Option<usize>,
     layout: Option<Layout>,
     origin: Option<i64>,
+    written: bool,
 }
 
 pub struct Settings<'a> {
@@ -24,7 +25,7 @@ pub struct Settings<'a> {
     pub bitrate: i32,
     pub size: (usize, usize),
     pub fps: f32,
-    pub delivery: bool,
+    pub high_profile: bool,
     pub video: &'a Video,
 }
 
@@ -44,7 +45,7 @@ impl Settings<'_> {
         format.set_i32(Key::ColorStandard, if hdr { 6 } else { 1 });
         if hdr {
             format.set_i32(Key::Profile, 2);
-        } else if self.delivery {
+        } else if self.high_profile {
             format.set_i32(Key::Profile, 8);
         }
         Ok(format)
@@ -94,7 +95,13 @@ impl Encoder {
             track: None,
             layout: None,
             origin: None,
+            written: false,
         })
+    }
+
+    pub fn anchored(mut self, origin_us: i64) -> Self {
+        self.origin = Some(origin_us);
+        self
     }
 
     pub fn name(&self) -> Result<String, String> {
@@ -142,7 +149,7 @@ impl Encoder {
             self.input(end_us, BUFFER_FLAG_END_OF_STREAM, |_| Ok(0))?;
         }
         self.drain(true)?;
-        if self.origin.is_none() {
+        if !self.written {
             return Err("No samples were encoded".into());
         }
         self.mux.finish()
@@ -183,6 +190,7 @@ impl Encoder {
             .track
             .ok_or("Encoder produced data before its format")?;
         let pts = info.presentation_time_us - *self.origin.get_or_insert(info.presentation_time_us);
+        self.written = true;
         self.codec
             .with_output(index, info.offset, info.size, |data| {
                 self.mux.write(track, data, pts, info.flags)

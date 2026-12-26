@@ -9,7 +9,11 @@ mod ffi;
 #[cfg(target_os = "android")]
 mod format;
 #[cfg(target_os = "android")]
+mod join;
+#[cfg(target_os = "android")]
 mod pcm;
+#[cfg(target_os = "android")]
+pub(crate) mod proxy;
 #[cfg(target_os = "android")]
 mod tracks;
 

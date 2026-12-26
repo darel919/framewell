@@ -41,6 +41,8 @@ app/src/main/java/app/framewell/media/NativeMedia.kt
 app/src/main/java/app/framewell/media/ProjectMediaCopier.kt
 app/src/main/java/app/framewell/media/ProxyService.kt
 app/src/main/java/app/framewell/media/SurfaceDecoderQuirk.kt
+app/src/main/java/app/framewell/media/proxy/NativeProxy.kt
+app/src/main/java/app/framewell/media/proxy/NativeSegmentEncoder.kt
 app/src/main/java/app/framewell/media/proxy/ProxyNotifier.kt
 app/src/main/java/app/framewell/media/source/EdgeHasher.kt
 app/src/main/java/app/framewell/media/source/ImageProbe.kt

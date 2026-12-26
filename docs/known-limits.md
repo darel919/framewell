@@ -167,10 +167,21 @@ A timeline whose video clips all use HLG, or all use PQ, puts the window in HDR 
 - Still images are decoded by the still path, which does not take the HDR transfer. Whether any still carries an HDR tag was not checked.
 - The Software renderer tone-maps HDR clips to SDR on the CPU through the same `Sources` path, and the window stays in SDR mode while it is active.
 - The viewer shows "Mixed HDR and SDR" or "Software preview" when the picture is tone-mapped (`ui/viewer/PreviewRange.kt`, computed by `render/hdr_display.rs`). A uniform HDR timeline shows no notice.
-- The Media3 path sets no HDR mode. Media3 1.11.2 `Composition.Builder` leaves `hdrMode` at `HDR_MODE_KEEP_HDR` (read from the library bytecode), so Media3 keeps the HDR signal for a uniform HDR timeline. Device output is not checked.
+- Before the native proxy path, Media3 proxies used the library default `HDR_MODE_KEEP_HDR` (read from the Media3 1.11.2 bytecode). An HDR source's proxy was then either written HDR-coded or failed with `ExportException` 4003 (from the library code, not run). The Media3 fallback now sets `HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL`. See Proxies.
 - With the Auto renderer on a device where the Vulkan probe passes, `renderer::preview` marks a uniform HDR timeline `unsupportedComposition`. The viewer then shows a renderer failure instead of the Media3 preview. Not checked on a device.
-- HDR media uses its original file, not a proxy, unless it is offline (`reference/timeline/source.rs`). An offline HDR clip with a proxy is decoded with its source's HDR transfer (`render/software/plan.rs`, `need`). Whether a proxy made from HDR media is SDR or HDR-coded was not checked.
+- HDR media uses its original file, not a proxy, unless it is offline (`reference/timeline/source.rs`). Proxies are always SDR (see Proxies), so an offline HDR clip is decoded as SDR from its proxy, and the window mode treats it as SDR (`render/software/plan.rs` `need`, `render/hdr_display.rs` `source_hdr`). Proxies written before this change are not invalidated. A proxy that Media3 wrote HDR-coded is read as SDR until it is re-made. No migration was added. Not run on a device.
 - The source monitor does not switch the window mode on its own.
+
+## Proxies
+
+- Proxies are made by the Rust engine (`core/src/media/ndk/proxy`) with MediaCodec decode and the platform H.264 encoder. Not run on a device. Speed is not measured. The CPU path has no zero-copy route, so it is expected to be slower than the Media3 path.
+- Output is 8-bit H.264, High profile where the encoder accepts it, with a 1 s I-frame interval and no B-frames. Scaling to the proxy height is nearest-neighbour. Height is capped at the proxy height, dimensions are even, and bitrate is width × height × frame rate × 0.14, clamped to the encoder's range. A source with no frame rate uses 30 fps.
+- Frame timing keeps source timestamps, so variable frame rate is kept. Rotation is applied by the YUV layout (`media/ndk/yuv.rs`). Not checked on a device.
+- Audio: AAC is copied without re-encoding. Other audio is downmixed to stereo, resampled to 48 kHz, and encoded as AAC at 128 kbps.
+- HDR (HLG or PQ) sources are tone-mapped on the CPU to BT.709 SDR and tagged SDR. The Media3 fallback uses `HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL`. Tone-map colour is not checked on a device.
+- Media3 takes over one segment when the engine reports a fallback: the video codec is neither AVC nor HEVC, no hardware H.264 encoder takes a YUV layout the engine fills, a decoder, extractor or encoder cannot be created, a codec error happens during the segment, or the segment has neither audio nor video. The fallback is logged, not shown in the UI.
+- Pausing cancels the native call. The partial segment is deleted and restarted on resume, as before.
+- Not verified: device output, A/V sync at segment joins, seeking accuracy of the audio copy, segments with no video frames (possible gap in video), and speed against Media3.
 
 ## Renderer probe (GPU-6)
 
