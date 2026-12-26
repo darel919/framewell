@@ -73,6 +73,7 @@ mod tests {
             .run::<()>("decode", Err("no picture".into()))
             .unwrap_err();
         assert_eq!(failed.step, "decode");
+        assert_eq!(failed.message, "no picture");
         let entries = checks.into_entries();
         assert_eq!(
             entries.iter().map(|check| check.status).collect::<Vec<_>>(),
