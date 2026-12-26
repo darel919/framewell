@@ -16,7 +16,7 @@ pub fn program_words(
     let on_target = match transfer {
         ColourTransfer::Pq => matches!(domain, Domain::Mastered(Master::Pq)),
         ColourTransfer::Hlg => matches!(domain, Domain::Mastered(Master::Hlg)),
-        ColourTransfer::Sdr => false,
+        ColourTransfer::Sdr | ColourTransfer::Other => false,
     };
     if !on_target {
         return Err("The Program composite does not match the requested HDR transfer".into());

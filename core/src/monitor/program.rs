@@ -26,7 +26,8 @@ impl Program {
     }
 
     pub fn into_event(self) -> Event {
-        let Some((directory, project)) = self.directory.zip(self.project) else {
+        let Some((directory, project)) = self.directory.as_ref().zip(self.project.as_deref())
+        else {
             return Event::Program {
                 key: None,
                 picture: None,
@@ -48,8 +49,8 @@ impl Program {
                 pixel_height: 1,
                 quarter_turns: 0,
             });
-        let (master, signal) = program_colour(&project, self.software, self.gpu);
-        let hdr_route = crate::render::mastering::managed(&project) && self.hdr_capable(&project);
+        let (master, signal) = program_colour(project, self.software, self.gpu);
+        let hdr_route = crate::render::mastering::managed(project) && self.hdr_capable(project);
         Event::Program {
             key: Some(key),
             picture,

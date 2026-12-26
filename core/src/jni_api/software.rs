@@ -7,7 +7,9 @@ use crate::render::sources::Sources;
 use crate::trace;
 use jni::JNIEnv;
 use jni::objects::{JObject, JString};
-use jni::sys::{jint, jintArray, jlong};
+#[cfg(target_os = "android")]
+use jni::sys::jint;
+use jni::sys::{jintArray, jlong};
 
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_app_framewell_engine_NativeCore_softwareFrame(
