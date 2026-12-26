@@ -52,6 +52,9 @@ fn snap_clip(clip: &mut Clip, target: Rate) -> Result<(), EditError> {
     }
     let duration = end - start;
     scale_keyframes(&mut clip.keyframes, clip.duration_us, duration);
+    if let Some(record) = clip.stabilisation.as_mut() {
+        scale_keyframes(&mut record.previous, clip.duration_us, duration);
+    }
     clip.start_us = start;
     clip.duration_us = duration;
     fit_fades(clip);

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="stabilise_title">Stabilkan</string>
+    <string name="stabilise_note">Mengukur getaran kamera dari frame sampel dan menambahkan keyframe gerak berlawanan ke posisi dan skala. Zoom dibatasi 1,2x. Hapus mengembalikan keyframe posisi dan skala seperti sebelum distabilkan.</string>
+    <string name="stabilise_action">Stabilkan</string>
+    <string name="stabilise_remove">Hapus stabilisasi</string>
+    <string name="stabilise_applied">Distabilkan. Gerak per frame turun dari %1$s%% menjadi %2$s%% lebar frame. Urungkan untuk mengembalikan gerak sebelumnya.</string>
+    <string name="stabilise_removed">Stabilisasi dihapus. Urungkan untuk mengembalikannya.</string>
+    <string name="stabilise_failed">Stabilisasi gagal</string>
+    <string name="stabilise_no_frames">Sebagian frame klip ini tidak dapat didekode. Tidak ada yang diubah.</string>
+</resources>

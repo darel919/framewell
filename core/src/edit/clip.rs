@@ -4,7 +4,7 @@ use super::rules::{
     clip_taken, ensure_clear, ensure_speed, ensure_unlocked, fit_fades, fresh_id, locate_clip,
     position_of, resolve_id, shift_clips_from, source_span, validate_clip,
 };
-use crate::model::{Clip, ConformMode, Keyframe, Project, Sequence, Track, Us};
+use crate::model::{Clip, ConformMode, Keyframe, Project, Sequence, Stabilisation, Track, Us};
 use crate::render::split_keys;
 use std::collections::BTreeMap;
 
@@ -169,11 +169,13 @@ fn insert(track: &mut Track, clip: Clip) -> Result<(), EditError> {
 
 fn divide(clip: Clip, offset: Us, right_id: String) -> (Clip, Clip) {
     let (early_keys, late_keys) = split_keyframes(&clip.keyframes, offset);
+    let (early_record, late_record) = split_record(clip.stabilisation.as_ref(), offset);
     let mut left = Clip {
         duration_us: offset,
         fade_out_us: 0,
         transition_out: None,
         keyframes: early_keys,
+        stabilisation: early_record,
         ..clip.clone()
     };
     let mut right = Clip {
@@ -188,11 +190,26 @@ fn divide(clip: Clip, offset: Us, right_id: String) -> (Clip, Clip) {
             .as_ref()
             .map(|link| format!("{link}@{}", clip.start_us + offset)),
         keyframes: late_keys,
+        stabilisation: late_record,
         ..clip
     };
     fit_fades(&mut left);
     fit_fades(&mut right);
     (left, right)
+}
+
+fn split_record(
+    record: Option<&Stabilisation>,
+    offset: Us,
+) -> (Option<Stabilisation>, Option<Stabilisation>) {
+    let Some(record) = record else {
+        return (None, None);
+    };
+    let (early, late) = split_keyframes(&record.previous, offset);
+    (
+        Some(Stabilisation { previous: early }),
+        Some(Stabilisation { previous: late }),
+    )
 }
 
 fn split_keyframes(keyframes: &Keyframes, offset: Us) -> (Keyframes, Keyframes) {

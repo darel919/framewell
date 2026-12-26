@@ -2,7 +2,7 @@ mod blend;
 mod frame;
 mod grain;
 mod layer;
-mod motion;
+pub mod motion;
 mod sample;
 mod shade;
 mod stack;

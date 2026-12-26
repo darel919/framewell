@@ -56,6 +56,7 @@ enum Call {
     Playback(Value),
     Render(Value),
     Interaction(Value),
+    Stabilise(Value),
 }
 
 pub fn call(request: &str) -> Result<Value, String> {
@@ -102,6 +103,7 @@ pub fn call(request: &str) -> Result<Value, String> {
             Call::Playback(request) => crate::playback::call(request)?,
             Call::Render(request) => crate::render::requests::call(request)?,
             Call::Interaction(request) => crate::interaction::call(request)?,
+            Call::Stabilise(request) => crate::stabilise::call(request)?,
             Call::GrainAtlas => {
                 let atlas = GrainAtlas::generate();
                 json!({

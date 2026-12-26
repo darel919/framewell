@@ -18,5 +18,6 @@ pub mod pressure;
 pub mod reference;
 pub mod render;
 pub mod retime;
+pub mod stabilise;
 pub mod store;
 pub mod subtitle;

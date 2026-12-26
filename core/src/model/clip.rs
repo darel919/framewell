@@ -59,6 +59,14 @@ pub struct Clip {
     pub generator: Option<Generator>,
     pub audio_effects: Vec<AudioEffect>,
     pub keyframes: BTreeMap<String, Vec<Keyframe>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stabilisation: Option<Stabilisation>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Stabilisation {
+    pub previous: BTreeMap<String, Vec<Keyframe>>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
@@ -115,6 +123,7 @@ impl Default for Clip {
             generator: None,
             audio_effects: Vec::new(),
             keyframes: BTreeMap::new(),
+            stabilisation: None,
         }
     }
 }

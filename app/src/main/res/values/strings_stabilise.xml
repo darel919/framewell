@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="stabilise_title">Stabilise</string>
+    <string name="stabilise_note">Measures camera shake from sampled frames and adds counter-motion keyframes to position and scale. Zoom is capped at 1.2x. Remove restores the position and scale keyframes that were there before stabilising.</string>
+    <string name="stabilise_action">Stabilise</string>
+    <string name="stabilise_remove">Remove stabilisation</string>
+    <string name="stabilise_applied">Stabilised. Motion per frame fell from %1$s%% to %2$s%% of frame width. Undo restores the previous motion.</string>
+    <string name="stabilise_removed">Stabilisation removed. Undo restores it.</string>
+    <string name="stabilise_failed">Stabilisation failed</string>
+    <string name="stabilise_no_frames">Some frames of this clip could not be decoded. Nothing was changed.</string>
+</resources>
