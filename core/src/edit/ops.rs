@@ -29,8 +29,8 @@ fn project_edit(project: &mut Project, edit: ProjectEdit) -> Result<(), EditErro
             Ok(())
         }
         ProjectEdit::SetRenderer { renderer: chosen } => renderer::set(project, chosen),
-        ProjectEdit::AddMedia { media } => add_media(project, media),
-        ProjectEdit::UpdateMedia { media } => update_media(project, media),
+        ProjectEdit::AddMedia { media } => add_media(project, *media),
+        ProjectEdit::UpdateMedia { media } => update_media(project, *media),
         ProjectEdit::SetAssetInput {
             media_id,
             assumption,

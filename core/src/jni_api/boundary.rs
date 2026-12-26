@@ -1,5 +1,5 @@
 use jni::JNIEnv;
-use jni::objects::{JFloatArray, JIntArray, JString};
+use jni::objects::{JFloatArray, JString};
 use jni::sys::{jfloatArray, jintArray, jlongArray, jstring};
 use serde_json::{Value, json};
 use std::any::Any;
@@ -90,25 +90,10 @@ pub fn new_floats(env: &mut JNIEnv, values: &[f32]) -> Result<jfloatArray, Strin
     Ok(array.into_raw())
 }
 
-pub fn read_ints(env: &mut JNIEnv, array: &JIntArray) -> Result<Vec<i32>, String> {
-    let length = env.get_array_length(array).map_err(|e| e.to_string())?;
-    let mut values = vec![0; length as usize];
-    env.get_int_array_region(array, 0, &mut values)
-        .map_err(|e| e.to_string())?;
-    Ok(values)
-}
-
 pub fn write_floats(env: &mut JNIEnv, array: &JFloatArray, values: &[f32]) -> Result<(), String> {
     let length = env.get_array_length(array).map_err(|e| e.to_string())?;
     expect_length(length, values.len())?;
     env.set_float_array_region(array, 0, values)
-        .map_err(|e| e.to_string())
-}
-
-pub fn write_ints(env: &mut JNIEnv, array: &JIntArray, values: &[i32]) -> Result<(), String> {
-    let length = env.get_array_length(array).map_err(|e| e.to_string())?;
-    expect_length(length, values.len())?;
-    env.set_int_array_region(array, 0, values)
         .map_err(|e| e.to_string())
 }
 

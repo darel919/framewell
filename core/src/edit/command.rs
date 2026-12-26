@@ -77,10 +77,10 @@ pub enum ProjectEdit {
         renderer: Renderer,
     },
     AddMedia {
-        media: Media,
+        media: Box<Media>,
     },
     UpdateMedia {
-        media: Media,
+        media: Box<Media>,
     },
     SetAssetInput {
         media_id: String,

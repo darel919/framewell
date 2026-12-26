@@ -9,8 +9,10 @@ struct Inputs {
 }
 
 fn graded_clip() -> Clip {
-    let mut clip = Clip::default();
-    clip.id = "clip-a".into();
+    let mut clip = Clip {
+        id: "clip-a".into(),
+        ..Clip::default()
+    };
     clip.color.saturation = 0.5;
     clip
 }
