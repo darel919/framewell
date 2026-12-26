@@ -145,7 +145,7 @@ fn mastered_composition_blends_a_100_nit_patch_to_50_nits_in_linear_light() {
     );
     assert!(
         code.iter()
-            .all(|value| (*value - pq_oetf(50.0)).abs() < 1e-5)
+            .all(|value| (*value - pq_oetf(50.0) as f32).abs() < 1e-5)
     );
 }
 
