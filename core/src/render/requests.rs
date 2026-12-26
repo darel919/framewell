@@ -16,8 +16,8 @@ enum Request {
     #[cfg(target_os = "android")]
     RunProbe(super::probe::Run),
     OpenGlPreview(super::gles::PreviewRequest),
-    PreviewRange(super::hdr_display::RangeRequest),
-    WorkingSpaces(super::hdr_display::HdrRequest),
+    PreviewRange(Box<super::hdr_display::RangeRequest>),
+    WorkingSpaces(Box<super::hdr_display::HdrRequest>),
     SdrWorkingSpace,
     RendererEffective(RendererRequest),
     RendererFailure(RendererRequest),
