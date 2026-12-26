@@ -1,7 +1,7 @@
 use super::history::Scope;
 use crate::model::{
-    Bin, Clip, ConformMode, EasePreset, LutKind, Marker, Media, Renderer, SourceProfile, Track,
-    TrackKind, Us,
+    Bin, Clip, ConformMode, EasePreset, LutColourSpace, LutKind, Marker, Media, Renderer,
+    SourceProfile, Track, TrackKind, Us,
 };
 use serde::{Deserialize, Serialize};
 
@@ -216,6 +216,10 @@ pub enum TimelineEdit {
     SetLutKind {
         clip_id: String,
         kind: LutKind,
+    },
+    SetLutColourSpace {
+        clip_id: String,
+        space: LutColourSpace,
     },
     AddMarker {
         marker: Marker,

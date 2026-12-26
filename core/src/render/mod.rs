@@ -22,6 +22,7 @@ pub mod scope;
 pub mod software;
 pub mod sources;
 mod split;
+mod texel;
 pub mod transform;
 pub mod working_space;
 
@@ -29,6 +30,7 @@ pub use curve::curve_lut;
 pub use keyframe::keyframe_value;
 pub use lut::{Lut3d, LutDomain, LutError, parse_cube, parse_cube_with_domain};
 pub use split::split_keys;
+pub use texel::{Texels, curve_texels, lut_texels};
 pub(crate) mod probe;
 #[cfg(target_os = "android")]
 pub(crate) mod vulkan;

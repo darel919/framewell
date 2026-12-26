@@ -4,7 +4,7 @@ use crate::base64;
 use crate::model::{Ducking, Keyframe};
 use crate::pressure::{PressureInput, PressureMonitor};
 use crate::render::grain::{self, GrainAtlas};
-use crate::render::{curve_lut, keyframe_value, parse_cube};
+use crate::render::{Texels, curve_lut, curve_texels, keyframe_value, lut_texels, parse_cube};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::sync::{LazyLock, Mutex, PoisonError};
@@ -35,6 +35,12 @@ enum Call {
     },
     Curve {
         points: Vec<[f32; 2]>,
+    },
+    CurveTexels {
+        points: Vec<[f32; 2]>,
+    },
+    CubeTexels {
+        text: String,
     },
     Ducking {
         source_db: Vec<f32>,
@@ -84,6 +90,11 @@ pub fn call(request: &str) -> Result<Value, String> {
                 json!({ "size": lut.size, "rgb": lut.rgb })
             }
             Call::Curve { points } => json!(curve_lut(&points).to_vec()),
+            Call::CurveTexels { points } => texels_json(&curve_texels(&curve_lut(&points))),
+            Call::CubeTexels { text } => {
+                let lut = parse_cube(&text).map_err(|e| e.to_string())?;
+                texels_json(&lut_texels(&lut))
+            }
             Call::Ducking {
                 source_db,
                 window_ms,
@@ -117,4 +128,13 @@ pub fn call(request: &str) -> Result<Value, String> {
             }
         },
     )
+}
+
+fn texels_json(texels: &Texels) -> Value {
+    json!({
+        "width": texels.width,
+        "height": texels.height,
+        "rgba8": base64::encode(&texels.rgba8),
+        "rgba16f": base64::encode(&texels.rgba16f),
+    })
 }

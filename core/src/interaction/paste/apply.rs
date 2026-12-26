@@ -48,6 +48,7 @@ fn apply_group(clip: Clip, source: &Clip, group: AttributeGroup) -> Clip {
             lut_path: source.lut_path.clone(),
             lut_intensity: source.lut_intensity,
             lut_kind: source.lut_kind,
+            lut_colour_space: source.lut_colour_space,
             ..clip
         },
         AttributeGroup::Grain => Clip {

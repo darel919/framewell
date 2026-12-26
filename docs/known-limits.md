@@ -49,8 +49,8 @@ This is the list CT-RC-10 asks for. Copy the sections into the release notes, an
 
 | Limit | Evidence |
 |---|---|
-| Scopes and waveforms read the ungraded source frame. | Appendix B §4 item 6, CT-2.10 |
-| No grade or tone-mapping controls for HDR sources. Non-HDR exports tone-map HLG and PQ sources to Rec.709 in the Rust engine (CPU, 10-bit decode, reference white 203 nits, highlight roll-off). Main10 exports run on the Software renderer whichever renderer is chosen, because the GLES and Vulkan paths render 8-bit. Mixing HDR and SDR sources in one Main10 export still falls back to Media3. Not run on a device. | Appendix B CG-4; `export/EncodingSettings.kt:37-38` |
+| HDR scopes read the ungraded source frame; SDR scopes can analyze the graded preview. | `ScopeAnalyzer.kt`, `ScopeAnalysis.kt` |
+| HDR preview has grading controls, but their device colour accuracy is unverified. Non-HDR exports tone-map HLG and PQ sources to Rec.709 in the Rust engine (CPU, 10-bit decode, reference white 203 nits, highlight roll-off). Main10 exports run on the Software renderer whichever renderer is chosen, because the GLES and Vulkan paths render 8-bit. Mixing HDR and SDR sources in one Main10 export still falls back to Media3. Not run on a device. | Appendix B CG-4; `export/EncodingSettings.kt:37-38` |
 | HDR export presets exist. Their output is not verified. | Appendix B EX-3; `export/ExportPresets.kt:35` |
 | No stabilisation. | Appendix B CG-7; README |
 | No AI matting or background removal. | Appendix B CG-5; audit ledger F20 |
@@ -156,13 +156,13 @@ Action: record the MatePad run (date, build, commit) in `docs/device-gates.md`, 
 
 ## HDR preview
 
-A timeline with HLG or PQ video puts the window in HDR mode, previews through Media3 and plays the original files instead of SDR proxies.
+A timeline whose video clips all use HLG, or all use PQ, puts the window in HDR mode, previews through Media3 and plays the original files instead of SDR proxies.
 
 - Colour accuracy on a device is unverified.
 - The effect pass grades HDR clips in the timeline's HLG or PQ signal with BT.2020 luma, and hands linear light back to Media3. An untouched clip passes through unchanged.
-- LUTs made for SDR Rec.709 give wrong colours on HDR clips. Use LUTs made for the timeline's HDR signal.
-- Curves and LUTs are stored in 8 bits, so using them on an HDR clip can band.
-- The key colour and hue controls use SDR colour-difference weights, and the scopes have not been adapted to HDR.
-- A timeline that mixes HLG and PQ clips grades in the first one's signal.
+- Creative LUTs can be marked Rec.709, HLG or PQ for HDR preview; Rec.709 is the default. On SDR preview the LUT is applied directly, regardless of this setting. LUT colour transforms and highlight preservation have not been checked on a device.
+- Curves and LUTs upload as half float on GLES 3 or ES 2 with `OES_texture_half_float`. Other contexts, and the scope analysis pass, still use 8-bit tables, so banding can remain there. The shader's `uCurve` and `uLut` samplers have no `highp` qualifier, so the GPU may still sample them at lower precision.
+- HDR chroma key and hue rotation use BT.2020 weights. HDR scopes decode the source signal and do not show the grade; device decoding and scope accuracy are unverified.
+- HDR preview needs every visible video clip to use the same HDR transfer, because Media3 1.11.2 `DefaultVideoCompositor` rejects mixed `ColorInfo`. A timeline that mixes HLG, PQ or SDR clips, including stills, previews as tone-mapped SDR and the window stays in SDR mode. The app does not yet say so on screen.
 - The Software renderer shows SDR, and the window stays in SDR mode while it is active.
 - The source monitor does not switch the window mode on its own.

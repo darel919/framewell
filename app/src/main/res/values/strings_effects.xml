@@ -12,4 +12,8 @@
     <string name="lut_intensity">LUT intensity</string>
     <string name="lut_kind_look">Look</string>
     <string name="lut_kind_conversion">Log to Rec.709</string>
+    <string name="lut_colour_space">LUT colour space</string>
+    <string name="lut_colour_space_rec709">Rec.709</string>
+    <string name="lut_colour_space_hlg">HLG</string>
+    <string name="lut_colour_space_pq">PQ</string>
 </resources>

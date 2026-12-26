@@ -1,4 +1,4 @@
-use framewell_core::model::{Clip, ColorGrade, LutKind, SourceProfile};
+use framewell_core::model::{Clip, ColorGrade, LutColourSpace, LutKind, SourceProfile};
 use framewell_core::render::requests::call;
 use serde_json::{Value, json};
 
@@ -78,4 +78,24 @@ fn look_lut_keeps_the_built_in_conversion_and_applies_at_its_intensity() {
 fn conversion_kind_without_a_lut_converts_nothing() {
     let unset = clip(SourceProfile::Auto, LutKind::Conversion, None);
     assert_eq!(visual_plan(&unset, true)["input"], json!("none"));
+}
+
+#[test]
+fn lut_colour_space_defaults_to_rec709_and_round_trips_hdr_choices() {
+    let default_clip = Clip::default();
+    let mut value = serde_json::to_value(&default_clip).unwrap();
+    assert!(value.get("lutColourSpace").is_none());
+    assert_eq!(
+        serde_json::from_value::<Clip>(value.clone())
+            .unwrap()
+            .lut_colour_space,
+        LutColourSpace::Rec709
+    );
+    value["lutColourSpace"] = json!("hlg");
+    let clip: Clip = serde_json::from_value(value).unwrap();
+    assert_eq!(clip.lut_colour_space, LutColourSpace::Hlg);
+    assert_eq!(
+        serde_json::to_value(clip).unwrap()["lutColourSpace"],
+        json!("hlg")
+    );
 }

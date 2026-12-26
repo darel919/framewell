@@ -96,10 +96,8 @@ internal class ClipVisualShaderProgram(private val settings: VisualSettings, pri
     private fun createResources(): GlProgram {
         val space = if (useHdr) settings.spaces.hdr else settings.spaces.sdr
         val created = GlProgram(ClipShaderSource.VERTEX, ClipShaderSource.fragment(space))
-        val curve = settings.grade.curve
-        curveTexture = GlTextures.upload(curve?.rgba, CurveTable.WIDTH, 1)
-        val lut = settings.grade.lut
-        lutTexture = GlTextures.upload(lut?.atlas, lut?.size ?: 1, lut?.let { it.size * it.size } ?: 1)
+        curveTexture = GlTextures.uploadTexels(settings.grade.curve?.texels)
+        lutTexture = GlTextures.uploadTexels(settings.grade.lut?.texels)
         grainTexture = if (settings.plan.grain == null) {
             GlTextures.upload(null, 1, 1)
         } else {

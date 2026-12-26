@@ -56,9 +56,17 @@ pub fn call(request: Value) -> Result<Value, String> {
         }
         Request::WorkingSpaces(request) => {
             let timeline = super::hdr_display::timeline_hdr(&request.project);
-            json!(super::working_space::working_spaces(timeline))
+            json!(super::working_space::working_spaces(
+                timeline,
+                request
+                    .clip
+                    .as_ref()
+                    .map_or(Default::default(), |clip| clip.lut_colour_space)
+            ))
         }
-        Request::SdrWorkingSpace => json!(super::working_space::working_spaces(None).sdr),
+        Request::SdrWorkingSpace => {
+            json!(super::working_space::working_spaces(None, Default::default()).sdr)
+        }
         Request::RendererEffective(request) => json!(renderer::preview(request)),
         Request::RendererFailure(request) => json!(renderer::failure(request.renderer)),
         Request::SoftwarePlan(request) => software_plan::plan_json(request)?,

@@ -1,4 +1,5 @@
-use framewell_core::render::scope::analyze_rgba;
+use framewell_core::compositor::Frame;
+use framewell_core::render::scope::{analyze_bt2020_signal, analyze_rgba};
 
 const RED_LUMA: usize = 76;
 const GREEN_LUMA: usize = 149;
@@ -41,4 +42,15 @@ fn mismatched_buffers_and_empty_frames_produce_no_scopes() {
     let split = red_green_split();
     assert!(analyze_rgba(4, 2, &split[..31]).is_none());
     assert!(analyze_rgba(0, 2, &[]).is_none());
+}
+
+#[test]
+fn hdr_scopes_bin_bt2020_luma_and_chroma_before_rgb_quantization() {
+    let frame = Frame::from_fn(1, 1, |_, _| [175.0 / 1023.0, 0.0, 0.0, 1.0]);
+    let scopes = analyze_bt2020_signal(&frame);
+
+    assert_eq!(scopes.histogram[11], 1);
+    assert_eq!(scopes.waveform_at(0, 11), 1);
+    assert_eq!(scopes.vectorscope_at(121, 149), 1);
+    assert_eq!(scopes.parade_at(0, 0, 44), 1);
 }

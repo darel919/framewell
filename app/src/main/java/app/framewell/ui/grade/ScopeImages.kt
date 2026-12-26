@@ -3,6 +3,7 @@ package app.framewell.ui.grade
 import android.graphics.Bitmap
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import app.framewell.render.scopes.ScopeSignal
 import app.framewell.render.scopes.Scopes
 import kotlin.math.min
 import kotlin.math.sqrt
@@ -15,6 +16,7 @@ private const val VECTOR_RGB = 0xDDAA22
 private val PARADE_RGB = intArrayOf(0xFF5A5A, 0x5AFF5A, 0x5A9BFF)
 
 internal class ScopeFrame(
+    val signal: ScopeSignal,
     val histogram: IntArray,
     val waveform: ImageBitmap,
     val vectorscope: ImageBitmap,
@@ -22,6 +24,7 @@ internal class ScopeFrame(
 )
 
 internal fun Scopes.toFrame(): ScopeFrame = ScopeFrame(
+    signal = signal,
     histogram = histogram,
     waveform = densityImage(waveform, WAVEFORM_RGB),
     vectorscope = densityImage(vectorscope, VECTOR_RGB),

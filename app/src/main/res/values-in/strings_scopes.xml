@@ -2,9 +2,10 @@
 <resources>
     <string name="grade_scope_source">Sumber</string>
     <string name="grade_scope_graded">Hasil grade</string>
-    <string name="grade_scope_source_note">Thumbnail sumber tanpa grade, tinggi 240 px, di playhead.</string>
-    <string name="grade_scope_graded_note">Grade, kurva, dan LUT klip diterapkan, butir film nonaktif. Diambil dari thumbnail sumber tinggi 240 px, bukan komposit penuh.</string>
-    <string name="grade_scope_signal">R′G′B′ ter-gamma, rentang penuh 0–255 (bukan 16–235 legal). Luma dan kroma memakai bobot BT.601. Tanpa manajemen warna.</string>
+    <string name="grade_scope_source_note">Sumber tanpa grade di playhead. Menggunakan thumbnail jika dekode HDR tidak tersedia.</string>
+    <string name="grade_scope_graded_note">Grade, kurva, dan LUT klip diterapkan pada thumbnail SDR setinggi 240 px. Butir film nonaktif.</string>
+    <string name="grade_scope_signal">Sinyal thumbnail SDR (0–255). Luma dan kroma memakai bobot BT.601.</string>
+    <string name="grade_scope_hdr_signal">Sumber BT.2020 %1$s. Level sinyal luma dan RGB: 0–100%%. Vectorscope: Cb/Cr (−0,5 hingga +0,5).</string>
     <string name="grade_scope_parade">Parade RGB</string>
     <string name="grade_scope_failed">Skop tidak dapat dihitung di perangkat ini.</string>
 </resources>

@@ -21,7 +21,6 @@ internal class StageSettings(
     private val opaque: Boolean,
 ) {
     private val unfaded: (Long) -> Float = { 1f }
-    private val spaces by lazy { WorkingSpaces.of(context.project) }
 
     fun clip(clip: Clip): VisualSettings {
         val disabled = context.options.disableEffects
@@ -38,7 +37,7 @@ internal class StageSettings(
             clip = clip,
             stageId = CLIP_VISUAL_STAGE,
             geometryPlan = geometryPlan(clip, adjustment = false),
-            spaces = spaces,
+            spaces = WorkingSpaces.of(context.project, clip),
         )
     }
 
@@ -57,7 +56,7 @@ internal class StageSettings(
             clip = clip,
             stageId = ADJUSTMENT_VISUAL_STAGE,
             geometryPlan = geometryPlan(clip, adjustment = true),
-            spaces = spaces,
+            spaces = WorkingSpaces.of(context.project, clip),
         )
     }
 
@@ -92,9 +91,10 @@ internal class StageSettings(
 
 internal class WorkingSpaces(val sdr: String, val hdr: String) {
     companion object {
-        fun of(project: Project): WorkingSpaces {
+        fun of(project: Project, clip: Clip): WorkingSpaces {
             val spaces = askCore("render", "workingSpaces") {
                 put("project", CoreJson.format.encodeToJsonElement(Project.serializer(), project))
+                put("clip", CoreJson.format.encodeToJsonElement(Clip.serializer(), clip))
             }.jsonObject
             return WorkingSpaces(
                 sdr = spaces.getValue("sdr").jsonPrimitive.content,

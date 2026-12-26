@@ -13,6 +13,8 @@ Kotlin sources live in `app/src/main/java/app/framewell/`. Read-only for module 
 | `parseCube` | `text` | `{size, rgb:[...]}` (red fastest) |
 | `grainAtlas` | none | `{tile, levels, channels, data}` (base64) |
 | `curve` | `points` | 256 floats |
+| `curveTexels` | `points` | `{width, height, rgba8, rgba16f}`: 256×1 texels, base64 bytes (RGBA8 and RGBA half float) |
+| `cubeTexels` | `text` | `{width, height, rgba8, rgba16f}`: width is the cube size, height is size², base64 bytes (red fastest) |
 | `ducking` | `sourceDb`, `windowMs`, `ducking` | linear gains per window |
 | `pressure` | `input` | `{score, level, minutesToFailure, previewScale}` |
 

@@ -8,6 +8,8 @@ use serde::Deserialize;
 #[serde(rename_all = "camelCase")]
 pub struct HdrRequest {
     pub project: Box<Project>,
+    #[serde(default)]
+    pub clip: Option<crate::model::Clip>,
 }
 
 pub fn timeline_is_hdr(project: &Project) -> bool {
@@ -16,9 +18,13 @@ pub fn timeline_is_hdr(project: &Project) -> bool {
 
 pub fn timeline_hdr(project: &Project) -> Option<Hdr> {
     let sequence = active_sequence(project).ok()?;
-    track_list(project, TrackList::VisibleVideo)
+    let mut transfers = track_list(project, TrackList::VisibleVideo)
         .into_iter()
         .flat_map(|index| &sequence.tracks[index].clips)
         .filter_map(|clip| media_of(project, clip))
-        .find_map(|media| Hdr::of(media.colour))
+        .map(|media| Hdr::of(media.colour));
+    let first = transfers.next()??;
+    transfers
+        .all(|transfer| transfer == Some(first))
+        .then_some(first)
 }

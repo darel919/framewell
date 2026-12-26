@@ -13,8 +13,8 @@ void main() {
     fun fragment(workingSpace: String): String = """
 precision highp float;
 uniform highp sampler2D uTexSampler;
-uniform sampler2D uCurve;
-uniform sampler2D uLut;
+uniform highp sampler2D uCurve;
+uniform highp sampler2D uLut;
 uniform vec2 uInputSize;
 uniform float uOutputAspect;
 uniform vec2 uPosition;
@@ -86,29 +86,15 @@ vec3 logToRec709(vec3 code) {
     return rec709Oetf(rollOff(max(linear, vec3(0.0))));
 }
 
-vec2 chromaOf(vec3 c) {
-    return vec2(-0.169 * c.r - 0.331 * c.g + 0.5 * c.b, 0.5 * c.r - 0.419 * c.g - 0.081 * c.b);
-}
-
-vec3 suppressSpill(vec3 rgb, float spill) {
-    float peak = max(uKeyColor.r, max(uKeyColor.g, uKeyColor.b));
-    vec3 mask = step(0.999 * peak, uKeyColor);
+vec3 suppressSpill(vec3 rgb, vec3 keyColor, float spill) {
+    float peak = max(keyColor.r, max(keyColor.g, keyColor.b));
+    vec3 mask = step(0.999 * peak, keyColor);
     vec3 others = 1.0 - mask;
     if (dot(others, vec3(1.0)) < 0.5) return rgb;
     float dominant = dot(rgb, mask) / max(dot(mask, vec3(1.0)), 1.0);
     float average = dot(rgb, others) / max(dot(others, vec3(1.0)), 1.0);
     float limited = min(dominant, mix(dominant, average, spill));
     return rgb + mask * (limited - dominant);
-}
-
-vec3 hueRotate(vec3 c, float angle) {
-    mat3 toYiq = mat3(0.299, 0.596, 0.211, 0.587, -0.274, -0.523, 0.114, -0.322, 0.312);
-    mat3 toRgb = mat3(1.0, 1.0, 1.0, 0.956, -0.272, -1.106, 0.621, -0.647, 1.703);
-    vec3 yiq = toYiq * c;
-    float cs = cos(angle);
-    float sn = sin(angle);
-    yiq = vec3(yiq.x, cs * yiq.y - sn * yiq.z, sn * yiq.y + cs * yiq.z);
-    return toRgb * yiq;
 }
 
 vec3 liftGammaGain(vec3 c, vec3 lift, vec3 gamma, vec3 gain) {
@@ -199,18 +185,22 @@ void main() {
     vec3 rgb = source;
     float alpha = texel.a * inside.x * inside.y;
 
-    float keyDistance = distance(chromaOf(rgb), chromaOf(uKeyColor));
+    vec3 keyColor = keyWorking(uKeyColor);
+    float keyDistance = distance(chromaOf(rgb), chromaOf(keyColor));
     float keyAlpha = clamp((keyDistance - uKeyParams.x) / max(uKeyParams.y, 0.0001), 0.0, 1.0);
     alpha *= mix(1.0, keyAlpha, uKeyEnabled);
-    rgb = mix(rgb, suppressSpill(rgb, uKeyParams.z), uKeyEnabled);
+    rgb = mix(rgb, suppressSpill(rgb, keyColor, uKeyParams.z), uKeyEnabled);
 
     vec3 ungraded = clamp(rgb, 0.0, 1.0);
     vec3 graded = clamp(grade(ungraded), 0.0, 1.0);
     graded = mix(graded, applyCurve(graded), uCurveEnabled);
-    if (uLutMix > 0.0) graded = mix(graded, applyLut(graded), uLutMix);
+    if (uLutMix > 0.0) {
+        vec3 lutInput = lutDomain(graded);
+        graded = mix(graded, lutResult(graded, lutInput, applyLut(lutInput)), uLutMix);
+    }
     float gradeCoverage = 1.0;
     if (uMaskEnabled > 0.5) gradeCoverage = maskCoverage(uv, inputAspect);
-    vec3 c = mix(ungraded, graded, gradeCoverage);
+    vec3 c = restoreHighlights(rgb, mix(ungraded, graded, gradeCoverage));
     if (uGrainStrength > 0.0) c = applyGrain(c);
     c = mix(source, c, mix(1.0, uOpacity, uOverlay));
     c *= step(0.00001, texel.a);

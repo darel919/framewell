@@ -78,6 +78,14 @@ impl Layout {
         }
     }
 
+    pub fn oriented_size(self) -> (usize, usize) {
+        if matches!(self.rotation, 90 | 270) {
+            (self.height, self.width)
+        } else {
+            (self.width, self.height)
+        }
+    }
+
     pub fn decode(self, bytes: &[u8], size: Option<(usize, usize)>) -> Result<Frame, String> {
         if bytes.len() < self.bytes() {
             return Err(format!(
@@ -86,11 +94,7 @@ impl Layout {
                 self.bytes()
             ));
         }
-        let (w, h) = if matches!(self.rotation, 90 | 270) {
-            (self.height, self.width)
-        } else {
-            (self.width, self.height)
-        };
+        let (w, h) = self.oriented_size();
         let (width, height) = size.unwrap_or((w, h));
         Ok(Frame::from_fn(width, height, |x, y| {
             let (x, y) = (x * w / width, y * h / height);

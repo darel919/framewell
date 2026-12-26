@@ -1,7 +1,7 @@
 use super::codec::{Codec, Output};
 use super::extractor::Extractor;
 use super::ffi::BUFFER_FLAG_END_OF_STREAM;
-use super::format::Key;
+use super::format::{Key, MediaFormat};
 use super::pcm::feed;
 use super::yuv::Layout;
 use crate::color::hdr::{Hdr, to_rec709};
@@ -39,6 +39,7 @@ pub struct Decoder {
     queue: VecDeque<Picture>,
     behind: Option<Picture>,
     tone_map: Option<Hdr>,
+    scope_hdr: Option<Hdr>,
 }
 
 struct Picture {
@@ -56,7 +57,30 @@ enum Poll {
 impl Decoder {
     pub fn open(file: (i32, i64, i64), start: i64, ten_bit: bool) -> Result<Self, String> {
         let extractor = Extractor::open(file.0, file.1, file.2)?;
-        let mut format = extractor.select("video/")?;
+        let format = extractor.select("video/")?;
+        Self::configure(extractor, format, start, ten_bit, None)
+    }
+
+    pub fn open_hdr_scope(
+        file: (i32, i64, i64),
+        start: i64,
+    ) -> Result<Option<(Self, Hdr)>, String> {
+        let extractor = Extractor::open(file.0, file.1, file.2)?;
+        let format = extractor.select("video/")?;
+        let Some(hdr) = bt2020_hdr(&format) else {
+            return Ok(None);
+        };
+        let decoder = Self::configure(extractor, format, start, true, Some(hdr))?;
+        Ok(Some((decoder, hdr)))
+    }
+
+    fn configure(
+        extractor: Extractor,
+        mut format: MediaFormat,
+        start: i64,
+        ten_bit: bool,
+        scope_hdr: Option<Hdr>,
+    ) -> Result<Self, String> {
         if start > 0 {
             extractor.seek_previous_sync(start)?;
         }
@@ -71,6 +95,9 @@ impl Decoder {
         } else {
             SEMIPLANAR
         };
+        if scope_hdr.is_some() && requested != P010 {
+            return Err("HDR scopes require a 10-bit source".into());
+        }
         let rotation = format
             .get_i32(Key::Rotation)
             .unwrap_or_default()
@@ -94,6 +121,7 @@ impl Decoder {
             queue: VecDeque::with_capacity(QUEUE_DEPTH),
             behind: None,
             tone_map: None,
+            scope_hdr,
         })
     }
 
@@ -122,6 +150,23 @@ impl Decoder {
             Some(hdr) => frame.converted(Some(SDR), |rgb| to_rec709(hdr, rgb)),
             None => frame,
         })
+    }
+
+    pub fn scope_picture(&mut self, time: i64, max_edge: usize) -> Result<Frame, String> {
+        self.advance(time)?;
+        let picture = self
+            .queue
+            .front()
+            .ok_or("The video decoder produced no picture")?;
+        let (width, height) = picture.layout.oriented_size();
+        let edge = width.max(height);
+        let size = (edge > max_edge).then(|| {
+            (
+                (width * max_edge / edge).max(1),
+                (height * max_edge / edge).max(1),
+            )
+        });
+        picture.layout.decode(&picture.bytes, size)
     }
 
     fn decoded(&mut self, time: i64, size: Option<(usize, usize)>) -> Result<Frame, String> {
@@ -200,6 +245,11 @@ impl Decoder {
 
     fn output_layout(&self) -> Result<Layout, String> {
         let mut format = self.codec.output_format()?;
+        if let Some(hdr) = self.scope_hdr {
+            if format.integer(c"color-format") != Some(P010) || bt2020_hdr(&format) != Some(hdr) {
+                return Err("Decoder did not confirm BT.2020 HDR P010 output".into());
+            }
+        }
         for (key, value) in [
             (Key::ColorStandard, self.standard),
             (Key::ColorRange, self.range),
@@ -284,5 +334,16 @@ impl Stream for Decoder {
             pixels.len() * 4,
         );
         Ok(pixels)
+    }
+}
+
+fn bt2020_hdr(format: &MediaFormat) -> Option<Hdr> {
+    match (
+        format.get_i32(Key::ColorStandard),
+        format.get_i32(Key::ColorTransfer),
+    ) {
+        (Some(6), Some(7)) => Some(Hdr::Hlg),
+        (Some(6), Some(6)) => Some(Hdr::Pq),
+        _ => None,
     }
 }

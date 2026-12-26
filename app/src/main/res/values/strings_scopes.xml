@@ -2,9 +2,10 @@
 <resources>
     <string name="grade_scope_source">Source</string>
     <string name="grade_scope_graded">Graded</string>
-    <string name="grade_scope_source_note">Ungraded source thumbnail, 240 px high, at the playhead.</string>
-    <string name="grade_scope_graded_note">Clip grade, curve and LUT applied, film grain off. Sampled from the 240 px high source thumbnail, not the full composite.</string>
-    <string name="grade_scope_signal">Gamma-encoded R′G′B′, full range 0–255 (not legal 16–235). Luma and chroma use BT.601 weights. No colour management.</string>
+    <string name="grade_scope_source_note">Ungraded source at the playhead. Uses a thumbnail when HDR decoding is unavailable.</string>
+    <string name="grade_scope_graded_note">Clip grade, curve and LUT applied to a 240 px SDR thumbnail. Film grain is off.</string>
+    <string name="grade_scope_signal">SDR thumbnail signal (0–255). Luma and chroma use BT.601 weights.</string>
+    <string name="grade_scope_hdr_signal">BT.2020 %1$s source. Luma and RGB signal levels: 0–100%%. Vectorscope: Cb/Cr (−0.5 to +0.5).</string>
     <string name="grade_scope_parade">RGB parade</string>
     <string name="grade_scope_failed">Scope could not be computed on this device.</string>
 </resources>

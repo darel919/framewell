@@ -21,6 +21,7 @@ import app.framewell.editor.EditorViewModel
 import app.framewell.engine.Command
 import app.framewell.model.Clip
 import app.framewell.model.EffectDeclarations
+import app.framewell.model.LutColourSpace
 import app.framewell.model.LutKind
 import app.framewell.ui.controls.ChoiceChips
 import app.framewell.ui.controls.ValueSlider
@@ -29,6 +30,7 @@ import java.io.File
 
 private data class LutTarget(val sequenceId: String, val clipId: String)
 
+private val COLOUR_SPACES = listOf(LutColourSpace.rec709, LutColourSpace.hlg, LutColourSpace.pq)
 private val KINDS = listOf(LutKind.look, LutKind.conversion)
 
 @Composable
@@ -68,6 +70,13 @@ fun LutSection(clip: Clip, directory: File?, editor: EditorViewModel) {
             onSelect = { kind -> editor.apply(Command.SetLutKind(clip.id, kind)) },
         )
         if (clip.lutPath != null && clip.lutKind == LutKind.look) {
+            Text(stringResource(R.string.lut_colour_space))
+            ChoiceChips(
+                options = COLOUR_SPACES,
+                selected = clip.lutColourSpace,
+                labelOf = { space -> stringResource(lutColourSpaceLabel(space)) },
+                onSelect = { space -> editor.apply(Command.SetLutColourSpace(clip.id, space)) },
+            )
             ValueSlider(stringResource(R.string.lut_intensity), clip.lutIntensity, EffectDeclarations.Lut.lutIntensity.range) { value ->
                 editor.editClip(clip.id) { it.copy(lutIntensity = value) }
             }
@@ -78,4 +87,10 @@ fun LutSection(clip: Clip, directory: File?, editor: EditorViewModel) {
 private fun kindLabel(kind: LutKind): Int = when (kind) {
     LutKind.look -> R.string.lut_kind_look
     LutKind.conversion -> R.string.lut_kind_conversion
+}
+
+private fun lutColourSpaceLabel(space: LutColourSpace): Int = when (space) {
+    LutColourSpace.rec709 -> R.string.lut_colour_space_rec709
+    LutColourSpace.hlg -> R.string.lut_colour_space_hlg
+    LutColourSpace.pq -> R.string.lut_colour_space_pq
 }

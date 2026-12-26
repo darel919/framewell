@@ -150,6 +150,9 @@ fn timeline_edit(
         TimelineEdit::SetLutKind { clip_id, kind } => {
             lut_kind::set(project, sequence, &clip_id, kind)
         }
+        TimelineEdit::SetLutColourSpace { clip_id, space } => {
+            lut_kind::set_colour_space(project, sequence, &clip_id, space)
+        }
         TimelineEdit::AddMarker { marker: added } => marker::add(project, sequence, added),
         TimelineEdit::AddMarkers { markers } => markers
             .into_iter()

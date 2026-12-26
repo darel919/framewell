@@ -13,3 +13,18 @@ impl LutKind {
         matches!(self, Self::Look)
     }
 }
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum LutColourSpace {
+    #[default]
+    Rec709,
+    Hlg,
+    Pq,
+}
+
+impl LutColourSpace {
+    pub fn is_rec709(&self) -> bool {
+        matches!(self, Self::Rec709)
+    }
+}
