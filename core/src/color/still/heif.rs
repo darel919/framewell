@@ -74,7 +74,7 @@ fn is_heif_brand(data: &[u8]) -> bool {
         .into_iter()
         .flatten()
         .any(|brands| {
-            brands.chunks_exact(4).any(|brand| {
+            brands.as_chunks::<4>().0.iter().any(|brand| {
                 matches!(
                     brand,
                     b"heic" | b"heix" | b"hevc" | b"hevx" | b"mif1" | b"msf1" | b"heim" | b"heis"

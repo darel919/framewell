@@ -73,7 +73,9 @@ fn tag_data<'a>(profile: &'a [u8], signature: &[u8; 4]) -> Option<&'a [u8]> {
     let count = be_u32(profile, TAG_TABLE)? as usize;
     profile
         .get(TAG_TABLE + 4..)?
-        .chunks_exact(ENTRY_BYTES)
+        .as_chunks::<ENTRY_BYTES>()
+        .0
+        .iter()
         .take(count)
         .filter(|entry| entry.get(..4) == Some(signature.as_slice()))
         .find_map(|entry| {
