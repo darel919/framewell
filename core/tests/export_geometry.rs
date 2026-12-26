@@ -53,3 +53,16 @@ fn a_part_short_of_its_expected_frames_does_not_match() {
     assert_eq!(frame_count_matches(300, 300), json!(true));
     assert_eq!(frame_count_matches(299, 300), json!(false));
 }
+
+#[test]
+fn a_portrait_nine_by_sixteen_source_scales_to_its_height_with_even_width() {
+    let size = scaled_size(1080, 1920, json!(1080));
+    assert_eq!(size["height"], 1080);
+    let width = size["width"].as_i64().expect("width is a number");
+    assert_eq!(width % 2, 0);
+    assert!((width - 607).abs() <= 1, "{size}");
+    assert_eq!(
+        scaled_size(1080, 1920, Value::Null),
+        json!({ "width": 1080, "height": 1920 })
+    );
+}

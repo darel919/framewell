@@ -202,6 +202,7 @@ internal class ClipVisualShaderProgram(private val settings: VisualSettings, pri
         val hdrLut = useHdr || settings.clip.lutColourSpace != LutColourSpace.rec709
         val lut = GlTextures.uploadTexels(settings.grade.lut?.texels, requiresHalfFloat = hdrLut)
         lutTexture = lut.id
+        if (settings.grade.lut != null) GlTextures.reportLutStorage(lut.storage)
         Log.d("FramewellColour", "Curve texture ${curve.storage}, LUT texture ${lut.storage}")
     }
 }

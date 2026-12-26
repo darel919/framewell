@@ -245,3 +245,54 @@ fn out_of_gamut_linear_values_stay_signed_until_the_display_mapping() {
         );
     }
 }
+
+#[test]
+fn rec709_bars_in_full_and_limited_range_read_back_to_the_same_scopes() {
+    let bars = [
+        [1.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0],
+        [0.0, 0.0, 1.0],
+        [1.0, 1.0, 1.0],
+        [0.0, 0.0, 0.0],
+    ];
+    let to_code = |value: f64, range| {
+        reference::quantize_signal(value, 8, range).expect("8-bit quantisation is supported")
+    };
+    let full_rgba: Vec<u8> = bars
+        .iter()
+        .flat_map(|bar| {
+            bar.map(|value| to_code(value, SignalRange::Full))
+                .into_iter()
+                .chain([255])
+        })
+        .map(|code| u8::try_from(code).expect("8-bit code"))
+        .collect();
+    let limited: Vec<[f64; 3]> = bars
+        .iter()
+        .map(|bar| {
+            bar.map(|value| {
+                let code = to_code(value, SignalRange::Limited);
+                reference::decode_signal(code, 8, SignalRange::Limited)
+                    .expect("8-bit decode is supported")
+            })
+        })
+        .collect();
+    for (bar, decoded) in bars.iter().zip(&limited) {
+        assert_rgb_close(*decoded, *bar, 1e-12);
+    }
+    let limited_rgba: Vec<u8> = limited
+        .iter()
+        .flat_map(|rgb| {
+            rgb.map(|value| to_code(value, SignalRange::Full))
+                .into_iter()
+                .chain([255])
+        })
+        .map(|code| u8::try_from(code).expect("8-bit code"))
+        .collect();
+    let full = analyze_rgba(bars.len(), 1, &full_rgba).expect("bars match their dimensions");
+    let limited = analyze_rgba(bars.len(), 1, &limited_rgba).expect("bars match their dimensions");
+    for bin in [54, 182, 18] {
+        assert_eq!(full.histogram[bin], 1);
+    }
+    assert_eq!(full.histogram, limited.histogram);
+}

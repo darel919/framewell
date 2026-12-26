@@ -1,4 +1,5 @@
 use super::container::{Format, Scan};
+use super::heif_item::{hevc_nal_length_size, primary_window};
 use super::icc::{IccKind, identify};
 use crate::model::ColourSignal;
 
@@ -87,10 +88,12 @@ fn primary_colour(meta: &[u8], scan: &mut Scan) -> Option<()> {
     let children = meta.get(4..)?;
     let mut primary = None;
     let mut properties = None;
+    let mut location = None;
     walk_boxes(children, 0, children.len(), |atom| {
         match &atom.kind {
             b"pitm" if primary.is_none() => primary = Some(primary_id(atom.data)?),
             b"iprp" if properties.is_none() => properties = Some(atom.data),
+            b"iloc" if location.is_none() => location = Some(atom.data),
             b"pitm" | b"iprp" => return None,
             _ => {}
         }
@@ -113,6 +116,9 @@ fn primary_colour(meta: &[u8], scan: &mut Scan) -> Option<()> {
             apply_colour(colour, scan);
         }
     }
+    scan.item_window = location
+        .zip(scan.hevc_nal_length_size)
+        .and_then(|(location, length)| primary_window(location, primary, length));
     Some(())
 }
 
@@ -205,6 +211,9 @@ fn associate(
             }
             if item == primary && is_dolby_vision(&property.kind) {
                 scan.dynamic_metadata = true;
+            }
+            if item == primary && &property.kind == b"hvcC" {
+                scan.hevc_nal_length_size = hevc_nal_length_size(property.data);
             }
             if &property.kind == b"auxC" && is_gain_map(property.data) {
                 scan.gain_map = true;

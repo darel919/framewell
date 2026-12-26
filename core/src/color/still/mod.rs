@@ -1,5 +1,7 @@
 mod container;
 mod heif;
+mod heif_item;
+mod hevc_sei;
 mod icc;
 mod inflate;
 mod orientation;
@@ -7,13 +9,15 @@ mod orientation;
 #[cfg(test)]
 mod tests;
 
-use std::io::Read;
+use std::io::{Read, Seek, SeekFrom};
 
 use crate::model::ColourSignal;
 
 pub use container::Format;
 pub use icc::IccKind;
 pub use orientation::oriented;
+
+use container::ItemWindow;
 
 pub const HEAD_BYTES: u64 = 256 * 1024;
 
@@ -42,20 +46,29 @@ pub struct Interpretation {
 }
 
 pub fn inspect_path(path: &str) -> Option<StillReport> {
+    let mut file = std::fs::File::open(path).ok()?;
     let mut head = Vec::new();
-    std::fs::File::open(path)
-        .ok()?
-        .take(HEAD_BYTES)
-        .read_to_end(&mut head)
-        .ok()?;
-    Some(inspect(&head))
+    (&mut file).take(HEAD_BYTES).read_to_end(&mut head).ok()?;
+    Some(report(&head, |window| {
+        read_window(&mut file, &head, window)
+    }))
 }
 
 pub fn inspect(head: &[u8]) -> StillReport {
+    report(head, |window| window_in(head, window))
+}
+
+fn report(head: &[u8], mut item_bytes: impl FnMut(ItemWindow) -> Option<Vec<u8>>) -> StillReport {
     let head = head
         .get(..head.len().min(HEAD_BYTES as usize))
         .unwrap_or_default();
-    let scan = container::scan(head);
+    let mut scan = container::scan(head);
+    if let Some(window) = scan.item_window.take()
+        && item_bytes(window)
+            .is_some_and(|bytes| hevc_sei::carries_hdr10_plus(&bytes, window.nal_length_size))
+    {
+        scan.dynamic_metadata = true;
+    }
     StillReport {
         format: scan.format,
         icc: scan.icc.unwrap_or(IccKind::Missing),
@@ -65,6 +78,24 @@ pub fn inspect(head: &[u8]) -> StillReport {
         dynamic_metadata: scan.dynamic_metadata,
         alpha: scan.alpha,
     }
+}
+
+fn window_in(head: &[u8], window: ItemWindow) -> Option<Vec<u8>> {
+    let start = usize::try_from(window.offset).ok()?;
+    head.get(start..start.checked_add(window.length)?)
+        .map(<[u8]>::to_vec)
+}
+
+fn read_window(file: &mut std::fs::File, head: &[u8], window: ItemWindow) -> Option<Vec<u8>> {
+    if let Some(bytes) = window_in(head, window) {
+        return Some(bytes);
+    }
+    file.seek(SeekFrom::Start(window.offset)).ok()?;
+    let mut bytes = Vec::with_capacity(window.length);
+    file.take(u64::try_from(window.length).ok()?)
+        .read_to_end(&mut bytes)
+        .ok()?;
+    Some(bytes)
 }
 
 pub fn hdr_limitation(report: &StillReport) -> Option<&'static str> {

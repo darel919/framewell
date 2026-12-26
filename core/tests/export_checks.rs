@@ -455,3 +455,37 @@ fn unspecified_hdr_signalling_is_held_as_unverified() {
     evidence["file"]["tracks"][0]["headers"][0]["signal"]["transfer"] = json!(2);
     assert_delivery(delivery_check(16, evidence), "primaries", "unspecified");
 }
+
+#[test]
+fn every_delivery_route_fails_its_wrong_colour_controls_for_the_expected_reason() {
+    for transfer in [1u8, 16, 18] {
+        let wrong = if transfer == 1 { json!(9) } else { json!(1) };
+        for (field, value) in [
+            ("primaries", wrong.clone()),
+            ("fullRange", json!(true)),
+            ("matrix", wrong),
+        ] {
+            let mut evidence = delivery_evidence(transfer);
+            evidence["file"]["tracks"][0]["containerColour"][0][field] = value.clone();
+            evidence["file"]["tracks"][0]["headers"][0]["signal"][field] = value;
+            let reported_field = if field == "fullRange" { "range" } else { field };
+            assert_delivery(
+                delivery_check(transfer, evidence),
+                reported_field,
+                "mismatch",
+            );
+        }
+        if transfer != 1 {
+            let other = if transfer == 16 { 18 } else { 16 };
+            assert_delivery(
+                delivery_check(transfer, delivery_evidence(other)),
+                "transfer",
+                "mismatch",
+            );
+            let mut eight_bit = delivery_evidence(transfer);
+            eight_bit["file"]["tracks"][0]["headers"][0]["depth"] = json!(8);
+            eight_bit["android"] = json!({"profile": 2, "hdrStatic": false});
+            assert_delivery(delivery_check(transfer, eight_bit), "depth", "mismatch");
+        }
+    }
+}

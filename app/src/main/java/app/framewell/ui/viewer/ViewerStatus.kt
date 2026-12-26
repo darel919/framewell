@@ -1,11 +1,14 @@
 package app.framewell.ui.viewer
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.framewell.engine.CoreJson
 import app.framewell.engine.askCore
 import app.framewell.model.Project
 import app.framewell.model.Renderer
+import app.framewell.render.visual.GlTextures
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject
@@ -47,6 +50,7 @@ internal data class ViewerStatus(
     val wantsHdrWindow: Boolean = false,
     val proxy: Boolean = false,
     val gradeUnavailable: Boolean = false,
+    val gradeLutEightBit: Boolean = false,
 )
 
 @Serializable
@@ -67,7 +71,7 @@ internal data class ViewerInput(
 @Serializable
 private data class RouteReply(val viewer: ViewerStatus)
 
-internal fun viewerStatus(project: Project, input: ViewerInput): ViewerStatus {
+internal fun viewerStatus(project: Project, input: ViewerInput, lutEightBit: Boolean): ViewerStatus {
     val reply = askCore("render", "rendererEffective") {
         put("renderer", CoreJson.format.encodeToJsonElement(Renderer.serializer(), project.renderer))
         put(
@@ -79,6 +83,7 @@ internal fun viewerStatus(project: Project, input: ViewerInput): ViewerStatus {
                 put("gradeUnavailable", input.gradeUnavailable)
                 put("source", input.source)
                 put("media3", input.media3)
+                put("media3LutEightBit", lutEightBit)
                 put("display", CoreJson.format.encodeToJsonElement(DisplayFacts.serializer(), input.display))
             },
         )
@@ -87,5 +92,7 @@ internal fun viewerStatus(project: Project, input: ViewerInput): ViewerStatus {
 }
 
 @Composable
-internal fun rememberViewerStatus(project: Project, input: ViewerInput): ViewerStatus =
-    remember(project, input) { viewerStatus(project, input) }
+internal fun rememberViewerStatus(project: Project, input: ViewerInput): ViewerStatus {
+    val lutEightBit by GlTextures.lutEightBitFallback.collectAsStateWithLifecycle()
+    return remember(project, input, lutEightBit) { viewerStatus(project, input, lutEightBit) }
+}

@@ -4,6 +4,9 @@ import android.opengl.GLES20
 import android.opengl.GLES30
 import androidx.media3.common.util.GlUtil
 import java.nio.ByteBuffer
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 internal object GlTextures {
     private const val BLANK_SIZE = 1
@@ -12,6 +15,9 @@ internal object GlTextures {
     private const val GL_HALF_FLOAT_OES = 0x8D61
     private const val HALF_FLOAT_EXTENSION = "GL_OES_texture_half_float"
     private const val GLES3_VERSION = "OpenGL ES 3"
+    private val lutEightBit = MutableStateFlow(false)
+
+    val lutEightBitFallback: StateFlow<Boolean> = lutEightBit.asStateFlow()
 
     enum class Storage(val internalFormat: Int, val type: Int) {
         HALF_GLES3(GLES30.GL_RGBA16F, GLES30.GL_HALF_FLOAT),
@@ -20,6 +26,10 @@ internal object GlTextures {
     }
 
     data class Uploaded(val id: Int, val storage: Storage)
+
+    fun reportLutStorage(storage: Storage) {
+        lutEightBit.value = storage == Storage.BYTE
+    }
 
     fun upload(
         pixels: ByteBuffer?,

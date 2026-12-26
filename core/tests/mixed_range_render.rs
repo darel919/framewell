@@ -5,13 +5,15 @@ use framewell_core::compositor::{
 };
 use framewell_core::model::{
     Clip, ClipKind, ColourIntent, ColourTransfer, PreMapping, Project, Renderer, SourceProfile,
-    TransitionKind,
+    Transition, TransitionKind,
 };
 use framewell_core::render::grain::GrainAtlas;
 use framewell_core::render::hdr_display::{
     DisplayFacts, SequenceMaster, ViewerRequest, viewer_status,
 };
 use std::sync::OnceLock;
+
+const CLIP_US: i64 = 1_000_000;
 
 fn atlas() -> &'static GrainAtlas {
     static ATLAS: OnceLock<GrainAtlas> = OnceLock::new();
@@ -120,6 +122,7 @@ fn m12_display_changes_affect_viewer_status_without_changing_the_sequence_master
         grade_unavailable: false,
         source: false,
         media3: false,
+        media3_lut_eight_bit: false,
         display,
     };
     let hdr_display = DisplayFacts {
@@ -192,4 +195,133 @@ fn t19_zero_alpha_and_superwhite_layers_stay_finite() {
     assert_eq!(alpha, 0.0);
     let bright = compose(&[layer(&superwhite, &pq_clip, None)], output(), atlas());
     assert!(bright.pixel(0, 0).iter().all(|channel| channel.is_finite()));
+}
+
+fn program_pixels(frame: &Frame) -> Vec<[f32; 4]> {
+    (0..frame.height())
+        .flat_map(|y| (0..frame.width()).map(move |x| frame.pixel(x, y)))
+        .collect()
+}
+
+#[test]
+fn t09_changing_the_viewer_route_relabels_the_preview_and_keeps_master_and_program_pixels() {
+    let mut project = Project::default();
+    project.sequences[0].colour_policy.intent = ColourIntent::Pq;
+    let source = frame(0.58, 1.0);
+    let clip = Clip::default();
+    let layers = [layer(&source, &clip, None)];
+    let program_before = program_pixels(&compose(&layers, output(), atlas()));
+    let request = |software: bool, media3: bool| ViewerRequest {
+        project: Box::new(project.clone()),
+        software,
+        proxies: false,
+        grade_unavailable: false,
+        source: false,
+        media3,
+        media3_lut_eight_bit: false,
+        display: DisplayFacts {
+            hdr_types: Some(vec![2]),
+            window_hdr: true,
+        },
+    };
+    let media3 = viewer_status(&request(false, true), Renderer::OpenGlEs);
+    let software = viewer_status(&request(true, false), Renderer::Software);
+    assert_eq!(media3.master, SequenceMaster::Pq);
+    assert_eq!(software.master, media3.master);
+    assert_eq!(
+        media3.transform,
+        framewell_core::render::hdr_display::Transform::Approximate
+    );
+    assert_eq!(
+        software.transform,
+        framewell_core::render::hdr_display::Transform::SdrSimulation
+    );
+    assert_eq!(
+        software.reason,
+        Some(framewell_core::render::hdr_display::Reason::SoftwareRenderer)
+    );
+    assert_eq!(
+        program_pixels(&compose(&layers, output(), atlas())),
+        program_before
+    );
+}
+
+fn output_at(time_us: i64) -> Output {
+    Output {
+        time_us,
+        ..output()
+    }
+}
+
+fn display_output(time_us: i64) -> Output {
+    Output {
+        domain: Domain::Display,
+        ..output_at(time_us)
+    }
+}
+
+#[test]
+fn t05_an_outgoing_dissolve_matches_its_target_at_three_timestamps() {
+    let source = frame(0.6, 1.0);
+    let clip = Clip {
+        duration_us: CLIP_US,
+        transition_out: Some(Transition {
+            kind: TransitionKind::CrossDissolve,
+            duration_us: CLIP_US,
+            ..Transition::default()
+        }),
+        ..Clip::default()
+    };
+    let layers = [layer(&source, &clip, None)];
+    for (time_us, expected_alpha) in [(0, 1.0), (CLIP_US / 2, 0.5), (CLIP_US, 0.0)] {
+        let [red, green, blue, alpha] =
+            compose(&layers, display_output(time_us), atlas()).pixel(0, 0);
+        assert!(
+            (alpha - expected_alpha).abs() < 1e-5,
+            "alpha at {time_us} us was {alpha}"
+        );
+        if expected_alpha > 0.0 {
+            for channel in [red, green, blue] {
+                assert!(
+                    (channel - 0.6).abs() < 1e-5,
+                    "colour at {time_us} us was {channel}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn m13_renders_around_a_flash_match_pixel_for_pixel_in_any_order_and_leave_neighbours_alone() {
+    const FLASH: std::ops::Range<i64> = 2_000_000..2_100_000;
+    let times = [
+        0, 1_000_000, 1_950_000, 2_000_000, 2_050_000, 2_100_000, 2_150_000, 3_000_000,
+    ];
+    let render_at = |time_us: i64| {
+        let source = if FLASH.contains(&time_us) {
+            frame(0.95, 1.0)
+        } else {
+            frame(0.4, 1.0)
+        };
+        let clip = Clip::default();
+        let layers = [layer(&source, &clip, None)];
+        program_pixels(&compose(&layers, output_at(time_us), atlas()))
+    };
+    let sequential: Vec<_> = times.iter().map(|&time_us| render_at(time_us)).collect();
+    for index in [5, 0, 7, 2, 4, 1, 6, 3] {
+        assert_eq!(
+            render_at(times[index]),
+            sequential[index],
+            "random seek to {} us",
+            times[index]
+        );
+    }
+    assert_ne!(sequential[3], sequential[2], "the flash must be visible");
+    for index in [1, 2, 5, 6, 7] {
+        assert_eq!(
+            sequential[index], sequential[0],
+            "shot pixels changed at {} us",
+            times[index]
+        );
+    }
 }

@@ -11,6 +11,15 @@ pub struct Scan {
     pub gain_map: bool,
     pub dynamic_metadata: bool,
     pub alpha: bool,
+    pub hevc_nal_length_size: Option<usize>,
+    pub item_window: Option<ItemWindow>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ItemWindow {
+    pub offset: u64,
+    pub length: usize,
+    pub nal_length_size: usize,
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]

@@ -384,3 +384,81 @@ fn m09_duplicate_and_queued_snapshot_keep_independent_sequence_masters() {
         Some(ColourIntent::Rec709)
     );
 }
+
+fn sdr_patch_code(project: &Project) -> [u16; 3] {
+    let master = project.sequences[0]
+        .colour_policy
+        .master()
+        .and_then(Master::of)
+        .expect("sequence has an explicit master");
+    let composite = to_composite(Contributor::Sdr, master, [0.5; 3], Default::default());
+    encode_composite(master, ColourTransfer::Sdr, composite)
+        .map(|channel| (channel * 255.0).round() as u16)
+}
+
+#[test]
+fn m01_pq_and_hlg_inserted_between_sdr_clips_five_and_six_leave_the_sdr_master_and_patch_unchanged()
+{
+    let sdr_media: Vec<Media> = (0..10)
+        .map(|index| media(&format!("sdr-{index}"), ColourTransfer::Sdr))
+        .collect();
+    let mut project = project_with(sdr_media.clone());
+    set_master(&mut project, ColourIntent::Rec709);
+    for index in 0..10_usize {
+        add_clip(
+            &mut project,
+            &format!("sdr-{index}"),
+            Some(&format!("sdr-{index}")),
+            index as i64 * CLIP_US,
+            ClipKind::Media,
+        );
+    }
+    let before = sdr_patch_code(&project);
+    let mut with_inserts = project_with(
+        sdr_media
+            .into_iter()
+            .chain([
+                media("pq", ColourTransfer::Pq),
+                media("hlg", ColourTransfer::Hlg),
+            ])
+            .collect(),
+    );
+    set_master(&mut with_inserts, ColourIntent::Rec709);
+    for index in 0..5_usize {
+        add_clip(
+            &mut with_inserts,
+            &format!("sdr-{index}"),
+            Some(&format!("sdr-{index}")),
+            index as i64 * CLIP_US,
+            ClipKind::Media,
+        );
+    }
+    add_clip(
+        &mut with_inserts,
+        "pq",
+        Some("pq"),
+        5 * CLIP_US,
+        ClipKind::Media,
+    );
+    add_clip(
+        &mut with_inserts,
+        "hlg",
+        Some("hlg"),
+        6 * CLIP_US,
+        ClipKind::Media,
+    );
+    for index in 5..10_usize {
+        add_clip(
+            &mut with_inserts,
+            &format!("sdr-{index}"),
+            Some(&format!("sdr-{index}")),
+            (index as i64 + 2) * CLIP_US,
+            ClipKind::Media,
+        );
+    }
+    assert_eq!(
+        with_inserts.sequences[0].colour_policy.master(),
+        Some(ColourIntent::Rec709)
+    );
+    assert_eq!(sdr_patch_code(&with_inserts), before);
+}

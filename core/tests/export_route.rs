@@ -299,3 +299,35 @@ fn t08_hdr_masters_choose_rec709_delivery_independently_of_graphics_white() {
         assert_eq!(route["target"]["matrix"], 1);
     }
 }
+
+fn two_sequences(active: &str, media: Value) -> Value {
+    let mut request = request(true, json!([]), media);
+    request["project"]["activeSequenceId"] = json!(active);
+    request["project"]["sequences"] = json!([
+        {"id": "hlg", "colourPolicy": {"intent": "hlg"}, "tracks": [{"clips": [{"mediaId": "hlg"}]}]},
+        {"id": "sdr", "colourPolicy": {"intent": "rec709"}, "tracks": [{"clips": [{"mediaId": "sdr"}]}]}
+    ]);
+    request
+}
+
+#[test]
+fn two_sequences_with_different_targets_export_their_own_routes() {
+    let mut media = hlg_and_sdr();
+    media[1]["frameRate"] = json!({"num": 30, "den": 1});
+    let hlg = call(two_sequences("hlg", media.clone())).unwrap();
+    let sdr = call(two_sequences("sdr", media.clone())).unwrap();
+    let hlg_alone = call(with_policy(
+        request(true, json!([{"mediaId": "hlg"}]), media.clone()),
+        json!({"intent": "hlg"}),
+    ))
+    .unwrap();
+    let sdr_alone = call(with_policy(
+        request(true, json!([{"mediaId": "sdr"}]), media),
+        json!({"intent": "rec709"}),
+    ))
+    .unwrap();
+    assert_eq!(hlg["target"]["transfer"], 18);
+    assert_eq!(hlg["target"], hlg_alone["target"]);
+    assert_eq!(sdr["target"], sdr_alone["target"]);
+    assert_ne!(sdr["target"]["transfer"], hlg["target"]["transfer"]);
+}

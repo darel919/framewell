@@ -366,3 +366,115 @@ fn orientation_six_turns_the_picture_clockwise_and_eight_counter_clockwise() {
     assert_eq!(mirrored, vec![1, 0, 3, 2, 5, 4]);
     assert!(oriented(&pixels, 2, 3, 9).is_none());
 }
+
+const HDR10_PLUS_PAYLOAD: [u8; 8] = [0xB5, 0x00, 0x3C, 0x00, 0x01, 0x04, 0x01, 0x02];
+const PREFIX_SEI_NAL: u8 = 39;
+
+fn hevc_config() -> Vec<u8> {
+    let mut config = vec![1u8];
+    config.extend([0u8; 20]);
+    config.extend([0xFF, 0]);
+    bmff(b"hvcC", &config)
+}
+
+fn length_prefixed(nal: &[u8]) -> Vec<u8> {
+    [
+        u32::try_from(nal.len())
+            .expect("small NAL")
+            .to_be_bytes()
+            .as_slice(),
+        nal,
+    ]
+    .concat()
+}
+
+fn hevc_nal(kind: u8, body: &[u8]) -> Vec<u8> {
+    length_prefixed(&[&[kind << 1, 1][..], body].concat())
+}
+
+fn sei_message(message: u8, payload: &[u8]) -> Vec<u8> {
+    [
+        &[message, u8::try_from(payload.len()).expect("short message")][..],
+        payload,
+        &[0x80][..],
+    ]
+    .concat()
+}
+
+fn heif_hevc_file(colr: Vec<u8>, lead: &[u8], item: &[u8]) -> Vec<u8> {
+    let ftyp = bmff(b"ftyp", b"heic\0\0\0\0mif1heic");
+    let build = |offset: u32| {
+        let mut iloc = vec![0, 0, 0, 0, 0x44, 0x00, 0, 1, 0, 1, 0, 0, 0, 1];
+        iloc.extend(offset.to_be_bytes());
+        iloc.extend(u32::try_from(item.len()).expect("small item").to_be_bytes());
+        let ipco = bmff(b"ipco", &[colr.clone(), hevc_config()].concat());
+        let mut ipma = vec![0u8; 4];
+        ipma.extend(1u32.to_be_bytes());
+        ipma.extend(1u16.to_be_bytes());
+        ipma.extend([2, 1, 2]);
+        let iprp = bmff(b"iprp", &[ipco, bmff(b"ipma", &ipma)].concat());
+        let pitm = bmff(b"pitm", &[0, 0, 0, 0, 0, 1]);
+        bmff(
+            b"meta",
+            &[
+                &[0u8; 4][..],
+                &pitm[..],
+                &bmff(b"iloc", &iloc)[..],
+                &iprp[..],
+            ]
+            .concat(),
+        )
+    };
+    let item_offset = ftyp.len() + build(0).len() + 8 + lead.len();
+    let meta = build(u32::try_from(item_offset).expect("small file"));
+    [ftyp, meta, bmff(b"mdat", &[lead, item].concat())].concat()
+}
+
+#[test]
+fn an_hdr10_plus_sei_in_the_primary_item_bitstream_is_dynamic_metadata() {
+    let item = hevc_nal(PREFIX_SEI_NAL, &sei_message(4, &HDR10_PLUS_PAYLOAD));
+    let file = heif_hevc_file(nclx_colr(1, 13, 6, true), &[], &item);
+    let report = inspect(&file);
+    assert!(report.dynamic_metadata);
+    assert!(hdr_limitation(&report).is_some());
+    assert!(interpret(&report).base_layer);
+}
+
+#[test]
+fn other_registrations_non_sei_nal_units_and_a_truncated_sei_are_not_hdr10_plus() {
+    let other_provider = [0xB5, 0x00, 0x00, 0x01, 0x00, 0x01, 0x04, 0x01];
+    let other = hevc_nal(PREFIX_SEI_NAL, &sei_message(4, &other_provider));
+    let slice = hevc_nal(1, &sei_message(4, &HDR10_PLUS_PAYLOAD));
+    for item in [other, slice] {
+        let file = heif_hevc_file(nclx_colr(1, 13, 6, true), &[], &item);
+        assert!(!inspect(&file).dynamic_metadata);
+    }
+    let full = hevc_nal(PREFIX_SEI_NAL, &sei_message(4, &HDR10_PLUS_PAYLOAD));
+    let truncated = &full[..full.len() - 4];
+    let file = heif_hevc_file(nclx_colr(1, 13, 6, true), &[], truncated);
+    assert!(!inspect(&file).dynamic_metadata);
+    for end in 0..file.len() {
+        inspect(&file[..end]);
+    }
+}
+
+#[test]
+fn an_hdr10_plus_sei_beyond_the_bounded_window_is_not_claimed() {
+    let filler = hevc_nal(1, &[0u8; 70 * 1024]);
+    let sei = hevc_nal(PREFIX_SEI_NAL, &sei_message(4, &HDR10_PLUS_PAYLOAD));
+    let file = heif_hevc_file(nclx_colr(1, 13, 6, true), &[], &[filler, sei].concat());
+    assert!(!inspect(&file).dynamic_metadata);
+}
+
+#[test]
+fn an_hdr10_plus_item_beyond_the_header_is_found_from_the_file_but_not_from_the_head() {
+    let lead = [0u8; HEAD_BYTES as usize];
+    let item = hevc_nal(PREFIX_SEI_NAL, &sei_message(4, &HDR10_PLUS_PAYLOAD));
+    let file = heif_hevc_file(nclx_colr(1, 13, 6, true), &lead, &item);
+    assert!(!inspect(&file[..HEAD_BYTES as usize]).dynamic_metadata);
+    let path = std::env::temp_dir().join(format!("framewell-still-{}.heic", std::process::id()));
+    std::fs::write(&path, &file).expect("write test still");
+    let report = inspect_path(path.to_str().expect("utf-8 temp path"));
+    std::fs::remove_file(&path).expect("remove test still");
+    assert!(report.expect("readable still").dynamic_metadata);
+}

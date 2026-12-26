@@ -161,3 +161,47 @@ fn a_segment_with_a_different_coded_configuration_is_rejected() {
     .unwrap();
     assert!(message.as_str().unwrap().contains("config"));
 }
+
+#[test]
+fn a_shader_failure_after_the_first_chunk_damages_only_that_chunk_and_the_retry_reuses_the_first() {
+    let file = json!({"bytes": 10, "sha256": "aa"});
+    let open = |stored: Value| {
+        call(json!({"op": "checkpointOpen", "stored": stored, "key": "key", "sources": "src"}))
+            .unwrap()
+    };
+    let has = |manifest: &Value, chunk: usize| {
+        call(json!({"op": "checkpointHas", "manifest": manifest, "chunk": chunk, "file": file.clone()}))
+            .unwrap()
+    };
+    let recorded = call(json!({
+        "op": "checkpointRecord", "manifest": open(Value::Null), "chunk": 0, "file": file.clone()
+    }))
+    .unwrap();
+    let mut failed = refused_ledger();
+    failed["substitutions"][0]["startUs"] = json!(10_000_000);
+    failed["substitutions"][0]["endUs"] = json!(20_000_000);
+    let held =
+        call(json!({"op": "checkpointSetLedger", "manifest": recorded.clone(), "ledger": failed}))
+            .unwrap();
+    let gate = call(json!({"op": "checkpointPublishGate", "manifest": held.clone()})).unwrap();
+    assert!(gate.as_str().unwrap().contains("Export held"));
+    assert_eq!(has(&held, 1), json!(false));
+
+    let retry = open(recorded);
+    assert_eq!(has(&retry, 0), json!(true));
+    assert_eq!(has(&retry, 1), json!(false));
+    let clean = call(json!({
+        "op": "checkpointSetLedger", "manifest": retry,
+        "ledger": {"substitutions": [], "firstError": null, "dropped": 0}
+    }))
+    .unwrap();
+    let retried = call(json!({
+        "op": "checkpointRecord", "manifest": clean, "chunk": 1, "file": file.clone()
+    }))
+    .unwrap();
+    assert_eq!(has(&retried, 1), json!(true));
+    assert_eq!(
+        call(json!({"op": "checkpointPublishGate", "manifest": retried})).unwrap(),
+        Value::Null
+    );
+}

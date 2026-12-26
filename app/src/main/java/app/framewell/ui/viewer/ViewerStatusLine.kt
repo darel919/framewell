@@ -93,6 +93,7 @@ private fun detailIds(status: ViewerStatus): List<Int> = buildList {
     }
     status.reason?.let { add(reasonLabel(it)) }
     if (status.proxy) add(R.string.viewer_status_proxy_detail)
+    if (status.gradeLutEightBit) add(R.string.viewer_status_lut_eight_bit_detail)
 }
 
 @StringRes
