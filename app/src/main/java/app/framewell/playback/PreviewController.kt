@@ -160,6 +160,10 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
         if (softwareState.value) pauseSoftware() else player.pause()
     }
 
+    fun dismissRendererFailure() {
+        failureState.value = null
+    }
+
     fun retryRenderer() {
         val failure = failureState.value ?: return
         failureState.value = null
@@ -173,6 +177,11 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
         restart(failure.resume)
     }
 
+    fun useProjectRenderer() {
+        rendererOverride = null
+        restart(resume = playingState.value)
+    }
+
     fun release() {
         engine.release()
         softwarePlayback.release()
@@ -180,11 +189,14 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
     }
 
     fun unload() {
+        pendingUpdate?.cancel()
+        pendingUpdate = null
         if (unloaded || content == null) return
         unloaded = true
         loaded = null
         pausePlayback()
-        softwarePlayback.release()
+        softwarePlayback.stop()
+        softwarePlayback.releaseDecoders()
         fallbackState.value = false
         replaceEngine(compositionEngine(layered = false))
     }
@@ -196,8 +208,16 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
     }
 
     fun close() {
+        pendingUpdate?.cancel()
+        pendingUpdate = null
         unload()
+        softwarePlayback.clear()
+        softwareState.value = false
         content = null
+        positionState.value = 0L
+        playingState.value = false
+        failureState.value = null
+        rendererOverride = null
         unloaded = false
     }
 

@@ -37,21 +37,23 @@ internal class SoftwarePlayback(
     private val frameState = MutableStateFlow<SoftwareFrame?>(null)
     private var project: Project? = null
     private var job: Job? = null
-    private var shownUs = 0L
+    private var requestedUs = 0L
 
     val frame: StateFlow<SoftwareFrame?> = frameState.asStateFlow()
 
-    fun positionUs(): Long = shownUs
+    fun positionUs(): Long = requestedUs
 
     fun show(next: Project, timeUs: Long) {
         stop()
         project = next
+        requestedUs = timeUs
         job = scope.launch { draw(next, timeUs) }
     }
 
     fun play(next: Project, fromUs: Long, onEnd: () -> Unit) {
         stop()
         project = next
+        requestedUs = fromUs
         job = scope.launch { playFrom(fromUs, onEnd) }
     }
 
@@ -62,15 +64,19 @@ internal class SoftwarePlayback(
 
     fun clear() {
         stop()
+        project = null
+        requestedUs = 0L
         frameState.value = null
     }
 
     fun release() {
-        stop()
+        clear()
         releaseDecoders()
     }
 
-    fun releaseDecoders() = decoder.release()
+    fun releaseDecoders() {
+        Thread { decoder.release() }.start()
+    }
 
     private suspend fun playFrom(fromUs: Long, onEnd: () -> Unit) {
         val startedAt = SystemClock.elapsedRealtime()
@@ -78,11 +84,15 @@ internal class SoftwarePlayback(
             val current = project ?: return
             val timeUs = fromUs + (SystemClock.elapsedRealtime() - startedAt) * MICROS_PER_MILLI
             if (timeUs >= current.durationUs) {
+                requestedUs = current.durationUs
+                frameState.value = null
                 onEnd()
                 return
             }
+            requestedUs = timeUs
             if (!draw(current, timeUs)) return
-            delay(framePeriodMs(current))
+            val deadline = startedAt + (timeUs - fromUs) / MICROS_PER_MILLI + framePeriodMs(current)
+            delay((deadline - SystemClock.elapsedRealtime()).coerceAtLeast(0L))
         }
     }
 
@@ -95,7 +105,6 @@ internal class SoftwarePlayback(
             onFailure(error)
             return false
         }
-        shownUs = timeUs
         frameState.value = rendered
         return true
     }

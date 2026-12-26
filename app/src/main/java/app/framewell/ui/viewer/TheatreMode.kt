@@ -56,7 +56,6 @@ private fun TheatreScreen(
     onExit: () -> Unit,
     modifier: Modifier,
 ) {
-    val player by preview.activePlayer.collectAsStateWithLifecycle()
     val playing by preview.playing.collectAsStateWithLifecycle()
     val playhead by preview.positionUs.collectAsStateWithLifecycle()
     val guides by preview.guides.collectAsStateWithLifecycle()
@@ -70,8 +69,8 @@ private fun TheatreScreen(
             .background(MaterialTheme.colorScheme.background)
             .pointerInput(Unit) { observePresses { wakeCount++ } },
     ) {
-        PlayerSurface(
-            player = player,
+        PreviewPicture(
+            preview = preview,
             modifier = Modifier.align(Alignment.Center).aspectRatio(pictureAspectRatio(project.width, project.height)),
         )
         GuideOverlay(guides, project.width, project.height)

@@ -6,6 +6,7 @@ import app.framewell.render.scopes.ScopeAnalyzer
 import app.framewell.render.visual.GradeAssets
 import app.framewell.render.visual.GradeScopePass
 import app.framewell.render.visual.GradeSettings
+import app.framewell.render.visual.clipVisualPlan
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -30,7 +31,7 @@ internal class ScopeAnalysis(private val thumbnails: ThumbnailCache, private val
     private suspend fun frameFor(request: ScopeRequest): ScopeFrame? {
         val media = request.media ?: return null
         val source = thumbnails.thumbnail(media, request.sourceUs) ?: return null
-        val measured = request.look?.let { pass.render(source, gradeSettings(it)) } ?: source
+        val measured = request.look?.let { pass.render(source, gradeSettings(it), clipVisualPlan(it.clip, source.width, source.height, true, false, false).input, it.clip.sourceProfile) } ?: source
         return withContext(Dispatchers.Default) { ScopeAnalyzer.analyze(measured).toFrame() }
     }
 

@@ -15,6 +15,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -45,10 +46,8 @@ fun ViewerPanel(
     val frameTiming by preview.frameTiming.collectAsStateWithLifecycle()
     val simplified by preview.simplified.collectAsStateWithLifecycle()
     val unavailable by preview.unavailableSpans.collectAsStateWithLifecycle()
-    val player by preview.activePlayer.collectAsStateWithLifecycle()
     val guides by preview.guides.collectAsStateWithLifecycle()
     val software by preview.softwareActive.collectAsStateWithLifecycle()
-    val softwareFrame by preview.softwareFrame.collectAsStateWithLifecycle()
     val failure by preview.rendererFailure.collectAsStateWithLifecycle()
     LaunchedEffect(editor) { preview.bind(editor) }
     val project = state.view
@@ -56,12 +55,12 @@ fun ViewerPanel(
     Column(modifier = modifier.fillMaxSize()) {
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             val pictureModifier = Modifier.align(Alignment.Center).aspectRatio(pictureRatio)
-            if (software) SoftwarePicture(softwareFrame, pictureModifier) else PlayerSurface(player = player, modifier = pictureModifier)
+            PreviewPicture(preview, pictureModifier)
             PictureFrame(pictureModifier)
             GuideOverlay(guides, project.width, project.height)
             TitleOverlay(editor = editor, preview = preview, modifier = Modifier.fillMaxSize())
             if (simplified) SimplifiedNotice(Modifier.align(Alignment.TopStart).padding(8.dp))
-            if (software) SoftwareNotice(Modifier.align(Alignment.BottomStart).padding(8.dp))
+            if (software) SoftwareNotice(preview::useProjectRenderer, Modifier.align(Alignment.BottomStart).padding(8.dp))
             if (isEffectsUnavailableAt(unavailable, playhead)) EffectsUnavailableNotice(Modifier.align(Alignment.BottomEnd).padding(8.dp))
             if (frameTiming.dropping) DroppingFramesDot(Modifier.align(Alignment.TopEnd).padding(12.dp))
         }
@@ -71,22 +70,25 @@ fun ViewerPanel(
             onTheatre = onTheatre,
         )
     }
-    failure?.let { RendererFailureDialog(it, onRetry = preview::retryRenderer, onSwitch = preview::switchToSoftwareRenderer) }
+    failure?.let { RendererFailureDialog(it, onRetry = preview::retryRenderer, onSwitch = preview::switchToSoftwareRenderer, onDismiss = preview::dismissRendererFailure) }
 }
 
 @Composable
-private fun SoftwareNotice(modifier: Modifier) {
+private fun SoftwareNotice(onSwitchBack: () -> Unit, modifier: Modifier) {
     Surface(
         modifier = modifier.semantics { liveRegion = LiveRegionMode.Polite },
         shape = RoundedCornerShape(6.dp),
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
     ) {
-        Text(
-            text = stringResource(R.string.renderer_software_notice),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-        )
+        Column {
+            Text(
+                text = stringResource(R.string.renderer_software_notice),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+            )
+            TextButton(onClick = onSwitchBack) { Text(stringResource(R.string.renderer_use_project)) }
+        }
     }
 }
 

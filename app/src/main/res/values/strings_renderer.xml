@@ -12,6 +12,7 @@
     <string name="renderer_failed_detail">%1$s\n\nThe project is saved and unchanged. The playhead stays where it was.</string>
     <string name="renderer_retry">Retry</string>
     <string name="renderer_switch_software">Switch to Software rendering</string>
-    <string name="renderer_software_notice">Software preview: slower and uses more CPU. Sound does not play.</string>
+    <string name="renderer_software_notice">Software preview: slower and uses more CPU. Sound does not play. Titles, captions, and generators are not shown.</string>
+    <string name="renderer_use_project">Use project renderer</string>
     <string name="viewer_software_picture">Software preview picture</string>
 </resources>

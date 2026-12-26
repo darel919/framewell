@@ -13,13 +13,14 @@ internal enum class ScopeOrigin(@StringRes val labelRes: Int, @StringRes val not
 }
 
 internal data class GradeLook(
+    val clip: Clip,
     val color: ColorGrade,
     val lutPath: String?,
     val lutKind: LutKind,
     val lutIntensity: Float,
 ) {
     companion object {
-        fun of(clip: Clip): GradeLook = GradeLook(clip.color, clip.lutPath, clip.lutKind, clip.lutIntensity)
+        fun of(clip: Clip): GradeLook = GradeLook(clip, clip.color, clip.lutPath, clip.lutKind, clip.lutIntensity)
     }
 }
 

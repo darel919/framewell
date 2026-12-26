@@ -42,10 +42,7 @@ fn picture_cover<'a>(
     };
     match segment {
         Segment::Clip { clip_index, .. } => Ok(picture(project, &track.clips[clip_index], time_us)),
-        Segment::Title { clip_index, .. } | Segment::Generator { clip_index, .. } => Err(format!(
-            "clip {} is a title or generator, which the software frame cannot draw yet",
-            track.clips[clip_index].id
-        )),
+        Segment::Title { .. } | Segment::Generator { .. } => Ok(None),
         Segment::Gap { .. } => Ok(None),
     }
 }

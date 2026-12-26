@@ -21,7 +21,8 @@ internal class ClipVisualShaderProgram(private val settings: VisualSettings) : B
     private val faults by lazy { EffectFaults(settings.clip) }
     private val geometryOnly by lazy { settings.geometryOnly() }
     private val inputTransform by lazy {
-        if (settings.adjustment || settings.plan.input != InputStage.builtIn) {
+        if (settings.adjustment || (settings.plan.input != InputStage.builtIn &&
+                !(settings.plan.input == InputStage.conversionLut && settings.grade.lut == null))) {
             null
         } else {
             InputTransform.of(settings.clip.sourceProfile)
@@ -36,6 +37,9 @@ internal class ClipVisualShaderProgram(private val settings: VisualSettings) : B
     }
 
     override fun drawFrame(inputTexId: Int, presentationTimeUs: Long) {
+        if (settings.plan.input == InputStage.conversionLut && settings.grade.lut == null) {
+            faults.guard("conversionLut") { error("Conversion LUT could not be loaded") }
+        }
         gpuTimer.collect()
         val built = program
         val drawn = built?.let {

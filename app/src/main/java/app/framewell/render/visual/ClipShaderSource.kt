@@ -94,6 +94,7 @@ vec3 suppressSpill(vec3 rgb, float spill) {
     float peak = max(uKeyColor.r, max(uKeyColor.g, uKeyColor.b));
     vec3 mask = step(0.999 * peak, uKeyColor);
     vec3 others = 1.0 - mask;
+    if (dot(others, vec3(1.0)) < 0.5) return rgb;
     float dominant = dot(rgb, mask) / max(dot(mask, vec3(1.0)), 1.0);
     float average = dot(rgb, others) / max(dot(others, vec3(1.0)), 1.0);
     float limited = min(dominant, mix(dominant, average, spill));

@@ -139,6 +139,10 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
 
     fun play() = controller.play()
 
+    fun useProjectRenderer() = controller.useProjectRenderer()
+
+    fun dismissRendererFailure() = controller.dismissRendererFailure()
+
     fun retryRenderer() = controller.retryRenderer()
 
     fun switchToSoftwareRenderer() = controller.switchToSoftwareRenderer()

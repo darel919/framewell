@@ -5,6 +5,7 @@ import android.opengl.GLES20
 import androidx.media3.common.util.GlProgram
 import androidx.media3.common.util.GlUtil
 import app.framewell.model.Transform
+import app.framewell.model.SourceProfile
 import java.nio.ByteBuffer
 import java.util.concurrent.Executors
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -17,10 +18,10 @@ internal class GradeScopePass {
     private var egl: OffscreenEglContext? = null
     private var program: GlProgram? = null
 
-    suspend fun render(source: Bitmap, grade: GradeSettings): Bitmap = withContext(glThread) {
+    suspend fun render(source: Bitmap, grade: GradeSettings, input: InputStage, profile: SourceProfile): Bitmap = withContext(glThread) {
         val scratch = GlScratch()
         try {
-            draw(scratch, source, grade)
+            draw(scratch, source, grade, input, profile)
         } finally {
             scratch.release()
         }
@@ -32,21 +33,26 @@ internal class GradeScopePass {
         executor.shutdown()
     }
 
-    private fun draw(scratch: GlScratch, source: Bitmap, grade: GradeSettings): Bitmap {
+    private fun draw(scratch: GlScratch, source: Bitmap, grade: GradeSettings, input: InputStage, profile: SourceProfile): Bitmap {
         val width = source.width
         val height = source.height
         val shader = readyProgram()
         val framebuffer = scratch.framebuffer(width, height)
         shader.use()
         bindTextures(shader, scratch, source, grade)
+        val builtIn = input == InputStage.builtIn || (input == InputStage.conversionLut && grade.lut == null)
+        shader.bindInputTransform(if (builtIn) InputTransform.of(profile) else null)
+        shader.bindConversionLut(input, grade.lut)
         shader.bindGeometry(identityMotion, width, height, width.toFloat() / height)
         shader.bindChromaKey(null)
         shader.bindGrade(grade)
+        shader.bindGradeMask(null)
         shader.bindGrain(null, 0L)
         shader.bindTransitions(TransitionPlan(), TransitionPlan(), 0L)
         shader.setFloatUniform("uActive", 1f)
         shader.setFloatUniform("uOverlay", 0f)
         shader.setFloatUniform("uOpaque", 0f)
+        shader.setFloatUniform("uStraightInput", 0f)
         shader.setBufferAttribute(
             "aFramePosition",
             GlUtil.getNormalizedCoordinateBounds(),
@@ -66,6 +72,7 @@ internal class GradeScopePass {
         val lut = grade.lut
         val lutTexture = scratch.pixelTexture(lut?.atlas, lut?.size ?: 1, lut?.let { it.size * it.size } ?: 1)
         shader.setSamplerTexIdUniform("uLut", lutTexture, 2)
+        shader.setSamplerTexIdUniform("uGrain", scratch.pixelTexture(null, 1, 1), 3)
     }
 
     private fun readyProgram(): GlProgram {

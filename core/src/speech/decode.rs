@@ -1,6 +1,6 @@
 use super::tokens::{
-    EOT, LANGUAGE_FIRST, LANGUAGE_LAST, NO_TIMESTAMPS, PROMPT_LEN, SOT, TIMESTAMP_BEGIN,
-    TRANSCRIBE, VOCAB_SIZE, is_timestamp,
+    is_timestamp, EOT, LANGUAGE_FIRST, LANGUAGE_LAST, NO_TIMESTAMPS, PROMPT_LEN, SOT,
+    TIMESTAMP_BEGIN, TRANSCRIBE, VOCAB_SIZE,
 };
 
 const MAX_INITIAL_TIMESTAMP: u32 = 50;
@@ -115,6 +115,7 @@ fn apply_timestamp_rules(logits: &mut [f32], sampled: &[u32]) {
         fill(logits, TIMESTAMP_BEGIN as usize..floor as usize);
     }
     if sampled.is_empty() {
+        fill(logits, 0..TIMESTAMP_BEGIN as usize);
         let last_allowed = (TIMESTAMP_BEGIN + MAX_INITIAL_TIMESTAMP) as usize;
         fill(logits, last_allowed + 1..VOCAB_SIZE);
     }
@@ -155,7 +156,11 @@ fn argmax(values: &[f32]) -> usize {
         .iter()
         .enumerate()
         .fold((0, f32::NEG_INFINITY), |best, (index, &value)| {
-            if value > best.1 { (index, value) } else { best }
+            if value > best.1 {
+                (index, value)
+            } else {
+                best
+            }
         })
         .0
 }
