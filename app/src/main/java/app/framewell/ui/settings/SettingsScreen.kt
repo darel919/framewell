@@ -49,6 +49,7 @@ fun SettingsScreen(editor: EditorViewModel, onBack: () -> Unit, modifier: Modifi
             item { ThemeSection() }
             if (state.directory != null) item { ProjectRendererSection(editor) }
             item { SnapFeedbackSection() }
+            item { TheatreBrightnessSection() }
             item { BenchmarkSection(editor) }
             item { StorageSection(editor) }
             item { RecoverySection(editor) }

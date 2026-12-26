@@ -232,4 +232,6 @@
     <string name="update_prompt_body">Version %1$s is available. Download it, then confirm the install.</string>
     <string name="update_download">Download</string>
     <string name="update_later">Later</string>
+    <string name="settings_theatre_brightness_title">Full brightness in theatre mode</string>
+    <string name="settings_theatre_brightness_summary">Turn the screen to maximum brightness in theatre mode. Your brightness comes back when you leave.</string>
 </resources>

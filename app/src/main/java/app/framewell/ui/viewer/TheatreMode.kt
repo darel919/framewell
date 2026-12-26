@@ -42,6 +42,7 @@ fun TheatreMode(
     val state by editor.state.collectAsStateWithLifecycle()
     BackHandler(onBack = onExit)
     ImmersiveSystemBars()
+    TheatreBrightness()
     MaterialTheme(colorScheme = FramewellDark) {
         CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
             TheatreScreen(state.view, preview, onExit, modifier)
