@@ -37,6 +37,16 @@ impl Surface {
             _ => Err("No GPU renderer selected".into()),
         }
     }
+
+    fn resize(&mut self, size: (usize, usize)) -> Result<(), String> {
+        match self {
+            Self::Vulkan(renderer, window) => {
+                renderer.resize(size)?;
+                window.resize(size)
+            }
+            Self::Gles(_) => Ok(()),
+        }
+    }
 }
 
 struct Preview {
@@ -48,6 +58,16 @@ struct Preview {
 }
 
 impl Preview {
+    fn retune(&mut self, size: (usize, usize), proxies: bool, effects: bool) -> Result<(), String> {
+        if size != self.size {
+            self.renderer.resize(size)?;
+            self.size = size;
+        }
+        self.proxies = proxies;
+        self.effects = effects;
+        Ok(())
+    }
+
     fn draw(
         &mut self,
         time_us: Us,
@@ -83,6 +103,13 @@ fn with_preview<T>(run: impl FnOnce(&mut Preview) -> Result<T, String>) -> Resul
     PREVIEW.with_borrow_mut(|slot| run(slot.as_mut().ok_or("Preview surface is closed")?))
 }
 
+fn preview_size(width: jint, height: jint) -> Result<(usize, usize), String> {
+    if width <= 0 || height <= 0 {
+        return Err("Invalid preview size".into());
+    }
+    Ok((width as usize, height as usize))
+}
+
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_app_framewell_engine_NativeCore_openGlSurface(
     mut env: JNIEnv,
@@ -97,12 +124,12 @@ pub extern "system" fn Java_app_framewell_engine_NativeCore_openGlSurface(
     guarded(&mut env, (), |env| {
         PREVIEW.set(None);
         gpu_timing::clear();
-        if surface.is_null() || width <= 0 || height <= 0 {
-            return Err("Invalid preview surface or size".into());
+        if surface.is_null() {
+            return Err("Invalid preview surface".into());
         }
+        let size = preview_size(width, height)?;
         let project = read_string(env, &project)?;
         let project = serde_json::from_str(&project).map_err(|e| e.to_string())?;
-        let size = (width as usize, height as usize);
         PREVIEW.set(Some(Preview {
             renderer: Surface::open(env, &surface, &project, size)?,
             project,
@@ -129,6 +156,21 @@ pub extern "system" fn Java_app_framewell_engine_NativeCore_drawOpenGl(
         })??;
         Ok(if fault { JNI_TRUE } else { JNI_FALSE })
     })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_framewell_engine_NativeCore_updateOpenGl(
+    mut env: JNIEnv,
+    _this: JObject,
+    width: jint,
+    height: jint,
+    proxies: jboolean,
+    effects: jboolean,
+) {
+    guarded(&mut env, (), |_| {
+        let size = preview_size(width, height)?;
+        with_preview(|preview| preview.retune(size, proxies == JNI_TRUE, effects == JNI_TRUE))
+    });
 }
 
 #[unsafe(no_mangle)]

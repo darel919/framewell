@@ -40,10 +40,16 @@ impl Window {
             return Err("Missing Vulkan preview surface".into());
         }
         let window = Self(raw);
-        if unsafe { ANativeWindow_setBuffersGeometry(raw, size.0 as i32, size.1 as i32, 1) } != 0 {
+        window.resize(size)?;
+        Ok(window)
+    }
+
+    pub fn resize(&self, size: (usize, usize)) -> Result<(), String> {
+        if unsafe { ANativeWindow_setBuffersGeometry(self.0, size.0 as i32, size.1 as i32, 1) } != 0
+        {
             return Err("Could not size the Vulkan preview surface".into());
         }
-        Ok(window)
+        Ok(())
     }
 
     pub fn present(&self, (w, h): (usize, usize), pixels: &[u32]) -> Result<(), String> {

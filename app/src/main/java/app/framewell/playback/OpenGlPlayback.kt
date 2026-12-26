@@ -27,7 +27,7 @@ internal class OpenGlPlayback(
     private val onFailure: (Throwable) -> Unit,
 ) {
     private class Content(val project: Project, val options: RenderOptions)
-    private class Session(val content: Content, val surface: Surface) {
+    private class Session(var content: Content, val surface: Surface) {
         val pending = AtomicReference<Long?>()
     }
 
@@ -38,17 +38,26 @@ internal class OpenGlPlayback(
     private var content: Content? = null
     private var session: Session? = null
     private var connected: Session? = null
+    private var applied: Content? = null
     private var surface: Surface? = null
     private var positionUs = 0L
     private var released = false
 
     val active = enabled.asStateFlow()
 
-    fun load(project: Project, options: RenderOptions, timeUs: Long) {
-        content = Content(project, options)
+    fun load(project: Project, options: RenderOptions, timeUs: Long): Boolean {
+        val next = Content(project, options)
+        val kept = session?.takeIf { it.content.project == project }
+        content = next
         positionUs = timeUs
         enabled.value = true
-        connect()
+        if (kept == null) {
+            connect()
+        } else {
+            kept.content = next
+            show(timeUs)
+        }
+        return kept == null
     }
 
     fun attach(target: Surface) {
@@ -125,7 +134,7 @@ internal class OpenGlPlayback(
 
     private fun render(current: Session, timeUs: Long) {
         try {
-            if (connected !== current) open(current)
+            if (connected !== current) open(current) else if (applied !== current.content) update(current)
             if (NativeCore.drawOpenGl(timeUs, sources, files)) EffectFaults.notifyFault()
             metrics.rendered()
         } catch (failure: Exception) {
@@ -151,6 +160,15 @@ internal class OpenGlPlayback(
             !options.disableEffects,
         )
         connected = next
+        applied = next.content
+    }
+
+    private fun update(next: Session) {
+        val project = next.content.project
+        val options = next.content.options
+        val output = OutputFormat.of(project, options)
+        NativeCore.updateOpenGl(output.width, output.height, options.useProxies, !options.disableEffects)
+        applied = next.content
     }
 
     companion object {

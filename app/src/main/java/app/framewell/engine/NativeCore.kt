@@ -20,6 +20,7 @@ object NativeCore {
         proxies: Boolean,
         effects: Boolean,
     )
+    external fun updateOpenGl(width: Int, height: Int, proxies: Boolean, effects: Boolean)
     external fun openSources(): Long
     external fun releaseSources(sources: Long)
     external fun closeSources(sources: Long)

@@ -105,15 +105,15 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
         if (next.nativeVideo) {
             if (!openGl.active.value) replaceEngine(compositionEngine(layered = false))
             fallbackState.value = false
-            openGl.load(next.project, next.options, positionUs)
+            val reopened = openGl.load(next.project, next.options, positionUs)
             loadSound(next, positionUs, resume)
-        } else {
-            audio.clear()
-            mediaSound = false
-            openGl.clear()
-            selectEngine(next.project, previousProject, CompositionPreviewEngine.needsLayering(next.project))
-            reload(positionUs, resume, next.options)
+            return reopened
         }
+        audio.clear()
+        mediaSound = false
+        openGl.clear()
+        selectEngine(next.project, previousProject, CompositionPreviewEngine.needsLayering(next.project))
+        reload(positionUs, resume, next.options)
         return true
     }
 
@@ -305,9 +305,8 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
 
     private fun showSoftware(next: PreviewContent, timeUs: Long, resume: Boolean): Boolean {
         if (!softwareState.value) enterSoftware()
-        val key = next.loadIdentity()
-        if (loaded == key) return false
-        loaded = key
+        if (loaded?.project == next.project) return false
+        loaded = next.loadIdentity()
         softwarePlayback.show(next.project, timeUs)
         loadSound(next, timeUs, false)
         positionState.value = timeUs

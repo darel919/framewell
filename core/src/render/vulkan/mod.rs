@@ -28,6 +28,19 @@ pub fn fingerprint() -> Result<[u32; 4], String> {
     Adapter::discover().map(|adapter| adapter.identity)
 }
 
+fn frame_buffers(device: &Device, size: (usize, usize)) -> Result<(Buffer, Vec<Buffer>), String> {
+    let count = size
+        .0
+        .checked_mul(size.1)
+        .filter(|&n| n > 0 && n <= (1 << 23))
+        .ok_or("Vulkan frame exceeds core buffer limits")?;
+    let output = Buffer::new(device, count as u64 * 4, 32, true)?;
+    let targets: Vec<Buffer> = (0..4)
+        .map(|_| Buffer::new(device, count as u64 * 16, 34, false))
+        .collect::<Result<_, _>>()?;
+    Ok((output, targets))
+}
+
 pub struct Renderer {
     batch: Batch,
     pipelines: Pipelines,
@@ -59,16 +72,8 @@ impl Renderer {
 
     fn create(device: Device, size: (usize, usize), strict: bool) -> Result<Self, String> {
         let pipelines = Pipelines::create(device.raw)?;
-        let count = size
-            .0
-            .checked_mul(size.1)
-            .filter(|&n| n > 0 && n <= (1 << 23))
-            .ok_or("Vulkan frame exceeds core buffer limits")?;
-        let output = Buffer::new(&device, count as u64 * 4, 32, true)?;
+        let (output, targets) = frame_buffers(&device, size)?;
         let batch = Batch::new(&device)?;
-        let targets = (0..4)
-            .map(|_| Buffer::new(&device, count as u64 * 16, 34, false))
-            .collect::<Result<_, _>>()?;
         let timing = Timer::new(&device);
         Ok(Self {
             batch,
@@ -81,6 +86,14 @@ impl Renderer {
             timing,
             device,
         })
+    }
+
+    pub fn resize(&mut self, size: (usize, usize)) -> Result<(), String> {
+        let (output, targets) = frame_buffers(&self.device, size)?;
+        self.output = output;
+        self.targets = targets;
+        self.size = size;
+        Ok(())
     }
 
     pub fn preload(&mut self, lut: &crate::render::Lut3d) -> Result<(), String> {
