@@ -7,6 +7,18 @@ use super::yuv::Layout;
 use crate::compositor::Frame;
 use crate::export::route::{P010, SEMIPLANAR};
 use crate::media::source::depth::probe;
+use crate::model::Us;
+use crate::render::software::argb_from_frame;
+use crate::render::sources::Stream;
+use crate::trace;
+use std::collections::VecDeque;
+
+const QUEUE_DEPTH: usize = 3;
+const FEED_BURST: usize = 4;
+const WAIT_US: i64 = 10_000;
+const STALL_LIMIT: u32 = 500;
+const FORWARD_SEEK_US: i64 = 1_000_000;
+const ROUNDING_US: i64 = 1_000;
 
 pub struct Decoder {
     extractor: Extractor,
@@ -18,14 +30,20 @@ pub struct Decoder {
     layout: Option<Layout>,
     input_done: bool,
     output_done: bool,
-    current: Option<Picture>,
-    next: Option<Picture>,
+    consumed: bool,
+    queue: VecDeque<Picture>,
 }
 
 struct Picture {
     time: i64,
     layout: Layout,
     bytes: Vec<u8>,
+}
+
+enum Poll {
+    Waiting,
+    Progress,
+    Ready(Picture),
 }
 
 impl Decoder {
@@ -65,33 +83,84 @@ impl Decoder {
             layout: None,
             input_done: false,
             output_done: false,
-            current: None,
-            next: None,
+            consumed: false,
+            queue: VecDeque::with_capacity(QUEUE_DEPTH),
         })
     }
 
     pub fn needs_seek(&self, time: i64) -> bool {
-        self.current.as_ref().is_some_and(|p| p.time > time)
+        let target = time.saturating_add(ROUNDING_US);
+        self.consumed && self.queue.front().is_some_and(|p| p.time > target)
     }
 
     pub fn picture(&mut self, time: i64, size: Option<(usize, usize)>) -> Result<Frame, String> {
-        if self.current.is_none() {
-            self.current = self.read()?;
+        if self.needs_seek(time) || self.far_ahead(time) {
+            self.seek(time)?;
         }
-        while self.current.as_ref().is_some_and(|p| p.time < time) {
-            if self.next.is_none() {
-                self.next = self.read()?;
-            }
-            if self.next.as_ref().is_none_or(|p| p.time > time) {
+        self.advance(time)?;
+        let picture = self
+            .queue
+            .front()
+            .ok_or("The video decoder produced no picture")?;
+        let frame = picture.layout.decode(&picture.bytes, size)?;
+        self.prefetch()?;
+        Ok(frame)
+    }
+
+    fn far_ahead(&self, time: i64) -> bool {
+        !self.output_done
+            && self
+                .queue
+                .back()
+                .is_some_and(|p| time.saturating_sub(p.time) > FORWARD_SEEK_US)
+    }
+
+    fn seek(&mut self, time: i64) -> Result<(), String> {
+        self.codec.flush()?;
+        self.extractor.seek_previous_sync(time.max(0))?;
+        self.queue.clear();
+        self.input_done = false;
+        self.output_done = false;
+        self.consumed = false;
+        Ok(())
+    }
+
+    fn advance(&mut self, time: i64) -> Result<(), String> {
+        let target = time.saturating_add(ROUNDING_US);
+        if self.queue.is_empty() && !self.fill()? {
+            return Ok(());
+        }
+        while self.queue.front().is_some_and(|p| p.time < target) {
+            if self.queue.len() < 2 && !self.fill()? {
                 break;
             }
-            self.current = self.next.take();
+            if self.queue.get(1).is_none_or(|p| p.time > target) {
+                break;
+            }
+            self.queue.pop_front();
+            self.consumed = true;
         }
-        let frame = self
-            .current
-            .as_ref()
-            .ok_or("The video decoder produced no picture")?;
-        frame.layout.decode(&frame.bytes, size)
+        Ok(())
+    }
+
+    fn fill(&mut self) -> Result<bool, String> {
+        let Some(picture) = self.read()? else {
+            return Ok(false);
+        };
+        self.queue.push_back(picture);
+        Ok(true)
+    }
+
+    fn prefetch(&mut self) -> Result<(), String> {
+        while self.queue.len() < QUEUE_DEPTH && !self.output_done {
+            self.feed_inputs(FEED_BURST, 0)?;
+            match self.poll(0)? {
+                Poll::Ready(picture) => self.queue.push_back(picture),
+                Poll::Progress => {}
+                Poll::Waiting => break,
+            }
+        }
+        Ok(())
     }
 
     fn output_layout(&self) -> Result<Layout, String> {
@@ -107,35 +176,78 @@ impl Decoder {
         Layout::read(&format, self.rotation, self.requested)
     }
 
-    fn read(&mut self) -> Result<Option<Picture>, String> {
-        let mut pending = 0;
-        while !self.output_done {
-            if !self.input_done {
-                feed(&self.codec, &self.extractor, &mut self.input_done)?;
+    fn feed_inputs(&mut self, burst: usize, timeout_us: i64) -> Result<(), String> {
+        for _ in 0..burst {
+            if self.input_done {
+                break;
             }
-            match self.codec.dequeue_output(10_000) {
-                Output::Pending if pending >= 500 => return Err("Video decoder stalled".into()),
-                Output::Pending => pending += 1,
-                Output::FormatChanged => {
-                    self.layout = Some(self.output_layout()?);
+            feed(
+                &self.codec,
+                &self.extractor,
+                &mut self.input_done,
+                timeout_us,
+            )?;
+        }
+        Ok(())
+    }
+
+    fn read(&mut self) -> Result<Option<Picture>, String> {
+        let mut waiting = 0;
+        while !self.output_done {
+            self.feed_inputs(1, WAIT_US)?;
+            match self.poll(WAIT_US)? {
+                Poll::Ready(picture) => return Ok(Some(picture)),
+                Poll::Waiting if waiting >= STALL_LIMIT => {
+                    return Err("Video decoder stalled".into());
                 }
-                Output::Buffer { index, info } => {
-                    self.output_done = info.flags & BUFFER_FLAG_END_OF_STREAM != 0;
-                    let bytes = (info.size > 0).then(|| {
-                        self.codec
-                            .with_output(index, info.offset, info.size, <[u8]>::to_vec)
-                    });
-                    self.codec.release_output(index)?;
-                    if let Some(bytes) = bytes {
-                        return Ok(Some(Picture {
-                            time: info.presentation_time_us,
-                            layout: self.layout.ok_or("Video arrived before its format")?,
-                            bytes: bytes?,
-                        }));
-                    }
-                }
+                Poll::Waiting => waiting += 1,
+                Poll::Progress => {}
             }
         }
         Ok(None)
+    }
+
+    fn poll(&mut self, timeout_us: i64) -> Result<Poll, String> {
+        match self.codec.dequeue_output(timeout_us) {
+            Output::Pending => Ok(Poll::Waiting),
+            Output::FormatChanged => {
+                self.layout = Some(self.output_layout()?);
+                Ok(Poll::Progress)
+            }
+            Output::Buffer { index, info } => {
+                self.output_done = info.flags & BUFFER_FLAG_END_OF_STREAM != 0;
+                let bytes = (info.size > 0).then(|| {
+                    self.codec
+                        .with_output(index, info.offset, info.size, <[u8]>::to_vec)
+                });
+                self.codec.release_output(index)?;
+                let Some(bytes) = bytes else {
+                    return Ok(Poll::Progress);
+                };
+                let bytes = bytes?;
+                trace::cpu_copy(
+                    "decoder-output",
+                    &format!("time_us={}", info.presentation_time_us),
+                    bytes.len(),
+                );
+                Ok(Poll::Ready(Picture {
+                    time: info.presentation_time_us,
+                    layout: self.layout.ok_or("Video arrived before its format")?,
+                    bytes,
+                }))
+            }
+        }
+    }
+}
+
+impl Stream for Decoder {
+    fn argb(&mut self, time_us: Us, size: (usize, usize)) -> Result<Vec<i32>, String> {
+        let pixels = argb_from_frame(&self.picture(time_us, Some(size))?);
+        trace::cpu_copy(
+            "picture-to-argb",
+            &format!("time_us={time_us}"),
+            pixels.len() * 4,
+        );
+        Ok(pixels)
     }
 }

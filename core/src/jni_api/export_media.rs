@@ -1,8 +1,9 @@
 use super::boundary::{guarded, read_string};
+use super::origin::open_file;
 use crate::export::native::{Host, render};
 use crate::media::ndk::mux;
 use jni::JNIEnv;
-use jni::objects::{JLongArray, JObject, JString, JValue};
+use jni::objects::{JObject, JString, JValue};
 use std::cell::RefCell;
 
 struct Callbacks<'a, 'env, 'object> {
@@ -13,35 +14,7 @@ struct Callbacks<'a, 'env, 'object> {
 impl Host for Callbacks<'_, '_, '_> {
     fn open(&self, uri: &str) -> Result<(i32, i64, i64), String> {
         let mut env = self.env.borrow_mut();
-        let file = env
-            .with_local_frame(4, |env| -> jni::errors::Result<_> {
-                let uri = env.new_string(uri)?;
-                let result = env
-                    .call_method(
-                        &self.target,
-                        "open",
-                        "(Ljava/lang/String;)[J",
-                        &[JValue::Object(&uri)],
-                    )?
-                    .l()?;
-                let mut values = [0; 3];
-                env.get_long_array_region(JLongArray::from(result), 0, &mut values)?;
-                Ok(values)
-            })
-            .map_err(|e| e.to_string())?;
-        let [fd, offset, length] = file;
-        if fd < 0 {
-            return Err("Cannot open the original media".into());
-        }
-        Ok((
-            fd as i32,
-            offset,
-            if length < 0 {
-                i64::MAX - offset
-            } else {
-                length
-            },
-        ))
+        open_file(&mut env, &self.target, uri)
     }
 
     fn progress(&self, fraction: f32) -> Result<(), String> {

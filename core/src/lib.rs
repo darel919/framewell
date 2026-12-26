@@ -23,3 +23,4 @@ pub mod speech;
 pub mod stabilise;
 pub mod store;
 pub mod subtitle;
+pub mod trace;

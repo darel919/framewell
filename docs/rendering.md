@@ -110,6 +110,18 @@ Preview (`playback/CompositionPreviewEngine.kt`) and export (`export/TimelineRen
 - `playback/engine.rs` `needs_layering` is true when any picture track has a tail, whatever the render window. A track with a tail always gets a tail sequence, filled with gaps when the window misses the dissolve, so the preview graph choice and the sequence count agree.
 - The fallback preview engine still draws no transitions.
 
+## Preview decode (software, OpenGL ES and Vulkan)
+
+Preview pictures come from the engine, not from `MediaMetadataRetriever`. `render/sources/` holds one `Sources` set per preview (a handle from `NativeCore.openSources`). It keeps one stream per source location for as long as that source is in the frame, and drops a stream the first frame it is not used.
+
+- A video source is an NDK `MediaCodec` decoder (`media/ndk/video.rs`) that stays open between frames. Playback reads forward through it without a seek. It seeks, with a codec flush, when the requested time is earlier than a picture it already passed, or more than one second past the last decoded one. A seek restarts at the previous sync sample and drops pictures until the requested frame, so a seek lands on the exact frame.
+- The decoder keeps at most three decoded pictures. After each frame it fills the queue without waiting, so the hardware decodes the next pictures while the renderer works.
+- A still image is decoded once by `playback/PreviewFiles.kt` (`BitmapFactory`, a Java-only API) and reused while it stays in the frame. `PreviewFiles.open` hands the engine a file descriptor. The media extractor duplicates it, so Kotlin closes its copy on the next open or on release.
+- `releaseSources` drops every decoder and is called on unload and on memory pressure. `closeSources` ends the set.
+- Each CPU copy of a picture is logged by `trace::cpu_copy` under the logcat tag `FramewellTrace`: `decoder-output` (codec buffer to memory), `picture-to-argb` (YUV to ARGB), `still-decode`, `still-reuse`, `gpu-upload` (ARGB pixels to the renderer) and `software-composite`.
+- The pictures still reach the renderers as ARGB pixels. Handing the codec output to the GPU as an `AHardwareBuffer` without those copies needs a texture input in the OpenGL ES and Vulkan renderers, which is not built. Until then the `gpu-upload` and `picture-to-argb` lines appear for every video frame.
+- Not run on a device. The 100-seek frame-counter check and the trace review are still open.
+
 ## Work still required (outside `render/`)
 
 1. A `VideoGraph.Factory` that composites with a blend program. It reads the accumulated backdrop from a ping-pong pair of framebuffer textures, applies the equations above in premultiplied form, and releases its GL objects on cancel and on error.

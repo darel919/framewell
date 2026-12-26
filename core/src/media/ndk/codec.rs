@@ -121,6 +121,13 @@ impl Codec {
         }
     }
 
+    pub fn flush(&self) -> Result<(), String> {
+        check(
+            unsafe { ffi::AMediaCodec_flush(self.raw) },
+            "flush the decoder",
+        )
+    }
+
     pub fn release_output(&self, index: usize) -> Result<(), String> {
         let status = unsafe { ffi::codec_release_output(self.raw, index, false) };
         check(status, "release a codec buffer")

@@ -34,7 +34,6 @@ private data class SoftwareTitle(val style: TextStyle, val alpha: Float)
 private data class SoftwarePlan(
     val width: Int,
     val height: Int,
-    val sources: List<SoftwareSource> = emptyList(),
     val titles: List<SoftwareTitle> = emptyList(),
     val titleScale: Float = 1f,
 )
@@ -44,7 +43,8 @@ internal class SoftwarePlayback(
     private val scope: CoroutineScope,
     private val onFailure: (Throwable) -> Unit,
 ) {
-    private val decoder = SoftwareDecoder(context)
+    private val files = PreviewFiles(context)
+    private val sources = NativeCore.openSources()
     private val renderLock = Mutex()
     private val frameState = MutableStateFlow<SoftwareFrame?>(null)
     private var project: Project? = null
@@ -83,11 +83,17 @@ internal class SoftwarePlayback(
 
     fun release() {
         clear()
-        releaseDecoders()
+        Thread {
+            NativeCore.closeSources(sources)
+            files.close()
+        }.start()
     }
 
     fun releaseDecoders() {
-        Thread { decoder.release() }.start()
+        Thread {
+            NativeCore.releaseSources(sources)
+            files.close()
+        }.start()
     }
 
     private suspend fun follow(clock: () -> Long, ended: () -> Boolean, onEnd: () -> Unit) {
@@ -130,7 +136,7 @@ internal class SoftwarePlayback(
                 put("timeUs", timeUs)
             },
         )
-        val argb = NativeCore.softwareFrame(projectJson.toString(), timeUs, decoder.sourcePixels(plan.sources))
+        val argb = NativeCore.softwareFrame(projectJson.toString(), timeUs, sources, files)
         val bitmap = Bitmap.createBitmap(plan.width, plan.height, Bitmap.Config.ARGB_8888)
         bitmap.setPixels(argb, 0, plan.width, 0, 0, plan.width, plan.height)
         drawTitles(bitmap, plan)

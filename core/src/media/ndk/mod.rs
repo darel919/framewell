@@ -13,6 +13,8 @@ mod tracks;
 
 use crate::media::decode::stream::Source;
 use crate::media::source::probe::Probe;
+use crate::model::Us;
+use crate::render::sources::Stream;
 
 #[cfg(target_os = "android")]
 pub fn open_pcm(
@@ -24,6 +26,11 @@ pub fn open_pcm(
     Ok(Box::new(pcm::PcmSource::open(
         fd, offset, length, start_us,
     )?))
+}
+
+#[cfg(target_os = "android")]
+pub fn open_video(file: (i32, i64, i64), start_us: Us) -> Result<Box<dyn Stream + Send>, String> {
+    Ok(Box::new(video::Decoder::open(file, start_us, false)?))
 }
 
 #[cfg(target_os = "android")]
@@ -52,6 +59,11 @@ pub fn open_pcm(
     _length: i64,
     _start_us: i64,
 ) -> Result<Box<dyn Source + Send>, String> {
+    Err(UNAVAILABLE.to_owned())
+}
+
+#[cfg(not(target_os = "android"))]
+pub fn open_video(_file: (i32, i64, i64), _start_us: Us) -> Result<Box<dyn Stream + Send>, String> {
     Err(UNAVAILABLE.to_owned())
 }
 

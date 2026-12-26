@@ -1,6 +1,6 @@
 use super::cover::{Cover, covers_at};
 use crate::compositor::fade_gain;
-use crate::model::{ClipKind, Media, Project, Sequence, TextStyle, Us};
+use crate::model::{ClipKind, Media, MediaKind, Project, Sequence, TextStyle, Us};
 use crate::reference::timeline::selection::{TrackList, track_list};
 use crate::reference::timeline::source::source_choice;
 use crate::render::output::active_sequence;
@@ -17,6 +17,7 @@ pub struct SourceNeed {
     pub source_us: Us,
     pub width: usize,
     pub height: usize,
+    pub still: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -29,11 +30,9 @@ pub struct PlanRequest {
 pub fn plan_json(request: PlanRequest) -> Result<Value, String> {
     let sequence = active_sequence(&request.project)?;
     let size = preview_size(sequence);
-    let sources = needs(&request.project, request.time_us, size)?;
     Ok(json!({
         "width": size.0,
         "height": size.1,
-        "sources": sources,
         "titles": titles(&request.project, request.time_us)?,
         "titleScale": size.1 as f32 / sequence.height.max(1) as f32,
     }))
@@ -104,6 +103,7 @@ pub(crate) fn need(
         source_us,
         width,
         height,
+        still: media.kind == MediaKind::Image,
     }
 }
 

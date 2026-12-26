@@ -146,6 +146,7 @@ unsafe extern "C" {
     pub fn AMediaFormat_setFloat(f: *mut AMediaFormat, key: *const c_char, value: f32);
     pub fn AMediaExtractor_getSampleFlags(e: *mut AMediaExtractor) -> u32;
     pub fn AMediaExtractor_getSampleSize(e: *mut AMediaExtractor) -> isize;
+    pub fn AMediaCodec_flush(codec: *mut AMediaCodec) -> i32;
     pub fn AMediaCodec_createCodecByName(name: *const c_char) -> *mut AMediaCodec;
     pub fn AMediaCodec_createEncoderByType(mime: *const c_char) -> *mut AMediaCodec;
     pub fn AMediaCodec_getName(codec: *mut AMediaCodec, name: *mut *mut c_char) -> i32;

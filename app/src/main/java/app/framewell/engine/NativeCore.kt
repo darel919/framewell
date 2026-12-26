@@ -1,5 +1,7 @@
 package app.framewell.engine
 
+import app.framewell.playback.PreviewFiles
+
 object NativeCore {
     init {
         System.loadLibrary("framewell_core")
@@ -17,10 +19,12 @@ object NativeCore {
         proxies: Boolean,
         effects: Boolean,
     )
-    external fun openGlSources(timeUs: Long): String
-    external fun drawOpenGl(timeUs: Long, sourcePixels: IntArray): Boolean
+    external fun openSources(): Long
+    external fun releaseSources(sources: Long)
+    external fun closeSources(sources: Long)
+    external fun drawOpenGl(timeUs: Long, sources: Long, origin: PreviewFiles): Boolean
     external fun closeOpenGl()
-    external fun softwareFrame(projectJson: String, timeUs: Long, sourcePixels: IntArray): IntArray
+    external fun softwareFrame(projectJson: String, timeUs: Long, sources: Long, origin: PreviewFiles): IntArray
     external fun listBackups(directory: String): String
     external fun restoreBackup(directory: String, id: Long): String
     external fun createAudioChain(effectsJson: String, sampleRate: Int): Long

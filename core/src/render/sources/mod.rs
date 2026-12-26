@@ -1,0 +1,82 @@
+mod still;
+
+use crate::media::ndk;
+use crate::model::Us;
+use crate::render::software::plan::SourceNeed;
+use std::collections::HashMap;
+use still::Still;
+
+pub trait Origin {
+    fn open(&self, uri: &str) -> Result<(i32, i64, i64), String>;
+    fn still(&self, uri: &str, size: (usize, usize)) -> Result<Vec<i32>, String>;
+}
+
+pub trait Stream {
+    fn argb(&mut self, time_us: Us, size: (usize, usize)) -> Result<Vec<i32>, String>;
+}
+
+struct Slot {
+    stream: Box<dyn Stream + Send>,
+    used: bool,
+}
+
+#[derive(Default)]
+pub struct Sources {
+    slots: HashMap<String, Slot>,
+}
+
+impl Sources {
+    pub fn pixels<'a>(
+        &mut self,
+        origin: &dyn Origin,
+        needs: impl IntoIterator<Item = &'a SourceNeed>,
+    ) -> Result<Vec<i32>, String> {
+        let mut pixels = Vec::new();
+        for need in needs {
+            let picture = self.picture(origin, need)?;
+            let expected = need.width * need.height;
+            if picture.len() != expected {
+                return Err(format!(
+                    "source {} gave {} pixels, expected {expected}",
+                    need.media_id,
+                    picture.len()
+                ));
+            }
+            pixels.extend(picture);
+        }
+        self.slots.retain(|_, slot| std::mem::take(&mut slot.used));
+        Ok(pixels)
+    }
+
+    pub fn release(&mut self) {
+        self.slots.clear();
+    }
+
+    fn picture(&mut self, origin: &dyn Origin, need: &SourceNeed) -> Result<Vec<i32>, String> {
+        let key = slot_key(need);
+        if !self.slots.contains_key(&key) {
+            let stream = open(origin, need)?;
+            self.slots.insert(key.clone(), Slot { stream, used: true });
+        }
+        let slot = self.slots.get_mut(&key).ok_or("Preview source is closed")?;
+        slot.used = true;
+        slot.stream.argb(need.source_us, (need.width, need.height))
+    }
+}
+
+fn slot_key(need: &SourceNeed) -> String {
+    if need.still {
+        format!("{}#{}x{}", need.location, need.width, need.height)
+    } else {
+        need.location.clone()
+    }
+}
+
+fn open(origin: &dyn Origin, need: &SourceNeed) -> Result<Box<dyn Stream + Send>, String> {
+    if need.still {
+        let size = (need.width, need.height);
+        let pixels = origin.still(&need.location, size)?;
+        return Ok(Box::new(Still::new(&need.media_id, pixels)));
+    }
+    ndk::open_video(origin.open(&need.location)?, need.source_us)
+}

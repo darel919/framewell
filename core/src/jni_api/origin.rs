@@ -1,0 +1,84 @@
+use crate::render::sources::Origin;
+use jni::JNIEnv;
+use jni::objects::{JIntArray, JLongArray, JObject, JValue};
+use std::cell::RefCell;
+
+pub struct FileOrigin<'a, 'env, 'object> {
+    env: RefCell<&'a mut JNIEnv<'env>>,
+    target: JObject<'object>,
+}
+
+impl<'a, 'env, 'object> FileOrigin<'a, 'env, 'object> {
+    pub fn new(env: &'a mut JNIEnv<'env>, target: JObject<'object>) -> Self {
+        Self {
+            env: RefCell::new(env),
+            target,
+        }
+    }
+}
+
+impl Origin for FileOrigin<'_, '_, '_> {
+    fn open(&self, uri: &str) -> Result<(i32, i64, i64), String> {
+        let mut env = self.env.borrow_mut();
+        open_file(&mut env, &self.target, uri)
+    }
+
+    fn still(&self, uri: &str, size: (usize, usize)) -> Result<Vec<i32>, String> {
+        let width = i32::try_from(size.0).map_err(|e| e.to_string())?;
+        let height = i32::try_from(size.1).map_err(|e| e.to_string())?;
+        let mut env = self.env.borrow_mut();
+        env.with_local_frame(4, |env| -> jni::errors::Result<_> {
+            let uri = env.new_string(uri)?;
+            let result = env
+                .call_method(
+                    &self.target,
+                    "still",
+                    "(Ljava/lang/String;II)[I",
+                    &[
+                        JValue::Object(&uri),
+                        JValue::Int(width),
+                        JValue::Int(height),
+                    ],
+                )?
+                .l()?;
+            let array = JIntArray::from(result);
+            let length = env.get_array_length(&array)?;
+            let mut pixels = vec![0; length as usize];
+            env.get_int_array_region(&array, 0, &mut pixels)?;
+            Ok(pixels)
+        })
+        .map_err(|e| e.to_string())
+    }
+}
+
+pub fn open_file(env: &mut JNIEnv, target: &JObject, uri: &str) -> Result<(i32, i64, i64), String> {
+    let file = env
+        .with_local_frame(4, |env| -> jni::errors::Result<_> {
+            let uri = env.new_string(uri)?;
+            let result = env
+                .call_method(
+                    target,
+                    "open",
+                    "(Ljava/lang/String;)[J",
+                    &[JValue::Object(&uri)],
+                )?
+                .l()?;
+            let mut values = [0; 3];
+            env.get_long_array_region(JLongArray::from(result), 0, &mut values)?;
+            Ok(values)
+        })
+        .map_err(|e| e.to_string())?;
+    let [fd, offset, length] = file;
+    if fd < 0 {
+        return Err("Cannot open the original media".into());
+    }
+    Ok((
+        fd as i32,
+        offset,
+        if length < 0 {
+            i64::MAX - offset
+        } else {
+            length
+        },
+    ))
+}

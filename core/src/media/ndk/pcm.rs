@@ -64,7 +64,7 @@ impl Source for PcmSource {
                 break;
             };
             if !self.input_done {
-                feed(codec, &self.extractor, &mut self.input_done)?;
+                feed(codec, &self.extractor, &mut self.input_done, TIMEOUT_US)?;
             }
             pending += 1;
             if pending > 500 {
@@ -103,8 +103,9 @@ pub(super) fn feed(
     codec: &Codec,
     extractor: &Extractor,
     input_done: &mut bool,
+    timeout_us: i64,
 ) -> Result<(), String> {
-    let Some(index) = codec.dequeue_input(TIMEOUT_US) else {
+    let Some(index) = codec.dequeue_input(timeout_us) else {
         return Ok(());
     };
     let time_us = extractor.sample_time();

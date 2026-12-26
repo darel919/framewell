@@ -10,11 +10,13 @@ mod export_media;
 mod gles;
 mod grain_frame;
 mod media;
+mod origin;
 mod recovery;
 mod reference;
 mod scope;
 pub mod session;
 mod software;
+mod sources;
 mod stateless;
 mod subtitle;
 

@@ -16,7 +16,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
@@ -33,7 +32,8 @@ internal class OpenGlPlayback(
     }
 
     private val worker = Executors.newSingleThreadExecutor()
-    private val decoder = SoftwareDecoder(context)
+    private val files = PreviewFiles(context)
+    private val sources = NativeCore.openSources()
     private val enabled = MutableStateFlow(false)
     private var content: Content? = null
     private var session: Session? = null
@@ -103,24 +103,30 @@ internal class OpenGlPlayback(
     }
 
     fun releaseDecoders() {
-        if (!worker.isShutdown) worker.execute { decoder.release() }
+        if (!worker.isShutdown) {
+            worker.execute {
+                NativeCore.releaseSources(sources)
+                files.close()
+            }
+        }
     }
 
     fun release() {
         released = true
         clear()
+        if (!worker.isShutdown) {
+            worker.execute {
+                NativeCore.closeSources(sources)
+                files.close()
+            }
+        }
         if (surface == null) worker.shutdown()
     }
 
     private fun render(current: Session, timeUs: Long) {
         try {
             if (connected !== current) open(current)
-            val sources = CoreJson.format.decodeFromString(
-                ListSerializer(SoftwareSource.serializer()),
-                NativeCore.openGlSources(timeUs),
-            )
-            val pixels = decoder.sourcePixels(sources)
-            if (NativeCore.drawOpenGl(timeUs, pixels)) EffectFaults.notifyFault()
+            if (NativeCore.drawOpenGl(timeUs, sources, files)) EffectFaults.notifyFault()
             metrics.rendered()
         } catch (failure: Exception) {
             scope.launch {

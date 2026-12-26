@@ -6,9 +6,13 @@ use crate::compositor::Frame;
 use crate::model::{Project, Us};
 use crate::render::output::active_sequence;
 
+pub fn preview_needs(project: &Project, time_us: Us) -> Result<Vec<SourceNeed>, String> {
+    needs(project, time_us, preview_size(active_sequence(project)?))
+}
+
 pub fn preview_frame(project: &Project, time_us: Us, pixels: &[i32]) -> Result<Vec<i32>, String> {
     let size = preview_size(active_sequence(project)?);
-    let sources = needs(project, time_us, size)?;
+    let sources = preview_needs(project, time_us)?;
     let decoded = decode_sources(&sources, pixels)?;
     let frame = render_frame_at(project, time_us, size, &Decoded::new(decoded))?;
     Ok(argb_from_frame(&frame))
