@@ -11,7 +11,7 @@ enum Request {
     AdvanceProbe(super::probe::Advance),
     ProbeTimings,
     #[cfg(target_os = "android")]
-    GoldenReport,
+    GoldenReport(super::golden::ReportRequest),
     ProbeFillRate,
     #[cfg(target_os = "android")]
     RunProbe(super::probe::Run),
@@ -45,7 +45,7 @@ pub fn call(request: Value) -> Result<Value, String> {
         Request::AdvanceProbe(input) => super::probe::advance(input)?,
         Request::ProbeFillRate => json!(super::probe::fill_rate()),
         #[cfg(target_os = "android")]
-        Request::GoldenReport => json!(super::golden::run()),
+        Request::GoldenReport(request) => json!(super::golden::run(&request)),
         Request::ProbeTimings => super::probe::timings(),
         #[cfg(target_os = "android")]
         Request::RunProbe(input) => super::probe::run(input),

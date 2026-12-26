@@ -1,6 +1,7 @@
 package app.framewell.ui.diagnostics
 
 import android.content.Context
+import android.media.MediaFormat
 import android.net.Uri
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -12,11 +13,14 @@ import app.framewell.diagnostics.LastExit
 import app.framewell.engine.askCore
 import app.framewell.editor.EditorViewModel
 import app.framewell.editor.UserMessage
+import app.framewell.export.EncoderCatalog
+import app.framewell.export.putEncoders
 import app.framewell.ui.feedback.launchReporting
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 
 internal class DiagnosticsModel(
     private val appContext: Context,
@@ -38,7 +42,11 @@ internal class DiagnosticsModel(
         scope.launchReporting(appContext, editor, R.string.diagnostics_golden_failed) {
             try {
                 goldenReport = withContext(Dispatchers.IO) {
-                    askCore("render", "goldenReport") {}.jsonPrimitive.content
+                    val mime = MediaFormat.MIMETYPE_VIDEO_AVC
+                    askCore("render", "goldenReport") {
+                        put("tempDir", appContext.cacheDir.path)
+                        putEncoders(EncoderCatalog.hardwareEncodersFor(mime), mime)
+                    }.jsonPrimitive.content
                 }
             } finally {
                 goldenRunning = false

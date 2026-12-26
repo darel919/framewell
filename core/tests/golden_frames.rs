@@ -74,3 +74,16 @@ fn engine_capture_comparator_covers_the_fixture_catalogue() {
         assert!(framewell_core::render::golden::compare(case.name, &pixels[1..]).is_err());
     }
 }
+
+#[test]
+fn export_model_keeps_flat_colour_and_rejects_partial_blocks() {
+    let flat = [[200, 100, 50, 255]; 16];
+    let projected = framewell_core::render::golden::yuv420::project(4, &flat)
+        .expect("a 4 by 4 frame splits into whole 2 by 2 blocks");
+    for pixel in projected {
+        for (channel, expected) in pixel.iter().zip([200, 100, 50]) {
+            assert!(channel.abs_diff(expected) <= 1, "{pixel:?}");
+        }
+    }
+    assert!(framewell_core::render::golden::yuv420::project(3, &flat[..12]).is_none());
+}

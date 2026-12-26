@@ -1,5 +1,16 @@
-use super::{compare, scenes};
+use super::export::{self, Verdict};
+use super::{compare, pixels, scenes};
+use crate::export::route;
 use crate::render::{gles, vulkan};
+use serde::Deserialize;
+use std::path::Path;
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReportRequest {
+    temp_dir: String,
+    encoders: Vec<route::Encoder>,
+}
 
 struct ResultRow {
     scene: &'static str,
@@ -31,14 +42,8 @@ fn capture(
         Ok(plan) => plan,
         Err(reason) => return row(scene.name, backend, "missing", Some(reason.into())),
     };
-    let result = render(scene, &plan).and_then(|pixels| {
-        let rgba: Vec<u8> = pixels
-            .into_iter()
-            .flat_map(|pixel| {
-                let [a, r, g, b] = pixel.to_be_bytes();
-                [r, g, b, a]
-            })
-            .collect();
+    let result = render(scene, &plan).and_then(|argb| {
+        let rgba = pixels::rgba_bytes(&argb);
         compare(scene.name, &rgba)
     });
     match result {
@@ -67,7 +72,21 @@ fn backend(
     }
 }
 
-pub fn run() -> String {
+fn export_rows(scenes: &[scenes::Case], request: &ReportRequest) -> Vec<ResultRow> {
+    let temp_dir = Path::new(&request.temp_dir);
+    scenes
+        .iter()
+        .map(
+            |scene| match export::verify(scene, temp_dir, &request.encoders) {
+                Verdict::Pass => row(scene.name, "Export", "pass", None),
+                Verdict::Missing(reason) => row(scene.name, "Export", "missing", Some(reason)),
+                Verdict::Fail(reason) => row(scene.name, "Export", "fail", Some(reason)),
+            },
+        )
+        .collect()
+}
+
+pub fn run(request: &ReportRequest) -> String {
     let scenes = scenes::all();
     let mut rows = {
         let renderer = gles::android::Renderer::offscreen((4, 4)).map(|mut renderer| {
@@ -89,14 +108,7 @@ pub fn run() -> String {
         }
     });
     rows.extend(backend(&scenes, "Vulkan", renderer));
-    rows.extend(scenes.iter().map(|scene| {
-        row(
-            scene.name,
-            "Export",
-            "missing",
-            Some("Export capture is not available".into()),
-        )
-    }));
+    rows.extend(export_rows(&scenes, request));
     rows.iter()
         .map(|row| match &row.detail {
             Some(detail) => format!(

@@ -11,8 +11,8 @@ pub const P010: i32 = 54;
 pub const SURFACE: i32 = 0x7f000789;
 const MAIN10: &[i32] = &[P010];
 const SURFACE_ONLY: &[i32] = &[SURFACE];
-const BUFFERS: &[i32] = &[SEMIPLANAR, PLANAR];
-const SDR: i32 = 3;
+pub(crate) const BUFFERS: &[i32] = &[SEMIPLANAR, PLANAR];
+pub(crate) const SDR: i32 = 3;
 const PQ: i32 = 6;
 const HLG: i32 = 7;
 
@@ -28,9 +28,18 @@ pub struct Request {
 }
 
 #[derive(Deserialize)]
-struct Encoder {
+pub(crate) struct Encoder {
     name: String,
     formats: Vec<i32>,
+}
+
+pub(crate) fn encoder_input(encoders: &[Encoder], formats: &[i32]) -> Option<(String, i32)> {
+    encoders.iter().find_map(|encoder| {
+        let &format = formats
+            .iter()
+            .find(|format| encoder.formats.contains(format))?;
+        Some((encoder.name.clone(), format))
+    })
 }
 
 #[derive(Serialize, Deserialize)]
@@ -105,19 +114,15 @@ fn video_plan<'a>(
         (Renderer::OpenGlEs, false) => (renderer, SURFACE_ONLY),
         (_, false) => (renderer, BUFFERS),
     };
-    for encoder in &request.encoders {
-        if let Some(&format) = formats.iter().find(|f| encoder.formats.contains(f)) {
-            let convert_sdr = request.hdr && source == SDR;
-            return Ok(Video {
-                renderer,
-                name: encoder.name.clone(),
-                format,
-                transfer: output_transfer(request.hdr, convert_sdr, source),
-                convert_sdr,
-            });
-        }
-    }
-    Err("encoder input layout")
+    let (name, format) = encoder_input(&request.encoders, formats).ok_or("encoder input layout")?;
+    let convert_sdr = request.hdr && source == SDR;
+    Ok(Video {
+        renderer,
+        name,
+        format,
+        transfer: output_transfer(request.hdr, convert_sdr, source),
+        convert_sdr,
+    })
 }
 
 fn source_transfer<'a>(

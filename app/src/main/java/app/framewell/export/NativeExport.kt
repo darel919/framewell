@@ -1,6 +1,7 @@
 package app.framewell.export
 
 import android.content.Context
+import android.media.MediaCodecInfo
 import android.os.SystemClock
 import android.util.Log
 import androidx.annotation.Keep
@@ -22,6 +23,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -46,21 +48,23 @@ internal fun renderRoute(project: Project, preset: ExportPreset, job: PendingExp
         put("software", job.software)
         job.retryRenderer?.let { put("retryRenderer", CoreJson.format.encodeToJsonElement(Renderer.serializer(), it)) }
         put("audioOnly", job.audioOnly)
-        putJsonArray("encoders") {
-            size?.let { output ->
-                EncoderCatalog.matching(preset, output).forEach { encoder ->
-                    addJsonObject {
-                        put("name", encoder.name)
-                        putJsonArray("formats") {
-                            encoder.getCapabilitiesForType(preset.videoMime).colorFormats.forEach { add(it) }
-                        }
-                    }
-                }
-            }
-        }
+        putEncoders(size?.let { EncoderCatalog.matching(preset, it) }.orEmpty(), preset.videoMime)
     }
     return CoreJson.format.decodeFromJsonElement(RenderRoute.serializer(), reply).also { route ->
         route.compatibility?.let { Log.i(TAG, "Using Media3 for $it") }
+    }
+}
+
+internal fun JsonObjectBuilder.putEncoders(encoders: List<MediaCodecInfo>, mime: String) {
+    putJsonArray("encoders") {
+        encoders.forEach { encoder ->
+            addJsonObject {
+                put("name", encoder.name)
+                putJsonArray("formats") {
+                    encoder.getCapabilitiesForType(mime).colorFormats.forEach { add(it) }
+                }
+            }
+        }
     }
 }
 

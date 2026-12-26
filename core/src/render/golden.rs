@@ -1,8 +1,12 @@
 #[cfg(target_os = "android")]
+mod export;
+pub mod pixels;
+#[cfg(target_os = "android")]
 mod report;
 pub mod scenes;
+pub mod yuv420;
 #[cfg(target_os = "android")]
-pub use report::run;
+pub use report::{ReportRequest, run};
 
 use std::path::Path;
 
@@ -111,34 +115,13 @@ struct Reference {
 
 pub fn compare(name: &str, capture: &[u8]) -> Result<(), String> {
     let reference = reference(name)?;
-    let length = reference.pixels.len() * 4;
-    if capture.len() != length {
-        return Err(format!(
-            "{name}: capture has {} bytes, expected {length}",
-            capture.len()
-        ));
-    }
-    for (index, (actual, expected)) in capture
-        .as_chunks::<4>()
-        .0
-        .iter()
-        .zip(reference.pixels)
-        .enumerate()
-    {
-        if actual
-            .iter()
-            .zip(expected)
-            .any(|(a, b)| a.abs_diff(b) > reference.tolerance)
-        {
-            return Err(format!(
-                "{name}: pixel ({}, {}) captured {actual:?}, expected {expected:?}, tolerance {}",
-                index % reference.width,
-                index / reference.width,
-                reference.tolerance
-            ));
-        }
-    }
-    Ok(())
+    pixels::within_tolerance(
+        name,
+        capture,
+        &reference.pixels,
+        reference.width,
+        reference.tolerance,
+    )
 }
 
 fn reference(name: &str) -> Result<Reference, String> {
