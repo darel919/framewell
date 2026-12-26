@@ -107,11 +107,10 @@ fn fit_key_times(clip: &mut Clip, original: &[Keyframe], last: Us, duration: Us)
     clip.speed_keys.clone_from_slice(original);
     scale_key_times(&mut clip.speed_keys, last, duration);
     let mut earliest = 0;
-    let mut latest = duration + 1 - original.len() as Us;
-    for key in &mut clip.speed_keys {
+    let first_latest = duration + 1 - original.len() as Us;
+    for (latest, key) in (first_latest..).zip(clip.speed_keys.iter_mut()) {
         key.time_us = key.time_us.clamp(earliest, latest);
         earliest = key.time_us + 1;
-        latest += 1;
     }
 }
 
