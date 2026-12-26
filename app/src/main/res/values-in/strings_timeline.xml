@@ -19,6 +19,8 @@
     <string name="viewer_scale_three_quarters">3/4</string>
     <string name="viewer_source_offline">Sumber offline. Tautkan ulang untuk melihat pratinjau.</string>
     <string name="viewer_simplified_preview">Pratinjau disederhanakan: lapisan atas dan campuran penuh tampil saat diekspor</string>
+    <string name="viewer_tone_mapped_mixed">Campuran HDR dan SDR: klip HDR dipratinjau dengan pemetaan tonal ke SDR</string>
+    <string name="viewer_tone_mapped_software">Pratinjau perangkat lunak: klip HDR ditampilkan dengan pemetaan tonal ke SDR</string>
     <string name="viewer_effects_unavailable">Efek tidak tersedia</string>
     <string name="viewer_timeline_fps">Linimasa %1$s fps</string>
     <string name="viewer_volume">Volume</string>

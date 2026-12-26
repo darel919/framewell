@@ -79,11 +79,25 @@ pub fn effective(requested: Renderer) -> Effective {
 }
 
 pub fn preview(request: RendererRequest) -> Effective {
-    let mut choice = effective(request.renderer);
-    if choice.renderer == Renderer::Vulkan
-        && request.native_video == Some(false)
-        && choice.reason.is_none()
-    {
+    compose(
+        request.renderer,
+        request.native_video != Some(false),
+        unavailable_reason,
+    )
+}
+
+fn compose(
+    requested: Renderer,
+    native_video: bool,
+    reason: impl Fn(Renderer) -> Option<&'static str>,
+) -> Effective {
+    let mut choice = choose(requested, &reason);
+    if native_video || choice.renderer != Renderer::Vulkan || choice.reason.is_some() {
+        return choice;
+    }
+    if requested.is_auto() && reason(Renderer::OpenGlEs).is_none() {
+        choice.renderer = Renderer::OpenGlEs;
+    } else {
         choice.reason = Some("unsupportedComposition");
     }
     choice
@@ -107,4 +121,15 @@ fn auto_uses_only_passing_probes_and_never_overrides_an_explicit_choice() {
     assert_eq!(explicit.reason, Some("probeCrash"));
     let neither = |r| matches!(r, Vulkan | OpenGlEs).then_some("probeFailed");
     assert_eq!(choose(Auto, neither).renderer, Software);
+}
+
+#[cfg(test)]
+#[test]
+fn auto_moves_a_composition_vulkan_cannot_draw_to_opengl() {
+    use Renderer::*;
+    assert_eq!(compose(Auto, false, |_| None).renderer, OpenGlEs);
+    assert_eq!(compose(Auto, false, |_| None).reason, None);
+    assert_eq!(compose(Auto, true, |_| None).renderer, Vulkan);
+    let explicit = compose(Vulkan, false, |_| None);
+    assert_eq!(explicit.reason, Some("unsupportedComposition"));
 }

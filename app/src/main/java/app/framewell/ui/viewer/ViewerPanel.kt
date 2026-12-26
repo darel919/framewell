@@ -19,6 +19,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -51,6 +52,7 @@ fun ViewerPanel(
     val failure by preview.rendererFailure.collectAsStateWithLifecycle()
     LaunchedEffect(editor) { preview.bind(editor) }
     val project = state.view
+    val range = remember(project, software) { previewRange(project, software) }
     val pictureRatio = pictureAspectRatio(project.width, project.height)
     Column(modifier = modifier.fillMaxSize()) {
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
@@ -60,6 +62,7 @@ fun ViewerPanel(
             GuideOverlay(guides, project.width, project.height)
             TitleOverlay(editor = editor, preview = preview, modifier = Modifier.fillMaxSize())
             if (simplified) SimplifiedNotice(Modifier.align(Alignment.TopStart).padding(8.dp))
+            PreviewRangeNotice(range, Modifier.align(Alignment.TopStart).padding(8.dp))
             if (software) SoftwareNotice(preview::useProjectRenderer, Modifier.align(Alignment.BottomStart).padding(8.dp))
             if (isEffectsUnavailableAt(unavailable, playhead)) EffectsUnavailableNotice(Modifier.align(Alignment.BottomEnd).padding(8.dp))
             if (frameTiming.dropping) DroppingFramesDot(Modifier.align(Alignment.TopEnd).padding(12.dp))
