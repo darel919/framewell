@@ -109,7 +109,9 @@ fn a_translucent_graphic_over_bright_footage_blends_in_linear_light() {
     );
     let [red, green, blue, alpha] = composed.pixel(0, 0);
     assert!((alpha - 1.0).abs() < 1e-6);
-    for value in [red, green, blue] {
-        assert!((value - 0.5).abs() < 1e-5);
+    let bright_values = backdrop.pixel(0, 0);
+    for (value, footage_value) in [red, green, blue].into_iter().zip(bright_values) {
+        assert!(footage_value > 1.0);
+        assert!((value - 0.5 * footage_value).abs() < 1e-5 * footage_value);
     }
 }
