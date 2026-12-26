@@ -1,6 +1,14 @@
 use std::ffi::{c_char, c_void};
 
 pub const FRAMEBUFFER: u32 = 0x8D40;
+pub const PIXEL_PACK_BUFFER: u32 = 0x88EB;
+pub const STREAM_READ: u32 = 0x88E1;
+pub const MAP_READ_BIT: u32 = 0x0001;
+pub const SYNC_GPU_COMMANDS_COMPLETE: u32 = 0x9117;
+pub const ALREADY_SIGNALED: u32 = 0x911A;
+pub const TIMEOUT_EXPIRED: u32 = 0x911B;
+pub const CONDITION_SATISFIED: u32 = 0x911C;
+pub const WAIT_FAILED: u32 = 0x911D;
 pub const FRAMEBUFFER_COMPLETE: u32 = 0x8CD5;
 pub const COLOR_ATTACHMENT0: u32 = 0x8CE0;
 pub const COLOR: u32 = 0x1800;
@@ -31,6 +39,16 @@ pub const LINK_STATUS: u32 = 0x8B82;
 #[link(name = "GLESv3")]
 unsafe extern "C" {
     pub fn glReadPixels(x: i32, y: i32, w: i32, h: i32, format: u32, ty: u32, data: *mut c_void);
+    pub fn glGenBuffers(count: i32, names: *mut u32);
+    pub fn glDeleteBuffers(count: i32, names: *const u32);
+    pub fn glBindBuffer(target: u32, name: u32);
+    pub fn glBufferData(target: u32, size: isize, data: *const c_void, usage: u32);
+    pub fn glMapBufferRange(target: u32, offset: isize, length: isize, access: u32) -> *mut c_void;
+    pub fn glUnmapBuffer(target: u32) -> u8;
+    pub fn glFenceSync(condition: u32, flags: u32) -> *mut c_void;
+    pub fn glClientWaitSync(sync: *mut c_void, flags: u32, timeout: u64) -> u32;
+    pub fn glDeleteSync(sync: *mut c_void);
+    pub fn glFlush();
     pub fn glGetError() -> u32;
     pub fn glGenTextures(count: i32, names: *mut u32);
     pub fn glDeleteTextures(count: i32, names: *const u32);

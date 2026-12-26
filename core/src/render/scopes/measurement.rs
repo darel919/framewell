@@ -13,6 +13,7 @@ pub struct Clipping {
 pub struct Measurement {
     pub signal: Signal,
     pub depth: Depth,
+    pub sampling: Sampling,
     pub width: usize,
     pub height: usize,
     pub samples: u32,
@@ -20,6 +21,23 @@ pub struct Measurement {
     pub histogram: Vec<u32>,
     pub clipping: Clipping,
     pub raster: Raster,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Sampling {
+    GlesReadback,
+    CpuReplay,
+    SourceDecode,
+}
+
+impl Sampling {
+    pub fn code(self) -> i32 {
+        match self {
+            Self::GlesReadback => 0,
+            Self::CpuReplay => 1,
+            Self::SourceDecode => 2,
+        }
+    }
 }
 
 pub fn measure(
@@ -30,12 +48,35 @@ pub fn measure(
     rgb: &[[f32; 3]],
 ) -> Option<Measurement> {
     let pixels = width.checked_mul(height)?;
-    if width == 0 || height == 0 || rgb.len() != pixels {
+    if rgb.len() != pixels {
+        return None;
+    }
+    measure_iter_with_sampling(
+        width,
+        height,
+        signal,
+        depth,
+        Sampling::CpuReplay,
+        rgb.iter().copied(),
+    )
+}
+
+pub fn measure_iter_with_sampling(
+    width: usize,
+    height: usize,
+    signal: Signal,
+    depth: Depth,
+    sampling: Sampling,
+    rgb: impl IntoIterator<Item = [f32; 3]>,
+) -> Option<Measurement> {
+    let pixels = width.checked_mul(height)?;
+    if width == 0 || height == 0 {
         return None;
     }
     let mut measurement = Measurement {
         signal,
         depth,
+        sampling,
         width,
         height,
         samples: 0,
@@ -44,12 +85,17 @@ pub fn measure(
         clipping: Clipping::default(),
         raster: Raster::empty(),
     };
-    for (index, pixel) in rgb.iter().enumerate() {
+    let mut rgb = rgb.into_iter();
+    for index in 0..pixels {
+        let pixel = rgb.next()?;
         let column = (index % width) * DISPLAY / width;
-        match sample(*pixel, signal) {
+        match sample(pixel, signal) {
             Some(sample) => measurement.record(column, &sample),
             None => measurement.invalid += 1,
         }
+    }
+    if rgb.next().is_some() {
+        return None;
     }
     Some(measurement)
 }

@@ -41,6 +41,14 @@ pub fn list_backups(dir: &Path) -> Result<Vec<BackupInfo>, StoreError> {
     backup::list_valid(dir)
 }
 
+pub(crate) fn load_snapshot(path: &Path) -> Result<Project, StoreError> {
+    let snapshot = envelope::load(path)?;
+    if snapshot.format_version > FORMAT_VERSION {
+        return Err(StoreError::ReadOnly);
+    }
+    Ok(snapshot.project)
+}
+
 pub fn restore_backup(dir: &Path, id: u64) -> Result<(), StoreError> {
     let source = backup::load(dir, id)?;
     let staged = match read_current(dir)? {

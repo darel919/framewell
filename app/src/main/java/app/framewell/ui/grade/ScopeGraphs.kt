@@ -27,6 +27,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.framewell.R
 import app.framewell.render.scopes.ScopeSignal
+import app.framewell.render.scopes.ScopeSampling
 import app.framewell.render.scopes.Scopes
 import kotlin.math.ln
 
@@ -60,6 +61,13 @@ internal fun ScopeGraphs(scopes: Scopes, images: ScopeBitmaps, route: ScopeRoute
         stringResource(R.string.grade_scope_measured, scopes.samples, scopes.samples + scopes.invalid, scopes.invalid),
         style = MaterialTheme.typography.bodySmall,
     )
+    Text(stringResource(samplingLabel(scopes.sampling)), style = MaterialTheme.typography.bodySmall)
+}
+
+private fun samplingLabel(sampling: ScopeSampling): Int = when (sampling) {
+    ScopeSampling.GlesReadback -> R.string.grade_scope_sampling_gles
+    ScopeSampling.CpuReplay -> R.string.grade_scope_sampling_cpu
+    ScopeSampling.SourceDecode -> R.string.grade_scope_sampling_source
 }
 
 @Composable

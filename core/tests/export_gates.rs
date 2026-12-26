@@ -1,20 +1,17 @@
 use framewell_core::export::call;
+use framewell_core::render::requests::call as render_call;
 use serde_json::{Value, json};
 
-fn project(clips: Value) -> Value {
-    json!({
-        "renderer": "software",
-        "activeSequenceId": "main",
-        "sequences": [{"id": "main", "tracks": [{"clips": clips}]}],
-        "media": []
-    })
-}
-
-fn graded_clip() -> Value {
-    json!({
-        "id": "graded", "kind": "generator", "startUs": 0, "durationUs": 2_000_000,
-        "color": {"saturation": 0.5}
-    })
+fn observed_grade_fault() -> Value {
+    let verdict = render_call(json!({
+        "op": "media3Observe",
+        "clip": {"id": "graded", "color": {"saturation": 0.5}},
+        "intent": "export", "effects": true, "timeUs": 0,
+        "draw": "geometryOnly", "failures": ["clipVisual"], "maskBound": true,
+    }))
+    .unwrap();
+    assert!(verdict["halt"].is_string());
+    verdict["ledger"].clone()
 }
 
 fn delivery_target() -> Value {
@@ -66,7 +63,7 @@ fn refused_ledger() -> Value {
 fn a_graded_clip_on_the_media3_route_is_held_because_its_stages_are_not_observed() {
     let refusals = call(json!({
         "op": "deliveryFaults",
-        "project": project(json!([graded_clip()])),
+        "ledger": observed_grade_fault(),
         "range": {"startUs": 0, "endUs": 2_000_000},
     }))
     .unwrap();
@@ -79,8 +76,8 @@ fn a_graded_clip_on_the_media3_route_is_held_because_its_stages_are_not_observed
 fn a_clip_outside_the_exported_range_does_not_hold_the_job() {
     let refusals = call(json!({
         "op": "deliveryFaults",
-        "project": project(json!([graded_clip()])),
-        "range": {"startUs": 2_000_000, "endUs": 3_000_000},
+        "ledger": observed_grade_fault(),
+        "range": {"startUs": 1, "endUs": 3_000_000},
     }))
     .unwrap();
     assert_eq!(refusals, json!([]));

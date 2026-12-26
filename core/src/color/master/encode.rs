@@ -15,11 +15,16 @@ pub fn encode_composite(sequence: Master, transfer: ColourTransfer, composite: R
 }
 
 pub fn preview_composite(master: Master, composite: Rgb) -> [f32; 3] {
-    match master {
-        Master::Sdr => encode_composite(master, ColourTransfer::Sdr, composite),
-        Master::Pq => to_rec709_v2(Hdr::Pq, pq_code(composite).map(|value| value as f32)),
-        Master::Hlg => to_rec709_v2(Hdr::Hlg, hlg_code(composite).map(|value| value as f32)),
-    }
+    let transfer = match master {
+        Master::Sdr => ColourTransfer::Sdr,
+        Master::Pq => ColourTransfer::Pq,
+        Master::Hlg => ColourTransfer::Hlg,
+    };
+    simulate_target(transfer, encode_composite(master, transfer, composite))
+}
+
+pub(crate) fn simulate_target(transfer: ColourTransfer, code: [f32; 3]) -> [f32; 3] {
+    Hdr::of_transfer(transfer).map_or(code, |hdr| to_rec709_v2(hdr, code))
 }
 
 fn pq_code(composite: Rgb) -> Rgb {
@@ -32,6 +37,10 @@ fn hlg_code(composite: Rgb) -> Rgb {
 }
 
 fn sdr_code(sequence: Master, composite: Rgb) -> Rgb {
+    sdr_linear(sequence, composite).map(|linear| oetf(linear.clamp(0.0, 1.0)))
+}
+
+pub(crate) fn sdr_linear(sequence: Master, composite: Rgb) -> Rgb {
     let relative = match sequence {
         Master::Sdr => composite,
         Master::Pq | Master::Hlg => hdr_to_sdr_v2(
@@ -40,5 +49,5 @@ fn sdr_code(sequence: Master, composite: Rgb) -> Rgb {
         )
         .map(|nit| nit / SDR_WHITE_NITS),
     };
-    apply(rec2020_to_rec709(), relative).map(|linear| oetf(linear.clamp(0.0, 1.0)))
+    apply(rec2020_to_rec709(), relative)
 }

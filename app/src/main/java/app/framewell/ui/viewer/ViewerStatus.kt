@@ -50,7 +50,7 @@ internal data class ViewerStatus(
 )
 
 @Serializable
-internal data class DisplayFacts(
+data class DisplayFacts(
     val hdrTypes: List<Int>? = null,
     val windowHdr: Boolean = false,
 )

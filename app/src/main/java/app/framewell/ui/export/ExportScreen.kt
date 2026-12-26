@@ -18,11 +18,11 @@ import app.framewell.editor.EditorViewModel
 import app.framewell.export.ExportRange
 import app.framewell.export.ExportService
 import app.framewell.export.ExportState
-import app.framewell.model.ColourIntent
-import app.framewell.model.Project
 import app.framewell.ui.controls.IconActionButton
 import app.framewell.ui.feedback.openExternal
+import app.framewell.ui.viewer.SequenceMaster
 import app.framewell.ui.viewer.ViewerInput
+import app.framewell.ui.viewer.rememberSoftwareInspection
 import app.framewell.ui.viewer.rememberViewerStatus
 
 @Composable
@@ -31,6 +31,7 @@ fun ExportScreen(
     starter: ExportStarter,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    playheadUs: Long = 0L,
 ) {
     val context = LocalContext.current
     val exportState by ExportService.state.collectAsStateWithLifecycle()
@@ -38,9 +39,15 @@ fun ExportScreen(
     val timeline = editorState.view
     val status = rememberViewerStatus(timeline, ViewerInput())
     val settingsState = rememberExportSettings(starter, timeline)
-    val proofPreview = settingsState.selected?.takeIf { preset ->
-        preset.hdr && !settingsState.audioOnly && timeline.hasSdrMaster()
-    }?.let { R.string.export_proof_preview_pq }
+    val proofTime = if (
+        settingsState.selected?.hdr == true && settingsState.canStart && !settingsState.audioOnly &&
+        status.master == SequenceMaster.Sdr && !timeline.activeSequence.colourPolicy.legacy &&
+        exportState !is ExportState.Running && (exportState as? ExportState.Paused)?.held != true
+    ) {
+        settingsState.span?.startUs ?: playheadUs.coerceIn(0L, (timeline.durationUs - 1L).coerceAtLeast(0L))
+    } else {
+        null
+    }
     val selection = editorState.selectedClip?.let { clip -> ExportRange(clip.startUs, clip.endUs) }
     Surface(modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
@@ -61,7 +68,8 @@ fun ExportScreen(
                         state = exportState,
                         status = status,
                         aspectRatio = timeline.width.toFloat() / timeline.height,
-                        proofDescriptionRes = proofPreview,
+                        proof = proofTime?.let { rememberSoftwareInspection(timeline, it) },
+                        proofTimeUs = proofTime,
                         modifier = previewModifier,
                     )
                 },
@@ -80,14 +88,4 @@ fun ExportScreen(
             )
         }
     }
-}
-
-private fun Project.hasSdrMaster(): Boolean {
-    val policy = activeSequence.colourPolicy
-    val master = when {
-        policy.legacy -> null
-        policy.intent == ColourIntent.automatic -> policy.automaticMaster
-        else -> policy.intent
-    }
-    return master == ColourIntent.rec709
 }

@@ -46,8 +46,9 @@ pub fn to_composite(
         Contributor::Sdr => sdr_composite(code),
         Contributor::DisplayP3 => display_p3_composite(code),
         Contributor::Composite => code.map(f64::from),
-        Contributor::Pq => hdr_composite(code.map(|v| pq_eotf(f64::from(v))), master, pre),
-        Contributor::Hlg => hdr_composite(hlg_nits(code), master, pre),
+        Contributor::Pq | Contributor::Hlg => {
+            hdr_composite(exposed_hdr_nits(contributor, code, pre), master, pre)
+        }
     }
 }
 
@@ -69,9 +70,17 @@ fn hlg_nits(code: [f32; 3]) -> Rgb {
     hlg_signal_to_display_nits(code.map(|value| f64::from(value).clamp(0.0, 1.0)))
 }
 
-fn hdr_composite(nits: Rgb, master: Master, pre: PreMapping) -> Rgb {
+pub(crate) fn exposed_hdr_nits(contributor: Contributor, code: [f32; 3], pre: PreMapping) -> Rgb {
+    let nits = if contributor == Contributor::Pq {
+        code.map(|value| pq_eotf(f64::from(value)))
+    } else {
+        hlg_nits(code)
+    };
     let gain = exposure_gain(pre.exposure_stops);
-    let exposed = nits.map(|nit| finite_nonnegative(nit) * gain);
+    nits.map(|nit| finite_nonnegative(nit) * gain)
+}
+
+fn hdr_composite(exposed: Rgb, master: Master, pre: PreMapping) -> Rgb {
     match master {
         Master::Sdr => {
             let knee = highlight_knee(pre.highlight_recovery);

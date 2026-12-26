@@ -23,7 +23,7 @@ import app.framewell.media.proxy.ProxyNotifier
 import app.framewell.media.proxy.ProxyQueue
 import app.framewell.media.proxy.ProxyRunner
 import app.framewell.media.proxy.ProxyTranscoder
-import app.framewell.model.ColourTags
+import app.framewell.model.MediaColour
 import app.framewell.model.Media
 import app.framewell.model.MediaKind
 import kotlinx.coroutines.CoroutineScope
@@ -133,7 +133,7 @@ class ProxyService : Service() {
                 sourceHeight = media.height,
                 frameRate = media.frameRate?.let { rate -> rate.num.toDouble() / rate.den },
                 sourceFingerprint = media.edgeHash,
-                sourceColour = media.colour?.let { CoreJson.format.encodeToJsonElement(ColourTags.serializer(), it) },
+                sourceColour = media.colour?.let { CoreJson.format.encodeToJsonElement(MediaColour.serializer(), it) },
             )
             appScope.launch {
                 queueFor(app).add(job)

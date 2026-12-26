@@ -1,4 +1,5 @@
 use crate::color::reference::SignalMatrix;
+use crate::model::ColourTransfer;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Signal {
@@ -41,6 +42,14 @@ impl Signal {
         match self {
             Self::Sdr => "rec709",
             Self::Hlg | Self::Pq => "bt2020",
+        }
+    }
+
+    pub fn transfer(self) -> ColourTransfer {
+        match self {
+            Self::Sdr => ColourTransfer::Sdr,
+            Self::Hlg => ColourTransfer::Hlg,
+            Self::Pq => ColourTransfer::Pq,
         }
     }
 }

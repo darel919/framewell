@@ -107,6 +107,10 @@ fn m01_sdr_master_stays_locked_and_hdr_highlights_remain_separated_before_mappin
         encode_composite(Master::Sdr, ColourTransfer::Sdr, composite)[0]
     });
     assert!(encoded[1] > encoded[0]);
+    assert_eq!(
+        encoded.map(|code| (code * 1023.0).round() as u16),
+        [1017, 1019]
+    );
 }
 
 #[test]

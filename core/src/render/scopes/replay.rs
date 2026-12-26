@@ -1,8 +1,11 @@
 use crate::compositor::Frame;
 use crate::model::{Media, Project, TextStyle, Us};
+use crate::render::fault::{Intent, Session};
 use crate::render::output::active_sequence;
 use crate::render::software::plan::{SourceNeed, preview_size};
-use crate::render::software::{FrameSource, frame_from_argb, render_frame_at};
+use crate::render::software::{
+    FrameSource, frame_from_argb, render_delivery_observed, render_frame_at,
+};
 use crate::render::sources::{Origin, Sources};
 use crate::render::{Lut3d, parse_cube};
 
@@ -38,6 +41,31 @@ pub fn source_frame(
     let pixels = sources.pixels(origin, [need])?;
     frame_from_argb(need.width, need.height, &pixels)
         .ok_or_else(|| format!("source {} has no picture", need.media_id))
+}
+
+#[cfg(target_os = "android")]
+pub fn composite_frames(
+    project: &Project,
+    time_us: Us,
+    size: (usize, usize),
+    frames: Vec<(String, Us, Frame)>,
+    signal: super::signal::Signal,
+    titles: &dyn Titles,
+) -> Result<Frame, String> {
+    let source = ReplaySource { frames, titles };
+    let mut session = Session::new(Intent::Diagnostic);
+    let frame = render_delivery_observed(
+        project,
+        time_us,
+        size,
+        &source,
+        &mut session,
+        signal.transfer(),
+    )?;
+    if !session.ledger().substitutions().is_empty() {
+        return Err("the CPU scope replay substituted a required stage".to_owned());
+    }
+    Ok(frame)
 }
 
 pub fn frame_rgb(frame: &Frame) -> Vec<[f32; 3]> {

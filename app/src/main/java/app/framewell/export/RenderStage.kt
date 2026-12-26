@@ -1,6 +1,7 @@
 package app.framewell.export
 
 import android.content.Context
+import app.framewell.engine.CoreJson
 import app.framewell.engine.askCore
 import app.framewell.model.Project
 import app.framewell.render.visual.Media3Ledger
@@ -78,7 +79,7 @@ internal class RenderStage(
             throw failure
         }
         withContext(Dispatchers.IO) {
-            val refusals = if (nativeRoute) JsonArray(emptyList()) else effectRefusals(checkpoints.ledger())
+            val refusals = if (nativeRoute) JsonArray(emptyList()) else effectRefusals(checkpoints.ledger(), chunkRange)
             OutputCheck.requireValid(context, file, expectation, reportFile, encoder, refusals)
             checkpoints.recordChunk(span.index)
         }
@@ -104,8 +105,9 @@ internal class RenderStage(
         }
     }
 
-    private fun effectRefusals(ledger: JsonElement): JsonArray = askCore("export", "deliveryFaults") {
+    private fun effectRefusals(ledger: JsonElement, range: ExportRange): JsonArray = askCore("export", "deliveryFaults") {
         put("ledger", ledger)
+        put("range", CoreJson.format.encodeToJsonElement(ExportRange.serializer(), range))
     }.jsonArray
 
     private fun tick(fraction: Float, note: String, playheadUs: Long) {

@@ -28,6 +28,7 @@ object NativeCore {
     external fun closeOpenGl()
     external fun gradeUnavailable(): String
     external fun softwareFrame(projectJson: String, timeUs: Long, sources: Long, origin: PreviewFiles): IntArray
+    external fun inspectSoftwareFrame(projectJson: String, timeUs: Long, inspectionJson: String, sources: Long, origin: PreviewFiles): IntArray
     external fun openAudioTransport(projectJson: String, origin: AudioFiles): Long
     external fun playAudioTransport(transport: Long)
     external fun pauseAudioTransport(transport: Long)

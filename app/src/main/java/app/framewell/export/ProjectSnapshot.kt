@@ -1,17 +1,20 @@
 package app.framewell.export
 
-import app.framewell.engine.ProjectSession
+import app.framewell.engine.CoreJson
+import app.framewell.engine.askCore
 import app.framewell.media.writeAtomically
 import app.framewell.model.Project
 import java.io.File
+import kotlinx.serialization.json.put
 
 internal const val PROJECT_FILE = "project.json"
 
 internal class ProjectSnapshot(val workspace: ExportWorkspace, val sha256: String) {
     fun isIntact(): Boolean = workspace.snapshotProject.isFile && sha256Of(workspace.snapshotProject) == sha256
 
-    suspend fun load(): Project = ProjectSession.open(workspace.snapshotDirectory, Project().name).use { session ->
-        session.state.value.project
+    fun load(): Project {
+        val reply = askCore("export", "loadSnapshot") { put("path", workspace.snapshotProject.absolutePath) }
+        return CoreJson.format.decodeFromJsonElement(Project.serializer(), reply)
     }
 
     companion object {

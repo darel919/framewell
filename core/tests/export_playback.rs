@@ -23,6 +23,12 @@ fn admission(
         "timeline": { "durationUs": duration_us, "hasAudio": has_audio },
         "audioOnly": audio_only,
         "range": { "startUs": 0, "endUs": end_us },
+        "target": {
+            "container": "mp4", "mime": "video/avc", "primaries": 1, "transfer": 1,
+            "matrix": 1, "fullRange": false, "depth": 8, "subsampling": 1, "profile": 100,
+            "androidProfile": 8, "requireContainerColour": true, "metadataPolicy": "omitUnverified",
+            "peakNits": 100, "intent": "finalExport",
+        },
     }))
 }
 

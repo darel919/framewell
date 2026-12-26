@@ -51,9 +51,11 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     private val mutableGuides = MutableStateFlow(guidePreferences.settings)
     private val deviceProfile = MutableStateFlow<DeviceProfile?>(null)
     private val playheads = SequencePlayheads()
+    private var comparisonProject: String? = null
     private var boundEditor: EditorViewModel? = null
     private var binding: Job? = null
 
+    internal val comparison = ViewerComparison()
     internal var programBlackout = false
     internal val openGl = controller.openGl
     val activePlayer: StateFlow<Player> = controller.activePlayer
@@ -61,6 +63,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     val positionUs: StateFlow<Long> = controller.positionUs
     val frameTiming: StateFlow<FrameTiming> = controller.frameTiming
     val simplified: StateFlow<Boolean> = controller.simplified
+    internal val externalSoftwareActive = controller.externalSoftwareActive
     val softwareActive: StateFlow<Boolean> = controller.softwareActive
     val softwareFrame: StateFlow<SoftwareFrame?> = controller.softwareFrame
     val rendererFailure: StateFlow<RendererFailure?> = controller.rendererFailure
@@ -88,7 +91,11 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
 
     private fun releaseFor(event: ReleaseEvent) {
         when (event) {
-            ReleaseEvent.PROJECT_CLOSED -> if (!editorOpen()) controller.close()
+            ReleaseEvent.PROJECT_CLOSED -> if (!editorOpen()) {
+                comparison.clearReference()
+                comparison.diagnostic = null
+                controller.close()
+            }
             ReleaseEvent.BACKGROUNDED -> controller.unload()
             ReleaseEvent.MEMORY_TRIM -> controller.releaseDecoders()
         }
@@ -147,6 +154,8 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     fun togglePlayback() = if (playing.value) pause() else play()
 
     fun play() = controller.play()
+
+    internal fun setExternalProgram(active: Boolean) = controller.setExternalProgram(active)
 
     fun useProjectRenderer() = controller.useProjectRenderer()
 
@@ -208,6 +217,11 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
 
     private fun apply(composition: Composition) {
         if (!editorOpen()) return
+        if (comparisonProject != composition.project.id) {
+            comparisonProject = composition.project.id
+            comparison.clearReference()
+            comparison.diagnostic = null
+        }
         val resumeAt = playheads.resumeAt(composition.project, positionUs.value)
         if (controller.update(composition.project, composition.options)) controller.seekTo(resumeAt)
         if (composition.options.useProxies) controller.play()

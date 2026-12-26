@@ -28,6 +28,7 @@ pub enum Diagnostic {
     FalseColor,
     Zebras,
     GamutWarnings,
+    Clipping,
 }
 
 #[derive(Debug, Deserialize)]

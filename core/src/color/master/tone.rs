@@ -3,21 +3,26 @@ use crate::color::gamut::{Rgb, apply, rec709_to_rec2020, rec2020_to_rec709};
 
 pub use crate::color::transfer_constants::V2_DEFAULT_KNEE;
 use crate::color::transfer_constants::{HLG_KNEE_NITS, LUMA_2020, PQ_PEAK_NITS};
-pub const V2_MAX_KNEE: f64 = 0.99;
+const V2_RECOVERY_KNEE: f64 = 0.8;
 
 pub fn hdr_to_sdr_v2(nits: Rgb, knee: f64) -> Rgb {
+    let (scaled, target) = hdr_to_sdr_unfitted(nits, knee);
+    let fitted = fit_to_range(scaled, target, 0.0, SDR_WHITE_NITS);
+    apply(rec709_to_rec2020(), fitted)
+}
+
+pub(crate) fn hdr_to_sdr_unfitted(nits: Rgb, knee: f64) -> (Rgb, f64) {
     let nits = nits.map(finite_nonnegative);
     let luminance = luma_2020(nits);
     if luminance <= 0.0 {
-        return [0.0; 3];
+        return ([0.0; 3], 0.0);
     }
-    let target = SDR_WHITE_NITS * exp_shoulder(luminance / DIFFUSE_WHITE_NITS, knee, 1.0);
+    let target = SDR_WHITE_NITS * sdr_shoulder(luminance / DIFFUSE_WHITE_NITS, knee);
     let scaled = apply(
         rec2020_to_rec709(),
         nits.map(|nit| nit * target / luminance),
     );
-    let fitted = fit_to_range(scaled, target, 0.0, SDR_WHITE_NITS);
-    apply(rec709_to_rec2020(), fitted)
+    (scaled, target)
 }
 
 pub fn pq_superwhite(nits: Rgb) -> Rgb {
@@ -34,7 +39,15 @@ pub fn highlight_knee(recovery: f32) -> f64 {
     } else {
         0.0
     };
-    V2_DEFAULT_KNEE + (V2_MAX_KNEE - V2_DEFAULT_KNEE) * recovery
+    V2_DEFAULT_KNEE + (V2_RECOVERY_KNEE - V2_DEFAULT_KNEE) * recovery
+}
+
+fn sdr_shoulder(relative_luminance: f64, knee: f64) -> f64 {
+    if relative_luminance <= knee {
+        return relative_luminance;
+    }
+    let headroom = 1.0 - knee;
+    1.0 - headroom / (1.0 + 2.0 * (relative_luminance - knee) / headroom).sqrt()
 }
 
 pub fn exp_shoulder(x: f64, knee: f64, asymptote: f64) -> f64 {
@@ -47,14 +60,18 @@ pub fn exp_shoulder(x: f64, knee: f64, asymptote: f64) -> f64 {
 }
 
 fn shoulder_2020(nits: Rgb, knee: f64, asymptote: f64) -> Rgb {
+    let (scaled, target) = hdr_shoulder_unfitted(nits, knee, asymptote);
+    fit_to_range(scaled, target, 0.0, asymptote)
+}
+
+pub(crate) fn hdr_shoulder_unfitted(nits: Rgb, knee: f64, asymptote: f64) -> (Rgb, f64) {
     let nits = nits.map(finite_nonnegative);
     let luminance = luma_2020(nits);
     if luminance <= 0.0 {
-        return [0.0; 3];
+        return ([0.0; 3], 0.0);
     }
     let target = exp_shoulder(luminance, knee, asymptote);
-    let scaled = nits.map(|nit| nit * target / luminance);
-    fit_to_range(scaled, target, 0.0, asymptote)
+    (nits.map(|nit| nit * target / luminance), target)
 }
 
 pub fn fit_to_range(rgb: Rgb, pivot: f64, low: f64, high: f64) -> Rgb {

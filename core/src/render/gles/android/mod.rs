@@ -44,6 +44,10 @@ impl Renderer {
         Self::with_window(Window::offscreen(size)?, true)
     }
 
+    pub(crate) fn scope_preview(size: (usize, usize)) -> Result<Self, String> {
+        Self::with_window(Window::offscreen(size)?, false)
+    }
+
     pub fn probe(size: (usize, usize), lut: &crate::render::Lut3d) -> Result<Self, String> {
         let mut renderer = Self::with_window(Window::offscreen(size)?, true)?;
         for shader in super::shaders::ALL {
@@ -122,6 +126,18 @@ impl Renderer {
         let frame = self.read_program(plan, index).ok();
         unsafe { gl::glBindFramebuffer(gl::FRAMEBUFFER, 0) };
         Ok((fault, frame))
+    }
+
+    pub(crate) fn scope_composite(
+        &mut self,
+        plan: &FramePlan,
+        pixels: Pictures<'_>,
+        session: &mut Session,
+    ) -> Result<(Vec<[f32; 4]>, bool), String> {
+        let (index, fault) = self.compose_targets(plan, pixels, session)?;
+        let frame = self.targets.composite(index)?;
+        unsafe { gl::glBindFramebuffer(gl::FRAMEBUFFER, 0) };
+        Ok((frame, fault))
     }
 
     fn read_program(&mut self, plan: &FramePlan, index: usize) -> Result<Vec<i32>, String> {

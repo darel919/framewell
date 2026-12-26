@@ -3,6 +3,7 @@ use super::grain::apply_grain;
 use super::layer::{Domain, Layer, Output};
 use super::motion::sampled_transform;
 use super::sample::sample;
+use super::signal::{InputWarnings, inspect};
 use super::transition::{ActiveTransition, fade_gain, progress_at};
 use crate::color::gamut::{Rgb, apply, display_p3_to_rec709, rec709_to_rec2020, rec2020_to_rec709};
 use crate::color::input::to_rec709;
@@ -163,12 +164,51 @@ fn outgoing_transition(clip: &Clip, time_us: Us) -> Option<ActiveTransition> {
 }
 
 pub fn pixel(prepared: &Prepared<'_>, shading: &Shading<'_>, x: usize, y: usize) -> [f32; 4] {
+    pixel_with_input(prepared, shading, x, y, |_, _, _| {})
+}
+
+pub(super) fn diagnostic_pixel(
+    prepared: &Prepared<'_>,
+    shading: &Shading<'_>,
+    x: usize,
+    y: usize,
+    warnings: &mut InputWarnings,
+) -> [f32; 4] {
+    pixel_with_input(prepared, shading, x, y, |source, input, alpha| {
+        let clip = prepared.layer.clip;
+        let adjustment = clip.kind == ClipKind::Adjustment;
+        if alpha <= 0.0 || adjustment {
+            return;
+        }
+        let rgb = |[red, green, blue, _]| [red, green, blue];
+        warnings.composite(
+            inspect(
+                prepared.domain,
+                prepared.contributor,
+                rgb(source),
+                rgb(input),
+                clip.pre_mapping,
+            ),
+            alpha,
+            clip.blend_mode == BlendMode::Normal,
+        );
+    })
+}
+
+fn pixel_with_input(
+    prepared: &Prepared<'_>,
+    shading: &Shading<'_>,
+    x: usize,
+    y: usize,
+    observe: impl FnOnce([f32; 4], [f32; 4], f32),
+) -> [f32; 4] {
     let clip = prepared.layer.clip;
     let point = output_point(x, y, shading.output);
     let Some(uv) = output_to_source(point, &prepared.transform, prepared.canvas) else {
         return [0.0; 4];
     };
-    let texel = input_texel(prepared, sample(prepared.layer.source, uv));
+    let source = sample(prepared.layer.source, uv);
+    let texel = input_texel(prepared, source);
     let keyed = clip
         .chroma_key
         .as_ref()
@@ -190,6 +230,7 @@ pub fn pixel(prepared: &Prepared<'_>, shading: &Shading<'_>, x: usize, y: usize)
         .fold((color, alpha), |(color, alpha), transition| {
             transition.apply(color, alpha, coordinate_x)
         });
+    observe(source, texel, alpha);
     [color[0], color[1], color[2], alpha]
 }
 

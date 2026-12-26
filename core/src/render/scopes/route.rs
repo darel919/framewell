@@ -5,6 +5,7 @@ pub enum Timeline {
     Sdr,
     Hdr(Signal),
     Mixed,
+    Unresolved,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -21,20 +22,19 @@ pub enum Subject {
 pub enum Target {
     Simulation,
     Program(Timeline),
-    Clip(Subject),
+    Clip(Subject, Timeline),
     Source(Subject),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Reason {
     NoAccurateTap,
-    HdrProgram,
     MixedProgram,
+    UnresolvedMaster,
     MissingClip,
     OutOfRange,
     MissingMedia,
     NoPicture,
-    HdrClipGrade,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -53,13 +53,12 @@ impl Reason {
     pub fn name(self) -> &'static str {
         match self {
             Self::NoAccurateTap => "noAccurateTap",
-            Self::HdrProgram => "hdrProgram",
             Self::MixedProgram => "mixedProgram",
+            Self::UnresolvedMaster => "unresolvedMaster",
             Self::MissingClip => "missingClip",
             Self::OutOfRange => "outOfRange",
             Self::MissingMedia => "missingMedia",
             Self::NoPicture => "noPicture",
-            Self::HdrClipGrade => "hdrClipGrade",
         }
     }
 }
@@ -68,10 +67,13 @@ pub fn decide(target: Target) -> Route {
     match target {
         Target::Simulation => Route::Unavailable(Reason::NoAccurateTap),
         Target::Program(Timeline::Sdr) => sdr(),
-        Target::Program(Timeline::Hdr(_)) => Route::Unavailable(Reason::HdrProgram),
+        Target::Program(Timeline::Hdr(signal)) => Route::Analyze(Analysis {
+            signal,
+            depth: Depth::Ten,
+        }),
         Target::Program(Timeline::Mixed) => Route::Unavailable(Reason::MixedProgram),
-        Target::Clip(Subject::Picture(Some(_))) => Route::Unavailable(Reason::HdrClipGrade),
-        Target::Clip(subject) => clip(subject),
+        Target::Program(Timeline::Unresolved) => Route::Unavailable(Reason::UnresolvedMaster),
+        Target::Clip(subject, timeline) => clip(subject, timeline),
         Target::Source(Subject::Picture(Some(Signal::Sdr))) => sdr(),
         Target::Source(Subject::Picture(Some(signal))) => Route::Analyze(Analysis {
             signal,
@@ -81,10 +83,22 @@ pub fn decide(target: Target) -> Route {
     }
 }
 
-fn clip(subject: Subject) -> Route {
+fn clip(subject: Subject, timeline: Timeline) -> Route {
     match subject {
-        Subject::Graphic | Subject::Picture(None) => sdr(),
+        Subject::Graphic | Subject::Picture(_) => signal(timeline),
         other => Route::Unavailable(missing_reason(other)),
+    }
+}
+
+fn signal(timeline: Timeline) -> Route {
+    match timeline {
+        Timeline::Sdr => sdr(),
+        Timeline::Hdr(signal) => Route::Analyze(Analysis {
+            signal,
+            depth: Depth::Ten,
+        }),
+        Timeline::Mixed => Route::Unavailable(Reason::MixedProgram),
+        Timeline::Unresolved => Route::Unavailable(Reason::UnresolvedMaster),
     }
 }
 

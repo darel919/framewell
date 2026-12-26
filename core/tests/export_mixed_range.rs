@@ -5,9 +5,15 @@ use std::path::PathBuf;
 fn media() -> Value {
     json!([
         {"id": "sdr", "kind": "video", "uri": "sdr.mp4",
-            "colour": {"standard": "BT709", "transfer": "SDR"}},
+            "colour": {"standard": "BT709", "transfer": "SDR"},
+            "colourEvidence": {"codec": [{"signal": {
+                "primaries": 1, "transfer": 1, "matrix": 1, "fullRange": false
+            }}]}},
         {"id": "hlg", "kind": "video", "uri": "hlg.mp4",
-            "colour": {"standard": "BT2020", "transfer": "HLG"}}
+            "colour": {"standard": "BT2020", "transfer": "HLG"},
+            "colourEvidence": {"codec": [{"signal": {
+                "primaries": 9, "transfer": 18, "matrix": 9, "fullRange": false
+            }}]}}
     ])
 }
 
@@ -41,7 +47,7 @@ fn an_off_range_clip_with_a_missing_conversion_lut_does_not_hold_the_range() {
     let clips = json!([
         {"mediaId": "sdr", "startUs": 0, "durationUs": 1_000_000},
         {"mediaId": "sdr", "startUs": 2_000_000, "durationUs": 1_000_000,
-            "lutPath": "/nonexistent/framewell/missing.cube"}
+            "lutKind": "conversion", "lutPath": "/nonexistent/framewell/missing.cube"}
     ]);
     let in_range = call(with_range(
         request(false, "rec709", clips.clone(), media()),
@@ -52,6 +58,7 @@ fn an_off_range_clip_with_a_missing_conversion_lut_does_not_hold_the_range() {
     assert_eq!(in_range["unavailable"], false);
     let whole = call(request(false, "rec709", clips, media())).unwrap();
     assert_eq!(whole["unavailable"], true);
+    assert!(whole["problem"].as_str().unwrap().contains("LUT"));
 }
 
 #[test]

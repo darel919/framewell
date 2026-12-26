@@ -1,9 +1,14 @@
-use super::measurement::{Measurement, measure};
+use super::measurement::{Measurement, Sampling, measure_iter_with_sampling};
+#[cfg(target_os = "android")]
+use super::plan::Prepared;
 use super::plan::prepare;
-use super::replay::{Titles, composite, frame_rgb, source_frame};
+#[cfg(not(target_os = "android"))]
+use super::replay::composite;
+use super::replay::{Titles, source_frame};
 use super::route::{Analysis, Route};
 use super::signal::Signal;
 use super::tap::Tap;
+use crate::compositor::{Domain, Frame};
 use crate::model::{Project, Us};
 use crate::render::sources::{Origin, Sources};
 
@@ -18,31 +23,30 @@ pub fn capture(
 ) -> Result<Measurement, String> {
     let prepared = prepare(project, tap, clip_id, time_us)?;
     let analysis = replayable(tap, prepared.route)?;
-    let frame = match tap {
-        Tap::Source => {
-            let need = prepared
-                .needs
-                .first()
-                .ok_or_else(|| "the source has no picture".to_owned())?;
-            source_frame(need, sources, origin)?
-        }
-        _ => composite(
+    if tap == Tap::Source {
+        let need = prepared
+            .needs
+            .first()
+            .ok_or_else(|| "the source has no picture".to_owned())?;
+        let frame = source_frame(need, sources, origin)?;
+        return measure_codes(&frame, analysis, Sampling::SourceDecode);
+    }
+    #[cfg(target_os = "android")]
+    {
+        capture_composite(&prepared, analysis, sources, origin, titles)
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let frame = composite(
             &prepared.project,
             time_us,
             &prepared.needs,
             sources,
             origin,
             titles,
-        )?,
-    };
-    measure(
-        frame.width(),
-        frame.height(),
-        analysis.signal,
-        analysis.depth,
-        &frame_rgb(&frame),
-    )
-    .ok_or_else(|| "the scope frame has no pixels".to_owned())
+        )?;
+        measure_codes(&frame, analysis, Sampling::CpuReplay)
+    }
 }
 
 fn replayable(tap: Tap, route: Route) -> Result<Analysis, String> {
@@ -52,5 +56,156 @@ fn replayable(tap: Tap, route: Route) -> Result<Analysis, String> {
             Err("HDR source scopes are measured by the native 10-bit decoder".to_owned())
         }
         Route::Analyze(analysis) => Ok(analysis),
+    }
+}
+
+fn measure_codes(
+    frame: &Frame,
+    analysis: Analysis,
+    sampling: Sampling,
+) -> Result<Measurement, String> {
+    let pixels = (0..frame.height()).flat_map(|y| {
+        (0..frame.width()).map(move |x| {
+            let [red, green, blue, _] = frame.pixel(x, y);
+            [red, green, blue]
+        })
+    });
+    measure_iter_with_sampling(
+        frame.width(),
+        frame.height(),
+        analysis.signal,
+        analysis.depth,
+        sampling,
+        pixels,
+    )
+    .ok_or_else(|| "the scope frame has no pixels".to_owned())
+}
+
+fn measure_linear(
+    width: usize,
+    height: usize,
+    project: &Project,
+    time_us: Us,
+    analysis: Analysis,
+    sampling: Sampling,
+    pixels: impl IntoIterator<Item = [f32; 4]>,
+) -> Result<Measurement, String> {
+    let signal = analysis.signal;
+    let domain = crate::render::mastering::delivery_domain(project, time_us, signal.transfer());
+    let values = pixels.into_iter().map(move |[red, green, blue, _]| {
+        let rgb = [red, green, blue];
+        let Domain::Mastered(master) = domain else {
+            return rgb;
+        };
+        crate::color::master::encode_composite(master, signal.transfer(), rgb.map(f64::from))
+    });
+    measure_iter_with_sampling(width, height, signal, analysis.depth, sampling, values)
+        .ok_or_else(|| "the scope frame has no pixels".to_owned())
+}
+
+#[cfg(target_os = "android")]
+fn capture_composite(
+    prepared: &Prepared<'_>,
+    analysis: Analysis,
+    sources: &mut Sources,
+    origin: &dyn Origin,
+    titles: &dyn Titles,
+) -> Result<Measurement, String> {
+    use crate::render::fault::{Intent, Session};
+    use crate::render::gles::android::Renderer;
+    use crate::render::gles::android::composition::Pictures;
+    use crate::render::gles::frame_plan;
+
+    let mut plan = frame_plan(
+        &prepared.project,
+        prepared.time_us,
+        prepared.size,
+        false,
+        true,
+    )?;
+    plan.rasterize_text(|style, size, scale| titles.title(style, size, scale))?;
+    let needs: Vec<_> = plan.sources().cloned().collect();
+    let frames = sources.frames(origin, &needs)?;
+    if frames.len() != needs.len() {
+        return Err("the scope render plan and decoded sources differ".to_owned());
+    }
+    let rendered = if crate::render::renderer::effective(prepared.project.renderer).renderer
+        == crate::model::Renderer::OpenGlEs
+    {
+        Renderer::scope_preview(prepared.size).and_then(|mut renderer| {
+            let mut session = Session::new(Intent::Diagnostic);
+            let (pixels, fault) =
+                renderer.scope_composite(&plan, Pictures::Decoded(&frames), &mut session)?;
+            if fault {
+                return Err("the GPU scope render substituted a required stage".to_owned());
+            }
+            Ok(pixels)
+        })
+    } else {
+        Err("the active renderer does not expose a scope readback".to_owned())
+    };
+    if let Ok(pixels) = rendered {
+        return measure_linear(
+            prepared.size.0,
+            prepared.size.1,
+            &prepared.project,
+            prepared.time_us,
+            analysis,
+            Sampling::GlesReadback,
+            pixels,
+        );
+    }
+    let frame = super::replay::composite_frames(
+        &prepared.project,
+        prepared.time_us,
+        prepared.size,
+        needs
+            .into_iter()
+            .zip(frames)
+            .map(|(need, frame)| (need.media_id, need.source_us, frame))
+            .collect(),
+        analysis.signal,
+        titles,
+    )?;
+    measure_codes(&frame, analysis, Sampling::CpuReplay)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::{ColourIntent, Project, Sequence};
+
+    #[test]
+    fn managed_program_pixels_are_encoded_to_the_sequence_target_before_measurement() {
+        let project = Project {
+            active_sequence_id: "main".into(),
+            sequences: vec![Sequence {
+                id: "main".into(),
+                colour_policy: crate::model::SequenceColourPolicy {
+                    intent: ColourIntent::Pq,
+                    ..Default::default()
+                },
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let measured = measure_linear(
+            1,
+            1,
+            &project,
+            0,
+            Analysis {
+                signal: Signal::Pq,
+                depth: super::super::signal::Depth::Ten,
+            },
+            Sampling::CpuReplay,
+            [[1.0, 1.0, 1.0, 1.0]],
+        )
+        .expect("one target-coded pixel");
+        assert_eq!(measured.signal, Signal::Pq);
+        assert_eq!(measured.depth.bits(), 10);
+        assert_eq!(measured.sampling, Sampling::CpuReplay);
+        assert_eq!(measured.samples, 1);
+        assert_eq!(measured.histogram[594], 1);
     }
 }

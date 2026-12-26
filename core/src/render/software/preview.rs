@@ -28,18 +28,28 @@ pub(crate) fn mastered_frame(
 ) -> Result<Vec<i32>, String> {
     let size = preview_size(active_sequence(project)?);
     let needs = needs(project, time_us, size)?;
+    let source = managed_source(needs, sources, origin, text)?;
+    let frame = super::frame::render_preview_at(project, time_us, size, &source)?;
+    Ok(argb_from_frame(&frame))
+}
+
+#[cfg(target_os = "android")]
+pub(super) fn managed_source<'a>(
+    needs: Vec<SourceNeed>,
+    sources: &mut crate::render::sources::Sources,
+    origin: &dyn crate::render::sources::Origin,
+    text: &'a super::decoded::TextRaster<'a>,
+) -> Result<Decoded<'a>, String> {
     let frames = sources.frames(origin, &needs)?;
     let frames = needs
         .into_iter()
         .zip(frames)
         .map(|(need, frame)| (need.media_id, need.source_us, frame))
         .collect();
-    let source = Decoded {
+    Ok(Decoded {
         frames,
         text: Some(text),
-    };
-    let frame = super::frame::render_preview_at(project, time_us, size, &source)?;
-    Ok(argb_from_frame(&frame))
+    })
 }
 
 fn decode_sources(

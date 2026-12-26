@@ -6,8 +6,8 @@
     <string name="export_preview_description">Pratinjau langsung bingkai yang sedang diekspor</string>
     <string name="export_program_preview_title">Pratinjau Program</string>
     <string name="export_proof_preview_title">Pratinjau bukti pengiriman</string>
-    <string name="export_proof_preview_pq">Pengiriman HDR10 (PQ) dari master SDR Rec.709. Ekspor memetakan putih difus SDR ke 203 cd/m².</string>
-    <string name="export_proof_preview_unavailable">Simulasi gambar HDR tidak tersedia pada rute ini. Bukti di atas menunjukkan transformasi output yang dipilih.</string>
+    <string name="export_proof_preview_pq">Target HDR10 (PQ) pada %1$s · simulasi SDR 8 bit. Putih difus SDR dipetakan ke 203 cd/m².</string>
+    <string name="export_proof_preview_unavailable">Gambar bukti pengiriman untuk bingkai ini tidak tersedia.</string>
     <string name="export_preview_idle">Bingkai muncul di sini saat ekspor berjalan.</string>
     <string name="export_timecode">%1$s / %2$s</string>
     <string name="export_audio_only">Hanya audio</string>
@@ -40,4 +40,5 @@
     <string name="export_held_title">Ekspor ditahan</string>
     <string name="export_metadata_basic_hdr">HDR dasar: metadata mastering display, content light, dan dinamis dihilangkan dan belum diverifikasi.</string>
     <string name="export_target_unresolved">Pilih target pengiriman yang eksplisit sebelum mengekspor urutan ini.</string>
+    <string name="export_proof_preview_loading">Merender bukti pengiriman…</string>
 </resources>

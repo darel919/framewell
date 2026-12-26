@@ -5,8 +5,8 @@
     <string name="grade_scope_program">Program</string>
     <string name="grade_scope_simulation">Simulasi</string>
     <string name="grade_scope_note_source">Berkas sumber yang didekode di playhead, sebelum edit. Sumber HDR memakai dekoder 10-bit native. Sumber SDR memakai dekode 8-bit.</string>
-    <string name="grade_scope_note_clip">Klip yang dipilih di playhead, dengan grade, LUT, dan efeknya sendiri. Hanya SDR 8-bit. Klip HDR tidak tersedia.</string>
-    <string name="grade_scope_note_program">Timeline yang diedit di playhead, seperti yang ditampilkan di pratinjau. Hanya SDR 8-bit. Timeline HDR atau campuran tidak tersedia.</string>
+    <string name="grade_scope_note_clip">Klip yang dipilih di playhead, dengan grade, LUT, dan efeknya sendiri, diukur dalam master sekuens. PQ dan HLG memakai bin skop 10-bit.</string>
+    <string name="grade_scope_note_program">Gambar akhir timeline di playhead, termasuk lapisan dan efek yang terlihat, diukur dalam master sekuens. PQ dan HLG memakai bin skop 10-bit.</string>
     <string name="grade_scope_note_simulation">Keluaran simulasi layar tidak diukur. Belum ada titik ukur yang akurat untuknya.</string>
     <string name="grade_scope_label_source">Sumber · %1$s %2$d-bit · %3$s</string>
     <string name="grade_scope_label_source_range">Sumber · %1$s %2$d-bit · %3$s · %4$s</string>
@@ -24,6 +24,9 @@
     <string name="grade_scope_gamut_rec709">Rec.709</string>
     <string name="grade_scope_gamut_bt2020">BT.2020</string>
     <string name="grade_scope_measured">Diukur %1$d dari %2$d piksel · %3$d tidak valid</string>
+    <string name="grade_scope_sampling_gles">Readback rencana render GLES · resolusi pratinjau</string>
+    <string name="grade_scope_sampling_cpu">Replay rencana render CPU · resolusi pratinjau</string>
+    <string name="grade_scope_sampling_source">Piksel sumber terdekode</string>
     <string name="grade_scope_excursions">Di bawah 0: luma %1$d, RGB %3$d · di atas 1: luma %2$d, RGB %4$d</string>
     <string name="grade_scope_marker_legal_black">Hitam legal %1$d</string>
     <string name="grade_scope_marker_legal_white">Putih legal %1$d</string>
@@ -44,12 +47,11 @@
     <string name="grade_scope_updating_pending">Menghitung skop…</string>
     <string name="grade_scope_show_source">Tampilkan Sumber</string>
     <string name="grade_scope_reason_no_accurate_tap">Belum ada titik ukur yang akurat untuk keluaran ini.</string>
-    <string name="grade_scope_reason_hdr_program">Timeline HDR. Rute pratinjau hanya SDR 8-bit, jadi skop ini tidak tersedia. Gunakan Sumber untuk media HDR.</string>
     <string name="grade_scope_reason_mixed_program">Timeline mencampur klip SDR dan HDR di playhead, sehingga skop yang akurat tidak dapat digambar.</string>
+    <string name="grade_scope_reason_unresolved_master">Pilih atau tetapkan master warna sekuens sebelum mengukur sinyal rendernya.</string>
     <string name="grade_scope_reason_missing_clip">Klip yang dipilih sudah tidak ada.</string>
     <string name="grade_scope_reason_out_of_range">Playhead berada di luar klip ini.</string>
     <string name="grade_scope_reason_missing_media">Berkas media untuk klip ini hilang.</string>
-    <string name="grade_scope_reason_hdr_clip_grade">Klip HDR. Skop klip hanya SDR, jadi tidak tersedia. Gunakan Sumber untuk media HDR.</string>
     <string name="grade_scope_reason_no_picture">Tidak ada gambar di playhead.</string>
     <string name="grade_scope_parade">Parade RGB</string>
     <string name="grade_scope_failed">Skop tidak dapat dihitung di perangkat ini.</string>

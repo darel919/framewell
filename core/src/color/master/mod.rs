@@ -12,6 +12,10 @@ pub(crate) fn gpu_exposure(stops: f32) -> f32 {
     contributor::exposure_gain(stops) as f32
 }
 
+pub(crate) use contributor::exposed_hdr_nits;
+pub(crate) use encode::{sdr_linear, simulate_target};
+pub(crate) use tone::{hdr_shoulder_unfitted, hdr_to_sdr_unfitted, luma_2020};
+
 pub use contributor::{Contributor, sdr_composite, to_composite};
 pub use encode::{encode_composite, preview_composite};
 pub use lut_space::look_in_space;

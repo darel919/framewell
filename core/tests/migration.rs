@@ -132,9 +132,41 @@ fn a_v3_project_migrates_without_changing_any_clip() {
     assert_eq!(project.format_version, FORMAT_VERSION);
     let mut expected = legacy.clone();
     expected["formatVersion"] = json!(FORMAT_VERSION);
+    for sequence in expected["sequences"].as_array_mut().expect("sequences") {
+        sequence["colourPolicy"] = json!({
+            "version": 1, "intent": "automatic", "legacy": true, "legacyGradeDomain": true,
+        });
+    }
     assert_eq!(to_value(&project), expected);
     assert_eq!(on_disk_format(&dir), json!(FORMAT_VERSION));
     let kept = fs::read(dir.join("project.v3.json")).expect("original kept");
     assert_eq!(kept, original);
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_queued_legacy_snapshot_can_be_loaded_twice_with_the_same_original_bytes() {
+    let legacy = fixture(V3);
+    let (dir, original) = stage("queued-v3", &legacy, 3);
+    let path = dir.join("project.json");
+    let request = json!({"op": "loadSnapshot", "path": path});
+    let first = framewell_core::export::call(request.clone()).expect("legacy snapshot loads");
+    let resumed = framewell_core::export::call(request).expect("legacy snapshot reloads");
+
+    assert_eq!(first["sequences"][0]["colourPolicy"]["legacy"], true);
+    assert_eq!(resumed, first);
+    assert_eq!(fs::read(&path).expect("snapshot bytes"), original);
+    assert!(!dir.join("project.v3.json").exists());
+
+    let route = framewell_core::export::call(json!({
+        "op": "renderRoute", "project": resumed, "software": true, "audioOnly": false,
+        "range": {"startUs": 9_500_000, "endUs": 10_000_000},
+        "preset": {"id": "sdr", "videoMime": "video/avc", "videoBitrate": 12_000_000,
+            "frameRate": {"num": 25, "den": 1}, "hdr": false, "shortEdge": 1080},
+        "encoders": [{"name": "h264", "formats": [21], "profiles": [8]}],
+    }))
+    .expect("legacy export routes");
+    assert_eq!(route["unavailable"], false, "{}", route["problem"]);
+    assert_eq!(route["target"]["transfer"], 1);
     let _ = fs::remove_dir_all(&dir);
 }

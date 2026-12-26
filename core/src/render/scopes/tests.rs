@@ -63,7 +63,7 @@ fn every_sample_lands_in_exactly_one_waveform_cell() {
 }
 
 #[test]
-fn source_route_ignores_program_timeline_and_hdr_program_is_refused() {
+fn source_and_rendered_scope_routes_preserve_signal_depth() {
     assert_eq!(
         decide(Target::Source(Subject::Picture(None))),
         Route::Analyze(Analysis {
@@ -80,16 +80,53 @@ fn source_route_ignores_program_timeline_and_hdr_program_is_refused() {
     );
     assert_eq!(
         decide(Target::Program(Timeline::Hdr(Signal::Hlg))),
-        Route::Unavailable(Reason::HdrProgram)
+        Route::Analyze(Analysis {
+            signal: Signal::Hlg,
+            depth: Depth::Ten,
+        })
     );
     assert_eq!(
-        decide(Target::Clip(Subject::Picture(Some(Signal::Hlg)))),
-        Route::Unavailable(Reason::HdrClipGrade)
+        decide(Target::Clip(
+            Subject::Picture(Some(Signal::Pq)),
+            Timeline::Hdr(Signal::Hlg),
+        )),
+        Route::Analyze(Analysis {
+            signal: Signal::Hlg,
+            depth: Depth::Ten,
+        })
+    );
+    assert_eq!(
+        decide(Target::Program(Timeline::Unresolved)),
+        Route::Unavailable(Reason::UnresolvedMaster)
+    );
+    assert_eq!(
+        decide(Target::Program(Timeline::Mixed)),
+        Route::Unavailable(Reason::MixedProgram)
     );
     assert_eq!(
         decide(Target::Simulation),
         Route::Unavailable(Reason::NoAccurateTap)
     );
+}
+
+#[test]
+fn scope_resolution_is_capped_for_extreme_sequence_aspects() {
+    use super::plan::scope_size;
+    use crate::model::{Project, Sequence};
+
+    let project = Project {
+        active_sequence_id: "main".into(),
+        sequences: vec![Sequence {
+            id: "main".into(),
+            width: u32::MAX,
+            height: 1,
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let (width, height) = scope_size(&project).expect("bounded scope size");
+    assert!(width > 0 && height > 0);
+    assert!(width * height <= 1_048_576);
 }
 
 #[test]
@@ -123,6 +160,7 @@ fn flattened_result_has_the_documented_length_and_header() {
     assert_eq!(values.len(), LEN);
     assert_eq!(values[2], 10);
     assert_eq!(values[5], 4);
+    assert_eq!(values[15], super::measurement::Sampling::CpuReplay.code());
     assert_eq!(frame_index(2_000_000, (30, 1)), 60);
 }
 

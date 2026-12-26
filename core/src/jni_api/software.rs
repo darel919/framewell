@@ -53,3 +53,36 @@ fn software_frame(
     trace::cpu_copy("software-composite", "preview", frame.len() * 4);
     Ok(frame)
 }
+
+#[cfg(target_os = "android")]
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_framewell_engine_NativeCore_inspectSoftwareFrame(
+    mut env: JNIEnv,
+    _this: JObject,
+    project_json: JString,
+    time_us: jlong,
+    inspection_json: JString,
+    sources: jlong,
+    origin: JObject,
+) -> jintArray {
+    use crate::render::software::inspection::{Inspection, inspect_frame};
+
+    guarded(&mut env, std::ptr::null_mut(), |env| {
+        let project: Project =
+            serde_json::from_str(&read_string(env, &project_json)?).map_err(|e| e.to_string())?;
+        let inspection: Inspection = serde_json::from_str(&read_string(env, &inspection_json)?)
+            .map_err(|e| e.to_string())?;
+        let frame = SOURCES.with(sources, |held| {
+            let origin = FileOrigin::new(&mut *env, origin);
+            inspect_frame(
+                &project,
+                time_us,
+                inspection,
+                held,
+                &origin,
+                &|style, size, scale| origin.text(style, size, scale),
+            )
+        })??;
+        new_ints(env, &frame)
+    })
+}

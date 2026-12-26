@@ -102,7 +102,9 @@ fn m07_pre_mapping_recovery_changes_the_sdr_highlight_and_default_reset_restores
         exposure_stops: 0.0,
         highlight_recovery: 0.8,
     });
-    assert_ne!(reference, recovered);
+    assert!((reference - 0.995_665).abs() < 1e-5);
+    assert!((recovered - 0.989_591).abs() < 1e-5);
+    assert!(recovered < reference);
     assert_eq!(encode(PreMapping::default()), reference);
 }
 

@@ -2,6 +2,8 @@ package app.framewell.ui.grade
 
 import kotlinx.serialization.Serializable
 
+private const val VERDICT_CURRENT = "current"
+
 @Serializable
 internal data class ScopeRoute(
     val status: String,
@@ -21,10 +23,6 @@ internal data class ScopeRoute(
 ) {
     val analyzable: Boolean get() = status == "analyze"
     val isCurrent: Boolean get() = verdict == VERDICT_CURRENT
-
-    private companion object {
-        const val VERDICT_CURRENT = "current"
-    }
 }
 
 @Serializable

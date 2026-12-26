@@ -17,7 +17,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.put
 
-object LutImporter {
+internal object LutImporter {
     private const val LUT_DIRECTORY = "luts"
     private const val MAX_LUT_BYTES = 16 * 1024 * 1024
 

@@ -88,15 +88,17 @@ internal class ProgramMonitor(
 
     fun pattern(value: Boolean) = send("pattern") { put("enabled", value) }
 
-    private fun discover(connectionChanged: Int?) = send("discover") {
-        put("host", displays.host)
-        put("active", resumed && displays.awake)
-        put("anotherDisplayReported", displays.externalReported())
-        if (connectionChanged != null) put("connectionChanged", connectionChanged)
-        val options = displays.presentations().map {
-            CoreJson.format.encodeToJsonElement(MonitorDisplay.serializer(), it)
+    private fun discover(connectionChanged: Int?) {
+        send("discover") {
+            put("host", displays.host)
+            put("active", resumed && displays.awake)
+            put("anotherDisplayReported", displays.externalReported())
+            if (connectionChanged != null) put("connectionChanged", connectionChanged)
+            val options = displays.presentations().map {
+                CoreJson.format.encodeToJsonElement(MonitorDisplay.serializer(), it)
+            }
+            put("displays", kotlinx.serialization.json.JsonArray(options))
         }
-        put("displays", kotlinx.serialization.json.JsonArray(options))
     }
 
     private fun send(event: String, payload: JsonObjectBuilder.() -> Unit = {}) {

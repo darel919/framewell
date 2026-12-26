@@ -4,6 +4,10 @@ use crate::render::Lut3d;
 use crate::render::grain::{GrainAtlas, LEVELS, TILE};
 use std::ffi::c_void;
 use std::ptr::null;
+use std::time::{Duration, Instant};
+
+const SCOPE_READBACK_WAIT: Duration = Duration::from_millis(100);
+const SCOPE_READBACK_SLICE: Duration = Duration::from_millis(10);
 
 pub struct Texture(u32);
 
@@ -182,6 +186,29 @@ impl Targets {
         check("bind Program output framebuffer")
     }
 
+    pub fn composite(&self, index: usize) -> Result<Vec<[f32; 4]>, String> {
+        let count = self
+            .size
+            .0
+            .checked_mul(self.size.1)
+            .ok_or("Invalid scope readback dimensions")?;
+        let words = count.checked_mul(4).ok_or("Invalid scope readback size")?;
+        let texture = self.textures.get(index).ok_or("Missing scope texture")?;
+        let width = i32::try_from(self.size.0).map_err(|error| error.to_string())?;
+        let height = i32::try_from(self.size.1).map_err(|error| error.to_string())?;
+        unsafe {
+            glBindFramebuffer(FRAMEBUFFER, self.framebuffer);
+            glFramebufferTexture2D(FRAMEBUFFER, COLOR_ATTACHMENT0, TEXTURE_2D, texture.0, 0);
+            glViewport(0, 0, width, height);
+            if glCheckFramebufferStatus(FRAMEBUFFER) != FRAMEBUFFER_COMPLETE {
+                return Err("Incomplete scope framebuffer".into());
+            }
+        }
+        check("bind scope framebuffer")?;
+        let data = read_scope_pixels(width, height, words)?;
+        scope_frame(self.size, data)
+    }
+
     pub fn release_program_output(&mut self) {
         self.program_output = None;
     }
@@ -197,5 +224,149 @@ impl Targets {
             glViewport(0, 0, width, height);
         }
         self.textures[index].bind(0);
+    }
+}
+
+fn read_scope_pixels(width: i32, height: i32, words: usize) -> Result<Vec<u32>, String> {
+    let bytes = words
+        .checked_mul(std::mem::size_of::<u32>())
+        .ok_or("Invalid scope readback size")?;
+    let bytes = isize::try_from(bytes).map_err(|error| error.to_string())?;
+    let buffer = PixelPackBuffer::new(bytes)?;
+    unsafe {
+        glBindBuffer(PIXEL_PACK_BUFFER, buffer.0);
+        glReadPixels(
+            0,
+            0,
+            width,
+            height,
+            RGBA_INTEGER,
+            UNSIGNED_INT,
+            std::ptr::null_mut(),
+        );
+    }
+    check("queue mastered scope pixel readback")?;
+    let fence = Fence::new()?;
+    unsafe { glFlush() };
+    fence.wait()?;
+    copy_scope_pixels(bytes, words)
+}
+
+fn copy_scope_pixels(bytes: isize, words: usize) -> Result<Vec<u32>, String> {
+    let mapped = unsafe { glMapBufferRange(PIXEL_PACK_BUFFER, 0, bytes, MAP_READ_BIT) };
+    if mapped.is_null() {
+        check("map mastered scope pixel readback")?;
+        return Err("Could not map mastered scope pixel readback".into());
+    }
+    let data = unsafe { std::slice::from_raw_parts(mapped.cast::<u32>(), words) };
+    let mut pixels = Vec::new();
+    let copy = (|| {
+        pixels
+            .try_reserve_exact(data.len())
+            .map_err(|error| error.to_string())?;
+        pixels.extend_from_slice(data);
+        Ok::<(), String>(())
+    })();
+    let unmapped = unsafe { glUnmapBuffer(PIXEL_PACK_BUFFER) };
+    check("unmap mastered scope pixel readback")?;
+    copy?;
+    if unmapped == 0 {
+        return Err("Mastered scope pixel readback was corrupted".into());
+    }
+    Ok(pixels)
+}
+
+fn scope_frame(size: (usize, usize), words: Vec<u32>) -> Result<Vec<[f32; 4]>, String> {
+    let count = size
+        .0
+        .checked_mul(size.1)
+        .ok_or("Invalid scope readback dimensions")?;
+    let expected = count.checked_mul(4).ok_or("Invalid scope readback size")?;
+    let row_words = size
+        .0
+        .checked_mul(4)
+        .ok_or("Invalid scope readback row size")?;
+    if size.0 == 0 || size.1 == 0 || words.len() != expected {
+        return Err("Invalid scope pixel data".into());
+    }
+    let mut frame = Vec::<[f32; 4]>::new();
+    frame
+        .try_reserve_exact(count)
+        .map_err(|error| error.to_string())?;
+    for row in words.chunks_exact(row_words).rev() {
+        for pixel in row.chunks_exact(4) {
+            let pixel: [u32; 4] = pixel.try_into().map_err(|_| "Invalid scope pixel data")?;
+            frame.push(pixel.map(f32::from_bits));
+        }
+    }
+    Ok(frame)
+}
+
+struct PixelPackBuffer(u32);
+
+impl PixelPackBuffer {
+    fn new(bytes: isize) -> Result<Self, String> {
+        let mut name = 0;
+        unsafe { glGenBuffers(1, &mut name) };
+        if name == 0 {
+            return Err("Could not create mastered scope pixel buffer".into());
+        }
+        let buffer = Self(name);
+        unsafe {
+            glBindBuffer(PIXEL_PACK_BUFFER, name);
+            glBufferData(PIXEL_PACK_BUFFER, bytes, null(), STREAM_READ);
+        }
+        check("allocate mastered scope pixel buffer")?;
+        Ok(buffer)
+    }
+}
+
+impl Drop for PixelPackBuffer {
+    fn drop(&mut self) {
+        unsafe {
+            glBindBuffer(PIXEL_PACK_BUFFER, 0);
+            glDeleteBuffers(1, &self.0);
+        }
+    }
+}
+
+struct Fence(*mut c_void);
+
+impl Fence {
+    fn new() -> Result<Self, String> {
+        let sync = unsafe { glFenceSync(SYNC_GPU_COMMANDS_COMPLETE, 0) };
+        if sync.is_null() {
+            return Err("Could not create mastered scope readback fence".into());
+        }
+        let fence = Self(sync);
+        check("create mastered scope readback fence")?;
+        Ok(fence)
+    }
+
+    fn wait(&self) -> Result<(), String> {
+        let start = Instant::now();
+        loop {
+            let remaining = SCOPE_READBACK_WAIT.saturating_sub(start.elapsed());
+            if remaining.is_zero() {
+                return Err("Mastered scope pixel readback timed out".into());
+            }
+            let timeout = remaining.min(SCOPE_READBACK_SLICE).as_nanos() as u64;
+            match unsafe { glClientWaitSync(self.0, 0, timeout) } {
+                ALREADY_SIGNALED | CONDITION_SATISFIED => return Ok(()),
+                TIMEOUT_EXPIRED => {}
+                WAIT_FAILED => return Err("Mastered scope pixel readback fence failed".into()),
+                _ => {
+                    return Err(
+                        "Mastered scope pixel readback returned an unknown fence status".into(),
+                    );
+                }
+            }
+        }
+    }
+}
+
+impl Drop for Fence {
+    fn drop(&mut self) {
+        unsafe { glDeleteSync(self.0) }
     }
 }

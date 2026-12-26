@@ -46,6 +46,9 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
     private val clock = PreviewClock(audio) { engine }
     private var mediaSound = false
     private var activeRenderer = Renderer.auto
+    private var externalProgram = false
+    private var externalSoftwareFailed = false
+    private val externalSoftwareState = MutableStateFlow(false)
     private var rendererOverride: Renderer? = null
     internal val openGl = OpenGlPlayback(appContext, scope, metrics) { failComposition(it, playingState.value) }
     private val monitor = PlaybackMonitor(
@@ -60,6 +63,7 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
     val playing: StateFlow<Boolean> = playingState.asStateFlow()
     val simplified: StateFlow<Boolean> = fallbackState.asStateFlow()
     val frameTiming: StateFlow<FrameTiming> = metrics.frameTiming
+    val externalSoftwareActive: StateFlow<Boolean> = externalSoftwareState.asStateFlow()
     val softwareActive: StateFlow<Boolean> = softwareState.asStateFlow()
     val softwareFrame: StateFlow<SoftwareFrame?> = softwarePlayback.frame
     val rendererFailure: StateFlow<RendererFailure?> = failureState.asStateFlow()
@@ -97,7 +101,9 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
             failRenderer(choice.renderer, appContext.getString(rendererReason(reason)), null, resume)
             return false
         }
-        if (choice.renderer == Renderer.software) return showSoftware(next, positionUs, resume)
+        val external = choice.renderer != Renderer.software && useExternalSoftware(next)
+        externalSoftwareState.value = external
+        if (external || choice.renderer == Renderer.software) return showSoftware(next, positionUs, resume)
         leaveSoftware()
         val key = next.loadIdentity()
         if (!fallbackState.value && loaded == key) return false
@@ -141,6 +147,20 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
         failedLayered = layered
         replaceEngine(FallbackPreviewEngine(appContext, metrics, onFailure))
     }
+
+    internal fun setExternalProgram(active: Boolean) {
+        if (externalProgram == active) return
+        externalProgram = active
+        if (!active) externalSoftwareFailed = false
+        val next = content ?: return
+        if (unloaded || failureState.value != null || (!externalSoftwareState.value && softwareState.value)) return
+        if (externalSoftwareState.value == useExternalSoftware(next)) return
+        applyAt(next, next.project, currentPositionUs(), playingState.value)
+    }
+
+    private fun useExternalSoftware(next: PreviewContent): Boolean =
+        externalProgram && !externalSoftwareFailed && !next.nativeVideo &&
+            !next.options.disableEffects && next.externalSoftware
 
     fun setPreviewFrameRate(fps: Float) = metrics.setPreviewFrameRate(fps)
 
@@ -232,6 +252,8 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
         playingState.value = false
         failureState.value = null
         rendererOverride = null
+        externalSoftwareState.value = false
+        externalSoftwareFailed = false
         unloaded = false
     }
 
@@ -282,6 +304,13 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
     }
 
     private fun failSoftware(cause: Throwable) {
+        val next = content
+        if (externalSoftwareState.value && next != null) {
+            Log.w(TAG, "External Program software preview failed; restoring editor preview", cause)
+            externalSoftwareFailed = true
+            applyAt(next, next.project, currentPositionUs(), playingState.value)
+            return
+        }
         failRenderer(Renderer.software, messageOf(cause), cause, playingState.value)
     }
 
@@ -328,6 +357,7 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
 
     private fun leaveSoftware() {
         if (!softwareState.value) return
+        clock.stop()
         softwarePlayback.clear()
         softwareState.value = false
         loaded = null

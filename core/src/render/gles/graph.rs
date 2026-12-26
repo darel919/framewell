@@ -17,19 +17,28 @@ pub struct PreviewRequest {
 impl PreviewRequest {
     pub fn supported(&self) -> bool {
         let project = &self.project;
-        let Ok(sequence) = active_sequence(project) else {
-            return false;
-        };
-        (!sequence.colour_policy.legacy || !has_hdr_contributor(project))
+        (crate::render::mastering::managed(project) || !has_hdr_contributor(project))
             && matches!(
                 crate::render::renderer::effective(project.renderer).renderer,
                 Renderer::Vulkan | Renderer::OpenGlEs
             )
-            && track_list(project, TrackList::VisibleVideo)
-                .into_iter()
-                .flat_map(|i| &sequence.tracks[i].clips)
-                .all(|clip| supported_clip(project, clip))
+            && supports_software_composition(project)
     }
+
+    pub fn supports_external_software(&self) -> bool {
+        supports_software_composition(&self.project)
+    }
+}
+
+fn supports_software_composition(project: &Project) -> bool {
+    let Ok(sequence) = active_sequence(project) else {
+        return false;
+    };
+    track_list(project, TrackList::VisibleVideo)
+        .into_iter()
+        .filter_map(|index| sequence.tracks.get(index))
+        .flat_map(|track| &track.clips)
+        .all(|clip| supported_clip(project, clip))
 }
 
 fn supported_clip(project: &Project, clip: &Clip) -> bool {

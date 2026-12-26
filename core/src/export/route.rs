@@ -101,7 +101,7 @@ pub fn route(request: Request) -> Result<Route, String> {
     let mut route = Route {
         renderer,
         unavailable: false,
-        checkpoint: format!("{}|media3|delivery-v1", project.active_sequence_id),
+        checkpoint: format!("{}|media3|delivery-v2", project.active_sequence_id),
         video: None,
         native_audio: false,
         compatibility: None,

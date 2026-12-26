@@ -1,8 +1,8 @@
 use super::bins::{BINS, DISPLAY};
 use super::measurement::Measurement;
 
-pub const SCHEMA: i32 = 2;
-pub const HEADER_LEN: usize = 15;
+pub const SCHEMA: i32 = 3;
+pub const HEADER_LEN: usize = 16;
 pub const PLANES: usize = 6;
 pub const LEN: usize = HEADER_LEN + BINS + PLANES * DISPLAY * DISPLAY;
 
@@ -38,6 +38,7 @@ fn header(measurement: &Measurement) -> Vec<i32> {
         values.push(count_i32(excursion.under));
         values.push(count_i32(excursion.over));
     }
+    values.push(measurement.sampling.code());
     values
 }
 

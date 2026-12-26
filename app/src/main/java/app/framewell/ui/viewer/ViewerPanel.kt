@@ -17,12 +17,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -54,14 +51,17 @@ fun ViewerPanel(
     val graded by GradeUnavailable.unavailableClipIds.collectAsStateWithLifecycle()
     val guides by preview.guides.collectAsStateWithLifecycle()
     val software by preview.softwareActive.collectAsStateWithLifecycle()
+    val externalSoftware by preview.externalSoftwareActive.collectAsStateWithLifecycle()
     val native by preview.openGl.active.collectAsStateWithLifecycle()
     val failure by preview.rendererFailure.collectAsStateWithLifecycle()
     val display by preview.display.collectAsStateWithLifecycle()
     val playing by preview.playing.collectAsStateWithLifecycle()
     val softwareFrame by preview.softwareFrame.collectAsStateWithLifecycle()
     val settings by preview.settings.collectAsStateWithLifecycle()
-    var pinnedReference by remember { mutableStateOf<PinnedReference?>(null) }
-    var comparing by remember { mutableStateOf(false) }
+    val comparison = preview.comparison
+    val pinnedReference = comparison.reference
+    val comparing = comparison.showing
+    val diagnostic = comparison.diagnostic
     LaunchedEffect(editor) { preview.bind(editor) }
     val project = state.view
     val status = rememberViewerStatus(
@@ -95,19 +95,24 @@ fun ViewerPanel(
         val current = softwareFrame
         reference != null && current != null && referenceIsComparable(reference, current, project, status, display, settings.scale)
     }
-    DisposableEffect(pinnedReference) {
-        val bitmap = pinnedReference?.bitmap
-        onDispose { bitmap?.recycle() }
-    }
     val activeReference = pinnedReference
     val currentFrame = softwareFrame
     val showComparison = comparing && comparable && activeReference != null && currentFrame != null
     val visibleReference = activeReference?.takeIf { showComparison }
+    val inspectionTime = if (showComparison) currentFrame?.takeIf { it.project == project }?.timeUs else playhead
+    val inspection = if (diagnostic != null && !playing && !settings.effectsDisabled && inspectionTime != null) {
+        rememberSoftwareInspection(project, inspectionTime, diagnostic)
+    } else {
+        null
+    }
+    val diagnosticPicture = inspection as? InspectionPicture.Ready
     Column(modifier = modifier.fillMaxSize()) {
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             val pictureModifier = Modifier.align(Alignment.Center).aspectRatio(pictureRatio)
             if (visibleReference != null && currentFrame != null) {
-                ReferenceSplitPicture(visibleReference, currentFrame, pictureModifier)
+                ReferenceSplitPicture(visibleReference, currentFrame, pictureModifier, diagnosticPicture)
+            } else if (diagnostic != null && diagnosticPicture != null) {
+                DiagnosticPicture(diagnosticPicture, diagnostic, pictureModifier)
             } else {
                 PreviewPicture(preview, pictureModifier)
             }
@@ -126,18 +131,22 @@ fun ViewerPanel(
                     comparable = comparable,
                     onPin = {
                         softwareFrame?.let { pinReference(it, project, status, display, settings.scale) }?.let {
-                            pinnedReference = it
-                            comparing = true
+                            comparison.reference = it
+                            comparison.showing = true
                         }
                     },
-                    onCompare = { comparing = !comparing },
-                    onClear = {
-                        comparing = false
-                        pinnedReference = null
-                    },
+                    onCompare = { comparison.showing = !comparing },
+                    onClear = comparison::clearReference,
+                )
+                DiagnosticControls(diagnostic, playing, inspection) { comparison.diagnostic = it }
+            }
+            if (software && !showComparison) {
+                SoftwareNotice(
+                    externalSoftware,
+                    preview::useProjectRenderer,
+                    Modifier.align(Alignment.BottomStart).padding(8.dp),
                 )
             }
-            if (software) SoftwareNotice(preview::useProjectRenderer, Modifier.align(Alignment.BottomStart).padding(8.dp))
             if (isEffectsUnavailableAt(unavailable, playhead)) EffectsUnavailableNotice(Modifier.align(Alignment.BottomEnd).padding(8.dp))
             if (frameTiming.dropping) DroppingFramesDot(Modifier.align(Alignment.TopEnd).padding(12.dp))
         }
@@ -151,7 +160,7 @@ fun ViewerPanel(
 }
 
 @Composable
-private fun SoftwareNotice(onSwitchBack: () -> Unit, modifier: Modifier) {
+private fun SoftwareNotice(external: Boolean, onSwitchBack: () -> Unit, modifier: Modifier) {
     Surface(
         modifier = modifier.semantics { liveRegion = LiveRegionMode.Polite },
         shape = RoundedCornerShape(6.dp),
@@ -159,12 +168,12 @@ private fun SoftwareNotice(onSwitchBack: () -> Unit, modifier: Modifier) {
     ) {
         Column {
             Text(
-                text = stringResource(R.string.renderer_software_notice),
+                text = stringResource(if (external) R.string.program_monitor_software_preview else R.string.renderer_software_notice),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
             )
-            TextButton(onClick = onSwitchBack) { Text(stringResource(R.string.renderer_use_project)) }
+            if (!external) TextButton(onClick = onSwitchBack) { Text(stringResource(R.string.renderer_use_project)) }
         }
     }
 }

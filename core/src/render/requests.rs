@@ -16,6 +16,7 @@ enum Request {
     #[cfg(target_os = "android")]
     RunProbe(super::probe::Run),
     OpenGlPreview(super::gles::PreviewRequest),
+    ExternalSoftwarePreview(super::gles::PreviewRequest),
     PreviewRange(Box<super::hdr_display::RangeRequest>),
     WorkingSpaces(Box<super::hdr_display::HdrRequest>),
     SdrWorkingSpace,
@@ -55,6 +56,7 @@ pub fn call(request: Value) -> Result<Value, String> {
         #[cfg(target_os = "android")]
         Request::RunProbe(input) => super::probe::run(input),
         Request::OpenGlPreview(request) => json!(request.supported()),
+        Request::ExternalSoftwarePreview(request) => json!(request.supports_external_software()),
         Request::RendererChoices => json!(renderer::choices()),
         Request::PreviewRange(request) => {
             json!(super::hdr_display::preview_range(
@@ -122,6 +124,28 @@ mod tests {
             }
         }))
         .expect("fault hold request runs")
+    }
+
+    #[test]
+    fn external_software_can_compose_legacy_pq_when_the_gpu_preview_cannot() {
+        let mut project = json!({
+            "activeSequenceId": "main",
+            "media": [{
+                "id": "pq", "kind": "video", "colour": {"standard": "BT2020", "transfer": "PQ"}
+            }],
+            "sequences": [{
+                "id": "main", "colourPolicy": {"legacy": true}, "tracks": [{
+                    "id": "v", "clips": [{"id": "c", "mediaId": "pq", "durationUs": 1000000}]
+                }]
+            }]
+        });
+        let supported = |op, project: &Value| {
+            call(json!({"op": op, "project": project})).expect("preview capability")
+        };
+        assert_eq!(supported("openGlPreview", &project), json!(false));
+        assert_eq!(supported("externalSoftwarePreview", &project), json!(true));
+        project["media"] = json!([]);
+        assert_eq!(supported("externalSoftwarePreview", &project), json!(false));
     }
 
     #[test]

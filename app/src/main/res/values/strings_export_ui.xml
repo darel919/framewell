@@ -6,8 +6,8 @@
     <string name="export_preview_description">Live preview of the frames being exported</string>
     <string name="export_program_preview_title">Program preview</string>
     <string name="export_proof_preview_title">Delivery proof preview</string>
-    <string name="export_proof_preview_pq">HDR10 (PQ) delivery from the Rec.709 SDR master. The export maps SDR diffuse white to 203 cd/m².</string>
-    <string name="export_proof_preview_unavailable">The HDR picture simulation is unavailable on this route. The proof above shows the selected output transform.</string>
+    <string name="export_proof_preview_pq">HDR10 (PQ) target at %1$s · 8-bit SDR simulation. SDR diffuse white maps to 203 cd/m².</string>
+    <string name="export_proof_preview_unavailable">Delivery proof picture unavailable for this frame.</string>
     <string name="export_preview_idle">Frames appear here while an export runs.</string>
     <string name="export_timecode">%1$s / %2$s</string>
     <string name="export_audio_only">Audio only</string>
@@ -41,4 +41,5 @@
     <string name="export_held_title">Export held</string>
     <string name="export_metadata_basic_hdr">Basic HDR: mastering display, content light and dynamic metadata are omitted and not verified.</string>
     <string name="export_target_unresolved">Choose an explicit delivery target before exporting this sequence.</string>
+    <string name="export_proof_preview_loading">Rendering delivery proof…</string>
 </resources>

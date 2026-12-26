@@ -5,7 +5,7 @@ import app.framewell.media.Relinker
 import app.framewell.media.SourceMonitor
 import app.framewell.media.proxy.ProxyLayout
 import app.framewell.media.proxy.ProxyVerifier
-import app.framewell.model.ColourTags
+import app.framewell.model.MediaColour
 import app.framewell.model.Media
 import app.framewell.model.Project
 import android.content.Context
@@ -38,7 +38,7 @@ class SourceOverlay(context: Context) {
 
     suspend fun verifiedProxies(media: List<Media>): Map<String, String> = media.mapNotNull { item ->
         val file = proxyFile(item.id)
-        val source = item.colour?.let { CoreJson.format.encodeToJsonElement(ColourTags.serializer(), it) }
+        val source = item.colour?.let { CoreJson.format.encodeToJsonElement(MediaColour.serializer(), it) }
         val usable = file.isFile && verifier.verdict(item.id, item.edgeHash, source)?.usable == true
         if (usable) item.id to file.path else null
     }.toMap()

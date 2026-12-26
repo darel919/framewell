@@ -1,0 +1,16 @@
+<resources>
+    <string name="viewer_diagnostics_title">Diagnostics</string>
+    <string name="viewer_diagnostic_off">Diagnostics off</string>
+    <string name="viewer_diagnostic_clipping">Clipping warnings</string>
+    <string name="viewer_diagnostic_gamut">Gamut warning</string>
+    <string name="viewer_diagnostic_false_color">False colour</string>
+    <string name="viewer_diagnostic_zebras">Zebras</string>
+    <string name="viewer_diagnostic_pause">Pause playback to view diagnostics.</string>
+    <string name="viewer_diagnostic_updating">Updating diagnostic frame…</string>
+    <string name="viewer_diagnostic_unavailable">Diagnostics unavailable for this frame or preview setting.</string>
+    <string name="viewer_diagnostic_sample">Software replay · 8-bit SDR display image</string>
+    <string name="viewer_diagnostic_clipping_legend">Cyan: input excursion · Amber: mapped highlight · Red: output clipping</string>
+    <string name="viewer_diagnostic_gamut_legend">Magenta: outside the target gamut</string>
+    <string name="viewer_diagnostic_false_color_legend" formatted="false">Purple &lt;5% · Blue 5–25% · Green 25–70% · Amber 70–95% · Red ≥95%. SDR luma or HDR luminance relative to 1,000 nits.</string>
+    <string name="viewer_diagnostic_zebras_legend" formatted="false">Stripes at 95% SDR luma or 950 nits HDR and above.</string>
+</resources>

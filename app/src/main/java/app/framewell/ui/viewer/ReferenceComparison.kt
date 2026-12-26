@@ -12,6 +12,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -47,6 +50,17 @@ private data class ReferenceComparisonPlan(
     val current: ReferenceFrameIdentity,
     val divider: Float,
 )
+
+internal class ViewerComparison {
+    var reference by mutableStateOf<PinnedReference?>(null)
+    var showing by mutableStateOf(false)
+    var diagnostic by mutableStateOf<ViewerDiagnostic?>(null)
+
+    fun clearReference() {
+        reference = null
+        showing = false
+    }
+}
 
 internal data class PinnedReference(val bitmap: Bitmap, val identity: ReferenceFrameIdentity)
 
@@ -146,9 +160,10 @@ internal fun ReferenceSplitPicture(
     reference: PinnedReference,
     current: SoftwareFrame,
     modifier: Modifier = Modifier,
+    diagnostic: InspectionPicture.Ready? = null,
 ) {
     val referenceImage = reference.bitmap.asImageBitmap()
-    val currentImage = current.bitmap.asImageBitmap()
+    val currentImage = (diagnostic?.bitmap ?: current.bitmap).asImageBitmap()
     Box(modifier) {
         Canvas(Modifier.fillMaxSize()) {
             val destination = IntSize(size.width.roundToInt(), size.height.roundToInt())
@@ -164,7 +179,7 @@ internal fun ReferenceSplitPicture(
             )
         }
         Row(
-            modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(8.dp),
+            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(8.dp),
             verticalAlignment = Alignment.Top,
         ) {
             ReferenceLabel(

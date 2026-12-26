@@ -3,7 +3,8 @@ use super::observe::record_layer;
 use super::source::FrameSource;
 use crate::color::master::{encode_composite, preview_composite};
 use crate::compositor::{
-    ActiveTransition, Domain, Frame, Layer, Output, blend_pair, compose_onto_reporting, progress_at,
+    ActiveTransition, Domain, Frame, InputWarnings, Layer, Output, blend_pair,
+    compose_for_diagnostics, compose_onto_reporting, progress_at,
 };
 use crate::model::{Clip, ColourTransfer, Media, Project, Us};
 use crate::reference::timeline::selection::{TrackList, track_list};
@@ -46,7 +47,15 @@ pub fn render_frame_observed(
     source: &dyn FrameSource,
     session: &mut Session,
 ) -> Result<Frame, String> {
-    composite_observed(project, time_us, size, source, session, Domain::Display)
+    composite_observed(
+        project,
+        time_us,
+        size,
+        source,
+        session,
+        Domain::Display,
+        None,
+    )
 }
 
 pub fn render_delivery_observed(
@@ -58,7 +67,7 @@ pub fn render_delivery_observed(
     transfer: ColourTransfer,
 ) -> Result<Frame, String> {
     let domain = delivery_domain(project, time_us, transfer);
-    let composite = composite_observed(project, time_us, size, source, session, domain)?;
+    let composite = composite_observed(project, time_us, size, source, session, domain, None)?;
     match domain {
         Domain::Display => Ok(composite),
         Domain::Mastered(master) => Ok(encode_frame(&composite, |rgb| {
@@ -81,6 +90,7 @@ pub fn render_preview_at(
         source,
         &mut Session::new(Intent::Interactive),
         domain,
+        None,
     )?;
     match domain {
         Domain::Display => Ok(composite),
@@ -98,13 +108,14 @@ fn encode_frame(composite: &Frame, encode: impl Fn([f64; 3]) -> [f32; 3]) -> Fra
     })
 }
 
-fn composite_observed(
+pub(super) fn composite_observed(
     project: &Project,
     time_us: Us,
     (width, height): (usize, usize),
     source: &dyn FrameSource,
     session: &mut Session,
     domain: Domain,
+    mut warnings: Option<&mut [InputWarnings]>,
 ) -> Result<Frame, String> {
     let sequence = active_sequence(project)?;
     if width == 0 || height == 0 {
@@ -120,7 +131,14 @@ fn composite_observed(
     for index in track_list(project, TrackList::VisibleVideo) {
         let track = &sequence.tracks[index];
         for cover in covers_at(project, track, output.time_us)? {
-            frame = draw_cover(cover, output, source, &frame, session)?;
+            frame = draw_cover(
+                cover,
+                output,
+                source,
+                &frame,
+                session,
+                warnings.as_deref_mut(),
+            )?;
         }
         let scale = height as f32 / sequence.height.max(1) as f32;
         for clip in text_at(track, time_us) {
@@ -130,8 +148,7 @@ fn composite_observed(
             if let Some(text) = source.text(style, (width, height), scale)? {
                 let lut = clip_lut(clip, source)?;
                 let layer = layer_for(&text, clip, lut.as_ref(), time_us);
-                let (next, applied) =
-                    compose_onto_reporting(&frame, layer, output, GrainAtlas::shared());
+                let (next, applied) = draw_layer(&frame, layer, output, warnings.as_deref_mut());
                 record_layer(session, clip, time_us, &applied);
                 frame = next;
             }
@@ -146,6 +163,7 @@ fn draw_cover(
     source: &dyn FrameSource,
     backdrop: &Frame,
     session: &mut Session,
+    warnings: Option<&mut [InputWarnings]>,
 ) -> Result<Frame, String> {
     let (clip, picture) = match cover {
         Cover::Adjustment(clip) => (clip, None),
@@ -164,9 +182,22 @@ fn draw_cover(
         lut.as_ref(),
         output.time_us,
     );
-    let (frame, applied) = compose_onto_reporting(backdrop, layer, output, GrainAtlas::shared());
+    let (frame, applied) = draw_layer(backdrop, layer, output, warnings);
     record_layer(session, clip, output.time_us, &applied);
     Ok(frame)
+}
+
+fn draw_layer(
+    backdrop: &Frame,
+    layer: Layer<'_>,
+    output: Output,
+    warnings: Option<&mut [InputWarnings]>,
+) -> (Frame, Vec<&'static str>) {
+    let grain = GrainAtlas::shared();
+    match warnings {
+        Some(warnings) => compose_for_diagnostics(backdrop, layer, output, grain, warnings),
+        None => compose_onto_reporting(backdrop, layer, output, grain),
+    }
 }
 
 fn picture(

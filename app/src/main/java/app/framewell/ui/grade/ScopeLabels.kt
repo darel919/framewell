@@ -71,12 +71,11 @@ internal fun viewLabelRes(signal: ScopeSignal, luminance: Boolean): Int = when {
 @StringRes
 internal fun reasonRes(reason: String?): Int = when (reason) {
     "noAccurateTap" -> R.string.grade_scope_reason_no_accurate_tap
-    "hdrProgram" -> R.string.grade_scope_reason_hdr_program
     "mixedProgram" -> R.string.grade_scope_reason_mixed_program
+    "unresolvedMaster" -> R.string.grade_scope_reason_unresolved_master
     "missingClip" -> R.string.grade_scope_reason_missing_clip
     "outOfRange" -> R.string.grade_scope_reason_out_of_range
     "missingMedia" -> R.string.grade_scope_reason_missing_media
-    "hdrClipGrade" -> R.string.grade_scope_reason_hdr_clip_grade
     else -> R.string.grade_scope_reason_no_picture
 }
 

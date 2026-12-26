@@ -2,6 +2,8 @@
 
 The stored golden cases are 21 scenes. Each is a 4 by 4 software-compositor frame in `core/tests/golden/*.txt`, with a tolerance of 1 code value recorded in the file header. They are not exportable projects. Scene sources are in `core/src/render/golden/scenes/`. Of the 21, 18 are opaque and 3 contain transparent pixels.
 
+For the partial green column in `chroma_key_green`, the source differs from the key by 0.8 in red and blue. The Rec.709 chroma deltas are `0.8 × 0.7152 / 1.8556` and `0.8 × 0.7152 / 1.5748`. The Euclidean distance, threshold 0.4 and softness 0.1 give 0.765271 coverage. Spill suppression lowers green to 0.96. That coverage over the 0.5 gray backdrop gives full-range 8-bit RGBA `[186, 217, 186, 255]` after rounding.
+
 ## Android diagnostics: preview and export rows
 
 The diagnostics screen runs `core/src/render/golden/report.rs` and prints one row per scene and backend:
@@ -73,7 +75,7 @@ Some mismatches stay within tolerance and go unnoticed. A full-range mismatch st
 - The export row renders with the software compositor. It does not cover the GLES surface export or the Vulkan picture export.
 - A 256 by 256 frame may still be rejected by an encoder or decoder. The row then fails with the reason. Size ranges in `route::Encoder` would let Rust pick a size per device, but the Kotlin side would need to report them.
 - Alpha is not exported. What an export shows for transparent pixels, compositing over black or not, is not defined by the golden references. This is open.
-- The stored references predate the mixed dynamic range composition and LUT changes, which alter output. They may need regeneration (`golden::regenerate_requested()` in `core/tests/golden_frames.rs`). See `docs/known-limits.md`, Mixed dynamic range sequences.
+- The stored scenes cover SDR. Record independent expected values and the derivation before updating a reference for an intentional transform change.
 - No patterned lossy fixture covers the colour cases in PRD §7.2 (edges, chroma siting, 10-bit, range and matrix). The repo has no BT.601, BT.709, PQ or HLG flip detector. The 601 and 709 numbers in "Tolerance" came from a scratch harness outside the repo.
 
 ## File-based captures

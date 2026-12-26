@@ -42,6 +42,11 @@ fn a_v4_project_opens_as_the_current_format_without_changing_its_content() {
     assert!(!report.read_only);
     let mut expected = legacy.clone();
     expected["formatVersion"] = json!(FORMAT_VERSION);
+    for sequence in expected["sequences"].as_array_mut().expect("sequences") {
+        sequence["colourPolicy"] = json!({
+            "version": 1, "intent": "automatic", "legacy": true, "legacyGradeDomain": true,
+        });
+    }
     assert_eq!(to_value(&project), expected);
     let on_disk: Value =
         serde_json::from_slice(&fs::read(dir.join("project.json")).expect("read project"))

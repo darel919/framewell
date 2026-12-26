@@ -12,6 +12,7 @@ import app.framewell.model.Media
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.nullable
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.put
 
 @Serializable
 data class InputReport(

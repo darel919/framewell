@@ -7,7 +7,7 @@
     <string name="program_monitor_starting">Menunggu bingkai Program saat ini</string>
     <string name="program_monitor_active">Program eksternal aktif</string>
     <string name="program_monitor_failed">Android tidak dapat membuka atau mempertahankan presentasi. Sambungkan ulang layar atau nonaktifkan monitor lalu kembalikan ke Otomatis.</string>
-    <string name="program_monitor_unsupported">Gambar eksternal tidak tersedia untuk perender atau sinyal saat ini.</string>
+    <string name="program_monitor_unsupported">Gambar eksternal tidak tersedia. Media3 hanya memiliki satu keluaran video dan kompositor perangkat lunak tidak dapat mengambil alih dengan media atau pengaturan pratinjau saat ini.</string>
     <string name="program_monitor_suspended">Keluaran Program dijeda saat editor tidak aktif.</string>
     <string name="program_monitor_unavailable">Tidak ada layar presentasi independen. Periksa keluaran video perangkat, adaptor, input TV, dan mode layar Android.</string>
     <string name="program_monitor_mirror_note">Menonaktifkan keluaran Program dapat memulihkan pencerminan layar Android. Gunakan Layar hitam agar presentasi tetap terbuka dengan layar hitam.</string>
@@ -20,4 +20,5 @@
     <string name="program_monitor_dropped">Pengiriman eksternal yang tergantikan: %1$d</string>
     <string name="program_monitor_dropped_unknown">Jumlah pengiriman eksternal yang terlewat tidak tersedia.</string>
     <string name="program_monitor_preview_limit">Menggunakan resolusi pratinjau Program dan pengaturan efek saat ini.</string>
+    <string name="program_monitor_software_preview">Pratinjau perangkat lunak untuk monitor Program eksternal</string>
 </resources>

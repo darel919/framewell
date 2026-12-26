@@ -2,7 +2,7 @@ use framewell_core::render::scope::analyze_argb;
 
 const RED_ARGB: i32 = 0xFFFF_0000_u32 as i32;
 const WHITE_ARGB: i32 = -1;
-const RED_LUMA: usize = 76;
+const RED_LUMA: usize = 54;
 const WHITE_LUMA: usize = 255;
 
 #[test]

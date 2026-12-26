@@ -7,12 +7,9 @@ use crate::color::hdr::Hdr;
 use crate::interpretation::effective_input;
 use crate::model::{Clip, ClipKind, ColorGrade, Project, Transform, Us};
 use crate::reference::timeline::selection::{TrackList, track_list};
-use crate::render::hdr_display::{
-    PreviewRange, SequenceMaster, has_hdr_contributor, preview_range, sequence_master, timeline_hdr,
-};
+use crate::render::hdr_display::{PreviewRange, SequenceMaster, preview_range, sequence_master};
 use crate::render::output::active_sequence;
-use crate::render::software::plan::SourceNeed;
-use crate::render::software::preview::preview_needs;
+use crate::render::software::plan::{SourceNeed, needs, preview_size};
 use std::borrow::Cow;
 use std::collections::BTreeSet;
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -26,7 +23,10 @@ pub struct Prepared<'a> {
     pub identity: Identity,
     pub evidence: Evidence,
     pub range: Option<bool>,
+    pub size: (usize, usize),
 }
+
+const MAX_SCOPE_PIXELS: usize = 1_048_576;
 
 pub fn prepare<'a>(
     project: &'a Project,
@@ -39,15 +39,19 @@ pub fn prepare<'a>(
         Some(id) if tap.is_clip_scoped() => Cow::Owned(isolate(project, id)),
         _ => Cow::Borrowed(project),
     };
+    let size = scope_size(project)?;
     let needs = if tap == Tap::Simulation {
         Vec::new()
     } else {
-        preview_needs(&scoped, time_us)?
+        needs(&scoped, time_us, size)?
     };
     let target = match tap {
         Tap::Simulation => Target::Simulation,
         Tap::Program => Target::Program(timeline(project)),
-        Tap::Clip => Target::Clip(subject(&scoped, clip_id, time_us, &needs)),
+        Tap::Clip => Target::Clip(
+            subject(&scoped, clip_id, time_us, &needs),
+            timeline(project),
+        ),
         Tap::Source => Target::Source(subject(&scoped, clip_id, time_us, &needs)),
     };
     let plan_text = serde_json::to_string(&*scoped).map_err(|error| error.to_string())?;
@@ -80,7 +84,34 @@ pub fn prepare<'a>(
         project: scoped,
         needs,
         range,
+        size,
     })
+}
+
+pub fn scope_size(project: &Project) -> Result<(usize, usize), String> {
+    let sequence = active_sequence(project)?;
+    let (mut width, mut height) = preview_size(sequence);
+    let Some(pixels) = width.checked_mul(height) else {
+        return Err("scope preview dimensions overflow".to_owned());
+    };
+    if pixels > MAX_SCOPE_PIXELS {
+        let scale = (MAX_SCOPE_PIXELS as f64 / pixels as f64).sqrt();
+        width = ((width as f64 * scale).floor() as usize).max(1);
+        height = ((height as f64 * scale).floor() as usize).max(1);
+        if width
+            .checked_mul(height)
+            .is_none_or(|count| count > MAX_SCOPE_PIXELS)
+        {
+            if width >= height && width > 1 {
+                width = (MAX_SCOPE_PIXELS / height.max(1)).max(1);
+            } else if height > 1 {
+                height = (MAX_SCOPE_PIXELS / width.max(1)).max(1);
+            } else {
+                return Err("scope preview exceeds its sampling limit".to_owned());
+            }
+        }
+    }
+    Ok((width, height))
 }
 
 fn source_range(
@@ -123,17 +154,15 @@ fn isolate(project: &Project, clip_id: &str) -> Project {
 fn timeline(project: &Project) -> Timeline {
     if crate::render::mastering::managed(project) {
         return match sequence_master(project) {
+            SequenceMaster::Sdr => Timeline::Sdr,
             SequenceMaster::Pq => Timeline::Hdr(Signal::Pq),
             SequenceMaster::Hlg => Timeline::Hdr(Signal::Hlg),
-            _ if has_hdr_contributor(project) => Timeline::Mixed,
-            _ => Timeline::Sdr,
+            SequenceMaster::Unresolved => Timeline::Unresolved,
         };
     }
     match preview_range(project, false) {
         PreviewRange::Sdr => Timeline::Sdr,
-        PreviewRange::Hdr => {
-            timeline_hdr(project).map_or(Timeline::Mixed, |hdr| Timeline::Hdr(signal_of(hdr)))
-        }
+        PreviewRange::Hdr => Timeline::Unresolved,
         PreviewRange::ToneMappedMixed | PreviewRange::ToneMappedSoftware => Timeline::Mixed,
     }
 }

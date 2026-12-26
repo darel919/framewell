@@ -7,7 +7,7 @@
     <string name="program_monitor_starting">Waiting for the current Program frame</string>
     <string name="program_monitor_active">External Program active</string>
     <string name="program_monitor_failed">Android could not open or keep the presentation. Reconnect the display or switch the monitor off and back to Auto.</string>
-    <string name="program_monitor_unsupported">External picture unavailable for the current renderer or signal.</string>
+    <string name="program_monitor_unsupported">External picture unavailable. Media3 has one video output, and the software compositor could not take over with the current media or preview settings.</string>
     <string name="program_monitor_suspended">Program output is paused while the editor is inactive.</string>
     <string name="program_monitor_unavailable">No independent presentation display is available. Check the device video output, adapter, TV input, and Android display mode.</string>
     <string name="program_monitor_mirror_note">Turning off Program output can restore Android screen mirroring. Use Blackout to keep an open presentation black.</string>
@@ -20,4 +20,5 @@
     <string name="program_monitor_dropped">Superseded external submissions: %1$d</string>
     <string name="program_monitor_dropped_unknown">External submission drops unavailable.</string>
     <string name="program_monitor_preview_limit">Shares the current Program preview resolution and effects settings.</string>
+    <string name="program_monitor_software_preview">Software preview for the external Program monitor</string>
 </resources>

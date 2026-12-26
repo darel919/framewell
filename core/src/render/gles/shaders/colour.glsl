@@ -38,6 +38,11 @@ float shoulder(float x, float knee, float limit) {
     float span = limit - knee;
     return limit - span * exp(-(x - knee) / span);
 }
+float sdrShoulder(float x, float knee) {
+    if (x <= knee) return x;
+    float headroom = 1.0 - knee;
+    return 1.0 - headroom * inversesqrt(1.0 + 2.0 * (x - knee) / headroom);
+}
 float fitFactor(float channel, float pivot, float limit) {
     if (channel > limit) return (limit - pivot) / (channel - pivot);
     if (channel < 0.0) return pivot / (pivot - channel);
@@ -52,7 +57,7 @@ vec3 hdrToLinear709(vec3 nits, float knee) {
     nits = max(nits, 0.0);
     float luma = dot(luma2020, nits);
     if (luma <= 0.0) return vec3(0.0);
-    float pivot = shoulder(luma / diffuseWhite, knee, 1.0);
+    float pivot = sdrShoulder(luma / diffuseWhite, knee);
     return fitGamut(to709 * (nits * (pivot / luma)), pivot, 1.0);
 }
 vec3 boundHdrMaster(vec3 nits, float knee, float limit) {

@@ -5,8 +5,8 @@
     <string name="grade_scope_program">Program</string>
     <string name="grade_scope_simulation">Simulation</string>
     <string name="grade_scope_note_source">Decoded source file at the playhead, before any edit. HDR sources use the native 10-bit decoder. SDR sources use an 8-bit decode.</string>
-    <string name="grade_scope_note_clip">The selected clip at the playhead, with its own grade, LUT and effects. SDR 8-bit only. HDR clips are unavailable.</string>
-    <string name="grade_scope_note_program">The edited timeline at the playhead, as previewed. SDR 8-bit only. HDR or mixed timelines are unavailable.</string>
+    <string name="grade_scope_note_clip">The selected clip at the playhead, with its own grade, LUT and effects, measured in the sequence master. PQ and HLG use 10-bit scope bins.</string>
+    <string name="grade_scope_note_program">The final timeline picture at the playhead, including visible layers and effects, measured in the sequence master. PQ and HLG use 10-bit scope bins.</string>
     <string name="grade_scope_note_simulation">Simulated display output is not measured. No accurate tap exists for it yet.</string>
     <string name="grade_scope_label_source">Source · %1$s %2$d-bit · %3$s</string>
     <string name="grade_scope_label_source_range">Source · %1$s %2$d-bit · %3$s · %4$s</string>
@@ -24,6 +24,9 @@
     <string name="grade_scope_gamut_rec709">Rec.709</string>
     <string name="grade_scope_gamut_bt2020">BT.2020</string>
     <string name="grade_scope_measured">Measured %1$d of %2$d pixels · %3$d invalid</string>
+    <string name="grade_scope_sampling_gles">GLES render-plan readback · preview resolution</string>
+    <string name="grade_scope_sampling_cpu">CPU render-plan replay · preview resolution</string>
+    <string name="grade_scope_sampling_source">Decoded source pixels</string>
     <string name="grade_scope_excursions">Below 0: luma %1$d, RGB %3$d · above 1: luma %2$d, RGB %4$d</string>
     <string name="grade_scope_marker_legal_black">Legal black %1$d</string>
     <string name="grade_scope_marker_legal_white">Legal white %1$d</string>
@@ -44,12 +47,11 @@
     <string name="grade_scope_updating_pending">Computing scope…</string>
     <string name="grade_scope_show_source">Show Source</string>
     <string name="grade_scope_reason_no_accurate_tap">No accurate tap exists for this output yet.</string>
-    <string name="grade_scope_reason_hdr_program">HDR timeline. The preview route is SDR 8-bit only, so this scope is unavailable. Use Source for HDR media.</string>
     <string name="grade_scope_reason_mixed_program">The timeline mixes SDR and HDR clips at the playhead, so no accurate scope can be drawn.</string>
+    <string name="grade_scope_reason_unresolved_master">Choose or resolve the sequence colour master before measuring its rendered signal.</string>
     <string name="grade_scope_reason_missing_clip">The selected clip no longer exists.</string>
     <string name="grade_scope_reason_out_of_range">The playhead is outside this clip.</string>
     <string name="grade_scope_reason_missing_media">The media file for this clip is missing.</string>
-    <string name="grade_scope_reason_hdr_clip_grade">HDR clip. The clip scope is SDR only, so this is unavailable. Use Source for HDR media.</string>
     <string name="grade_scope_reason_no_picture">No picture at the playhead.</string>
     <string name="grade_scope_parade">RGB parade</string>
     <string name="grade_scope_failed">Scope could not be computed on this device.</string>

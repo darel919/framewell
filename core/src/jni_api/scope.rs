@@ -8,7 +8,7 @@ use crate::media::ndk::video::Decoder;
 use crate::model::{Project, TextStyle, Us};
 use crate::render::scopes::capture::capture;
 use crate::render::scopes::layout::flatten;
-use crate::render::scopes::measurement::{Measurement, measure};
+use crate::render::scopes::measurement::{Measurement, Sampling, measure_iter_with_sampling};
 use crate::render::scopes::replay::{Titles, frame_rgb};
 use crate::render::scopes::signal::{Depth, Signal};
 use crate::render::scopes::tap::Tap;
@@ -85,12 +85,13 @@ fn hdr_source(file: (i32, i64, i64), time_us: Us) -> Result<Measurement, String>
         Hdr::Hlg => Signal::Hlg,
         Hdr::Pq => Signal::Pq,
     };
-    measure(
+    measure_iter_with_sampling(
         frame.width(),
         frame.height(),
         signal,
         Depth::Ten,
-        &frame_rgb(&frame),
+        Sampling::SourceDecode,
+        frame_rgb(&frame),
     )
     .ok_or_else(|| "the HDR scope frame has no pixels".to_owned())
 }

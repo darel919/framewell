@@ -2,9 +2,10 @@ use crate::export::delivery::DeliveryTarget;
 use crate::export::segments::{self, SegmentFormat};
 use crate::export::{identity, naming, originals, plan, range, route, sources};
 use crate::model::Project;
-use crate::render::fault::Ledger;
+use crate::render::fault::{Ledger, Span};
 use serde::Deserialize;
 use serde_json::{Value, json};
+use std::path::PathBuf;
 
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase")]
@@ -12,6 +13,10 @@ pub enum Request {
     RenderRoute(route::Request),
     DeliveryFaults {
         ledger: Ledger,
+        range: Option<Span>,
+    },
+    LoadSnapshot {
+        path: PathBuf,
     },
     SegmentFormats {
         segments: Vec<SegmentFormat>,
@@ -71,8 +76,12 @@ pub fn call(request: Request) -> Result<Value, String> {
             segments::segments_issue(&segments, target.as_ref())
                 .map(|finding| segments::describe(&finding))
         ),
-        Request::DeliveryFaults { ledger } => {
-            json!(ledger.refusals().collect::<Vec<_>>())
+        Request::DeliveryFaults { ledger, range } => match range {
+            Some(span) => json!(ledger.refusals_within(span)),
+            None => json!(ledger.refusals().collect::<Vec<_>>()),
+        },
+        Request::LoadSnapshot { path } => {
+            json!(crate::store::load_snapshot(&path).map_err(|error| error.to_string())?)
         }
         Request::ExportIdentity {
             snapshot_sha256,

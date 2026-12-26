@@ -64,7 +64,7 @@ pub fn sequence_color(sequence: &Sequence) -> Result<SequenceColor<'_>, &'static
         working_gamut: "bt2020D65",
         working_domain: "displayLinear",
         minimum_working_depth: 16,
-        working_scale_nits: PEAK_NITS as u32,
+        working_scale_nits: white,
         reference_white_nits: white,
         graphics_white_nits: white,
         peak_nits: peak,
@@ -78,6 +78,35 @@ pub fn sequence_color(sequence: &Sequence) -> Result<SequenceColor<'_>, &'static
         gamut_mapping_id: "framewellLuminancePivot",
         gamut_mapping_revision: 1,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::{Sequence, SequenceColourPolicy};
+
+    #[test]
+    fn working_scale_reports_the_composite_reference_white() {
+        for (intent, expected) in [
+            (ColourIntent::Rec709, 100),
+            (ColourIntent::Pq, 203),
+            (ColourIntent::Hlg, 203),
+        ] {
+            let sequence = Sequence {
+                colour_policy: SequenceColourPolicy {
+                    intent,
+                    ..Default::default()
+                },
+                ..Default::default()
+            };
+            assert_eq!(
+                sequence_color(&sequence)
+                    .expect("supported sequence colour")
+                    .working_scale_nits,
+                expected
+            );
+        }
+    }
 }
 
 pub(crate) fn consider_original(policy: &mut SequenceColourPolicy, clip: &Clip, media: &Media) {

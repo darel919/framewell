@@ -17,6 +17,7 @@ import app.framewell.monitor.ProgramMonitor
 import java.io.File
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 internal val LocalProgramMonitor = staticCompositionLocalOf<ProgramMonitor?> { null }
@@ -47,6 +48,7 @@ internal fun ExternalProgramMonitor(
         onDispose {
             lifecycle.removeObserver(observer)
             controller.close()
+            preview.setExternalProgram(false)
             monitor.value = null
         }
     }
@@ -55,6 +57,9 @@ internal fun ExternalProgramMonitor(
         preview.bind(editor)
         val controller = monitor.value ?: return@LaunchedEffect
         launch { preview.softwareFrame.collect { controller.softwareFrame(it) } }
+        launch {
+            controller.state.map { it?.show == true }.distinctUntilChanged().collect { preview.setExternalProgram(it) }
+        }
         combine(editor.state, preview.softwareActive, preview.openGl.active) { state, software, gpu ->
             ProgramInput(state.directory, state.view, software, gpu)
         }.distinctUntilChanged().collect { controller.program(it.directory, it.project, it.software, it.gpu) }

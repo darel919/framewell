@@ -1,6 +1,7 @@
 package app.framewell.ui.export
 
 import android.view.SurfaceView
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -28,6 +30,7 @@ import app.framewell.R
 import app.framewell.export.ExportPreview
 import app.framewell.export.ExportState
 import app.framewell.ui.time.formatUs
+import app.framewell.ui.viewer.InspectionPicture
 import app.framewell.ui.viewer.ViewerStatus
 import app.framewell.ui.viewer.ViewerStatusLine
 
@@ -36,7 +39,8 @@ internal fun ExportPreviewPane(
     state: ExportState,
     status: ViewerStatus,
     aspectRatio: Float,
-    proofDescriptionRes: Int?,
+    proof: InspectionPicture?,
+    proofTimeUs: Long?,
     modifier: Modifier = Modifier,
 ) {
     val running = state as? ExportState.Running
@@ -49,16 +53,28 @@ internal fun ExportPreviewPane(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(stringResource(R.string.export_program_preview_title), style = MaterialTheme.typography.labelMedium)
-        ViewerStatusLine(status, headlineRes = held?.let { R.string.export_held_title })
-        proofDescriptionRes?.let { description -> DeliveryProofPreview(description) }
+        if (proofTimeUs == null) {
+            Text(stringResource(R.string.export_program_preview_title), style = MaterialTheme.typography.labelMedium)
+            ViewerStatusLine(status, headlineRes = held?.let { R.string.export_held_title })
+        } else {
+            DeliveryProofPreview(proofTimeUs)
+        }
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             when {
                 held != null -> ExportHeld(held)
-                proofDescriptionRes != null -> Text(
-                    stringResource(R.string.export_proof_preview_unavailable),
+                proof is InspectionPicture.Ready -> Image(
+                    bitmap = proof.bitmap.asImageBitmap(),
+                    contentDescription = stringResource(R.string.export_proof_preview_title),
+                    modifier = Modifier.aspectRatio(aspectRatio),
+                )
+                proof != null -> Text(
+                    stringResource(
+                        if (proof == InspectionPicture.Loading) R.string.export_proof_preview_loading
+                        else R.string.export_proof_preview_unavailable,
+                    ),
                     style = MaterialTheme.typography.bodyMedium,
                     textAlign = TextAlign.Center,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 )
                 running == null -> Text(
                     stringResource(R.string.export_preview_idle),
@@ -74,7 +90,7 @@ internal fun ExportPreviewPane(
 }
 
 @Composable
-private fun DeliveryProofPreview(descriptionRes: Int) {
+private fun DeliveryProofPreview(timeUs: Long) {
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -92,7 +108,7 @@ private fun DeliveryProofPreview(descriptionRes: Int) {
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
             )
-            Text(stringResource(descriptionRes), style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+            Text(stringResource(R.string.export_proof_preview_pq, formatUs(timeUs)), style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
         }
     }
 }
