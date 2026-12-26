@@ -105,8 +105,8 @@ fn software_preview_asks_for_each_layer_at_its_own_source_time() {
     assert_eq!(
         described,
         vec![
-            json!({"mediaId": "a", "location": "a.mp4", "sourceUs": 500_000, "width": 4, "height": 4}),
-            json!({"mediaId": "b", "location": "b.mp4", "sourceUs": 750_000, "width": 4, "height": 4}),
+            json!({"mediaId": "a", "location": "a.mp4", "sourceUs": 500_000, "width": 4, "height": 4, "still": false}),
+            json!({"mediaId": "b", "location": "b.mp4", "sourceUs": 750_000, "width": 4, "height": 4, "still": false}),
         ]
     );
 }
