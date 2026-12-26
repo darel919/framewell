@@ -52,7 +52,7 @@ private fun ProgramMonitorDialog(controller: ProgramMonitor, state: MonitorState
         title = { Text(stringResource(R.string.program_monitor_title)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                MonitorReadout(state)
+                MonitorReadout(controller, state)
                 MonitorMode(state.off, controller::setOff)
                 Column(Modifier.selectableGroup()) {
                     for (display in state.options) {
@@ -106,7 +106,7 @@ private fun MonitorSwitch(@StringRes label: Int, checked: Boolean, enabled: Bool
 }
 
 @Composable
-private fun MonitorReadout(state: MonitorState) {
+private fun MonitorReadout(controller: ProgramMonitor, state: MonitorState) {
     Text(stringResource(statusLabel(state.status)))
     val display = state.display ?: return
     Text(display.name)
@@ -123,19 +123,29 @@ private fun MonitorReadout(state: MonitorState) {
     if (state.status == "active" && state.pattern) Text(stringResource(R.string.program_monitor_pattern))
     Text(if (state.dropped == null) stringResource(R.string.program_monitor_dropped_unknown)
         else stringResource(R.string.program_monitor_dropped, state.dropped))
-    MonitorEvidence(state)
+    MonitorEvidence(controller, state)
     Text(stringResource(R.string.program_monitor_link_unknown), style = MaterialTheme.typography.bodySmall)
 }
 
 @Composable
-private fun MonitorEvidence(state: MonitorState) {
+private fun MonitorEvidence(controller: ProgramMonitor, state: MonitorState) {
     val numbers = NumberFormat.getNumberInstance().apply { maximumFractionDigits = 1 }
     val unavailable = stringResource(R.string.program_monitor_measurement_unavailable)
     val latency = state.firstSubmissionUs?.let { numbers.format(it / 1_000.0) } ?: unavailable
     val skew = state.submissionSkewUs?.let { numbers.format(it / 1_000.0) } ?: unavailable
     Text(stringResource(R.string.program_monitor_app_timing), style = MaterialTheme.typography.labelMedium)
     Text(stringResource(R.string.program_monitor_first_submission, latency))
+    val pts = state.ptsUs?.takeUnless { state.pattern }?.let { numbers.format(it / 1_000.0) } ?: unavailable
+    val render = state.renderP95Us?.let { numbers.format(it / 1_000.0) } ?: unavailable
+    val timing by controller.localTiming.collectAsStateWithLifecycle()
+    val localDrops = timing.realtimeFps?.let { numbers.format(timing.droppedFrames) } ?: unavailable
+    val thermal = controller.thermalStatus()?.let { numbers.format(it) } ?: unavailable
     Text(stringResource(R.string.program_monitor_submission_skew, skew))
+    Text(stringResource(R.string.program_monitor_pts, pts))
+    Text(stringResource(R.string.program_monitor_render_p95, render))
+    Text(stringResource(R.string.program_monitor_local_drops, localDrops))
+    Text(stringResource(R.string.program_monitor_thermal, thermal))
+    Text(stringResource(R.string.program_monitor_sustained_unknown), style = MaterialTheme.typography.bodySmall)
     val trials = state.firstSubmissionTrials
     Text(if (trials == null) stringResource(R.string.program_monitor_trials_unavailable)
         else stringResource(

@@ -9,6 +9,7 @@ pub struct Sample {
     pub ready_us: Option<u64>,
     pub local_us: Option<u64>,
     pub external_us: Option<u64>,
+    pub render_us: Option<u64>,
 }
 
 #[derive(Debug, Serialize)]
@@ -24,6 +25,7 @@ pub(super) struct Measurements {
     first: Option<u64>,
     skew: Option<u64>,
     trials: VecDeque<u64>,
+    render: VecDeque<u64>,
 }
 
 impl Measurements {
@@ -32,6 +34,12 @@ impl Measurements {
             .external_us
             .zip(sample.local_us)
             .map(|(tv, local)| tv.abs_diff(local));
+        if let Some(render) = sample.render_us {
+            if self.render.len() == TRIALS {
+                self.render.pop_front();
+            }
+            self.render.push_back(render);
+        }
         if first {
             self.first = sample
                 .external_us
@@ -49,6 +57,7 @@ impl Measurements {
     pub fn invalidate_frame(&mut self) {
         self.first = None;
         self.skew = None;
+        self.render.clear();
     }
 
     pub fn first(&self) -> Option<u64> {
@@ -59,12 +68,23 @@ impl Measurements {
         self.skew
     }
 
-    pub fn summary(&self) -> Option<TrialSummary> {
-        if self.trials.len() < TRIALS {
+    pub fn render_p95(&self) -> Option<u64> {
+        Self::sorted(&self.render)?
+            .get((TRIALS * 95).div_ceil(100) - 1)
+            .copied()
+    }
+
+    fn sorted(samples: &VecDeque<u64>) -> Option<Vec<u64>> {
+        if samples.len() != TRIALS {
             return None;
         }
-        let mut sorted: Vec<_> = self.trials.iter().copied().collect();
+        let mut sorted: Vec<_> = samples.iter().copied().collect();
         sorted.sort_unstable();
+        Some(sorted)
+    }
+
+    pub fn summary(&self) -> Option<TrialSummary> {
+        let sorted = Self::sorted(&self.trials)?;
         let lower = *sorted.get(TRIALS / 2 - 1)?;
         let upper = *sorted.get(TRIALS / 2)?;
         Some(TrialSummary {
@@ -89,11 +109,13 @@ mod tests {
                     ready_us: Some(100),
                     local_us: Some(90),
                     external_us: Some(100 + delay),
+                    render_us: Some(delay),
                 },
                 true,
             );
         }
         assert_eq!(metrics.first(), Some(30));
+        assert_eq!(metrics.render_p95(), Some(29));
         assert_eq!(metrics.skew(), Some(40));
         assert_eq!(
             metrics
@@ -115,6 +137,7 @@ mod tests {
                 ready_us: Some(10),
                 local_us: None,
                 external_us: Some(25),
+                render_us: None,
             },
             true,
         );
@@ -123,6 +146,7 @@ mod tests {
                 ready_us: Some(40),
                 local_us: None,
                 external_us: Some(90),
+                render_us: None,
             },
             false,
         );

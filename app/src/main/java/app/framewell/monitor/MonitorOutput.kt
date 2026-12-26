@@ -29,6 +29,7 @@ internal class MonitorOutput(private val main: Handler) {
         val ptsUs: Long?,
         val readyUs: Long?,
         val localUs: Long?,
+        val renderUs: Long?,
         val post: () -> Long,
     )
 
@@ -54,7 +55,7 @@ internal class MonitorOutput(private val main: Handler) {
         canvas.drawBitmap(bitmap, null, area, paint)
     }
 
-    fun gpu(target: Target, ptsUs: Long, pixels: IntArray) {
+    fun gpu(target: Target, ptsUs: Long, pixels: IntArray, renderUs: Long?) {
         val ready = nowUs()
         if (pixels.size <= MonitorCore.FRAME_HEADER) {
             main.post { if (target.valid) target.failed() }
@@ -67,11 +68,11 @@ internal class MonitorOutput(private val main: Handler) {
                 main.post { if (target.valid) target.failed() }
                 return
             }
-            offer(Frame(target, ptsUs, ready, local) {
+            offer(Frame(target, ptsUs, ready, local, renderUs) {
                 MonitorCore.presentHdr(pixels, intArrayOf(area.x, area.y, area.width, area.height))
             })
         } else {
-            picture(target, ptsUs, ready, local) { canvas, area -> drawGpuBitmap(canvas, area, pixels) }
+            picture(target, ptsUs, ready, local, renderUs) { canvas, area -> drawGpuBitmap(canvas, area, pixels) }
         }
     }
 
@@ -105,8 +106,9 @@ internal class MonitorOutput(private val main: Handler) {
         ptsUs: Long?,
         readyUs: Long?,
         localUs: Long? = null,
+        renderUs: Long? = null,
         draw: (Canvas, Rect) -> Unit,
-    ) = offer(Frame(target, ptsUs, readyUs, localUs) {
+    ) = offer(Frame(target, ptsUs, readyUs, localUs, renderUs) {
         val canvas = target.surface.lockCanvas(null)
         try {
             canvas.drawColor(Color.BLACK)
@@ -151,7 +153,7 @@ internal class MonitorOutput(private val main: Handler) {
             if (target.reportedAtMs?.let { now - it < REPORT_INTERVAL_MS } == true) return
             target.reportedAtMs = now
             val sample = MonitorSubmission(
-                frame.readyUs?.coerceAtLeast(target.surfaceReadyUs), frame.localUs, submittedUs,
+                frame.readyUs?.coerceAtLeast(target.surfaceReadyUs), frame.localUs, submittedUs, frame.renderUs,
             )
             val dropped = synchronized(queue) { target.dropped }
             main.post { if (target.valid) target.submitted(ptsUs, dropped, sample) }

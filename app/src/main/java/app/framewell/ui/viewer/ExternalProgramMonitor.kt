@@ -38,6 +38,7 @@ internal fun ExternalProgramMonitor(
             gpuSink = preview.openGl::monitor,
             softwareSink = preview.monitorSoftware,
             latestSoftwareFrame = { preview.softwareFrame.value },
+            localTiming = preview.frameTiming,
             blackout = preview.programBlackout,
             storeBlackout = { preview.programBlackout = it },
         )

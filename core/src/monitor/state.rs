@@ -112,6 +112,7 @@ pub struct Snapshot<'a> {
     pub hdr_rejected: bool,
     pub first_submission_us: Option<u64>,
     pub submission_skew_us: Option<u64>,
+    pub render_p95_us: Option<u64>,
     pub first_submission_trials: Option<TrialSummary>,
     pub size: Option<(u32, u32)>,
     pub viewport: Option<Viewport>,
@@ -458,6 +459,7 @@ impl Monitor {
             hdr_rejected: self.hdr_rejected,
             first_submission_us: self.measurements.first(),
             submission_skew_us: self.measurements.skew(),
+            render_p95_us: self.measurements.render_p95(),
             first_submission_trials: (self.measured_route == self.measurement_route())
                 .then(|| self.measurements.summary())
                 .flatten(),

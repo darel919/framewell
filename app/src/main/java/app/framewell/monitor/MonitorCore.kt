@@ -26,8 +26,11 @@ internal object MonitorCore {
 
 internal class MonitorGpuSink(
     val hdr: Int,
-    val submit: (Project, Long, IntArray) -> Unit,
-)
+    private val frame: (Project, Long, IntArray, Long?) -> Unit,
+) {
+    fun submit(project: Project, timeUs: Long, pixels: IntArray, renderUs: Long? = null) =
+        frame(project, timeUs, pixels, renderUs)
+}
 
 @Serializable
 internal data class MonitorTrialSummary(val medianUs: Long, val p95Us: Long, val worstUs: Long)
@@ -37,6 +40,7 @@ internal data class MonitorSubmission(
     val readyUs: Long?,
     val localUs: Long?,
     val externalUs: Long?,
+    val renderUs: Long?,
 )
 
 @Serializable
@@ -71,6 +75,7 @@ internal data class MonitorState(
     val hdrRejected: Boolean,
     val firstSubmissionUs: Long?,
     val submissionSkewUs: Long?,
+    val renderP95Us: Long?,
     val firstSubmissionTrials: MonitorTrialSummary?,
     val size: List<Int>?,
     val viewport: MonitorViewport?,

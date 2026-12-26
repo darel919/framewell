@@ -275,6 +275,7 @@ fn first_submission_is_measured_once_for_each_surface_generation() {
         ready_us: Some(ready_us),
         local_us: None,
         external_us: Some(external_us),
+        render_us: None,
     };
     let first = monitor.apply(Event::Submitted {
         ticket,

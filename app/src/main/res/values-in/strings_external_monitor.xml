@@ -31,4 +31,9 @@
     <string name="program_monitor_submission_skew">Selisih pengiriman lokal dan eksternal, bingkai yang sama (ms) · %1$s</string>
     <string name="program_monitor_trials_unavailable">Statistik pengiriman pertama (30 percobaan) tidak tersedia.</string>
     <string name="program_monitor_trials">30 pengiriman pertama terakhir (ms) · median %1$s · p95 %2$s · terburuk %3$s</string>
+    <string name="program_monitor_pts">PTS bingkai yang dikirim ke monitor eksternal (ms) · %1$s</string>
+    <string name="program_monitor_render_p95">p95 panggilan pratinjau GPU, 30 sampel pengiriman yang cocok (ms) · %1$s</string>
+    <string name="program_monitor_local_drops">Perkiraan bingkai terlewat dari irama pratinjau lokal · %1$s</string>
+    <string name="program_monitor_thermal">Kode status termal Android · %1$s</string>
+    <string name="program_monitor_sustained_unknown">Memori GPU, penyimpangan audio, dan pemulihan berkelanjutan tidak tersedia.</string>
 </resources>

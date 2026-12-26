@@ -4,13 +4,16 @@ import android.app.Activity
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.view.Surface
 import android.view.WindowManager
 import app.framewell.engine.CoreJson
 import app.framewell.model.Project
 import app.framewell.playback.SoftwareFrame
+import app.framewell.preview.FrameTiming
 import java.io.File
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.buildJsonObject
@@ -21,6 +24,7 @@ internal class ProgramMonitor(
     private val gpuSink: (MonitorGpuSink?) -> Unit,
     private val softwareSink: (MonitorGpuSink?) -> Unit,
     private val latestSoftwareFrame: () -> SoftwareFrame?,
+    val localTiming: StateFlow<FrameTiming>,
     blackout: Boolean,
     private val storeBlackout: (Boolean) -> Unit,
 ) {
@@ -42,6 +46,9 @@ internal class ProgramMonitor(
     @Volatile private var project: Project? = null
 
     val state = mutableState.asStateFlow()
+    private val power = activity.getSystemService(PowerManager::class.java)
+
+    fun thermalStatus(): Int? = power?.currentThermalStatus
 
     init {
         displays.start()
@@ -230,8 +237,8 @@ internal class ProgramMonitor(
         }
     }
 
-    private fun hdrSink(attached: MonitorOutput.Target, hdr: Int) = MonitorGpuSink(hdr) { rendered, timeUs, pixels ->
-        if (rendered == project) output.gpu(attached, timeUs, pixels)
+    private fun hdrSink(attached: MonitorOutput.Target, hdr: Int) = MonitorGpuSink(hdr) { rendered, timeUs, pixels, renderUs ->
+        if (rendered == project) output.gpu(attached, timeUs, pixels, renderUs)
     }
 
     private fun submitted(

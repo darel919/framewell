@@ -114,10 +114,11 @@ pub fn preview(request: RendererRequest) -> Preview {
 }
 
 fn requires_mastered_video(project: &Project) -> bool {
-    matches!(
-        sequence_master(project),
-        SequenceMaster::Pq | SequenceMaster::Hlg
-    ) && (super::mastering::managed(project) || super::mastering::custom_graphics_white(project))
+    super::mastering::managed(project)
+        && matches!(
+            sequence_master(project),
+            SequenceMaster::Pq | SequenceMaster::Hlg
+        )
 }
 
 fn compose(
@@ -206,13 +207,23 @@ mod media3_graphics_white_tests {
     }
 
     #[test]
-    fn an_hdr_master_with_a_custom_graphics_white_is_not_drawn_by_media3() {
-        let project = pq_project(json!({"legacy": true, "graphicsWhiteNits": 300}));
-        assert!(requires_mastered_video(&project));
+    fn managed_hdr_preview_uses_software_when_the_native_gpu_route_is_unavailable() {
+        for policy in [
+            json!({"intent": "pq"}),
+            json!({"intent": "pq", "version": 2, "graphicsWhiteNits": 300}),
+        ] {
+            let choice = preview(RendererRequest {
+                renderer: Renderer::OpenGlEs,
+                native_video: Some(false),
+                project: Some(Box::new(pq_project(policy))),
+                viewer: None,
+            });
+            assert_eq!(choice.effective.renderer, Renderer::Software);
+        }
     }
 
     #[test]
-    fn an_hdr_master_at_the_default_graphics_white_keeps_the_media3_route() {
+    fn legacy_hdr_keeps_the_media3_route() {
         let project = pq_project(json!({"legacy": true}));
         assert!(!requires_mastered_video(&project));
     }

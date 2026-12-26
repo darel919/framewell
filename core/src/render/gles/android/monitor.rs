@@ -17,20 +17,16 @@ precision highp float;
 precision highp int;
 precision highp usampler2D;
 uniform usampler2D previous;
-uniform int transfer;
 in vec2 uv;
 out vec4 result;
+vec4 readPixel(usampler2D sourceImage) {
+    return uintBitsToFloat(texture(sourceImage, uv));
+}
 ";
 
 const CAPTURE_BODY: &str = r"
 void main() {
-    vec4 pixel = uintBitsToFloat(texture(previous, uv));
-    vec3 nits = pixel.rgb * pixel.a * diffuseWhite;
-    vec3 code = transfer == 1
-        ? pqCode(boundHdrMaster(nits, masterPeak, pqPeak))
-        : hlgCode(boundHdrMaster(nits, hlgKnee, masterPeak));
-    uvec3 rgb = uvec3(round(clamp(code, 0.0, 1.0) * 1023.0));
-    uint packedWord = rgb.r | (rgb.g << 10u) | (rgb.b << 20u) | (3u << 30u);
+    uint packedWord = hdrWord(readPixel(previous));
     uvec4 bytes = (uvec4(packedWord) >> uvec4(0u, 8u, 16u, 24u)) & 255u;
     result = vec4(bytes) / 255.0;
 }
@@ -63,6 +59,7 @@ impl Capture {
                 CAPTURE_HEADER,
                 include_str!(concat!(env!("OUT_DIR"), "/colour.glsl")),
                 include_str!("../shaders/colour.glsl"),
+                include_str!("../shaders/present_hdr.glsl"),
                 CAPTURE_BODY,
             ]
             .concat();
@@ -71,7 +68,7 @@ impl Capture {
         let program = self.0.as_ref().ok_or("Missing HDR capture shader")?;
         program.use_program();
         program.integer(c"previous", 0);
-        program.integer(c"transfer", transfer as i32);
+        program.integer(c"hdrTransfer", transfer as i32);
         unsafe { glDisable(DITHER) };
         let drawn = program.draw();
         unsafe { glEnable(DITHER) };
