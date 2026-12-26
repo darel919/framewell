@@ -122,7 +122,7 @@ fn pq_superwhite_is_identity_to_the_target_peak_and_bounded_above_it() {
 #[test]
 fn an_identity_look_lut_in_pq_space_leaves_the_creative_code_unchanged() {
     let code = [0.2_f32, 0.5, 0.8];
-    let out = look_in_space(code, &identity_lut(), LutColourSpace::Pq, Master::Sdr);
+    let out = look_in_space(code, &identity_lut(), LutColourSpace::Pq, SDR_WHITE_NITS);
     assert!(
         out.iter()
             .zip(code)
@@ -133,7 +133,12 @@ fn an_identity_look_lut_in_pq_space_leaves_the_creative_code_unchanged() {
 #[test]
 fn an_identity_look_lut_in_hlg_space_leaves_hdr_master_codes_unchanged() {
     let code = [0.3_f32, 0.6, 0.9];
-    let out = look_in_space(code, &identity_lut(), LutColourSpace::Hlg, Master::Hlg);
+    let out = look_in_space(
+        code,
+        &identity_lut(),
+        LutColourSpace::Hlg,
+        DIFFUSE_WHITE_NITS,
+    );
     assert!(
         out.iter()
             .zip(code)

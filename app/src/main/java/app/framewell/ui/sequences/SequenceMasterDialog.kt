@@ -28,8 +28,10 @@ import app.framewell.model.Project
 import app.framewell.model.Sequence
 import app.framewell.model.SequenceColourPolicy
 import app.framewell.ui.controls.ChoiceChips
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -46,7 +48,15 @@ internal fun SequenceMasterDialog(project: Project, editor: EditorViewModel, onD
     val sequence = project.activeSequence
     val policy = sequence.colourPolicy
     var chosen by remember(sequence.id, policy) { mutableStateOf(policy.intent) }
-    val changed = chosen != policy.intent || (policy.legacy && chosen != ColourIntent.automatic)
+    val masterChanged = chosen != policy.intent || (policy.legacy && chosen != ColourIntent.automatic)
+    val colour = remember(sequence) { inspectSequence(sequence, null) }
+    val proposed = remember(sequence, chosen) { inspectSequence(sequence, chosen) }
+    val whiteApplies = proposed?.masterName().let { it == "pq" || it == "hlg" }
+    val white = colour?.get("hdrGraphicsWhiteNits")?.jsonPrimitive?.intOrNull
+    val whitePresets = (colour?.get("graphicsWhitePresetsNits") as? JsonArray)
+        ?.mapNotNull { it.jsonPrimitive.intOrNull }.orEmpty()
+    var chosenWhite by remember(sequence.id, white) { mutableStateOf(white) }
+    val whiteEdit = chosenWhite?.takeIf { whiteApplies && it != white }
     val name = stringResource(R.string.sequence_copy_name, sequence.name)
     AlertDialog(
         onDismissRequest = onDone,
@@ -63,14 +73,34 @@ internal fun SequenceMasterDialog(project: Project, editor: EditorViewModel, onD
                     labelOf = { stringResource(it.labelRes()) },
                     onSelect = { chosen = it },
                 )
-                if (changed) MasterComparison(project, sequence, chosen)
+                if (whiteApplies) {
+                    Text(stringResource(R.string.colour_graphics_white_hdr))
+                    if (white != null && whitePresets.isNotEmpty()) {
+                        ChoiceChips(
+                            options = whitePresets,
+                            selected = chosenWhite,
+                            labelOf = { stringResource(R.string.colour_graphics_white_value, it) },
+                            onSelect = { chosenWhite = it },
+                        )
+                    } else {
+                        Text(stringResource(R.string.colour_unavailable))
+                    }
+                }
+                if (masterChanged) MasterComparison(project, sequence, chosen)
             }
         },
         confirmButton = {
             TextButton(
                 modifier = Modifier.heightIn(min = 48.dp),
-                enabled = changed,
-                onClick = { editor.applyTo(sequence.id, Command.SetSequenceMaster(chosen)); onDone() },
+                enabled = masterChanged || whiteEdit != null,
+                onClick = {
+                    val edits = buildList<Command> {
+                        if (masterChanged) add(Command.SetSequenceMaster(chosen))
+                        whiteEdit?.let { add(Command.SetGraphicsWhite(it)) }
+                    }
+                    editor.applyTo(sequence.id, edits.singleOrNull() ?: Command.Batch(edits))
+                    onDone()
+                },
             ) { Text(stringResource(R.string.colour_apply)) }
         },
         dismissButton = {
@@ -78,9 +108,12 @@ internal fun SequenceMasterDialog(project: Project, editor: EditorViewModel, onD
                 TextButton(onClick = onDone, modifier = Modifier.heightIn(min = 48.dp)) {
                     Text(stringResource(R.string.action_cancel))
                 }
-                if (changed) TextButton(
+                if (masterChanged) TextButton(
                     modifier = Modifier.heightIn(min = 48.dp),
-                    onClick = { editor.applyProject(ProjectCommand.DuplicateSequenceWithMaster(sequence.id, name, chosen)); onDone() },
+                    onClick = {
+                        editor.applyProject(ProjectCommand.DuplicateSequenceWithMaster(sequence.id, name, chosen, whiteEdit))
+                        onDone()
+                    },
                 ) { Text(stringResource(R.string.sequence_duplicate)) }
             }
         },
@@ -119,6 +152,8 @@ private fun MasterComparison(project: Project, sequence: Sequence, chosen: Colou
 }
 
 private fun JsonObject.number(key: String): Int = get(key)?.jsonPrimitive?.intOrNull ?: 0
+
+private fun JsonObject.masterName(): String? = get("master")?.jsonPrimitive?.contentOrNull
 
 private fun inspectSequence(sequence: Sequence, intent: ColourIntent?): JsonObject? = runCatching {
     askCore("interpretation", "inspectSequence") {

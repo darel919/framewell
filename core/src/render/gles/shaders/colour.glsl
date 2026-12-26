@@ -7,9 +7,9 @@ vec3 encode709(vec3 c) {
     vec3 nonlinear = rec709Scale * pow(c, vec3(rec709Power)) - rec709Offset;
     return mix(nonlinear, c * rec709Slope, lessThan(c, vec3(rec709Threshold)));
 }
-vec3 decodeP3(vec3 c) {
+vec3 decodeSrgb(vec3 c) {
     vec3 nonlinear = pow(max((c + srgbOffset) / srgbScale, vec3(0.0)), vec3(srgbPower));
-    return p3To709 * mix(nonlinear, c / srgbSlope, lessThanEqual(c, vec3(srgbThreshold)));
+    return mix(nonlinear, c / srgbSlope, lessThanEqual(c, vec3(srgbThreshold)));
 }
 vec3 pqNits(vec3 c) {
     vec3 p = pow(clamp(c, 0.0, 1.0), vec3(1.0 / pqM2));

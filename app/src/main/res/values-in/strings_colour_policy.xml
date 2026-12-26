@@ -27,4 +27,6 @@
     <string name="colour_transfer">Transfer</string>
     <string name="colour_matrix">Matriks</string>
     <string name="colour_transform_unavailable">Bukti konversi yang diterapkan tidak tersedia.</string>
+    <string name="colour_graphics_white_hdr">Putih grafis dalam HDR</string>
+    <string name="colour_graphics_white_value">%1$d cd/m²</string>
 </resources>

@@ -72,11 +72,12 @@ vec4 renderPixel() {
         Shader::Linearize => concat!(
             include_str!("contributor.glsl"),
             r#"
+uniform float graphicsWhiteScale;
 vec4 renderPixel() {
     vec4 c = readPixel(previous);
     vec3 light = creativeLight(readPixel(referenceImage).rgb);
     vec3 residual = light - clamp(light, 0.0, 1.0);
-    return vec4(to2020 * (decode709(c.rgb) + residual), c.a);
+    return vec4(to2020 * ((decode709(c.rgb) + residual) * graphicsWhiteScale), c.a);
 }
 "#
         ),

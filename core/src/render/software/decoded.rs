@@ -3,11 +3,10 @@ use crate::compositor::Frame;
 use crate::model::{Media, Us};
 use crate::render::{Lut3d, parse_cube};
 use std::cell::RefCell;
-use std::time::SystemTime;
 
 struct CachedLut {
     path: String,
-    modified: Option<SystemTime>,
+    contents: String,
     lut: Lut3d,
 }
 
@@ -16,22 +15,19 @@ thread_local! {
 }
 
 fn load_lut(path: &str) -> Result<Lut3d, String> {
-    let modified = std::fs::metadata(path)
-        .and_then(|data| data.modified())
-        .ok();
+    let contents = std::fs::read_to_string(path)
+        .map_err(|error| format!("cannot read the LUT {path}: {error}"))?;
     LAST_LUT.with_borrow_mut(|slot| {
         if let Some(cached) = slot
             && cached.path == path
-            && cached.modified == modified
+            && cached.contents == contents
         {
             return Ok(cached.lut.clone());
         }
-        let text = std::fs::read_to_string(path)
-            .map_err(|error| format!("cannot read the LUT {path}: {error}"))?;
-        let lut = parse_cube(&text).map_err(|error| error.to_string())?;
+        let lut = parse_cube(&contents).map_err(|error| error.to_string())?;
         *slot = Some(CachedLut {
             path: path.to_owned(),
-            modified,
+            contents,
             lut: lut.clone(),
         });
         Ok(lut)
@@ -78,5 +74,39 @@ impl FrameSource for Decoded<'_> {
 
     fn lut(&self, path: &str) -> Result<Lut3d, String> {
         load_lut(path)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    const IDENTITY: &str =
+        "LUT_3D_SIZE 2\n0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n";
+    const BLUE: &str = "LUT_3D_SIZE 2\n0 0 1\n0 0 1\n0 0 1\n0 0 1\n0 0 1\n0 0 1\n0 0 1\n0 0 1\n";
+
+    fn path() -> PathBuf {
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
+        std::env::temp_dir().join(format!(
+            "framewell-lut-cache-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ))
+    }
+
+    #[test]
+    fn replacing_lut_contents_at_the_same_path_refreshes_the_cache() {
+        let path = path();
+        std::fs::write(&path, IDENTITY).expect("write initial LUT");
+        let initial = load_lut(path.to_str().expect("UTF-8 test path")).expect("initial LUT");
+        assert_eq!(initial.apply([0.5; 3]), [0.5; 3]);
+
+        std::fs::write(&path, BLUE).expect("replace LUT contents");
+        let replaced = load_lut(path.to_str().expect("UTF-8 test path")).expect("replaced LUT");
+        let _ = std::fs::remove_file(path);
+
+        assert_eq!(replaced.apply([0.5; 3]), [0.0, 0.0, 1.0]);
     }
 }

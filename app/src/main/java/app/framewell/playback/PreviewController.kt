@@ -95,7 +95,7 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
     }
 
     private fun applyAt(next: PreviewContent, previousProject: Project?, positionUs: Long, resume: Boolean): Boolean {
-        val choice = effectiveRenderer(rendererOverride ?: next.project.renderer, next.nativeVideo)
+        val choice = effectiveRenderer(rendererOverride ?: next.project.renderer, next.nativeVideo, next.project)
         activeRenderer = choice.renderer
         choice.reason?.let { reason ->
             failRenderer(choice.renderer, appContext.getString(rendererReason(reason)), null, resume)

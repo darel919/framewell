@@ -44,6 +44,7 @@ fn composite(mode: BlendMode) -> [f32; 4] {
         height: 1,
         time_us: 0,
         domain: Domain::Display,
+        graphics_white_nits: framewell_core::model::DEFAULT_GRAPHICS_WHITE_NITS,
     };
     compose(&layers, output, atlas()).pixel(0, 0)
 }

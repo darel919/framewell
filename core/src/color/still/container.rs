@@ -1,10 +1,12 @@
 use super::icc::{IccKind, identify};
 use super::inflate;
+use crate::model::ColourSignal;
 
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Scan {
     pub format: Format,
     pub icc: Option<IccKind>,
+    pub signal: Option<ColourSignal>,
     pub orientation: u16,
     pub gain_map: bool,
     pub dynamic_metadata: bool,
@@ -15,6 +17,7 @@ pub struct Scan {
 pub enum Format {
     Jpeg,
     Png,
+    Heif,
     #[default]
     Other,
 }
@@ -37,7 +40,7 @@ pub fn scan(head: &[u8]) -> Scan {
     } else if head.starts_with(&PNG_SIGNATURE) {
         scan_png(head)
     } else {
-        Scan::default()
+        super::heif::scan(head).unwrap_or_default()
     }
 }
 
@@ -124,9 +127,9 @@ fn exif_orientation(tiff: &[u8]) -> Option<u16> {
     let ifd = read_u32(tiff, 4, little)? as usize;
     let count = read_u16(tiff, ifd, little)? as usize;
     let orientation = (0..count).find_map(|index| {
-        let entry = ifd + 2 + index * 12;
+        let entry = ifd.checked_add(2)?.checked_add(index.checked_mul(12)?)?;
         if read_u16(tiff, entry, little)? == ORIENTATION_TAG {
-            read_u16(tiff, entry + 8, little)
+            read_u16(tiff, entry.checked_add(8)?, little)
         } else {
             None
         }
@@ -139,7 +142,7 @@ fn exif_orientation(tiff: &[u8]) -> Option<u16> {
 }
 
 fn read_u16(data: &[u8], at: usize, little: bool) -> Option<u16> {
-    let bytes: [u8; 2] = data.get(at..at + 2)?.try_into().ok()?;
+    let bytes: [u8; 2] = data.get(at..at.checked_add(2)?)?.try_into().ok()?;
     Some(if little {
         u16::from_le_bytes(bytes)
     } else {
@@ -148,7 +151,7 @@ fn read_u16(data: &[u8], at: usize, little: bool) -> Option<u16> {
 }
 
 fn read_u32(data: &[u8], at: usize, little: bool) -> Option<u32> {
-    let bytes: [u8; 4] = data.get(at..at + 4)?.try_into().ok()?;
+    let bytes: [u8; 4] = data.get(at..at.checked_add(4)?)?.try_into().ok()?;
     Some(if little {
         u32::from_le_bytes(bytes)
     } else {

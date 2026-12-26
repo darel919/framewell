@@ -15,7 +15,7 @@ impl Programs {
                 entry.insert(Program::link(&fragment(shader))?)
             }
         };
-        unsafe { glUseProgram(program.0) };
+        program.use_program();
         program.integer(c"previous", 0);
         program.integer(c"referenceImage", 1);
         program.integer(c"asset", 2);
@@ -26,7 +26,7 @@ impl Programs {
 pub struct Program(u32);
 
 impl Program {
-    fn link(body: &str) -> Result<Self, String> {
+    pub(super) fn link(body: &str) -> Result<Self, String> {
         let vertex = Compiled::new(VERTEX_SHADER, VERTEX)?;
         let fragment = Compiled::new(FRAGMENT_SHADER, body)?;
         let program = Self(unsafe { glCreateProgram() });
@@ -41,6 +41,10 @@ impl Program {
             return Err(log(program.0, glGetProgramInfoLog));
         }
         Ok(program)
+    }
+
+    pub(super) fn use_program(&self) {
+        unsafe { glUseProgram(self.0) };
     }
 
     fn location(&self, name: &CStr) -> i32 {

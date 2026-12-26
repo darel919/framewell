@@ -27,16 +27,26 @@ pub(super) fn set_master(
     Ok(())
 }
 
+pub(super) fn set_graphics_white(sequence: &mut Sequence, nits: u32) -> Result<(), EditError> {
+    sequence
+        .colour_policy
+        .set_graphics_white(nits)
+        .map_err(EditError::Invalid)
+}
+
 pub(super) fn duplicate_with_master(
     project: &mut Project,
     sequence_id: &str,
     name: String,
     intent: ColourIntent,
+    graphics_white_nits: Option<u32>,
 ) -> Result<(), EditError> {
     sequence::duplicate(project, sequence_id, name)?;
     let slot = sequence::slot(project, &project.active_sequence_id)?;
     let mut copy = project.sequences.remove(slot);
-    let result = set_master(project, &mut copy, intent);
+    let result = set_master(project, &mut copy, intent).and_then(|()| {
+        graphics_white_nits.map_or(Ok(()), |nits| set_graphics_white(&mut copy, nits))
+    });
     project.sequences.insert(slot, copy);
     result
 }

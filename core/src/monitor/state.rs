@@ -1,4 +1,5 @@
-use super::{Master, OutputPath, Picture, Signal, Viewport, fit, output_path};
+use super::measurements::{Measurements, Sample, TrialSummary};
+use super::{HdrTransfer, Master, OutputPath, Picture, Signal, Viewport, fit, output_path};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
@@ -54,6 +55,7 @@ pub enum Event {
         picture: Option<Picture>,
         master: Master,
         signal: Signal,
+        hdr_gles: bool,
     },
     Off {
         off: bool,
@@ -73,11 +75,21 @@ pub enum Event {
         height: u32,
         #[serde(default)]
         replaced: bool,
+        #[serde(default)]
+        hdr: i32,
     },
     Submitted {
         ticket: Ticket,
         dropped: u64,
         pts_us: i64,
+        #[serde(default)]
+        sample: Sample,
+    },
+    SurfaceReset {
+        ticket: Ticket,
+    },
+    HdrFailed {
+        ticket: Ticket,
     },
     Failed {
         ticket: Ticket,
@@ -96,6 +108,11 @@ pub struct Snapshot<'a> {
     pub blackout: bool,
     pub pattern: bool,
     pub path: OutputPath,
+    pub hdr_request: i32,
+    pub hdr_rejected: bool,
+    pub first_submission_us: Option<u64>,
+    pub submission_skew_us: Option<u64>,
+    pub first_submission_trials: Option<TrialSummary>,
     pub size: Option<(u32, u32)>,
     pub viewport: Option<Viewport>,
     pub dropped: Option<u64>,
@@ -118,7 +135,13 @@ pub struct Monitor {
     window_generation: u64,
     key: Option<String>,
     picture: Option<Picture>,
-    path: OutputPath,
+    sdr_path: OutputPath,
+    master: Master,
+    hdr_gles: bool,
+    hdr_confirmed: bool,
+    hdr_rejected: bool,
+    measurements: Measurements,
+    measured_route: Option<(Display, OutputPath)>,
     size: Option<(u32, u32)>,
     last: Option<(u64, i64)>,
     rejected: Vec<Display>,
@@ -143,7 +166,13 @@ impl Monitor {
             window_generation: 0,
             key: None,
             picture: None,
-            path: OutputPath::Unavailable,
+            sdr_path: OutputPath::Unavailable,
+            master: Master::Sdr,
+            hdr_gles: false,
+            hdr_confirmed: false,
+            hdr_rejected: false,
+            measurements: Measurements::default(),
+            measured_route: None,
             size: None,
             last: None,
             rejected: Vec::new(),
@@ -173,7 +202,8 @@ impl Monitor {
                 picture,
                 master,
                 signal,
-            } => self.program(key, picture, master, signal),
+                hdr_gles,
+            } => self.program(key, picture, master, signal, hdr_gles),
             Event::Off { off } if self.off != off => {
                 self.off = off;
                 self.rejected.clear();
@@ -193,30 +223,41 @@ impl Monitor {
                 self.select_target(Some(id));
             }
             Event::Blackout { enabled } if self.blackout != enabled => {
+                let before = self.hdr_request();
                 self.blackout = enabled;
-                self.invalidate_frames();
+                self.refresh_route(before);
             }
             Event::Pattern { enabled } if self.pattern != enabled => {
+                let before = self.hdr_request();
                 self.pattern = enabled;
-                self.invalidate_frames();
+                self.refresh_route(before);
             }
             Event::Ready {
                 ticket,
                 width,
                 height,
                 replaced,
+                hdr,
             } if ticket == self.ticket && width > 0 && height > 0 => {
-                if replaced || self.size.is_some_and(|size| size != (width, height)) {
-                    self.invalidate_frames();
-                }
-                self.size = Some((width, height));
+                self.ready(width, height, replaced, hdr);
             }
             Event::Submitted {
                 ticket,
                 dropped,
                 pts_us,
+                sample,
             } if ticket == self.ticket && self.snapshot().feed => {
+                if !self.pattern {
+                    self.record(sample);
+                }
                 self.last = Some((dropped, pts_us));
+            }
+            Event::SurfaceReset { ticket } if ticket == self.ticket => self.invalidate_window(),
+            Event::HdrFailed { ticket }
+                if ticket == self.ticket && self.hdr_request().is_some() =>
+            {
+                self.hdr_rejected = true;
+                self.invalidate_window();
             }
             Event::Failed { ticket } if ticket == self.ticket && !self.failed => {
                 self.reject_current();
@@ -253,6 +294,7 @@ impl Monitor {
                 .is_some_and(|display| display.id == id)
             {
                 self.display = None;
+                self.hdr_rejected = false;
                 self.invalidate_window();
             }
         }
@@ -289,6 +331,7 @@ impl Monitor {
             .cloned();
         if next != self.display {
             self.display = next;
+            self.hdr_rejected = false;
             self.invalidate_window();
         }
     }
@@ -308,23 +351,82 @@ impl Monitor {
         picture: Option<Picture>,
         master: Master,
         signal: Signal,
+        hdr_gles: bool,
     ) {
         let path = output_path(master, signal, false, false);
-        if key != self.key || path != self.path || picture != self.picture {
-            if key != self.key {
-                self.ticket.project = self.ticket.project.wrapping_add(1);
-            }
-            self.key = key;
-            self.picture = picture;
-            self.path = path;
-            self.invalidate_frames();
+        let before = self.hdr_request();
+        let changed = key != self.key || path != self.sdr_path || picture != self.picture;
+        if key != self.key {
+            self.ticket.project = self.ticket.project.wrapping_add(1);
+        }
+        if self.master != master || self.hdr_gles != hdr_gles {
+            self.hdr_rejected = false;
+        }
+        self.key = key;
+        self.picture = picture;
+        self.master = master;
+        self.sdr_path = path;
+        self.hdr_gles = hdr_gles;
+        if changed || before != self.hdr_request() {
+            self.refresh_route(before);
             self.select_target(None);
+        }
+    }
+
+    fn record(&mut self, sample: Sample) {
+        let route = self.measurement_route();
+        if self.measured_route != route {
+            self.measured_route = route;
+            self.measurements = Measurements::default();
+        }
+        let first = self.last.is_none() && sample.ready_us.is_some();
+        self.measurements.record(sample, first);
+    }
+
+    fn measurement_route(&self) -> Option<(Display, OutputPath)> {
+        let mut display = self.display.clone()?;
+        display.id = 0;
+        Some((display, self.path()))
+    }
+
+    fn hdr_request(&self) -> Option<HdrTransfer> {
+        let display = self.display.as_ref()?;
+        (self.hdr_gles && !self.hdr_rejected && !self.pattern)
+            .then(|| HdrTransfer::for_display(self.master, &display.hdr_types))
+            .flatten()
+    }
+
+    fn path(&self) -> OutputPath {
+        match self.hdr_request() {
+            Some(transfer) if self.hdr_confirmed => transfer.path(self.master),
+            Some(_) => OutputPath::Unavailable,
+            None => self.sdr_path,
+        }
+    }
+
+    fn ready(&mut self, width: u32, height: u32, replaced: bool, hdr: i32) {
+        if self.hdr_request().map_or(0, |transfer| transfer as i32) != hdr {
+            return;
+        }
+        if replaced || self.size.is_some_and(|size| size != (width, height)) {
+            self.invalidate_frames();
+        }
+        self.size = Some((width, height));
+        self.hdr_confirmed = hdr != 0;
+    }
+
+    fn refresh_route(&mut self, before: Option<HdrTransfer>) {
+        if before != self.hdr_request() {
+            self.invalidate_window();
+        } else {
+            self.invalidate_frames();
         }
     }
 
     fn invalidate_window(&mut self) {
         self.window_generation = self.window_generation.wrapping_add(1);
         self.size = None;
+        self.hdr_confirmed = false;
         self.failed = false;
         self.invalidate_frames();
     }
@@ -332,6 +434,7 @@ impl Monitor {
     fn invalidate_frames(&mut self) {
         self.ticket.surface = self.ticket.surface.wrapping_add(1);
         self.last = None;
+        self.measurements.invalidate_frame();
     }
 
     pub fn snapshot(&self) -> Snapshot<'_> {
@@ -340,7 +443,7 @@ impl Monitor {
         let feed = show
             && self.size.is_some()
             && !self.blackout
-            && (self.pattern || self.path != OutputPath::Unavailable);
+            && (self.pattern || self.path() != OutputPath::Unavailable);
         Snapshot {
             options: &self.options,
             display: self.display.as_ref(),
@@ -350,7 +453,14 @@ impl Monitor {
             off: self.off,
             blackout: self.blackout,
             pattern: self.pattern,
-            path: self.path,
+            path: self.path(),
+            hdr_request: self.hdr_request().map_or(0, |transfer| transfer as i32),
+            hdr_rejected: self.hdr_rejected,
+            first_submission_us: self.measurements.first(),
+            submission_skew_us: self.measurements.skew(),
+            first_submission_trials: (self.measured_route == self.measurement_route())
+                .then(|| self.measurements.summary())
+                .flatten(),
             size: self.size,
             viewport: self.size.and_then(|(w, h)| fit(self.picture?, w, h)),
             dropped: self.last.map(|(dropped, _)| dropped),
@@ -370,7 +480,7 @@ impl Monitor {
             () if self.failed => Status::Failed,
             () if self.size.is_none() => Status::Opening,
             () if self.blackout => Status::Blackout,
-            () if !self.pattern && self.path == OutputPath::Unavailable => Status::Unsupported,
+            () if !self.pattern && self.path() == OutputPath::Unavailable => Status::Unsupported,
             () if self.last.is_some() => Status::Active,
             () => Status::Waiting,
         }

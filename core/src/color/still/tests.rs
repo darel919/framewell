@@ -213,6 +213,114 @@ fn truncated_or_foreign_bytes_never_panic_and_report_no_profile() {
     }
 }
 
+fn bmff(kind: &[u8; 4], payload: &[u8]) -> Vec<u8> {
+    let size = u32::try_from(payload.len() + 8).expect("small test box");
+    [size.to_be_bytes().as_slice(), kind.as_slice(), payload].concat()
+}
+
+fn nclx_colr(primaries: u16, transfer: u16, matrix: u16, full_range: bool) -> Vec<u8> {
+    let mut colr = b"nclx".to_vec();
+    colr.extend(primaries.to_be_bytes());
+    colr.extend(transfer.to_be_bytes());
+    colr.extend(matrix.to_be_bytes());
+    colr.push(if full_range { 0x80 } else { 0 });
+    bmff(b"colr", &colr)
+}
+
+fn icc_colr(profile: &[u8]) -> Vec<u8> {
+    bmff(b"colr", &[b"prof".as_slice(), profile].concat())
+}
+
+fn gain_map_aux() -> Vec<u8> {
+    let mut payload = vec![0u8; 4];
+    payload.extend_from_slice(b"urn:com:apple:photo:2020:aux:hdrgainmap\0");
+    bmff(b"auxC", &payload)
+}
+
+fn heif_file(properties: &[Vec<u8>], items: &[(u16, Vec<u8>)]) -> Vec<u8> {
+    let ftyp = bmff(b"ftyp", b"heic\0\0\0\0mif1heic");
+    let pitm = bmff(b"pitm", &[0, 0, 0, 0, 0, 1]);
+    let ipco = bmff(b"ipco", &properties.concat());
+    let mut ipma = vec![0u8; 4];
+    ipma.extend(u32::try_from(items.len()).expect("few items").to_be_bytes());
+    for (item, indices) in items {
+        ipma.extend(item.to_be_bytes());
+        ipma.push(u8::try_from(indices.len()).expect("few associations"));
+        ipma.extend(indices);
+    }
+    let iprp = bmff(b"iprp", &[ipco, bmff(b"ipma", &ipma)].concat());
+    let meta_body = [&[0u8; 4][..], &pitm[..], &iprp[..]].concat();
+    [ftyp, bmff(b"meta", &meta_body)].concat()
+}
+
+#[test]
+fn a_heif_primary_item_colr_box_is_read_as_nclx_or_icc() {
+    let nclx = inspect(&heif_file(&[nclx_colr(12, 13, 6, true)], &[(1, vec![1])]));
+    assert_eq!(nclx.format, Format::Heif);
+    assert_eq!(
+        nclx.signal,
+        Some(ColourSignal {
+            primaries: Some(12),
+            transfer: Some(13),
+            matrix: Some(6),
+            full_range: Some(true),
+        })
+    );
+    assert_eq!(interpret(&nclx).space, StillSpace::DisplayP3);
+    assert!(!interpret(&nclx).base_layer);
+    let icc = inspect(&heif_file(&[icc_colr(&profile(P3))], &[(1, vec![1])]));
+    assert_eq!(icc.icc, IccKind::DisplayP3);
+    assert_eq!(interpret(&icc).space, StillSpace::DisplayP3);
+    assert!(!interpret(&icc).base_layer);
+}
+
+#[test]
+fn a_heif_gain_map_auxiliary_item_is_a_stated_base_layer() {
+    let head = heif_file(
+        &[nclx_colr(1, 13, 6, true), gain_map_aux()],
+        &[(1, vec![1]), (2, vec![2])],
+    );
+    let report = inspect(&head);
+    assert!(report.gain_map);
+    assert!(hdr_limitation(&report).is_some());
+    let interpretation = interpret(&report);
+    assert!(interpretation.base_layer);
+    assert!(
+        interpretation
+            .notes
+            .iter()
+            .any(|note| note.contains("gain map"))
+    );
+}
+
+#[test]
+fn a_heif_hdr_transfer_is_held_and_never_read_as_hdr() {
+    let report = inspect(&heif_file(&[nclx_colr(9, 16, 9, false)], &[(1, vec![1])]));
+    assert_eq!(report.signal.and_then(|signal| signal.transfer), Some(16));
+    assert!(hdr_limitation(&report).is_some());
+    let interpretation = interpret(&report);
+    assert!(interpretation.base_layer);
+    assert!(
+        interpretation
+            .notes
+            .iter()
+            .any(|note| note.contains("not decoded as HDR"))
+    );
+}
+
+#[test]
+fn a_dangling_or_truncated_heif_never_panics_and_reports_no_colour_signal() {
+    let dangling = heif_file(&[nclx_colr(12, 13, 6, true)], &[(1, vec![3])]);
+    let report = inspect(&dangling);
+    assert!(matches!(report.icc, IccKind::Unsupported(_)));
+    assert!(interpret(&report).base_layer);
+    let full = heif_file(&[nclx_colr(12, 13, 6, true)], &[(1, vec![1])]);
+    assert!(inspect(&full).signal.is_some());
+    for end in 0..full.len() {
+        assert_eq!(inspect(&full[..end]).signal, None);
+    }
+}
+
 #[test]
 fn orientation_six_turns_the_picture_clockwise_and_eight_counter_clockwise() {
     let pixels = [0, 1, 2, 3, 4, 5];

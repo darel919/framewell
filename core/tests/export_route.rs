@@ -261,3 +261,41 @@ fn a_legacy_match_source_hdr_preset_holds_when_the_sources_disagree() {
             .contains("source transfers disagree")
     );
 }
+
+#[test]
+fn graphics_white_changes_the_checkpoint_and_keeps_the_requested_target() {
+    let request = request(
+        true,
+        json!([{"mediaId": "hlg"}, {"kind": "title"}]),
+        hlg_and_sdr(),
+    );
+    let before = call(with_policy(request.clone(), json!({"intent": "hlg"}))).unwrap();
+    let after = call(with_policy(
+        request,
+        json!({"version": 2, "intent": "hlg", "graphicsWhiteNits": 400}),
+    ))
+    .unwrap();
+    assert!(after["problem"].is_null());
+    assert_eq!(after["target"]["transfer"], 18);
+    assert_eq!(after["target"], before["target"]);
+    assert_ne!(after["checkpoint"], before["checkpoint"]);
+}
+
+#[test]
+fn t08_hdr_masters_choose_rec709_delivery_independently_of_graphics_white() {
+    for (intent, transfer, tag) in [("pq", 16, "PQ"), ("hlg", 18, "HLG")] {
+        let media = json!([{
+            "id":"hdr", "kind":"video", "colour":{"standard":"BT2020","transfer": tag},
+            "colourEvidence":{"codec":[{"signal":{"primaries":9,"transfer":transfer,"matrix":9,"fullRange":false}}]}
+        }]);
+        let route = call(with_policy(
+            request(false, json!([{"mediaId":"hdr"}]), media),
+            json!({"version":2, "intent": intent, "graphicsWhiteNits":300}),
+        ))
+        .unwrap();
+        assert!(route["problem"].is_null(), "{route}");
+        assert_eq!(route["target"]["primaries"], 1);
+        assert_eq!(route["target"]["transfer"], 1);
+        assert_eq!(route["target"]["matrix"], 1);
+    }
+}

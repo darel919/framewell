@@ -69,10 +69,17 @@ internal data class RendererChoice(val renderer: Renderer, val available: Boolea
 @Serializable
 private data class RendererFailureOffer(val offersSwitch: Boolean)
 
-internal fun effectiveRenderer(requested: Renderer, nativeVideo: Boolean? = null): EffectiveRenderer = CoreJson.format.decodeFromJsonElement(
+internal fun effectiveRenderer(
+    requested: Renderer,
+    nativeVideo: Boolean? = null,
+    project: Project? = null,
+): EffectiveRenderer = CoreJson.format.decodeFromJsonElement(
     EffectiveRenderer.serializer(),
     askCore("render", "rendererEffective") {
         put("nativeVideo", nativeVideo)
+        if (nativeVideo == false && project != null) {
+            put("project", CoreJson.format.encodeToJsonElement(Project.serializer(), project))
+        }
         put("renderer", CoreJson.format.encodeToJsonElement(Renderer.serializer(), requested))
     },
 )

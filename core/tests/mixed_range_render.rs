@@ -24,6 +24,7 @@ fn output() -> Output {
         height: 1,
         time_us: 0,
         domain: Domain::Mastered(Master::Pq),
+        graphics_white_nits: framewell_core::model::DEFAULT_GRAPHICS_WHITE_NITS,
     }
 }
 
@@ -133,4 +134,42 @@ fn m12_display_changes_affect_viewer_status_without_changing_the_sequence_master
         project.sequences[0].colour_policy.master(),
         Some(ColourIntent::Pq)
     );
+}
+
+#[test]
+fn t08_pq_and_hlg_preserve_highlight_separation_through_the_sdr_rolloff() {
+    let encode_pq = |nits| pq_oetf(nits) as f32;
+    let encode_hlg = |nits| hlg_display_nits_to_signal([nits; 3])[0] as f32;
+    for (master, profile, encode) in [
+        (Master::Pq, SourceProfile::Pq, encode_pq as fn(f64) -> f32),
+        (
+            Master::Hlg,
+            SourceProfile::Hlg,
+            encode_hlg as fn(f64) -> f32,
+        ),
+    ] {
+        let clip = Clip {
+            source_profile: profile,
+            ..Clip::default()
+        };
+        for (nits, reference) in [(100.0, 0.700_143), (600.0, 0.992_347), (900.0, 0.994_139)] {
+            let source = frame(encode(nits), 1.0);
+            let composite = compose(
+                &[layer(&source, &clip, None)],
+                Output {
+                    domain: Domain::Mastered(master),
+                    ..output()
+                },
+                atlas(),
+            );
+            let [r, g, b, _] = composite.pixel(0, 0);
+            let sdr = encode_composite(master, ColourTransfer::Sdr, [r, g, b].map(f64::from));
+            for channel in sdr {
+                assert!(
+                    (channel - reference).abs() < 0.000_02,
+                    "{profile:?} at {nits} nits: {channel}"
+                );
+            }
+        }
+    }
 }

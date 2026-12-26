@@ -2,7 +2,7 @@ uniform float intensity;
 uniform vec3 domainMin, domainMax;
 #ifdef LOOK
 uniform int lutSpace;
-uniform bool hdrMaster;
+uniform float lookWhite;
 #endif
 vec3 corner(ivec3 p, int size) {
     p = min(p, ivec3(size - 1));
@@ -13,9 +13,8 @@ vec4 renderPixel() {
     int size = textureSize(asset, 0).x;
     vec3 signal = c.rgb;
 #ifdef LOOK
-    float white = hdrMaster ? diffuseWhite : sdrWhite;
     if (lutSpace != 0) {
-        vec3 nits = decode709(signal) * white;
+        vec3 nits = decode709(signal) * lookWhite;
         signal = lutSpace == 1 ? pqCode(nits) : hlgCode(nits);
     }
 #endif
@@ -30,7 +29,7 @@ vec4 renderPixel() {
 #ifdef LOOK
     if (lutSpace != 0) {
         vec3 nits = lutSpace == 1 ? pqNits(value) : hlgNits(value);
-        value = encode709(nits / white);
+        value = encode709(nits / lookWhite);
     }
 #endif
     return vec4(mix(c.rgb, value, intensity), c.a);

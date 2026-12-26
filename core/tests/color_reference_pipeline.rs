@@ -129,6 +129,7 @@ fn mastered_composition_blends_a_100_nit_patch_to_50_nits_in_linear_light() {
         height: 1,
         time_us: 0,
         domain: Domain::Mastered(Master::Pq),
+        graphics_white_nits: framewell_core::model::DEFAULT_GRAPHICS_WHITE_NITS,
     };
     let [red, green, blue, alpha] = compose(&layers, output, grain_atlas()).pixel(0, 0);
     assert_rgb_close(

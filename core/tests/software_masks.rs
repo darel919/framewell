@@ -34,6 +34,7 @@ fn masked(mask: GradeMask) -> Frame {
         height: SIZE,
         time_us: 0,
         domain: Domain::Display,
+        graphics_white_nits: framewell_core::model::DEFAULT_GRAPHICS_WHITE_NITS,
     };
     compose(&layers, output, atlas())
 }

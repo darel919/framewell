@@ -3,10 +3,10 @@ use super::observe::record_layer;
 use super::source::FrameSource;
 use crate::color::master::{encode_composite, preview_composite};
 use crate::compositor::{
-    ActiveTransition, Domain, Frame, InputWarnings, Layer, Output, blend_pair,
+    ActiveTransition, Domain, Frame, Gamut, InputWarnings, Layer, Output, blend_pair,
     compose_for_diagnostics, compose_onto_reporting, progress_at,
 };
-use crate::model::{Clip, ColourTransfer, Media, Project, Us};
+use crate::model::{Clip, ColourTransfer, Media, MediaKind, Project, Us};
 use crate::reference::timeline::selection::{TrackList, track_list};
 use crate::render::Lut3d;
 use crate::render::fault::{Intent, Session};
@@ -31,12 +31,13 @@ pub fn render_frame_at(
     size: (usize, usize),
     source: &dyn FrameSource,
 ) -> Result<Frame, String> {
-    render_frame_observed(
+    render_checked(
         project,
         time_us,
         size,
         source,
-        &mut Session::new(Intent::Diagnostic),
+        Intent::Diagnostic,
+        Domain::Display,
     )
 }
 
@@ -83,20 +84,47 @@ pub fn render_preview_at(
     source: &dyn FrameSource,
 ) -> Result<Frame, String> {
     let domain = preview_domain(project, time_us);
-    let composite = composite_observed(
-        project,
-        time_us,
-        size,
-        source,
-        &mut Session::new(Intent::Interactive),
-        domain,
-        None,
-    )?;
+    render_checked(project, time_us, size, source, Intent::Interactive, domain)
+}
+
+fn render_checked(
+    project: &Project,
+    time_us: Us,
+    size: (usize, usize),
+    source: &dyn FrameSource,
+    intent: Intent,
+    domain: Domain,
+) -> Result<Frame, String> {
+    let mut session = Session::new(intent);
+    let composite = composite_observed(project, time_us, size, source, &mut session, domain, None)?;
+    require_complete(&session)?;
     match domain {
         Domain::Display => Ok(composite),
         Domain::Mastered(master) => Ok(encode_frame(&composite, |rgb| {
             preview_composite(master, rgb)
         })),
+    }
+}
+
+fn require_complete(session: &Session) -> Result<(), String> {
+    let failures = session
+        .ledger()
+        .substitutions()
+        .iter()
+        .map(|fault| {
+            format!(
+                "{} on clip {}: {}",
+                fault.stage, fault.clip_id, fault.reason
+            )
+        })
+        .collect::<Vec<_>>();
+    if failures.is_empty() {
+        Ok(())
+    } else {
+        Err(format!(
+            "software render did not complete required stages: {}",
+            failures.join("; ")
+        ))
     }
 }
 
@@ -126,6 +154,7 @@ pub(super) fn composite_observed(
         height,
         time_us,
         domain,
+        graphics_white_nits: sequence.colour_policy.graphics_white_nits(),
     };
     let mut frame = Frame::from_fn(width, height, |_, _| [0.0; 4]);
     for index in track_list(project, TrackList::VisibleVideo) {
@@ -211,6 +240,11 @@ fn picture(
         None => source.frame(media, source_us)?,
     };
     let colour = frame.colour().or(media.colour);
+    let frame = if media.kind == MediaKind::Image && frame.still_gamut().is_none() {
+        frame.as_still(Gamut::Rec709)
+    } else {
+        frame
+    };
     Ok(frame.with_colour(colour))
 }
 
@@ -257,4 +291,38 @@ fn incoming(clip: &Clip, time_us: Us) -> Option<ActiveTransition> {
             kind: transition.kind,
             progress: progress_at(Some(transition.duration_us), time_us - clip.start_us),
         })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::render::gles::intended_stages;
+
+    fn graded_clip() -> Clip {
+        let mut clip = Clip {
+            id: "clip".into(),
+            ..Clip::default()
+        };
+        clip.color.saturation = 0.5;
+        clip
+    }
+
+    #[test]
+    fn a_layer_that_draws_every_intended_stage_completes() {
+        let clip = graded_clip();
+        let mut session = Session::new(Intent::Interactive);
+        record_layer(&mut session, &clip, 0, &intended_stages(&clip));
+        assert_eq!(require_complete(&session), Ok(()));
+    }
+
+    #[test]
+    fn an_unobserved_required_stage_fails_with_its_stage_and_clip() {
+        let clip = graded_clip();
+        let mut session = Session::new(Intent::Interactive);
+        record_layer(&mut session, &clip, 0, &[]);
+        assert_eq!(
+            require_complete(&session),
+            Err("software render did not complete required stages: grade on clip clip: grade was scheduled but not drawn".into())
+        );
+    }
 }

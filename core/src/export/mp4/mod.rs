@@ -38,6 +38,7 @@ pub struct SampleDescription {
 #[derive(Default)]
 struct Layout {
     file_type: bool,
+    fragmented: bool,
     media_data: Vec<Range<u64>>,
     movie: Option<Range<u64>>,
 }
@@ -66,12 +67,12 @@ pub fn probe(
     let layout = layout(&mut window)?;
     let tracks = read_tracks(&mut window, layout.movie?)?;
     let selected = select_track(tracks, track_id)?;
-    video_track(&mut window, selected.media_info?)?.probe(
-        &mut window,
-        &layout.media_data,
-        mime,
-        PROBE_SAMPLES,
-    )
+    let video = video_track(&mut window, selected.media_info?)?;
+    if layout.fragmented {
+        video.description(mime)
+    } else {
+        video.probe(&mut window, &layout.media_data, mime, PROBE_SAMPLES)
+    }
 }
 
 fn select_track(tracks: Vec<TrackEntry>, track_id: Option<u32>) -> Option<TrackEntry> {
@@ -92,7 +93,7 @@ fn layout(window: &mut Window) -> Option<Layout> {
         match &atom.kind {
             b"ftyp" => layout.file_type = true,
             b"mdat" => layout.media_data.push(atom.payload),
-            b"moof" => return None,
+            b"moof" => layout.fragmented = true,
             b"moov" if layout.movie.is_some() => return None,
             b"moov" => layout.movie = Some(atom.payload),
             _ => {}

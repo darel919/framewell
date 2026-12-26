@@ -15,6 +15,7 @@ pub fn render(layers: &[Layer<'_>], time_us: i64) -> Frame {
         height: SIZE,
         time_us,
         domain: Domain::Display,
+        graphics_white_nits: framewell_core::model::DEFAULT_GRAPHICS_WHITE_NITS,
     };
     compose(layers, output, atlas())
 }

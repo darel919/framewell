@@ -27,4 +27,6 @@
     <string name="colour_transfer">Transfer</string>
     <string name="colour_matrix">Matrix</string>
     <string name="colour_transform_unavailable">Applied conversion evidence is unavailable.</string>
+    <string name="colour_graphics_white_hdr">Graphics white in HDR</string>
+    <string name="colour_graphics_white_value">%1$d cd/m²</string>
 </resources>

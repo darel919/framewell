@@ -170,3 +170,61 @@ fn a_queued_legacy_snapshot_can_be_loaded_twice_with_the_same_original_bytes() {
     assert_eq!(route["target"]["transfer"], 1);
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn graphics_white_defaults_in_an_older_project_and_round_trips_as_an_undoable_edit() {
+    use framewell_core::edit::{Command, History, TimelineEdit, apply};
+    use framewell_core::model::{FIRST_SEQUENCE_ID, Sequence};
+    use framewell_core::render::cache_identity::{CacheStage, derived_key};
+
+    let key = |sequence: &Sequence| {
+        derived_key(sequence, 0, CacheStage::Program, "pq", None, 1, "f32").unwrap()
+    };
+    let mut old = to_value(&Project::default());
+    old["sequences"][0]["colourPolicy"] = json!({"intent": "pq"});
+    let (dir, _) = stage("graphics-white", &old, 6);
+    let (mut store, mut project, _) = ProjectStore::open(&dir).unwrap();
+    let before = project.sequence(FIRST_SEQUENCE_ID).unwrap().clone();
+    assert_eq!(before.colour_policy.graphics_white_nits(), 203);
+    let command = Command::timeline(
+        FIRST_SEQUENCE_ID,
+        TimelineEdit::SetGraphicsWhite { nits: 300 },
+    );
+    let mut history = History::new(4);
+    history.record(command.undo_scope().unwrap(), project.clone());
+    apply(&mut project, command).unwrap();
+    store.save(&project).unwrap();
+    let (_, saved, _) = ProjectStore::open(&dir).unwrap();
+    let sequence = saved.sequence(FIRST_SEQUENCE_ID).unwrap();
+    assert_eq!(sequence.colour_policy.graphics_white_nits(), 300);
+    assert!(sequence.revision > before.revision);
+    assert_ne!(
+        key(&before),
+        key(&Sequence {
+            revision: before.revision,
+            ..sequence.clone()
+        })
+    );
+    let step = history
+        .prepare_undo(&project, FIRST_SEQUENCE_ID)
+        .unwrap()
+        .unwrap();
+    let undone = history.commit(step);
+    let policy = &undone.sequence(FIRST_SEQUENCE_ID).unwrap().colour_policy;
+    assert_eq!(policy.graphics_white_nits(), 203);
+    assert!(to_value(policy).get("graphicsWhiteNits").is_none());
+    let step = history
+        .prepare_redo(&undone, FIRST_SEQUENCE_ID)
+        .unwrap()
+        .unwrap();
+    let redone = history.commit(step);
+    assert_eq!(
+        redone
+            .sequence(FIRST_SEQUENCE_ID)
+            .unwrap()
+            .colour_policy
+            .graphics_white_nits(),
+        300
+    );
+    let _ = fs::remove_dir_all(&dir);
+}

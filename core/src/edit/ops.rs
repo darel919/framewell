@@ -40,7 +40,10 @@ fn project_edit(project: &mut Project, edit: ProjectEdit) -> Result<(), EditErro
             sequence_id,
             name,
             intent,
-        } => colour::duplicate_with_master(project, &sequence_id, name, intent),
+            graphics_white_nits,
+        } => {
+            colour::duplicate_with_master(project, &sequence_id, name, intent, graphics_white_nits)
+        }
         ProjectEdit::RemoveMedia { media_id } => remove_media(project, &media_id),
         ProjectEdit::AddBin { bin } => add_bin(project, bin),
         ProjectEdit::UpdateBin { bin } => update_bin(project, bin),
@@ -90,6 +93,7 @@ fn timeline_edit(
 ) -> Result<(), EditError> {
     match edit {
         TimelineEdit::SetSequenceMaster { intent } => colour::set_master(project, sequence, intent),
+        TimelineEdit::SetGraphicsWhite { nits } => colour::set_graphics_white(sequence, nits),
         TimelineEdit::ConfirmAutomaticMaster { clip_id } => {
             colour::confirm_automatic(project, sequence, &clip_id)
         }

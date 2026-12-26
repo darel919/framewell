@@ -99,6 +99,7 @@ fn the_software_compositor_applies_the_declared_domain() {
         height: 1,
         time_us: 0,
         domain: Domain::Display,
+        graphics_white_nits: framewell_core::model::DEFAULT_GRAPHICS_WHITE_NITS,
     };
     let frame = compose(&layers, output, atlas());
     let pixel = frame.pixel(0, 0);

@@ -1063,5 +1063,19 @@
     "scope": "project",
     "op": "removeSequence",
     "sequenceId": "sequence-edit"
+  },
+  {
+    "scope": "timeline",
+    "sequenceId": "sequence-main",
+    "op": "setGraphicsWhite",
+    "nits": 300
+  },
+  {
+    "scope": "project",
+    "op": "duplicateSequenceWithMaster",
+    "sequenceId": "sequence-main",
+    "name": "Graphics copy",
+    "intent": "hlg",
+    "graphicsWhiteNits": 300
   }
 ]

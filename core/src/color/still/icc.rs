@@ -71,15 +71,16 @@ fn colorant(profile: &[u8], signature: &[u8; 4]) -> Result<[f64; 3], &'static st
 
 fn tag_data<'a>(profile: &'a [u8], signature: &[u8; 4]) -> Option<&'a [u8]> {
     let count = be_u32(profile, TAG_TABLE)? as usize;
-    (0..count).find_map(|index| {
-        let entry = TAG_TABLE + 4 + index * ENTRY_BYTES;
-        if profile.get(entry..entry + 4)? != signature.as_slice() {
-            return None;
-        }
-        let offset = be_u32(profile, entry + 4)? as usize;
-        let size = be_u32(profile, entry + 8)? as usize;
-        profile.get(offset..offset.checked_add(size)?)
-    })
+    profile
+        .get(TAG_TABLE + 4..)?
+        .chunks_exact(ENTRY_BYTES)
+        .take(count)
+        .filter(|entry| entry.get(..4) == Some(signature.as_slice()))
+        .find_map(|entry| {
+            let offset = be_u32(entry, 4)? as usize;
+            let size = be_u32(entry, 8)? as usize;
+            profile.get(offset..offset.checked_add(size)?)
+        })
 }
 
 fn xyz(data: &[u8]) -> Result<[f64; 3], &'static str> {

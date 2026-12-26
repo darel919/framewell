@@ -1,6 +1,8 @@
+use crate::monitor::HdrTransfer;
 use jni::sys::{JNIEnv, jobject};
 use std::ffi::{CStr, c_void};
 use std::ptr::{null, null_mut};
+use std::sync::Mutex;
 
 type Handle = *mut c_void;
 pub type NativeWindow = c_void;
@@ -17,10 +19,15 @@ const BLUE: i32 = 0x3022;
 const ALPHA: i32 = 0x3021;
 const WIDTH: i32 = 0x3057;
 const HEIGHT: i32 = 0x3056;
+const COLORSPACE: i32 = 0x309D;
+const RGBA_1010102: i32 = 43;
+static EGL_USERS: Mutex<usize> = Mutex::new(0);
 
 #[link(name = "android")]
 unsafe extern "C" {
     fn ANativeWindow_fromSurface(env: *mut JNIEnv, surface: jobject) -> *mut NativeWindow;
+    fn ANativeWindow_getBuffersDataSpace(window: *mut NativeWindow) -> i32;
+    fn ANativeWindow_getFormat(window: *mut NativeWindow) -> i32;
     fn ANativeWindow_release(window: *mut NativeWindow);
 }
 
@@ -35,6 +42,8 @@ unsafe extern "C" {
         size: i32,
         count: *mut i32,
     ) -> u32;
+    fn eglGetConfigAttrib(display: Handle, config: Handle, attr: i32, value: *mut i32) -> u32;
+    fn eglQueryString(display: Handle, attr: i32) -> *const std::ffi::c_char;
     fn eglCreateContext(
         display: Handle,
         config: Handle,
@@ -71,21 +80,34 @@ impl Window {
         Self::acquire(native, false)
     }
 
+    pub fn hdr(
+        env: &jni::JNIEnv,
+        surface: &jni::objects::JObject,
+        transfer: HdrTransfer,
+    ) -> Result<Self, String> {
+        let native = unsafe { ANativeWindow_fromSurface(env.get_raw(), surface.as_raw()) };
+        if native.is_null() {
+            return Err("Could not acquire the external presentation surface".into());
+        }
+        Self::initialize(native, false, None, Some(transfer))
+    }
+
     pub fn acquire(native: *mut NativeWindow, recordable: bool) -> Result<Self, String> {
         if native.is_null() {
             return Err("Could not acquire the Android preview surface".into());
         }
-        Self::initialize(native, recordable, None)
+        Self::initialize(native, recordable, None, None)
     }
 
     pub fn offscreen(size: (usize, usize)) -> Result<Self, String> {
-        Self::initialize(null_mut(), false, Some(size))
+        Self::initialize(null_mut(), false, Some(size), None)
     }
 
     fn initialize(
         native: *mut NativeWindow,
         recordable: bool,
         size: Option<(usize, usize)>,
+        hdr: Option<HdrTransfer>,
     ) -> Result<Self, String> {
         let mut window = Self {
             native,
@@ -93,17 +115,21 @@ impl Window {
             context: null_mut(),
             surface: null_mut(),
         };
-        let display = unsafe { eglGetDisplay(null_mut()) };
-        if display.is_null() || unsafe { eglInitialize(display, null_mut(), null_mut()) } == 0 {
-            return Err(error("initialize display"));
-        }
-        window.display = display;
-        window.connect(recordable, size)?;
+        window.display = retain_display()?;
+        window.connect(recordable, size, hdr)?;
         Ok(window)
     }
 
-    fn connect(&mut self, recordable: bool, size: Option<(usize, usize)>) -> Result<(), String> {
-        let config = self.config(recordable)?;
+    fn connect(
+        &mut self,
+        recordable: bool,
+        size: Option<(usize, usize)>,
+        hdr: Option<HdrTransfer>,
+    ) -> Result<(), String> {
+        if let Some(transfer) = hdr {
+            self.check_extension(transfer)?;
+        }
+        let config = self.config(recordable, hdr.is_some())?;
         let attrs = [CONTEXT_VERSION, 3, NONE];
         unsafe {
             self.context = eglCreateContext(self.display, config, null_mut(), attrs.as_ptr());
@@ -115,7 +141,11 @@ impl Window {
                     let attrs = [WIDTH, width as i32, HEIGHT, height as i32, NONE];
                     eglCreatePbufferSurface(self.display, config, attrs.as_ptr())
                 }
-                None => eglCreateWindowSurface(self.display, config, self.native, null()),
+                None => {
+                    let hdr_attributes = [COLORSPACE, hdr.map_or(NONE, egl_colourspace), NONE];
+                    let attrs = hdr.map_or(null(), |_| hdr_attributes.as_ptr());
+                    eglCreateWindowSurface(self.display, config, self.native, attrs)
+                }
             };
             if self.surface.is_null() {
                 return Err(error("create window surface"));
@@ -127,32 +157,103 @@ impl Window {
         Ok(())
     }
 
-    fn config(&self, recordable: bool) -> Result<Handle, String> {
+    fn config(&self, recordable: bool, hdr: bool) -> Result<Handle, String> {
         let attrs = [
             SURFACE_TYPE,
             if self.native.is_null() { 1 } else { WINDOW_BIT },
             RENDERABLE_TYPE,
             ES3_BIT,
             RED,
-            8,
+            if hdr { 10 } else { 8 },
             GREEN,
-            8,
+            if hdr { 10 } else { 8 },
             BLUE,
-            8,
+            if hdr { 10 } else { 8 },
             ALPHA,
-            8,
+            if hdr { 2 } else { 8 },
             if recordable { 0x3142 } else { NONE },
             1,
             NONE,
         ];
-        let mut config = null_mut();
         let mut count = 0;
         let ok =
-            unsafe { eglChooseConfig(self.display, attrs.as_ptr(), &mut config, 1, &mut count) };
-        if ok == 0 || count != 1 {
-            return Err(error("choose RGBA8 window configuration"));
+            unsafe { eglChooseConfig(self.display, attrs.as_ptr(), null_mut(), 0, &mut count) };
+        if ok == 0 || !(1..=65536).contains(&count) {
+            return Err(error("find window pixel configurations"));
         }
-        Ok(config)
+        let mut configs = vec![null_mut(); if hdr { count as usize } else { 1 }];
+        let ok = unsafe {
+            eglChooseConfig(
+                self.display,
+                attrs.as_ptr(),
+                configs.as_mut_ptr(),
+                configs.len() as i32,
+                &mut count,
+            )
+        };
+        if ok == 0 {
+            return Err(error("choose window pixel configuration"));
+        }
+        configs
+            .into_iter()
+            .take(count.max(0) as usize)
+            .find(|&config| !config.is_null() && (!hdr || self.is_rgb10(config)))
+            .ok_or_else(|| "No matching window pixel configuration".into())
+    }
+
+    fn is_rgb10(&self, config: Handle) -> bool {
+        const NATIVE_VISUAL_ID: i32 = 0x302E;
+        [
+            (RED, 10),
+            (GREEN, 10),
+            (BLUE, 10),
+            (ALPHA, 2),
+            (NATIVE_VISUAL_ID, RGBA_1010102),
+        ]
+        .into_iter()
+        .all(|(attribute, expected)| {
+            let mut value = 0;
+            let ok = unsafe { eglGetConfigAttrib(self.display, config, attribute, &mut value) };
+            ok != 0 && value == expected
+        })
+    }
+
+    fn check_extension(&self, transfer: HdrTransfer) -> Result<(), String> {
+        const EXTENSIONS: i32 = 0x3055;
+        let name: &[u8] = match transfer {
+            HdrTransfer::Pq => b"EGL_EXT_gl_colorspace_bt2020_pq",
+            HdrTransfer::Hlg => b"EGL_EXT_gl_colorspace_bt2020_hlg",
+        };
+        let extensions = unsafe { eglQueryString(self.display, EXTENSIONS) };
+        if extensions.is_null()
+            || !unsafe { CStr::from_ptr(extensions) }
+                .to_bytes()
+                .split(|&byte| byte == b' ')
+                .any(|extension| extension == name)
+        {
+            return Err("EGL does not support the requested HDR colorspace".into());
+        }
+        Ok(())
+    }
+
+    pub fn confirm_hdr(&self, transfer: HdrTransfer) -> Result<(), String> {
+        let mut value = 0;
+        let dataspace = match transfer {
+            HdrTransfer::Pq => 163_971_072,
+            HdrTransfer::Hlg => 168_165_376,
+        };
+        let exact = unsafe {
+            eglQuerySurface(self.display, self.surface, COLORSPACE, &mut value) != 0
+                && value == egl_colourspace(transfer)
+                && ANativeWindow_getFormat(self.native) == RGBA_1010102
+                && ANativeWindow_getBuffersDataSpace(self.native) == dataspace
+        };
+        if !exact {
+            return Err(
+                "External surface did not confirm the requested HDR dataspace and depth".into(),
+            );
+        }
+        Ok(())
     }
 
     pub fn size(&self) -> Result<(i32, i32), String> {
@@ -200,12 +301,40 @@ impl Drop for Window {
                 if !self.context.is_null() {
                     eglDestroyContext(self.display, self.context);
                 }
-                eglTerminate(self.display);
+                release_display(self.display);
             }
             if !self.native.is_null() {
                 ANativeWindow_release(self.native);
             }
         }
+    }
+}
+
+fn retain_display() -> Result<Handle, String> {
+    let mut users = EGL_USERS.lock().map_err(|_| "EGL display is unavailable")?;
+    let display = unsafe { eglGetDisplay(null_mut()) };
+    if display.is_null()
+        || (*users == 0 && unsafe { eglInitialize(display, null_mut(), null_mut()) } == 0)
+    {
+        return Err(error("initialize display"));
+    }
+    *users += 1;
+    Ok(display)
+}
+
+fn release_display(display: Handle) {
+    if let Ok(mut users) = EGL_USERS.lock() {
+        *users = users.saturating_sub(1);
+        if *users == 0 {
+            unsafe { eglTerminate(display) };
+        }
+    }
+}
+
+fn egl_colourspace(transfer: HdrTransfer) -> i32 {
+    match transfer {
+        HdrTransfer::Pq => 0x3340,
+        HdrTransfer::Hlg => 0x3540,
     }
 }
 

@@ -1,4 +1,4 @@
-use framewell_core::color::master::{Master, look_in_space};
+use framewell_core::color::master::{SDR_WHITE_NITS, look_in_space};
 use framewell_core::color::reference::{self as reference};
 use framewell_core::model::LutColourSpace;
 use framewell_core::render::gles::shaders::{self, Shader};
@@ -62,20 +62,20 @@ fn sdr_lut_lookup_uses_the_clip_declared_transfer_function() {
     assert!(key_shader.contains("0.2126, 0.7152, 0.0722"));
 
     let lut = scaled_lut(0.5);
-    let rec709_output = look_in_space([0.5; 3], &lut, LutColourSpace::Rec709, Master::Sdr);
+    let rec709_output = look_in_space([0.5; 3], &lut, LutColourSpace::Rec709, SDR_WHITE_NITS);
     assert_eq!(rec709_output, [0.25; 3]);
 
     let input_nits = reference::reference_rec709_eotf(0.5) * 100.0;
     let pq_signal = reference::pq_oetf(input_nits) * 0.5;
     let pq_expected = reference::reference_rec709_oetf(reference::pq_eotf(pq_signal) / 100.0);
-    let pq_output = look_in_space([0.5; 3], &lut, LutColourSpace::Pq, Master::Sdr);
+    let pq_output = look_in_space([0.5; 3], &lut, LutColourSpace::Pq, SDR_WHITE_NITS);
     assert_rgb_close(widen(pq_output), [pq_expected; 3], 1e-5);
 
     let hlg_scene = reference::hlg_inverse_ootf([input_nits; 3], 1000.0, 1.2);
     let hlg_signal = hlg_scene.map(reference::hlg_oetf).map(|value| value * 0.5);
     let hlg_nits = reference::hlg_ootf(hlg_signal.map(reference::hlg_eotf), 1000.0, 1.2);
     let hlg_expected = reference::reference_rec709_oetf(hlg_nits[0] / 100.0);
-    let hlg_output = look_in_space([0.5; 3], &lut, LutColourSpace::Hlg, Master::Sdr);
+    let hlg_output = look_in_space([0.5; 3], &lut, LutColourSpace::Hlg, SDR_WHITE_NITS);
     assert_rgb_close(widen(hlg_output), [hlg_expected; 3], 1e-5);
 }
 
@@ -86,7 +86,7 @@ fn sdr_lut_gamut_conversion_matches_linear_bt2020_reference_vectors() {
 
     for space in [LutColourSpace::Hlg, LutColourSpace::Pq] {
         let expected = reference_sdr_lut_output(input, space, 0.5);
-        let actual = look_in_space(input.map(|value| value as f32), &lut, space, Master::Sdr);
+        let actual = look_in_space(input.map(|value| value as f32), &lut, space, SDR_WHITE_NITS);
         assert_rgb_close(widen(actual), expected, 2e-5);
     }
 }

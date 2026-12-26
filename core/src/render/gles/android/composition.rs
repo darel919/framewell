@@ -1,6 +1,7 @@
 use super::super::shaders::Shader;
 use super::super::{FramePlan, Input, Layer, Pass, intended_stages, passes};
 use super::assets::Image;
+use super::colour::hdr_master;
 use super::uniforms::Params;
 use crate::color::master::Contributor;
 use crate::color::source::resolve;
@@ -207,7 +208,13 @@ fn upload<'a, T: Image>(
     pixels: &mut Pictures<'_>,
 ) -> Result<(Params<'a>, Option<T>), String> {
     let size = (output.width, output.height);
-    let mut contributor = Contributor::Sdr;
+    let hdr = hdr_master(output.domain);
+    let still = matches!(&layer.input, Input::Picture(need) if need.still);
+    let mut contributor = if hdr && (still || matches!(&layer.input, Input::Text { .. })) {
+        Contributor::Srgb
+    } else {
+        Contributor::Sdr
+    };
     let mut native_rgba = false;
     let (source, texture) = match &layer.input {
         Input::Backdrop => (size, None),
@@ -237,7 +244,7 @@ fn upload<'a, T: Image>(
                     .ok_or("Missing decoded source picture")?;
                 *pictures = rest;
                 native_rgba = true;
-                contributor = frame_contributor(layer, frame);
+                contributor = frame_contributor(layer, frame, still, hdr);
                 if matches!(output.domain, Domain::Mastered(_))
                     && contributor.is_hdr()
                     && need.hdr.is_none()
@@ -269,9 +276,10 @@ fn upload<'a, T: Image>(
     Ok((params, texture))
 }
 
-fn frame_contributor(layer: &Layer<'_>, frame: &Picture) -> Contributor {
+fn frame_contributor(layer: &Layer<'_>, frame: &Picture, still: bool, hdr: bool) -> Contributor {
     match frame.still_gamut() {
         Some(Gamut::DisplayP3) => Contributor::DisplayP3,
+        _ if still && hdr => Contributor::Srgb,
         Some(Gamut::Rec709) => Contributor::Sdr,
         None => match resolve(layer.clip.source_profile, frame.colour()) {
             SourceProfile::Pq => Contributor::Pq,

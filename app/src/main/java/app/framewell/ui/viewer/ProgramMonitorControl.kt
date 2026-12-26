@@ -117,12 +117,34 @@ private fun MonitorReadout(state: MonitorState) {
     }
     if (state.status == "active" && !state.pattern) {
         Text(stringResource(signalLabel(state.path)))
+        if (state.hdrRejected) Text(stringResource(R.string.program_monitor_hdr_rejected))
         Text(stringResource(R.string.program_monitor_preview_limit), style = MaterialTheme.typography.bodySmall)
     }
     if (state.status == "active" && state.pattern) Text(stringResource(R.string.program_monitor_pattern))
     Text(if (state.dropped == null) stringResource(R.string.program_monitor_dropped_unknown)
         else stringResource(R.string.program_monitor_dropped, state.dropped))
+    MonitorEvidence(state)
     Text(stringResource(R.string.program_monitor_link_unknown), style = MaterialTheme.typography.bodySmall)
+}
+
+@Composable
+private fun MonitorEvidence(state: MonitorState) {
+    val numbers = NumberFormat.getNumberInstance().apply { maximumFractionDigits = 1 }
+    val unavailable = stringResource(R.string.program_monitor_measurement_unavailable)
+    val latency = state.firstSubmissionUs?.let { numbers.format(it / 1_000.0) } ?: unavailable
+    val skew = state.submissionSkewUs?.let { numbers.format(it / 1_000.0) } ?: unavailable
+    Text(stringResource(R.string.program_monitor_app_timing), style = MaterialTheme.typography.labelMedium)
+    Text(stringResource(R.string.program_monitor_first_submission, latency))
+    Text(stringResource(R.string.program_monitor_submission_skew, skew))
+    val trials = state.firstSubmissionTrials
+    Text(if (trials == null) stringResource(R.string.program_monitor_trials_unavailable)
+        else stringResource(
+            R.string.program_monitor_trials,
+            numbers.format(trials.medianUs / 1_000.0),
+            numbers.format(trials.p95Us / 1_000.0),
+            numbers.format(trials.worstUs / 1_000.0),
+        ))
+    Text(stringResource(R.string.program_monitor_physical_latency), style = MaterialTheme.typography.bodySmall)
 }
 
 @StringRes
@@ -140,6 +162,8 @@ private fun statusLabel(status: String): Int = when (status) {
 @StringRes
 private fun signalLabel(path: String): Int = when (path) {
     "sdr" -> R.string.program_monitor_sdr
+    "pq" -> R.string.program_monitor_pq
+    "hlg" -> R.string.program_monitor_hlg
     "pqInSdr" -> R.string.program_monitor_pq_simulation
     "hlgInSdr" -> R.string.program_monitor_hlg_simulation
     "mixedInSdr" -> R.string.program_monitor_mixed_simulation

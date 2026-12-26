@@ -1,6 +1,8 @@
 package app.framewell.monitor
 
+import android.view.Surface
 import androidx.annotation.Keep
+import app.framewell.model.Project
 import app.framewell.playback.PreviewFiles
 import kotlinx.serialization.Serializable
 
@@ -13,8 +15,28 @@ internal object MonitorCore {
     external fun open(off: Boolean): Long
     external fun update(handle: Long, request: String, program: Boolean): String
     external fun close(handle: Long)
-    external fun drawGpu(timeUs: Long, sources: Long, origin: PreviewFiles): IntArray
+    external fun drawGpu(timeUs: Long, sources: Long, origin: PreviewFiles, hdr: Int): IntArray
+    external fun openHdr(surface: Surface, hdr: Int)
+    external fun presentHdr(frame: IntArray, viewport: IntArray): Long
+    external fun closeHdr()
+
+    const val FRAME_HEADER = 5
 }
+
+internal class MonitorGpuSink(
+    val hdr: Int,
+    val submit: (Project, Long, IntArray) -> Unit,
+)
+
+@Serializable
+internal data class MonitorTrialSummary(val medianUs: Long, val p95Us: Long, val worstUs: Long)
+
+@Serializable
+internal data class MonitorSubmission(
+    val readyUs: Long?,
+    val localUs: Long?,
+    val externalUs: Long?,
+)
 
 @Serializable
 internal data class MonitorTicket(val project: Long, val surface: Long)
@@ -44,6 +66,11 @@ internal data class MonitorState(
     val blackout: Boolean,
     val pattern: Boolean,
     val path: String,
+    val hdrRequest: Int,
+    val hdrRejected: Boolean,
+    val firstSubmissionUs: Long?,
+    val submissionSkewUs: Long?,
+    val firstSubmissionTrials: MonitorTrialSummary?,
     val size: List<Int>?,
     val viewport: MonitorViewport?,
     val dropped: Long?,

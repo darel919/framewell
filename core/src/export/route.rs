@@ -141,6 +141,13 @@ pub fn route(request: Request) -> Result<Route, String> {
     route
         .checkpoint
         .push_str(&serde_json::to_string(&target).map_err(|e| e.to_string())?);
+    if matches!(policy.master(), Some(ColourIntent::Pq | ColourIntent::Hlg)) {
+        let revision = crate::render::mastering::HDR_GRAPHICS_MAPPING_REVISION;
+        route.checkpoint.push_str(&format!(
+            "|hdr-graphics-v{revision}:{}",
+            policy.graphics_white_nits()
+        ));
+    }
     route.target = Some(target.clone());
     Ok(configure_route(route, &request, &content, &target))
 }

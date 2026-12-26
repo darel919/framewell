@@ -29,6 +29,7 @@ fn render(layers: &[Layer<'_>]) -> Frame {
         height: 1,
         time_us: 0,
         domain: Domain::Display,
+        graphics_white_nits: framewell_core::model::DEFAULT_GRAPHICS_WHITE_NITS,
     };
     compose(layers, output, atlas())
 }
@@ -70,6 +71,7 @@ fn outgoing_at_midpoint(kind: TransitionKind) -> Frame {
         height: 1,
         time_us: DURATION_US / 2,
         domain: Domain::Display,
+        graphics_white_nits: framewell_core::model::DEFAULT_GRAPHICS_WHITE_NITS,
     };
     compose(&layers, output, atlas())
 }

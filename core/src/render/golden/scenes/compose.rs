@@ -99,11 +99,13 @@ pub fn render(layers: &[Layer<'_>], time_us: i64) -> Scene {
             height: SIZE,
             time_us,
             domain: Domain::Display,
+            graphics_white_nits: crate::model::DEFAULT_GRAPHICS_WHITE_NITS,
         },
         gpu_output: Output {
             width: SIZE,
             height: SIZE,
             domain: Domain::Display,
+            graphics_white_nits: crate::model::DEFAULT_GRAPHICS_WHITE_NITS,
             time_us: layers
                 .iter()
                 .find_map(|layer| {

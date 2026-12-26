@@ -1,5 +1,7 @@
-use super::hdr_display::{ViewerRequest, ViewerStatus, viewer_status};
-use crate::model::Renderer;
+use super::hdr_display::{
+    SequenceMaster, ViewerRequest, ViewerStatus, sequence_master, viewer_status,
+};
+use crate::model::{Project, Renderer};
 use serde::{Deserialize, Serialize};
 
 const CHOICES: [Renderer; 4] = [
@@ -45,6 +47,7 @@ pub struct RendererRequest {
     pub renderer: Renderer,
     pub native_video: Option<bool>,
     pub viewer: Option<Box<ViewerRequest>>,
+    pub project: Option<Box<Project>>,
 }
 
 pub fn unavailable_reason(renderer: Renderer) -> Option<&'static str> {
@@ -90,15 +93,32 @@ pub fn effective(requested: Renderer) -> Effective {
 }
 
 pub fn preview(request: RendererRequest) -> Preview {
-    let effective = compose(
-        request.renderer,
-        request.native_video != Some(false),
-        unavailable_reason,
-    );
+    let effective = if request.native_video == Some(false)
+        && request
+            .project
+            .as_deref()
+            .is_some_and(requires_mastered_video)
+    {
+        effective(Renderer::Software)
+    } else {
+        compose(
+            request.renderer,
+            request.native_video != Some(false),
+            unavailable_reason,
+        )
+    };
     let viewer = request
         .viewer
         .map(|viewer| viewer_status(&viewer, effective.renderer));
     Preview { effective, viewer }
+}
+
+fn requires_mastered_video(project: &Project) -> bool {
+    super::mastering::managed(project)
+        && matches!(
+            sequence_master(project),
+            SequenceMaster::Pq | SequenceMaster::Hlg
+        )
 }
 
 fn compose(

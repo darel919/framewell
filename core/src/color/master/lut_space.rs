@@ -1,20 +1,13 @@
-use super::space::{DIFFUSE_WHITE_NITS, Master, SDR_WHITE_NITS};
 use crate::color::gamut::{Rgb, apply, rec709_to_rec2020, rec2020_to_rec709};
 use crate::color::hdr::{hlg_display_nits_to_signal, hlg_signal_to_display_nits, pq_eotf, pq_oetf};
 use crate::color::rec709::{eotf, oetf};
 use crate::model::LutColourSpace;
 use crate::render::Lut3d;
 
-pub fn look_in_space(
-    code: [f32; 3],
-    lut: &Lut3d,
-    space: LutColourSpace,
-    master: Master,
-) -> [f32; 3] {
+pub fn look_in_space(code: [f32; 3], lut: &Lut3d, space: LutColourSpace, white: f64) -> [f32; 3] {
     if space == LutColourSpace::Rec709 {
         return lut.apply(code);
     }
-    let white = white_nits(master);
     let linear_2020_nits = apply(
         rec709_to_rec2020(),
         code.map(|value| eotf(f64::from(value)) * white),
@@ -23,14 +16,6 @@ pub fn look_in_space(
     let output_2020_nits = from_space(lut.apply(signal).map(f64::from), space);
     apply(rec2020_to_rec709(), output_2020_nits)
         .map(|nit| oetf((nit / white).clamp(0.0, 1.0)) as f32)
-}
-
-fn white_nits(master: Master) -> f64 {
-    if master.is_hdr() {
-        DIFFUSE_WHITE_NITS
-    } else {
-        SDR_WHITE_NITS
-    }
 }
 
 fn to_space(nits: Rgb, space: LutColourSpace) -> Rgb {

@@ -11,6 +11,7 @@ pub(super) fn contributor_index(contributor: Contributor) -> i32 {
         Contributor::Hlg => 2,
         Contributor::Composite => 3,
         Contributor::DisplayP3 => 4,
+        Contributor::Srgb => 5,
     }
 }
 
@@ -26,12 +27,12 @@ pub(super) fn input(program: &impl Uniforms, domain: Domain, source: Contributor
     );
 }
 
-pub(super) fn look(program: &impl Uniforms, domain: Domain, space: LutColourSpace) {
+pub(super) fn look(program: &impl Uniforms, space: LutColourSpace, white_nits: f64) {
     program.integer(
         c"lutSpace",
         contributor_index(Contributor::of_lut_space(space)),
     );
-    program.integer(c"hdrMaster", hdr_master(domain).into());
+    program.scalar(c"lookWhite", white_nits as f32);
 }
 
 pub(crate) fn present(program: &impl Uniforms, domain: Domain, intent: Intent) {
@@ -45,6 +46,6 @@ pub(crate) fn present(program: &impl Uniforms, domain: Domain, intent: Intent) {
     program.integer(c"masterDomain", mode);
 }
 
-fn hdr_master(domain: Domain) -> bool {
+pub(super) fn hdr_master(domain: Domain) -> bool {
     matches!(domain, Domain::Mastered(master) if master.is_hdr())
 }

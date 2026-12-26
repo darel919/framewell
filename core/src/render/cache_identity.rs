@@ -34,6 +34,8 @@ struct DerivedIdentity<'a> {
     sequence_id: &'a str,
     sequence_revision: u64,
     sequence_policy: &'a crate::model::SequenceColourPolicy,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    hdr_graphics_mapping_revision: Option<u8>,
     time_us: Us,
     target: &'a str,
     display_adaptation: Option<&'a str>,
@@ -82,6 +84,11 @@ pub fn derived_key(
         sequence_id: &sequence.id,
         sequence_revision: sequence.revision,
         sequence_policy: &sequence.colour_policy,
+        hdr_graphics_mapping_revision: matches!(
+            sequence.colour_policy.master(),
+            Some(crate::model::ColourIntent::Pq | crate::model::ColourIntent::Hlg)
+        )
+        .then_some(super::mastering::HDR_GRAPHICS_MAPPING_REVISION),
         time_us,
         target,
         display_adaptation,

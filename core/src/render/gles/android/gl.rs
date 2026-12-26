@@ -1,5 +1,6 @@
 use std::ffi::{c_char, c_void};
 
+pub const DITHER: u32 = 0x0BD0;
 pub const FRAMEBUFFER: u32 = 0x8D40;
 pub const PIXEL_PACK_BUFFER: u32 = 0x88EB;
 pub const STREAM_READ: u32 = 0x88E1;
@@ -49,6 +50,9 @@ unsafe extern "C" {
     pub fn glClientWaitSync(sync: *mut c_void, flags: u32, timeout: u64) -> u32;
     pub fn glDeleteSync(sync: *mut c_void);
     pub fn glFlush();
+    pub fn glDisable(capability: u32);
+    pub fn glEnable(capability: u32);
+    pub fn glClearBufferfv(buffer: u32, draw_buffer: i32, value: *const f32);
     pub fn glGetError() -> u32;
     pub fn glGenTextures(count: i32, names: *mut u32);
     pub fn glDeleteTextures(count: i32, names: *const u32);

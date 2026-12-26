@@ -1,6 +1,6 @@
 use super::{Event, Master, Picture, Signal};
 use crate::color::hdr::Hdr;
-use crate::model::Project;
+use crate::model::{Project, Renderer};
 use crate::render::hdr_display::{
     PreviewRange, SequenceMaster, preview_range, sequence_master, timeline_hdr,
 };
@@ -23,6 +23,7 @@ impl Program {
                 picture: None,
                 master: Master::Sdr,
                 signal: Signal::Unavailable,
+                hdr_gles: false,
             };
         };
         let key = format!(
@@ -39,11 +40,16 @@ impl Program {
                 quarter_turns: 0,
             });
         let (master, signal) = program_colour(&project, self.software, self.gpu);
+        let hdr_gles = self.gpu
+            && !self.software
+            && crate::render::mastering::managed(&project)
+            && crate::render::renderer::effective(project.renderer).renderer == Renderer::OpenGlEs;
         Event::Program {
             key: Some(key),
             picture,
             master,
             signal,
+            hdr_gles,
         }
     }
 }

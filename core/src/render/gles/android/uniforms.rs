@@ -40,13 +40,18 @@ impl Params<'_> {
             Shader::Key => self.key(p)?,
             Shader::CreativeInput | Shader::Linearize => {
                 colour::input(p, self.output.domain, self.contributor, clip.pre_mapping);
+                if shader == Shader::Linearize {
+                    let scale = self.output.graphics_white_scale(self.contributor);
+                    p.scalar(c"graphicsWhiteScale", scale as f32);
+                }
             }
             Shader::Grade => self.grade(p),
             Shader::Curve => assets.curve(clip)?,
             Shader::Conversion => assets.lut(p, clip)?,
             Shader::Look => {
                 assets.lut(p, clip)?;
-                colour::look(p, self.output.domain, clip.lut_colour_space);
+                let white = self.output.look_white_nits(self.contributor);
+                colour::look(p, clip.lut_colour_space, white);
             }
             Shader::Mask => self.mask(p)?,
             Shader::Grain => self.grain(p, assets)?,

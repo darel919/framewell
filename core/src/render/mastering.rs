@@ -4,6 +4,8 @@ use crate::color::master::Master;
 use crate::compositor::Domain;
 use crate::model::{ColourTransfer, Project, Us};
 
+pub(crate) const HDR_GRAPHICS_MAPPING_REVISION: u8 = 2;
+
 pub(crate) fn managed(project: &Project) -> bool {
     active_sequence(project).is_ok_and(|sequence| !sequence.colour_policy.legacy)
 }

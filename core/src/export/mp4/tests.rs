@@ -178,6 +178,31 @@ fn probe_reads_the_declared_track_at_a_window_offset_in_a_large_file() {
     assert_eq!(pq.headers[0].chroma_siting.as_deref(), Some("left"));
 }
 
+fn write_fragmented(path: &Path) -> std::io::Result<()> {
+    let ftyp = boxed(b"ftyp", &cat(&[b"isom", &[0u8; 4], b"isom"]));
+    let moov = boxed(b"moov", &track(1, &boxed(b"colr", &nclx()), 0));
+    let moof = boxed(b"moof", &[]);
+    std::fs::write(path, [ftyp, moov, moof].concat())
+}
+
+#[test]
+fn probe_of_a_fragmented_file_reads_the_moov_colour_description() {
+    let fixture = fixture("fragmented");
+    write_fragmented(&fixture.0).expect("write synthetic fragmented movie");
+    let description =
+        probe(&fixture.0, 0, None, None, "video/avc").expect("moov sample description");
+    let colour = Signal {
+        primaries: Some(9),
+        transfer: Some(16),
+        matrix: Some(9),
+        full_range: Some(false),
+    };
+    assert_eq!(description.container_colour, vec![colour]);
+    assert!(!description.icc);
+    assert_eq!(description.headers.len(), 1);
+    assert_eq!(description.headers[0].signal, colour);
+}
+
 #[test]
 fn probe_refuses_ambiguous_wrong_or_truncated_tracks() {
     let fixture = fixture("refuse");

@@ -43,6 +43,8 @@ pub struct Prepared<'a> {
     outgoing: Option<ActiveTransition>,
     domain: Domain,
     contributor: Contributor,
+    graphics_white_scale: f64,
+    look_white_nits: f64,
 }
 
 impl<'a> Prepared<'a> {
@@ -55,6 +57,8 @@ impl<'a> Prepared<'a> {
         let profile = resolve(layer.clip.source_profile, layer.source.colour());
         let input = input_stage(layer.clip);
         let contributor = contributor_of(output.domain, profile, input, &layer);
+        let graphics_white_scale = output.graphics_white_scale(contributor);
+        let look_white_nits = output.look_white_nits(contributor);
         let look = look_intensity(layer.clip.lut_kind, layer.clip.lut_intensity);
         let grain = grain_plan(layer.clip.film_grain.as_ref(), output.height as Us);
         let outgoing = outgoing_transition(layer.clip, output.time_us);
@@ -71,6 +75,8 @@ impl<'a> Prepared<'a> {
             outgoing,
             domain: output.domain,
             contributor,
+            graphics_white_scale,
+            look_white_nits,
         }
     }
 
@@ -111,13 +117,6 @@ impl<'a> Prepared<'a> {
     fn transitions(&self) -> [Option<ActiveTransition>; 2] {
         [self.layer.transition, self.outgoing]
     }
-
-    fn master(&self) -> Master {
-        match self.domain {
-            Domain::Display => Master::Sdr,
-            Domain::Mastered(master) => master,
-        }
-    }
 }
 
 fn contributor_of(
@@ -126,7 +125,7 @@ fn contributor_of(
     input: InputStage,
     layer: &Layer<'_>,
 ) -> Contributor {
-    let Domain::Mastered(_) = domain else {
+    let Domain::Mastered(master) = domain else {
         return match layer.source.still_gamut() {
             Some(Gamut::DisplayP3) => Contributor::DisplayP3,
             _ => Contributor::Sdr,
@@ -134,17 +133,24 @@ fn contributor_of(
     };
     match layer.clip.kind {
         ClipKind::Adjustment => Contributor::Composite,
+        ClipKind::Title | ClipKind::Caption if master.is_hdr() => Contributor::Srgb,
         ClipKind::Title | ClipKind::Caption | ClipKind::Generator => Contributor::Sdr,
-        ClipKind::Media => media_contributor(profile, input, layer),
+        ClipKind::Media => media_contributor(master, profile, input, layer),
     }
 }
 
-fn media_contributor(profile: SourceProfile, input: InputStage, layer: &Layer<'_>) -> Contributor {
+fn media_contributor(
+    master: Master,
+    profile: SourceProfile,
+    input: InputStage,
+    layer: &Layer<'_>,
+) -> Contributor {
     if input == InputStage::ConversionLut && layer.lut.is_some() {
         return Contributor::of_lut_space(layer.clip.lut_colour_space);
     }
     match layer.source.still_gamut() {
         Some(Gamut::DisplayP3) => Contributor::DisplayP3,
+        Some(Gamut::Rec709) if master.is_hdr() => Contributor::Srgb,
         Some(Gamut::Rec709) => Contributor::Sdr,
         None => match profile {
             SourceProfile::Pq => Contributor::Pq,
@@ -219,7 +225,7 @@ fn pixel_with_input(
     let (code, residual) = creative_color(prepared, shading, (x, y), keyed, covered);
     let color = match prepared.domain {
         Domain::Display => code,
-        Domain::Mastered(_) => linear_from_creative(code, residual),
+        Domain::Mastered(_) => linear_from_creative(code, residual, prepared.graphics_white_scale),
     };
     let alpha = keyed[3] * prepared.transform.opacity * prepared.fade;
     let coordinate_x = (x as f32 + 0.5) / shading.output.width as f32;
@@ -267,6 +273,7 @@ fn creative_input(prepared: &Prepared<'_>, keyed: [f32; 4]) -> ([f32; 3], [f64; 
             creative_from_linear709(apply(rec2020_to_rec709(), rgb.map(f64::from)))
         }
         (_, Contributor::DisplayP3) => creative_from_linear709(p3_to_rec709(rgb)),
+        (_, Contributor::Srgb) => creative_from_linear709(rgb.map(|v| srgb_eotf(f64::from(v)))),
         _ => (clamp_unit(rgb), [0.0; 3]),
     }
 }
@@ -284,8 +291,9 @@ fn creative_from_linear709(linear: Rgb) -> ([f32; 3], [f64; 3]) {
     (display.map(|channel| oetf(channel) as f32), residual)
 }
 
-fn linear_from_creative(code: [f32; 3], residual: [f64; 3]) -> [f32; 3] {
-    let linear = std::array::from_fn(|channel| eotf(f64::from(code[channel])) + residual[channel]);
+fn linear_from_creative(code: [f32; 3], residual: [f64; 3], scale: f64) -> [f32; 3] {
+    let linear =
+        std::array::from_fn(|channel| (eotf(f64::from(code[channel])) + residual[channel]) * scale);
     apply(rec709_to_rec2020(), linear).map(|channel| channel as f32)
 }
 
@@ -310,7 +318,7 @@ fn grade_stage(rgb: [f32; 3], prepared: &Prepared<'_>) -> [f32; 3] {
                 graded,
                 lut,
                 prepared.layer.clip.lut_colour_space,
-                prepared.master(),
+                prepared.look_white_nits,
             );
             mix(graded, look, prepared.look)
         }

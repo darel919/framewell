@@ -92,6 +92,8 @@ pub enum ProjectEdit {
         sequence_id: String,
         name: String,
         intent: ColourIntent,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        graphics_white_nits: Option<u32>,
     },
     RemoveMedia {
         media_id: String,
@@ -133,6 +135,9 @@ pub enum ProjectEdit {
 pub enum TimelineEdit {
     SetSequenceMaster {
         intent: ColourIntent,
+    },
+    SetGraphicsWhite {
+        nits: u32,
     },
     ConfirmAutomaticMaster {
         clip_id: String,

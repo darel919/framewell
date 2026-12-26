@@ -3,6 +3,7 @@ pub(crate) mod colour;
 pub(crate) mod composition;
 mod egl;
 mod gl;
+pub(crate) mod monitor;
 mod program;
 mod texture;
 mod timer;
@@ -10,6 +11,7 @@ pub(crate) mod uniforms;
 
 use super::FramePlan;
 use super::shaders::Shader;
+use crate::monitor::HdrTransfer;
 use crate::render::fault::{self, Intent, Session};
 use crate::render::gpu_timing;
 use assets::{Assets, Image};
@@ -26,6 +28,7 @@ pub struct Renderer {
     programs: Programs,
     targets: Targets,
     assets: Assets<Texture>,
+    hdr_capture: monitor::Capture,
     timer: Timer,
     window: Window,
     exporting: bool,
@@ -76,6 +79,7 @@ impl Renderer {
             programs: Programs::default(),
             targets: Targets::new()?,
             assets: Assets::default(),
+            hdr_capture: monitor::Capture::default(),
             timer: Timer::default(),
             window,
             exporting,
@@ -112,20 +116,27 @@ impl Renderer {
         plan: &FramePlan,
         pixels: Pictures<'_>,
         local: bool,
+        hdr: Option<HdrTransfer>,
         session: &mut Session,
-    ) -> Result<(bool, Option<Vec<i32>>), String> {
+    ) -> Result<(bool, Option<Vec<i32>>, u64), String> {
         self.publish_timing();
         self.timer.begin();
         let composition = self.compose_targets(plan, pixels, session);
         self.timer.end();
         let (index, fault) = composition?;
+        let mut local_us = 0;
         if local {
             self.draw_window(plan, index, session.intent())?;
             self.window.present()?;
+            local_us = monitor::monotonic_us();
         }
-        let frame = self.read_program(plan, index).ok();
+        let frame = if fault {
+            None
+        } else {
+            self.read_program(plan, index, hdr).ok()
+        };
         unsafe { gl::glBindFramebuffer(gl::FRAMEBUFFER, 0) };
-        Ok((fault, frame))
+        Ok((fault, frame, local_us))
     }
 
     pub(crate) fn scope_composite(
@@ -140,8 +151,17 @@ impl Renderer {
         Ok((frame, fault))
     }
 
-    fn read_program(&mut self, plan: &FramePlan, index: usize) -> Result<Vec<i32>, String> {
+    fn read_program(
+        &mut self,
+        plan: &FramePlan,
+        index: usize,
+        hdr: Option<HdrTransfer>,
+    ) -> Result<Vec<i32>, String> {
         self.targets.program_output(index)?;
+        if let Some(transfer) = hdr {
+            self.hdr_capture.draw(plan.output.domain, transfer)?;
+            return read_words(plan, "read packed RGB10 Program pixels");
+        }
         self.present(plan, Intent::Interactive)?;
         read_argb(plan, "read SDR Program pixels")
     }
@@ -204,10 +224,10 @@ impl Renderer {
     }
 }
 
-fn read_argb(plan: &FramePlan, action: &str) -> Result<Vec<i32>, String> {
+fn read_words(plan: &FramePlan, action: &str) -> Result<Vec<i32>, String> {
     let (w, h) = (plan.output.width, plan.output.height);
     let size = w.checked_mul(h).ok_or("Invalid readback dimensions")?;
-    let mut data = Vec::<u32>::new();
+    let mut data = Vec::<i32>::new();
     data.try_reserve_exact(size)
         .map_err(|error| error.to_string())?;
     data.resize(size, 0);
@@ -223,8 +243,13 @@ fn read_argb(plan: &FramePlan, action: &str) -> Result<Vec<i32>, String> {
         );
     }
     gl::check(action)?;
+    Ok(data)
+}
+
+fn read_argb(plan: &FramePlan, action: &str) -> Result<Vec<i32>, String> {
+    let data = read_words(plan, action)?;
     Ok(data
-        .chunks_exact(w)
+        .chunks_exact(plan.output.width)
         .rev()
         .flatten()
         .map(|pixel| {

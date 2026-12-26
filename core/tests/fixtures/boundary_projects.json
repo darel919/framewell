@@ -1022,8 +1022,9 @@
         "tracks": [],
         "markers": [],
         "colourPolicy": {
-          "version": 1,
+          "version": 2,
           "intent": "hlg",
+          "graphicsWhiteNits": 300,
           "legacy": false,
           "legacyGradeDomain": false
         },

@@ -24,6 +24,7 @@ fn sdr_white_is_the_reference_white_of_a_pq_master_and_encodes_at_203_nits() {
         height: 1,
         time_us: 0,
         domain: Domain::Mastered(Master::Pq),
+        graphics_white_nits: framewell_core::model::DEFAULT_GRAPHICS_WHITE_NITS,
     };
     let [red, green, blue, alpha] = compose(&layers, output, atlas()).pixel(0, 0);
     for value in [red, green, blue] {

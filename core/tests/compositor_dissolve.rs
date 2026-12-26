@@ -18,6 +18,7 @@ fn output() -> Output {
         height: 1,
         time_us: 0,
         domain: Domain::Mastered(Master::Pq),
+        graphics_white_nits: framewell_core::model::DEFAULT_GRAPHICS_WHITE_NITS,
     }
 }
 

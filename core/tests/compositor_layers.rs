@@ -18,6 +18,7 @@ fn render(layers: &[Layer<'_>], width: usize, height: usize) -> Frame {
         height,
         time_us: 0,
         domain: Domain::Display,
+        graphics_white_nits: framewell_core::model::DEFAULT_GRAPHICS_WHITE_NITS,
     };
     compose(layers, output, atlas())
 }

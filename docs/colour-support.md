@@ -40,9 +40,9 @@ Preview and Program scopes come from the native engine unless a row says otherwi
 | Clip tap | SDR clip: replay. HDR clip: unavailable (`hdrClipGrade`). | Not a Program tap | Not a delivery | 8-bit replay | None | Implemented. `core/src/render/scopes/tests_replay.rs`. | HDR clip grade cannot be measured yet. |
 | Simulation tap | Not a preview | Unavailable (`noAccurateTap`) | Not a delivery | None | None | Implemented as a refusal. | No accurate tap exists. |
 | Proxies, native and Media3 fallback | SDR 8-bit BT.709 limited H.264. A verified proxy is used offline (`app/.../editor/SourceOverlay.kt` calls `ProxyVerifier.verdict`). | Not a Program tap | Not a master. Proxies never satisfy the original-media gate (`core/tests/export_originals.rs`). | 8-bit | None | Implemented. `core/tests/media_decisions.rs`, `core/src/media/proxy/plan.rs` unit test. | Native output not inspected on a device. HDR-coded legacy proxies are regenerated. Segment joins are not device-tested. |
-| External Program monitor | Opaque 8-bit RGB on the external surface. SDR simulation is labelled for HDR masters. | Monitor does not change scopes. E12 is open. | None | 8-bit | None | Implemented. `core/src/monitor/state_tests.rs`, `core/src/monitor/geometry.rs`, `core/src/monitor/colour.rs`. No Kotlin unit tests. | No PQ or HLG external output. Media3 has no second output. |
+| External Program monitor | 8-bit RGB on the external surface. On OpenGL ES, a PQ or HLG master is sent as 10-bit RGB only after EGL and the surface confirm the BT.2020 colourspace, dataspace and depth. Otherwise the output is a labelled SDR simulation. | Monitor does not change scopes. E12 is open. | None | 8-bit SDR; 10-bit PQ or HLG on a confirmed GLES surface | None | Implemented. Host tests: `core/src/monitor/state_tests.rs`, `measurements.rs`, `colour.rs`. Android code is compiled only in CI. | HDR output exists only on the OpenGL ES route. Software and Vulkan show the simulation. The physical HDMI link, TV processing latency and TV HDR decoding are not measured. Media3 has no second output. |
 | Golden export row (diagnostic) | Not a preview | Not applicable | Software scenes encoded as AVC, 8 Mbit/s, BT.709 limited, 256×256 block upscale | 8-bit | None | Implemented. `core/tests/golden_frames.rs`. | 18 opaque scenes are checked. 3 transparent scenes are missing. Not run on a device. |
-| Stills (JPEG, PNG) | Decoded from the first 256 KiB; sRGB base layer | Not applicable | HDR delivery holds on a gain map, dynamic metadata or an unsupported profile (`export/route.rs`, `still_problem`) | sRGB base | None | Implemented. `core/src/color/still/tests.rs`, `core/tests/export_mixed_range.rs`. | HEIF colour boxes are not read. A damaged or oversized PNG `iCCP` profile is reported unsupported. |
+| Stills (JPEG, PNG, HEIF) | Colour evidence read from the first 256 KiB. sRGB or Display P3 from the signal or ICC profile; otherwise sRGB base layer | Not applicable | HDR delivery holds on a gain map, dynamic metadata, an HDR or unsupported HEIF colour signal, or an unsupported profile (`export/route.rs`, `still_problem`) | sRGB or Display P3 base | None | Implemented. `core/src/color/still/tests.rs` (HEIF fixtures are synthetic bytes), `core/tests/export_mixed_range.rs`. Not run here. | HEIF reads the primary item's `colr` box (nclx or ICC) and the presence of a gain-map auxiliary item (auxiliary type containing `gainmap`; other gain-map encodings are not classified). HEIF dynamic metadata (Dolby Vision, HDR10+) is not detected, so only an HDR transfer in the nclx signal holds such a still. Two `colr` boxes that disagree, including an nclx with an ICC profile, are unsupported. A damaged or oversized PNG `iCCP` profile is reported unsupported. |
 
 ## 3. Project defaults
 
@@ -61,7 +61,8 @@ Working values reported for each sequence (`core/src/interpretation/sequence.rs`
 |---|---|
 | Working gamut and domain | BT.2020 D65, display-linear |
 | Minimum working depth | 16-bit float |
-| Reference and graphics white | 203 cd/m² for PQ and HLG masters; 100 cd/m² for SDR |
+| Reference white | 203 cd/m² for PQ and HLG masters, 100 cd/m² for SDR |
+| Graphics white in HDR | 100, 203, 300 or 400 cd/m² per sequence, shown for PQ and HLG masters only. Default 203 cd/m². |
 | Peak | 1,000 cd/m² for PQ and HLG; 100 cd/m² for SDR |
 | Minimum output depth | 10-bit for PQ and HLG; 8-bit for SDR |
 | SDR reference gamma | 2.4; reference black 0 cd/m² |
@@ -105,9 +106,12 @@ The confidence label is `clipOverride`, `assetOverride`, `detected`, `acceptedAs
 ## 6. Graphics white
 
 - The default diffuse and graphics white is 203 cd/m² for PQ and HLG masters (`core/src/color/transfer_constants.rs`, `DIFFUSE_WHITE_NITS`).
-- SDR-encoded graphics (titles, captions, generators, SDR stills) enter through the SDR graphics transform. SDR reference white 100 cd/m² maps to 203 cd/m² in a PQ or HLG composite. Tests: `core/tests/compositor_mixed_inputs.rs` (`a_title_tagged_pq_is_still_sdr_graphics_white_at_203_nits`), `core/tests/compositor_mastered.rs`.
+- SDR-encoded graphics (titles, captions, generators, SDR stills) and SDR video clips enter through the SDR transform. Their SDR white maps to the selected graphics white in a PQ or HLG composite, applied once per layer on the software, GLES and Vulkan routes. Tests: `core/tests/compositor_mixed_inputs.rs` (`a_title_tagged_pq_is_still_sdr_graphics_white_at_203_nits`, `selected_graphics_white_scales_linear_rgb_once_in_pq_and_hlg`, `a_pq_look_on_sdr_video_sees_the_selected_graphics_white_and_scales_it_once`), `core/tests/compositor_mastered.rs`.
+- HDR clips (PQ or HLG) are not rescaled by graphics white (`hdr_video_keeps_its_nits_whatever_the_selected_graphics_white`).
+- The control appears only for PQ and HLG masters. An SDR master ignores the stored value. An explicit PQ or HLG delivery of an SDR master keeps its fixed 203 cd/m² SDR-white mapping (`sdrMasterToDiffuseWhite203`).
+- PQ and HLG to SDR delivery keeps its 203 cd/m² reference white and does not use graphics white.
 - Graphics do not change the HDR target or block the export (`core/tests/export_route.rs`, `graphics_do_not_change_hdr_target_or_block_the_export`).
-- The mapping is fixed. The model has no per-sequence graphics-white setting. PRD §3.1 asks for an explicit SDR-to-HDR white mapping; only the fixed one exists.
+- Set **Graphics white in HDR** in Sequence Settings. Undo restores the previous value. Existing sequences without a saved value use 203 cd/m². Changes take effect on subsequent renders and exports. Queued exports use the setting saved in their snapshot.
 
 ## 7. SDR simulation
 
@@ -148,7 +152,7 @@ Each route below holds or refuses by design. The evidence column lists what must
 | Simulation scope | Unavailable (`noAccurateTap`) | A tap that reads the simulation output and labels it as such |
 | 10-bit AVC delivery | Not resolvable | A verified 10-bit AVC encoder, plus bitstream and container checks on the device |
 | HDR delivery on GPU renderers | Routed to Software | A GPU output path at 10-bit, parity against Software, and a device run |
-| PQ or HLG external output | Unavailable on the external monitor | A verified HDR surface path, E01–E12 on a named HDR chain, and an independent capture (EXT-06) |
+| PQ or HLG external output | Software and Vulkan: unavailable. OpenGL ES: 10-bit only on a confirmed surface, otherwise a labelled simulation | E01–E12 on a named HDR chain, and an independent capture of the HDMI signal (EXT-06) |
 | Media3 managed delivery | Held | Observed stage ledger on Media3, and output identical to the native route |
 | HDR held frame that cannot meet its precision | Export holds with a message | A held-frame file that passes the PQ or HLG colour-space check on the device (`app/.../render/timeline/HeldFrameFiles.kt`) |
 | Missing or changed LUT record | Job holds | Re-import the LUT; the record digest must match `lut.json` |
@@ -187,7 +191,7 @@ Test files are relative to `core/`. "Covered" means a host test on disk exercise
 | T05 | Grade, masked LUT, adjustment, transition; program against target at three timestamps | `tests/golden_frames.rs` (per-scene references, 4×4) | Partial. No project-level three-timestamp test |
 | T06 | Titles on PQ, P3 photo; master, graphics white and gamut | `tests/compositor_mixed_inputs.rs`, `tests/export_route.rs` | Partial. Compositor level only |
 | T07 | HLG dissolve into PQ with SDR insert; no double tone map | `tests/compositor_dissolve.rs` | Covered (host) |
-| T08 | PQ to SDR and HLG to SDR export; roll-off and Rec.709 tags | `src/color/master/tests.rs`, `tests/color_hdr.rs` | Partial. No export-file tag check |
+| T08 | PQ and HLG to SDR, roll-off and Rec.709 signalling | `core/tests/mixed_range_render.rs`, `core/tests/export_route.rs` | Host assertions added. Encoded file not verified. |
 | T09 | Change preview monitor and software mode; labels update; hashes stable | `tests/mixed_range_render.rs` (`m12_…`) | Partial. Hashes not checked |
 | T10 | Auto on a Vulkan-capable device with uniform HDR | `tests/renderer_setting.rs`, `src/render/renderer.rs` | Partial. Choice only; no device |
 | T11 | Offline SDR proxy of a PQ original; interpreted once; critical delivery held | `tests/export_originals.rs`, `tests/render_decisions.rs` (`an_offline_verified_sdr_proxy_is_the_source_and_is_not_decoded_as_hdr`) | Partial |
@@ -230,7 +234,7 @@ Test files are relative to `core/`. "Covered" means a host test on disk exercise
 
 ### E01–E12
 
-The monitor tests are in `core/src/monitor/` (`state_tests.rs`, `geometry.rs`, `colour.rs`). No Kotlin unit test covers the external monitor.
+The monitor tests are in `core/src/monitor/` (`state_tests.rs`, `measurements.rs`, `geometry.rs`, `colour.rs`). No Kotlin unit test covers the external monitor.
 
 | ID | Requirement | Test on disk | Status |
 |---|---|---|---|
@@ -255,13 +259,13 @@ Host result for every row: not rerun in this pass (no cargo or Gradle here). Dev
 |---|---|---|---|
 | P0-A | Partial. Per-field exact tag check with reasons; output hold with recovery text | `core/src/export/signal.rs`, `colour.rs`, `output_integrity.rs`; `core/tests/export_checks.rs` | Media3 fallback mismatch is checked, but not run. HDR metadata is omitted and not verified. No independent decoder check (PRD §9 step 5) |
 | P0-B | Partial. Render fault ledger, stage observation on native exports, held publication | `core/src/render/fault/`, `core/src/export/native/mod.rs`; `core/tests/export_gates.rs`, `core/tests/effect_faults.rs` | Software preview does not read observed stages (`render_frame_observed`). Media3 graded clips held |
-| P0-C | Partial. Evidence record, source interpretation, format 6 migration | `core/src/interpretation/`, `core/src/export/mp4/`, `core/src/store/migrate.rs`; `core/tests/source_interpretation.rs`, `migration.rs`, `migration_v4.rs`, `source_profile.rs` | Container evidence is read only for MP4 with `moov`. Fragmented MP4 and other containers have none. ICC and siting unverified on device |
+| P0-C | Partial. Evidence record, source interpretation, format 6 migration. Container colour is read from the `moov` sample description for plain and fragmented MP4 | `core/src/interpretation/`, `core/src/export/mp4/` (`tests.rs`, fragmented probe), `core/src/store/migrate.rs`; `core/tests/source_interpretation.rs`, `migration.rs`, `migration_v4.rs`, `source_profile.rs` | Fragmented files have no sample-level codec evidence; headers come only from the codec configuration box (`avcC`, `hvcC` or `av1C`). Other containers have none. ICC and siting unverified on device |
 | P0-D | Partial. Linear BT.2020 master composite, V2 transforms, LUT colour space, and working scale now reports composite reference white | `core/src/color/`, `core/src/render/working_space.rs`, `core/src/interpretation/sequence.rs`; `core/tests/color_*.rs`, `core/src/color/master/tests.rs` | Creative luma stays on 601-v1. No independent reference at 1e-6 yet. GLES and Vulkan parity unmeasured |
 | P0-E | Managed Clip and Program scopes read the GLES render plan's mastered linear composite, then use the shared target encoder and 10-bit PQ/HLG bins. CPU replay is the labelled fallback; Source HDR remains on the native 10-bit decoder. | `core/src/render/scopes/{capture,measurement,route}.rs`, `core/src/render/gles/android/{mod,texture}.rs`, `app/src/main/java/app/framewell/render/scopes/Scopes.kt`; scope tests | Bounded to preview resolution (at most 1,048,576 pixels). Device readback timing and GLES/software/Vulkan parity have not been verified. Legacy HDR and display simulation remain unavailable. |
 | P0-F | Partial. Viewer transform decision; proxy verdict wired into `SourceOverlay.kt` | `core/src/render/hdr_display.rs`, `app/.../editor/SourceOverlay.kt`; `core/tests/media_decisions.rs` | Platform display facts unverified on the MatePad. Media3 viewer is approximate |
 | EXT-01–08 | Partial. Monitor state, geometry and output path in Rust; Android presentation code in `app/.../monitor/` and `ui/viewer/ExternalProgramMonitor.kt` | `core/src/monitor/`; `core/src/monitor/state_tests.rs`, `geometry.rs`, `colour.rs` | E01–E12 not run. No PQ or HLG external output. EXT-08 budgets not measured |
 | P0-G | Partial. Sequence policy, automatic lock, mixed composition, export gate, viewer | `core/src/model/sequence_colour.rs`, `core/src/interpretation/sequence.rs`, `core/src/edit/colour.rs`, `core/src/export/route.rs`, `core/src/render/mastering.rs`, `core/src/color/master/`; `core/tests/mixed_range_*.rs`, `export_route.rs`, `export_mixed_range.rs`, `compositor_mastered.rs`, `compositor_dissolve.rs` | M10 open for HDR holds. Several M rows partial (§11). Held-frame precision on device unverified |
-| P1-A | Partial. Still reader, SDR graphics transform, capability over the requested range | `core/src/color/still/`, `core/src/export/route.rs`; `core/src/color/still/tests.rs`, `core/tests/compositor_mixed_inputs.rs`, `export_mixed_range.rs` | HEIF not read. No per-sequence graphics white |
+| P1-A | Partial. Still reader, SDR graphics transform, capability over the requested range | `core/src/color/still/`, `core/src/export/route.rs`; `core/src/color/still/tests.rs`, `core/tests/compositor_mixed_inputs.rs`, `export_mixed_range.rs` | HEIF dynamic metadata not detected. Platform decoding of HEIF pixels is not host-tested or device-tested. Graphics-white parity across renderers awaits device tests |
 | P1-B | Partial. LUT records and digest check, LUT colour space, atlas fitting | `core/src/color/lut.rs`, `core/src/render/lut/`, `core/src/export/route.rs`; `core/tests/lut_kind.rs`, `render_lut*.rs`, `color_lut_space.rs` | Conversion LUT strength fixed at 100%. Replacement at the same path (T21) not covered. Atlas precision not reported |
 | P1-C | Partial. Native proxy manifest, verdict and segment parity; Media3 fallback | `core/src/media/proxy/`, `core/src/media/ndk/proxy/`; `core/tests/media_decisions.rs`, `core/src/media/proxy/plan.rs` | Output not inspected on device. Segment joins not run. HDR-coded legacy proxies regenerated, not run |
 | P1-D | Partial. Golden export row, golden comparator, qualification documents | `core/src/render/golden/export.rs`, `core/tests/golden_frames.rs`, `docs/golden-captures.md`, `docs/device-gates.md` | Tolerance 8 not calibrated on a device. No patterned lossy fixture for 4:2:0 edges, siting, 10-bit packing, range or matrix |
@@ -272,9 +276,9 @@ Mixed-range files on disk at the time of writing: `core/tests/mixed_range_delive
 
 - **Trusted today:** none for colour-critical delivery or measurement on a device.
 - **Works with rules, not measured:** SDR export of an SDR sequence on Software, GLES or Vulkan. The rules are on disk and some tests exist. None was run in this pass.
-- **Simulation only:** HDR masters in the viewer, and any HDR master on the external monitor. The external output is 8-bit SDR.
-- **Held by design:** unresolved masters, unresolvable HDR targets, missing LUT records, unreadable held frames, HDR stills with gain maps, and failed final checks.
-- **Blocked:** HDR and mixed Program scopes, HDR Clip scopes, PQ and HLG external output, Media3 managed delivery, 10-bit AVC delivery.
+- **Simulation only:** HDR masters in the viewer, and HDR masters on the external monitor whenever the OpenGL ES route cannot confirm a 10-bit surface. Those outputs are 8-bit SDR.
+- **Held by design:** unresolved masters, unresolvable HDR targets, missing LUT records, unreadable held frames, HDR stills with gain maps or HDR and unsupported HEIF colour signals, and failed final checks.
+- **Blocked:** HDR and mixed Program scopes, HDR Clip scopes, PQ and HLG external output on Software and Vulkan, Media3 managed delivery, 10-bit AVC delivery.
 
 Smallest next reproductions, in order:
 

@@ -26,6 +26,7 @@ fn render_at(layers: &[Layer<'_>], width: usize, height: usize, time_us: i64) ->
         height,
         time_us,
         domain: Domain::Display,
+        graphics_white_nits: framewell_core::model::DEFAULT_GRAPHICS_WHITE_NITS,
     };
     compose(layers, output, atlas())
 }

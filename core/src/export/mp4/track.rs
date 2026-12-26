@@ -148,6 +148,15 @@ impl Description {
 }
 
 impl VideoTrack {
+    pub fn description(self, mime: &str) -> Option<SampleDescription> {
+        let mut matching = self
+            .descriptions
+            .into_iter()
+            .filter(|entry| entry.codec.mime() == mime);
+        let description = matching.next()?;
+        matching.next().is_none().then(|| description.into_sample())
+    }
+
     pub fn inspect(self, window: &mut Window, media_data: &[Range<u64>]) -> Option<Inspection> {
         let mut descriptions = self.descriptions;
         let samples = self

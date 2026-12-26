@@ -8,6 +8,7 @@ import app.framewell.engine.NativeCore
 import app.framewell.engine.askCore
 import app.framewell.model.Project
 import app.framewell.monitor.MonitorCore
+import app.framewell.monitor.MonitorGpuSink
 import app.framewell.render.OutputFormat
 import app.framewell.render.RenderOptions
 import app.framewell.render.health.EffectFaults
@@ -46,7 +47,7 @@ internal class OpenGlPlayback(
     private var surface: Surface? = null
     private var positionUs = 0L
     private var released = false
-    @Volatile private var monitor: ((Project, Long, IntArray) -> Unit)? = null
+    @Volatile private var monitor: MonitorGpuSink? = null
 
     val active = enabled.asStateFlow()
 
@@ -70,7 +71,7 @@ internal class OpenGlPlayback(
         connect()
     }
 
-    fun monitor(sink: ((Project, Long, IntArray) -> Unit)?) {
+    fun monitor(sink: MonitorGpuSink?) {
         if (monitor === sink) return
         monitor = sink
         if (released) return
@@ -157,8 +158,8 @@ internal class OpenGlPlayback(
             val fault = if (sink == null) {
                 current.surface != null && NativeCore.drawOpenGl(timeUs, sources, files)
             } else {
-                val frame = MonitorCore.drawGpu(timeUs, sources, files)
-                sink(picture.project, timeUs, frame)
+                val frame = MonitorCore.drawGpu(timeUs, sources, files, sink.hdr)
+                sink.submit(picture.project, timeUs, frame)
                 frame.firstOrNull() == 1
             }
             if (fault) EffectFaults.notifyFault()

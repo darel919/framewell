@@ -9,6 +9,42 @@ pub enum Master {
     Mixed,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HdrTransfer {
+    Pq = 1,
+    Hlg = 2,
+}
+
+impl HdrTransfer {
+    #[cfg(target_os = "android")]
+    pub fn from_request(request: i32) -> Option<Self> {
+        match request {
+            1 => Some(Self::Pq),
+            2 => Some(Self::Hlg),
+            _ => None,
+        }
+    }
+
+    pub fn for_display(master: Master, types: &[i32]) -> Option<Self> {
+        match master {
+            Master::Pq if types.iter().any(|kind| matches!(kind, 2 | 4)) => Some(Self::Pq),
+            Master::Hlg if types.contains(&3) => Some(Self::Hlg),
+            _ => None,
+        }
+    }
+
+    fn signal(self) -> Signal {
+        match self {
+            Self::Pq => Signal::Pq10,
+            Self::Hlg => Signal::Hlg10,
+        }
+    }
+
+    pub fn path(self, master: Master) -> OutputPath {
+        output_path(master, self.signal(), self == Self::Pq, self == Self::Hlg)
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub enum Signal {

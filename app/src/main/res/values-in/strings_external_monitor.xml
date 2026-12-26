@@ -16,9 +16,19 @@
     <string name="program_monitor_pq_simulation">PQ ditampilkan dalam SDR 8 bit</string>
     <string name="program_monitor_hlg_simulation">HLG ditampilkan dalam SDR 8 bit</string>
     <string name="program_monitor_mixed_simulation">Sinyal campuran ditampilkan dalam SDR 8 bit</string>
-    <string name="program_monitor_link_unknown">Format sambungan HDMI dan latensi pemrosesan TV tidak tersedia.</string>
+    <string name="program_monitor_link_unknown">Format dan kedalaman bit sambungan HDMI tidak tersedia. Android tidak menyediakannya.</string>
+    <string name="program_monitor_hdr_rejected">Keluaran HDR gagal pada permukaan ini, jadi ini menampilkan simulasi SDR.</string>
+    <string name="program_monitor_app_timing">Waktu aplikasi di perangkat ini (bukan latensi TV)</string>
+    <string name="program_monitor_physical_latency">Latensi TV fisik: tidak tersedia. Perlu penghitung bingkai dan tangkapan tersinkronisasi.</string>
     <string name="program_monitor_dropped">Pengiriman eksternal yang tergantikan: %1$d</string>
     <string name="program_monitor_dropped_unknown">Jumlah pengiriman eksternal yang terlewat tidak tersedia.</string>
     <string name="program_monitor_preview_limit">Menggunakan resolusi pratinjau Program dan pengaturan efek saat ini.</string>
     <string name="program_monitor_software_preview">Pratinjau perangkat lunak untuk monitor Program eksternal</string>
+    <string name="program_monitor_pq">PQ · permukaan Android BT.2020 10 bit terkonfirmasi</string>
+    <string name="program_monitor_hlg">HLG · permukaan Android BT.2020 10 bit terkonfirmasi</string>
+    <string name="program_monitor_measurement_unavailable">tidak tersedia</string>
+    <string name="program_monitor_first_submission">Pengiriman pertama aplikasi setelah bingkai siap (ms) · %1$s</string>
+    <string name="program_monitor_submission_skew">Selisih pengiriman lokal dan eksternal, bingkai yang sama (ms) · %1$s</string>
+    <string name="program_monitor_trials_unavailable">Statistik pengiriman pertama (30 percobaan) tidak tersedia.</string>
+    <string name="program_monitor_trials">30 pengiriman pertama terakhir (ms) · median %1$s · p95 %2$s · terburuk %3$s</string>
 </resources>

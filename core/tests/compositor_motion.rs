@@ -46,6 +46,7 @@ fn keyframed_opacity_is_sampled_at_the_clip_local_time() {
         height: 1,
         time_us: 2 * SECOND + SECOND / 4,
         domain: Domain::Display,
+        graphics_white_nits: framewell_core::model::DEFAULT_GRAPHICS_WHITE_NITS,
     };
     let [red, green, blue, alpha] = compose(&layers, output, atlas()).pixel(0, 0);
     for channel in [red, green, blue] {

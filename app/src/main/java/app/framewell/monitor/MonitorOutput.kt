@@ -14,7 +14,9 @@ internal class MonitorOutput(private val main: Handler) {
     class Target(
         val surface: Surface,
         val viewport: MonitorViewport?,
-        val submitted: (Long, Long) -> Unit,
+        val hdr: Int,
+        val surfaceReadyUs: Long,
+        val submitted: (Long, Long, MonitorSubmission) -> Unit,
         val failed: () -> Unit,
     ) {
         @Volatile var valid = true
@@ -22,7 +24,13 @@ internal class MonitorOutput(private val main: Handler) {
         var reportedAtMs: Long? = null
     }
 
-    private class Frame(val target: Target, val ptsUs: Long?, val draw: (Canvas, Rect) -> Unit)
+    private class Frame(
+        val target: Target,
+        val ptsUs: Long?,
+        val readyUs: Long?,
+        val localUs: Long?,
+        val post: () -> Long,
+    )
 
     private val worker = Executors.newSingleThreadExecutor()
     private val queue = Any()
@@ -31,28 +39,54 @@ internal class MonitorOutput(private val main: Handler) {
     private var draining = false
     private var closed = false
 
-    fun bitmap(target: Target, ptsUs: Long, bitmap: Bitmap) = offer(target, ptsUs) { canvas, area ->
+    fun probe(surface: Surface, hdr: Int, result: (Boolean) -> Unit) {
+        worker.execute {
+            val ready = runCatching { MonitorCore.openHdr(surface, hdr) }.isSuccess
+            main.post { result(ready) }
+        }
+    }
+
+    fun closeHdr() {
+        worker.execute { MonitorCore.closeHdr() }
+    }
+
+    fun bitmap(target: Target, ptsUs: Long, bitmap: Bitmap) = picture(target, ptsUs, nowUs()) { canvas, area ->
         canvas.drawBitmap(bitmap, null, area, paint)
     }
 
     fun gpu(target: Target, ptsUs: Long, pixels: IntArray) {
-        if (pixels.size <= GPU_HEADER) {
+        val ready = nowUs()
+        if (pixels.size <= MonitorCore.FRAME_HEADER) {
             main.post { if (target.valid) target.failed() }
             return
         }
-        offer(target, ptsUs) { canvas, area ->
-            val width = pixels[1]
-            val height = pixels[2]
-            val bitmap = Bitmap.createBitmap(pixels, GPU_HEADER, width, width, height, Bitmap.Config.ARGB_8888)
-            try {
-                canvas.drawBitmap(bitmap, null, area, paint)
-            } finally {
-                bitmap.recycle()
+        val local = ((pixels[4].toLong() shl 32) or (pixels[3].toLong() and 0xffffffffL)).takeIf { it > 0 }
+        if (target.hdr != 0) {
+            val area = target.viewport
+            if (area == null) {
+                main.post { if (target.valid) target.failed() }
+                return
             }
+            offer(Frame(target, ptsUs, ready, local) {
+                MonitorCore.presentHdr(pixels, intArrayOf(area.x, area.y, area.width, area.height))
+            })
+        } else {
+            picture(target, ptsUs, ready, local) { canvas, area -> drawGpuBitmap(canvas, area, pixels) }
         }
     }
 
-    fun pattern(target: Target) = offer(target, 0) { canvas, area ->
+    private fun drawGpuBitmap(canvas: Canvas, area: Rect, pixels: IntArray) {
+        val width = pixels[1]
+        val height = pixels[2]
+        val bitmap = Bitmap.createBitmap(pixels, MonitorCore.FRAME_HEADER, width, width, height, Bitmap.Config.ARGB_8888)
+        try {
+            canvas.drawBitmap(bitmap, null, area, paint)
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    fun pattern(target: Target) = picture(target, 0, null) { canvas, area ->
         val border = Paint().apply {
             color = Color.WHITE
             style = Paint.Style.STROKE
@@ -64,13 +98,30 @@ internal class MonitorOutput(private val main: Handler) {
         canvas.drawLine(area.right.toFloat(), area.top.toFloat(), area.left.toFloat(), area.bottom.toFloat(), border)
     }
 
-    fun black(target: Target) = offer(target, null) { _, _ -> }
+    fun black(target: Target) = picture(target, null, null) { _, _ -> }
 
-    private fun offer(target: Target, ptsUs: Long?, draw: (Canvas, Rect) -> Unit) {
+    private fun picture(
+        target: Target,
+        ptsUs: Long?,
+        readyUs: Long?,
+        localUs: Long? = null,
+        draw: (Canvas, Rect) -> Unit,
+    ) = offer(Frame(target, ptsUs, readyUs, localUs) {
+        val canvas = target.surface.lockCanvas(null)
+        try {
+            canvas.drawColor(Color.BLACK)
+            if (target.valid) draw(canvas, viewport(canvas, target.viewport))
+        } finally {
+            target.surface.unlockCanvasAndPost(canvas)
+        }
+        nowUs()
+    })
+
+    private fun offer(frame: Frame) {
         synchronized(queue) {
-            if (closed || !target.valid) return
-            if (pending?.target === target) target.dropped++
-            pending = Frame(target, ptsUs, draw)
+            if (closed || !frame.target.valid) return
+            if (pending?.target === frame.target) frame.target.dropped++
+            pending = frame
             if (!draining) {
                 draining = true
                 worker.execute(::drain)
@@ -93,20 +144,17 @@ internal class MonitorOutput(private val main: Handler) {
     private fun submit(frame: Frame) {
         val target = frame.target
         try {
-            val canvas = target.surface.lockCanvas(null)
-            try {
-                canvas.drawColor(Color.BLACK)
-                if (target.valid) frame.draw(canvas, viewport(canvas, target.viewport))
-            } finally {
-                target.surface.unlockCanvasAndPost(canvas)
-            }
+            val submittedUs = frame.post().takeIf { it > 0 }
             val ptsUs = frame.ptsUs ?: return
+            if (!target.valid) return
             val now = SystemClock.uptimeMillis()
-            if (target.reportedAtMs?.let { now - it < REPORT_INTERVAL_MS } != true) {
-                target.reportedAtMs = now
-                val dropped = synchronized(queue) { target.dropped }
-                main.post { if (target.valid) target.submitted(ptsUs, dropped) }
-            }
+            if (target.reportedAtMs?.let { now - it < REPORT_INTERVAL_MS } == true) return
+            target.reportedAtMs = now
+            val sample = MonitorSubmission(
+                frame.readyUs?.coerceAtLeast(target.surfaceReadyUs), frame.localUs, submittedUs,
+            )
+            val dropped = synchronized(queue) { target.dropped }
+            main.post { if (target.valid) target.submitted(ptsUs, dropped, sample) }
         } catch (_: RuntimeException) {
             main.post { if (target.valid) target.failed() }
         }
@@ -120,12 +168,13 @@ internal class MonitorOutput(private val main: Handler) {
         synchronized(queue) {
             closed = true
             pending = null
+            closeHdr()
             worker.shutdown()
         }
     }
 
-    private companion object {
-        const val GPU_HEADER = 3
-        const val REPORT_INTERVAL_MS = 1_000L
+    companion object {
+        fun nowUs(): Long = System.nanoTime() / 1_000
+        private const val REPORT_INTERVAL_MS = 1_000L
     }
 }

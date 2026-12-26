@@ -8,6 +8,7 @@ use crate::model::{ColourTransfer, LutColourSpace, PreMapping};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Contributor {
     Sdr,
+    Srgb,
     DisplayP3,
     Composite,
     Pq,
@@ -44,6 +45,7 @@ pub fn to_composite(
 ) -> Rgb {
     match contributor {
         Contributor::Sdr => sdr_composite(code),
+        Contributor::Srgb => apply(rec709_to_rec2020(), code.map(|v| srgb_eotf(f64::from(v)))),
         Contributor::DisplayP3 => display_p3_composite(code),
         Contributor::Composite => code.map(f64::from),
         Contributor::Pq | Contributor::Hlg => {

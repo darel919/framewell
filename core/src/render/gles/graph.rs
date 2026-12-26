@@ -141,6 +141,7 @@ pub fn frame_plan(
             height,
             time_us,
             domain: preview_domain(project, time_us),
+            graphics_white_nits: sequence.colour_policy.graphics_white_nits(),
         },
         layers,
         effects,

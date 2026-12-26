@@ -1,8 +1,8 @@
 use super::input::{InputConfidence, effective_input, recognized_master, signal_for};
 use crate::color::master::{DIFFUSE_WHITE_NITS, PEAK_NITS, SDR_WHITE_NITS};
 use crate::model::{
-    Clip, ClipKind, ColourIntent, ColourSignal, Media, MediaKind, Project, Sequence,
-    SequenceColourPolicy, TrackKind,
+    Clip, ClipKind, ColourIntent, ColourSignal, GRAPHICS_WHITE_PRESETS_NITS, Media, MediaKind,
+    Project, Sequence, SequenceColourPolicy, TrackKind,
 };
 use serde::Serialize;
 
@@ -25,6 +25,8 @@ pub struct SequenceColor<'a> {
     pub working_scale_nits: u32,
     pub reference_white_nits: u32,
     pub graphics_white_nits: u32,
+    pub hdr_graphics_white_nits: u32,
+    pub graphics_white_presets_nits: [u32; 4],
     pub peak_nits: u32,
     pub sdr_reference_gamma: f32,
     pub reference_black_nits: f32,
@@ -66,7 +68,13 @@ pub fn sequence_color(sequence: &Sequence) -> Result<SequenceColor<'_>, &'static
         minimum_working_depth: 16,
         working_scale_nits: white,
         reference_white_nits: white,
-        graphics_white_nits: white,
+        graphics_white_nits: if hdr {
+            policy.graphics_white_nits()
+        } else {
+            white
+        },
+        hdr_graphics_white_nits: policy.graphics_white_nits(),
+        graphics_white_presets_nits: GRAPHICS_WHITE_PRESETS_NITS,
         peak_nits: peak,
         sdr_reference_gamma: 2.4,
         reference_black_nits: 0.0,
