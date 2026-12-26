@@ -1,9 +1,11 @@
 use super::cover::{Cover, covers_at, text_at};
+use crate::color::hdr::Hdr;
 use crate::compositor::fade_gain;
 use crate::model::{Media, MediaKind, Project, Sequence, TextStyle, Us};
 use crate::reference::timeline::selection::{TrackList, track_list};
 use crate::reference::timeline::source::source_choice;
 use crate::render::output::active_sequence;
+use crate::retime::TimedBlend;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -18,6 +20,10 @@ pub struct SourceNeed {
     pub width: usize,
     pub height: usize,
     pub still: bool,
+    #[serde(skip)]
+    pub blend: Option<TimedBlend>,
+    #[serde(skip)]
+    pub hdr: Option<Hdr>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -78,14 +84,45 @@ pub fn needs(
     for index in track_list(project, TrackList::VisibleVideo) {
         for cover in covers_at(project, &sequence.tracks[index], time_us)? {
             if let Cover::Picture {
-                media, source_us, ..
+                media,
+                source_us,
+                blend,
+                ..
             } = cover
             {
-                found.push(need(media, source_us, size, false));
+                found.extend(picture_needs(media, source_us, blend, size));
             }
         }
     }
     Ok(found)
+}
+
+fn picture_needs(
+    media: &Media,
+    source_us: Us,
+    blend: Option<TimedBlend>,
+    size: (usize, usize),
+) -> Vec<SourceNeed> {
+    match blend {
+        Some(blend) => [blend.lower_us, blend.upper_us]
+            .map(|time| need(media, time, size, false))
+            .into(),
+        None => vec![need(media, source_us, size, false)],
+    }
+}
+
+pub(crate) fn blended_need(
+    media: &Media,
+    source_us: Us,
+    blend: Option<TimedBlend>,
+    size: (usize, usize),
+    use_proxies: bool,
+) -> SourceNeed {
+    let time = blend.map_or(source_us, |blend| blend.lower_us);
+    SourceNeed {
+        blend,
+        ..need(media, time, size, use_proxies)
+    }
 }
 
 pub(crate) fn need(
@@ -102,6 +139,8 @@ pub(crate) fn need(
         width,
         height,
         still: media.kind == MediaKind::Image,
+        blend: None,
+        hdr: Hdr::of(media.colour),
     }
 }
 

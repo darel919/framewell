@@ -4,10 +4,11 @@ use super::ffi::BUFFER_FLAG_END_OF_STREAM;
 use super::format::Key;
 use super::pcm::feed;
 use super::yuv::Layout;
+use crate::color::hdr::{Hdr, to_rec709};
 use crate::compositor::Frame;
 use crate::export::route::{P010, SEMIPLANAR};
 use crate::media::source::depth::probe;
-use crate::model::Us;
+use crate::model::{ColourStandard, ColourTags, ColourTransfer, Us};
 use crate::render::software::argb_from_frame;
 use crate::render::sources::Stream;
 use crate::trace;
@@ -19,6 +20,10 @@ const WAIT_US: i64 = 10_000;
 const STALL_LIMIT: u32 = 500;
 const FORWARD_SEEK_US: i64 = 1_000_000;
 const ROUNDING_US: i64 = 1_000;
+const SDR: ColourTags = ColourTags {
+    standard: ColourStandard::Bt709,
+    transfer: ColourTransfer::Sdr,
+};
 
 pub struct Decoder {
     extractor: Extractor,
@@ -32,6 +37,8 @@ pub struct Decoder {
     output_done: bool,
     consumed: bool,
     queue: VecDeque<Picture>,
+    behind: Option<Picture>,
+    tone_map: Option<Hdr>,
 }
 
 struct Picture {
@@ -85,17 +92,44 @@ impl Decoder {
             output_done: false,
             consumed: false,
             queue: VecDeque::with_capacity(QUEUE_DEPTH),
+            behind: None,
+            tone_map: None,
         })
+    }
+
+    pub fn tone_mapped(mut self, hdr: Option<Hdr>) -> Self {
+        self.tone_map = hdr;
+        self
     }
 
     pub fn needs_seek(&self, time: i64) -> bool {
         let target = time.saturating_add(ROUNDING_US);
-        self.consumed && self.queue.front().is_some_and(|p| p.time > target)
+        let passed = self.queue.front().is_some_and(|p| p.time > target);
+        self.consumed && passed && self.behind_for(time).is_none()
+    }
+
+    fn behind_for(&self, time: i64) -> Option<&Picture> {
+        let target = time.saturating_add(ROUNDING_US);
+        let front = self.queue.front()?;
+        self.behind
+            .as_ref()
+            .filter(|p| p.time <= target && front.time > target)
     }
 
     pub fn picture(&mut self, time: i64, size: Option<(usize, usize)>) -> Result<Frame, String> {
+        let frame = self.decoded(time, size)?;
+        Ok(match self.tone_map {
+            Some(hdr) => frame.converted(Some(SDR), |rgb| to_rec709(hdr, rgb)),
+            None => frame,
+        })
+    }
+
+    fn decoded(&mut self, time: i64, size: Option<(usize, usize)>) -> Result<Frame, String> {
         if self.needs_seek(time) || self.far_ahead(time) {
             self.seek(time)?;
+        }
+        if let Some(previous) = self.behind_for(time) {
+            return previous.layout.decode(&previous.bytes, size);
         }
         self.advance(time)?;
         let picture = self
@@ -119,6 +153,7 @@ impl Decoder {
         self.codec.flush()?;
         self.extractor.seek_previous_sync(time.max(0))?;
         self.queue.clear();
+        self.behind = None;
         self.input_done = false;
         self.output_done = false;
         self.consumed = false;
@@ -137,7 +172,7 @@ impl Decoder {
             if self.queue.get(1).is_none_or(|p| p.time > target) {
                 break;
             }
-            self.queue.pop_front();
+            self.behind = self.queue.pop_front();
             self.consumed = true;
         }
         Ok(())

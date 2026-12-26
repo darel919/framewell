@@ -29,12 +29,17 @@ pub struct MotionPlan {
 }
 
 pub fn motion_plan(request: PlanRequest) -> MotionPlan {
-    let levels = PYRAMID_DIVISORS
+    MotionPlan {
+        levels: levels(request.width, request.height),
+    }
+}
+
+pub fn levels(width: u32, height: u32) -> Vec<Level> {
+    PYRAMID_DIVISORS
         .iter()
         .zip(SEARCH_STEPS)
-        .map(|(&divisor, step)| level(request.width, request.height, divisor, step))
-        .collect();
-    MotionPlan { levels }
+        .map(|(&divisor, step)| level(width, height, divisor, step))
+        .collect()
 }
 
 fn level(width: u32, height: u32, divisor: u32, step: f32) -> Level {

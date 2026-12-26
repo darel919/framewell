@@ -13,6 +13,7 @@ mod pcm;
 #[cfg(target_os = "android")]
 mod tracks;
 
+use crate::color::hdr::Hdr;
 use crate::media::decode::stream::Source;
 use crate::media::source::probe::Probe;
 use crate::model::Us;
@@ -44,8 +45,13 @@ pub fn open_pcm(
 }
 
 #[cfg(target_os = "android")]
-pub fn open_video(file: (i32, i64, i64), start_us: Us) -> Result<Box<dyn Stream + Send>, String> {
-    Ok(Box::new(video::Decoder::open(file, start_us, false)?))
+pub fn open_video(
+    file: (i32, i64, i64),
+    start_us: Us,
+    hdr: Option<Hdr>,
+) -> Result<Box<dyn Stream + Send>, String> {
+    let decoder = video::Decoder::open(file, start_us, hdr.is_some())?;
+    Ok(Box::new(decoder.tone_mapped(hdr)))
 }
 
 #[cfg(target_os = "android")]
@@ -83,7 +89,11 @@ pub fn open_pcm(
 }
 
 #[cfg(not(target_os = "android"))]
-pub fn open_video(_file: (i32, i64, i64), _start_us: Us) -> Result<Box<dyn Stream + Send>, String> {
+pub fn open_video(
+    _file: (i32, i64, i64),
+    _start_us: Us,
+    _hdr: Option<Hdr>,
+) -> Result<Box<dyn Stream + Send>, String> {
     Err(UNAVAILABLE.to_owned())
 }
 

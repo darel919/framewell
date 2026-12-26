@@ -33,5 +33,9 @@ pub fn eotf(code: f64) -> f64 {
 }
 
 pub fn working_to_rec709(working: Rgb) -> Rgb {
-    apply(ap0_to_rec709(), working).map(|channel| oetf(roll_off(channel.max(0.0))))
+    display(apply(ap0_to_rec709(), working))
+}
+
+pub fn display(linear: Rgb) -> Rgb {
+    linear.map(|channel| oetf(roll_off(channel.max(0.0))))
 }

@@ -40,7 +40,7 @@ This is the list CT-RC-10 asks for. Copy the sections into the release notes, an
 | Velocity presets: Linear, Ease In, Ease Out and Ease In-Out only. There is no Hold preset. | Appendix B TL-4a |
 | On HiSilicon devices, preview of two or more video layers shows only the top layer. Export composites every layer. | Appendix B §4 item 1, TL-1; `media/SurfaceDecoderQuirk.kt`; README |
 | Speed: constant speed, or speed keys (`Clip.speed_keys`) that ramp it. Speed keys need a free timeline gap to grow or shrink into, and a constant speed cannot be set while keys exist. No reverse or freeze. | Appendix B TL-3; `core/src/retime/`; `core/src/edit/speed_keys.rs`; audit ledger F13 |
-| Motion-compensated frame interpolation is applied in preview and export, but the fallback preview engine does not blend. | Appendix B TL-3, TL-8; README, Slow motion and Known gaps |
+| Motion-compensated frame interpolation (smooth retime) runs in the Rust engine for the Software, OpenGL ES and Vulkan renderers, in preview and in native export. It is computed on the CPU, so a blended clip is slower than a plain one. The Media3 fallback still uses the Kotlin pass, and its preview does not blend. | Appendix B TL-3, TL-8; README, Slow motion and Known gaps |
 | Bins: the UI is partial. | Appendix B PM-8 |
 | Takes are not implemented. | Appendix B AU-17 |
 | Interchange is export only. EDL, OTIO and FCPXML have writers. No import parser was found in `core/src/interchange/`. Appendix B lists the formats as Present. | `core/src/interchange/` (`to_edl`, `to_otio`, `to_fcpxml`); Appendix B PM-9 |
@@ -50,7 +50,7 @@ This is the list CT-RC-10 asks for. Copy the sections into the release notes, an
 | Limit | Evidence |
 |---|---|
 | Scopes and waveforms read the ungraded source frame. | Appendix B §4 item 6, CT-2.10 |
-| No grade or tone-mapping controls for HDR sources. Non-HDR exports tone-map HDR to SDR through Media3. | Appendix B CG-4; `export/EncodingSettings.kt:37-38` |
+| No grade or tone-mapping controls for HDR sources. Non-HDR exports tone-map HLG and PQ sources to Rec.709 in the Rust engine (CPU, 10-bit decode, reference white 203 nits, highlight roll-off). Main10 exports run on the Software renderer whichever renderer is chosen, because the GLES and Vulkan paths render 8-bit. Mixing HDR and SDR sources in one Main10 export still falls back to Media3. Not run on a device. | Appendix B CG-4; `export/EncodingSettings.kt:37-38` |
 | HDR export presets exist. Their output is not verified. | Appendix B EX-3; `export/ExportPresets.kt:35` |
 | No stabilisation. | Appendix B CG-7; README |
 | No AI matting or background removal. | Appendix B CG-5; audit ledger F20 |

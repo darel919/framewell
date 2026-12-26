@@ -4,6 +4,7 @@ use crate::reference::timeline::segment::Segment;
 use crate::reference::timeline::segmenter::track_segments;
 use crate::reference::timeline::selection::media_of;
 use crate::reference::timeline::source::source_time;
+use crate::retime::{TimedBlend, source_blend};
 
 pub enum Cover<'a> {
     Adjustment(&'a Clip),
@@ -12,6 +13,7 @@ pub enum Cover<'a> {
         clip: &'a Clip,
         media: &'a Media,
         source_us: Us,
+        blend: Option<TimedBlend>,
     },
 }
 
@@ -53,10 +55,12 @@ fn dissolve_tail<'a>(
     }
     let media = media_of(project, outgoing)?;
     let last_us = (media.duration_us - 1).max(0);
+    let source_us = source_time(outgoing, time_us).min(last_us);
     Some(Cover::Picture {
         clip: outgoing,
         media,
-        source_us: source_time(outgoing, time_us).min(last_us),
+        source_us,
+        blend: source_blend(outgoing, media, source_us),
     })
 }
 
@@ -102,10 +106,12 @@ fn picture_cover<'a>(
 
 fn picture<'a>(project: &'a Project, clip: &'a Clip, time_us: Us) -> Option<Cover<'a>> {
     let media = media_of(project, clip)?;
+    let source_us = source_time(clip, time_us);
     Some(Cover::Picture {
         clip,
         media,
-        source_us: source_time(clip, time_us),
+        source_us,
+        blend: source_blend(clip, media, source_us),
     })
 }
 

@@ -42,6 +42,18 @@ pub const REC709: Primaries = Primaries {
     white: D65,
 };
 
+pub const REC2020: Primaries = Primaries {
+    red: [0.708, 0.292],
+    green: [0.170, 0.797],
+    blue: [0.131, 0.046],
+    white: D65,
+};
+
+pub fn rec2020_to_rec709() -> &'static Matrix3 {
+    static MATRIX: OnceLock<Matrix3> = OnceLock::new();
+    MATRIX.get_or_init(|| transform_between(&REC2020, &REC709))
+}
+
 pub fn awg_to_ap0() -> &'static Matrix3 {
     static MATRIX: OnceLock<Matrix3> = OnceLock::new();
     MATRIX.get_or_init(|| transform_between(&APPLE_WIDE_GAMUT, &ACES_AP0))

@@ -3,8 +3,7 @@ use crate::model::{Clip, ClipKind, Generator, MediaKind, Project, Renderer, Text
 use crate::reference::timeline::selection::{TrackList, media_of, track_list};
 use crate::render::output::active_sequence;
 use crate::render::software::cover::{Cover, covers_at, text_at};
-use crate::render::software::plan::{SourceNeed, need};
-use crate::retime::blend_for_clip;
+use crate::render::software::plan::{SourceNeed, blended_need};
 use serde::Deserialize;
 
 #[derive(Deserialize)]
@@ -31,10 +30,8 @@ impl PreviewRequest {
 
 fn supported_clip(project: &Project, clip: &Clip) -> bool {
     match clip.kind {
-        ClipKind::Media => media_of(project, clip).is_some_and(|media| {
-            media.kind == MediaKind::Image
-                || (media.kind == MediaKind::Video && !blend_for_clip(clip))
-        }),
+        ClipKind::Media => media_of(project, clip)
+            .is_some_and(|media| matches!(media.kind, MediaKind::Image | MediaKind::Video)),
         ClipKind::Generator | ClipKind::Adjustment => true,
         ClipKind::Title | ClipKind::Caption => clip.text.is_some(),
     }
@@ -108,7 +105,11 @@ pub fn frame_plan(
                     clip,
                     media,
                     source_us,
-                } => (clip, Input::Picture(need(media, source_us, size, proxies))),
+                    blend,
+                } => {
+                    let need = blended_need(media, source_us, blend, size, proxies);
+                    (clip, Input::Picture(need))
+                }
             };
             layers.push(Layer { clip, input });
         }

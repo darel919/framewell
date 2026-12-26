@@ -1,3 +1,4 @@
+mod blend;
 mod still;
 
 use crate::media::ndk;
@@ -60,7 +61,10 @@ impl Sources {
         }
         let slot = self.slots.get_mut(&key).ok_or("Preview source is closed")?;
         slot.used = true;
-        slot.stream.argb(need.source_us, (need.width, need.height))
+        match need.blend {
+            Some(timed) => blend::argb(slot.stream.as_mut(), need, timed),
+            None => slot.stream.argb(need.source_us, (need.width, need.height)),
+        }
     }
 }
 
@@ -78,5 +82,5 @@ fn open(origin: &dyn Origin, need: &SourceNeed) -> Result<Box<dyn Stream + Send>
         let pixels = origin.still(&need.location, size)?;
         return Ok(Box::new(Still::new(&need.media_id, pixels)));
     }
-    ndk::open_video(origin.open(&need.location)?, need.source_us)
+    ndk::open_video(origin.open(&need.location)?, need.source_us, need.hdr)
 }

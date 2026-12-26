@@ -1,4 +1,5 @@
 use super::Host;
+use crate::color::hdr::Hdr;
 use crate::compositor::Frame;
 use crate::media::ndk::video::Decoder;
 use crate::model::{Media, MediaKind, Us};
@@ -33,14 +34,16 @@ impl<'a> Pictures<'a> {
         self.sources.borrow_mut().pixels(self.host, plan.sources())
     }
 
-    fn decode(&self, uri: &str, time: Us) -> Result<Frame, String> {
+    fn decode(&self, uri: &str, time: Us, source: Option<Hdr>) -> Result<Frame, String> {
         let mut decoders = self.decoders.borrow_mut();
         if decoders
             .get(uri)
             .is_none_or(|(decoder, _)| decoder.needs_seek(time))
         {
             decoders.remove(uri);
-            let decoder = Decoder::open(self.host.open(uri)?, time, self.ten_bit)?;
+            let ten_bit = self.ten_bit || source.is_some();
+            let tone_map = source.filter(|_| !self.ten_bit);
+            let decoder = Decoder::open(self.host.open(uri)?, time, ten_bit)?.tone_mapped(tone_map);
             decoders.insert(uri.to_owned(), (decoder, true));
         }
         let (decoder, used) = decoders.get_mut(uri).ok_or("Video decoder is closed")?;
@@ -58,7 +61,7 @@ impl<'a> Pictures<'a> {
 impl FrameSource for Pictures<'_> {
     fn frame(&self, media: &Media, source_time_us: Us) -> Result<Frame, String> {
         if media.kind != MediaKind::Image {
-            return self.decode(&media.uri, source_time_us);
+            return self.decode(&media.uri, source_time_us, Hdr::of(media.colour));
         }
         let source = need(media, source_time_us, self.size, false);
         let pixels = self.sources.borrow_mut().pixels(self.host, [&source])?;

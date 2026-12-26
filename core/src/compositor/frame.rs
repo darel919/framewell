@@ -42,6 +42,19 @@ impl Frame {
         Self { colour, ..self }
     }
 
+    pub fn converted(
+        &self,
+        colour: Option<ColourTags>,
+        convert: impl Fn([f32; 3]) -> [f32; 3],
+    ) -> Self {
+        Self::from_fn(self.width, self.height, |x, y| {
+            let [red, green, blue, alpha] = self.pixel(x, y);
+            let [red, green, blue] = convert([red, green, blue]);
+            [red, green, blue, alpha]
+        })
+        .with_colour(colour)
+    }
+
     pub fn colour(&self) -> Option<ColourTags> {
         self.colour
     }

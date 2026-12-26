@@ -3,13 +3,18 @@ use crate::model::{Clip, ClipKind, ColourTransfer, MediaKind, Project, Renderer}
 use crate::reference::timeline::selection::{TrackList, media_of, track_list};
 use crate::render::output::active_sequence;
 use crate::render::renderer::{effective, unavailable_reason};
-use crate::retime::blend_for_clip;
 use serde::{Deserialize, Serialize};
 
 pub const PLANAR: i32 = 19;
 pub const SEMIPLANAR: i32 = 21;
 pub const P010: i32 = 54;
 pub const SURFACE: i32 = 0x7f000789;
+const MAIN10: &[i32] = &[P010];
+const SURFACE_ONLY: &[i32] = &[SURFACE];
+const BUFFERS: &[i32] = &[SEMIPLANAR, PLANAR];
+const SDR: i32 = 3;
+const PQ: i32 = 6;
+const HLG: i32 = 7;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -76,7 +81,7 @@ pub fn route(request: Request) -> Result<Route, String> {
         Ok(video) => {
             route.checkpoint = format!(
                 "{}|{:?}|{}|{}",
-                project.active_sequence_id, renderer, video.name, video.transfer
+                project.active_sequence_id, video.renderer, video.name, video.transfer
             );
             route.video = Some(video);
             route.native_audio = engine_mixes_all(project);
@@ -94,33 +99,20 @@ fn video_plan<'a>(
     renderer: Renderer,
     clips: impl Iterator<Item = &'a Clip>,
 ) -> Result<Video, &'static str> {
-    let mut transfer = None;
-    for clip in clips {
-        let Some(next) = clip_transfer(&request.project, clip)? else {
-            continue;
-        };
-        if transfer.replace(next).is_some_and(|old| old != next) {
-            return Err("mixed HDR and SDR sources");
-        }
-    }
-    let source = transfer.unwrap_or(3);
-    if !request.hdr && source != 3 {
-        return Err("HDR tone mapping");
-    }
-    let formats: &[i32] = match (renderer, request.hdr) {
-        (Renderer::Software, true) => &[P010],
-        (Renderer::Software | Renderer::Vulkan, false) => &[SEMIPLANAR, PLANAR],
-        (Renderer::OpenGlEs, false) => &[SURFACE],
-        _ => return Err("10-bit GPU surface"),
+    let source = source_transfer(request, clips)?;
+    let (renderer, formats) = match (renderer, request.hdr) {
+        (_, true) => (Renderer::Software, MAIN10),
+        (Renderer::OpenGlEs, false) => (renderer, SURFACE_ONLY),
+        (_, false) => (renderer, BUFFERS),
     };
     for encoder in &request.encoders {
         if let Some(&format) = formats.iter().find(|f| encoder.formats.contains(f)) {
-            let convert_sdr = request.hdr && source == 3;
+            let convert_sdr = request.hdr && source == SDR;
             return Ok(Video {
                 renderer,
                 name: encoder.name.clone(),
                 format,
-                transfer: if convert_sdr { 6 } else { source },
+                transfer: output_transfer(request.hdr, convert_sdr, source),
                 convert_sdr,
             });
         }
@@ -128,24 +120,48 @@ fn video_plan<'a>(
     Err("encoder input layout")
 }
 
+fn source_transfer<'a>(
+    request: &Request,
+    clips: impl Iterator<Item = &'a Clip>,
+) -> Result<i32, &'static str> {
+    let mut transfer = None;
+    for clip in clips {
+        let Some(next) = clip_transfer(&request.project, clip)? else {
+            continue;
+        };
+        if transfer.replace(next).is_some_and(|old| old != next) && request.hdr {
+            return Err("mixed HDR and SDR sources");
+        }
+    }
+    Ok(transfer.unwrap_or(SDR))
+}
+
+fn output_transfer(hdr: bool, convert_sdr: bool, source: i32) -> i32 {
+    match (hdr, convert_sdr) {
+        (false, _) => SDR,
+        (true, true) => PQ,
+        (true, false) => source,
+    }
+}
+
 fn clip_transfer(project: &Project, clip: &Clip) -> Result<Option<i32>, &'static str> {
     match clip.kind {
-        ClipKind::Title | ClipKind::Caption if clip.text.is_some() => return Ok(Some(3)),
+        ClipKind::Title | ClipKind::Caption if clip.text.is_some() => return Ok(Some(SDR)),
         ClipKind::Title | ClipKind::Caption => return Err("missing text style"),
         ClipKind::Adjustment => return Ok(None),
-        ClipKind::Generator => return Ok(Some(3)),
+        ClipKind::Generator => return Ok(Some(SDR)),
         ClipKind::Media => {}
     }
     let media = media_of(project, clip).ok_or("unresolved media")?;
     if media.kind == MediaKind::Image {
-        return Ok(Some(3));
+        return Ok(Some(SDR));
     }
-    if media.kind != MediaKind::Video || blend_for_clip(clip) {
-        return Err("non-video media or smooth retiming");
+    if media.kind != MediaKind::Video {
+        return Err("non-video media");
     }
     Ok(Some(match media.colour.map(|tags| tags.transfer) {
-        Some(ColourTransfer::Hlg) => 7,
-        Some(ColourTransfer::Pq) => 6,
-        _ => 3,
+        Some(ColourTransfer::Hlg) => HLG,
+        Some(ColourTransfer::Pq) => PQ,
+        _ => SDR,
     }))
 }

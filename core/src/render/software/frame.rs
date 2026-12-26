@@ -1,11 +1,14 @@
 use super::cover::{Cover, covers_at, text_at};
 use super::source::FrameSource;
-use crate::compositor::{ActiveTransition, Frame, Layer, Output, compose_onto, progress_at};
-use crate::model::{Clip, Project, Us};
+use crate::compositor::{
+    ActiveTransition, Frame, Layer, Output, blend_pair, compose_onto, progress_at,
+};
+use crate::model::{Clip, Media, Project, Us};
 use crate::reference::timeline::selection::{TrackList, track_list};
 use crate::render::Lut3d;
 use crate::render::grain::GrainAtlas;
 use crate::render::output::active_sequence;
+use crate::retime::TimedBlend;
 
 pub fn render_frame(
     project: &Project,
@@ -66,10 +69,8 @@ fn draw_cover(
             clip,
             media,
             source_us,
-        } => (
-            clip,
-            Some(source.frame(media, source_us)?.with_colour(media.colour)),
-        ),
+            blend,
+        } => (clip, Some(picture(media, source_us, blend, source)?)),
     };
     let lut = clip_lut(clip, source)?;
     let layer = layer_for(
@@ -84,6 +85,27 @@ fn draw_cover(
         output,
         GrainAtlas::shared(),
     ))
+}
+
+fn picture(
+    media: &Media,
+    source_us: Us,
+    blend: Option<TimedBlend>,
+    source: &dyn FrameSource,
+) -> Result<Frame, String> {
+    let frame = match blend {
+        Some(blend) => blended(media, blend, source)?,
+        None => source.frame(media, source_us)?,
+    };
+    let colour = frame.colour().or(media.colour);
+    Ok(frame.with_colour(colour))
+}
+
+fn blended(media: &Media, blend: TimedBlend, source: &dyn FrameSource) -> Result<Frame, String> {
+    let lower = source.frame(media, blend.lower_us)?;
+    let upper = source.frame(media, blend.upper_us)?;
+    let key = format!("{}|{}|{}", media.id, blend.lower_us, blend.upper_us);
+    blend_pair(&key, &lower, &upper, blend.weight)
 }
 
 fn generated(pattern: crate::model::Generator, output: Output) -> Result<Frame, String> {
