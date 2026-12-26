@@ -4,6 +4,10 @@ pub fn cpu_copy(stage: &str, source: &str, bytes: usize) {
     ));
 }
 
+pub fn gpu_pass(stage: &str, shader: impl std::fmt::Debug) {
+    write(&format!("gpu-pass stage={stage} shader={shader:?}"));
+}
+
 #[cfg(target_os = "android")]
 fn write(line: &str) {
     use std::ffi::{CString, c_char, c_int};

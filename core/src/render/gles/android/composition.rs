@@ -7,6 +7,7 @@ use crate::compositor::motion::sampled_transform;
 use crate::model::Transform;
 use crate::playback::effect_health::{Outcome, isolate};
 use crate::reference::generator;
+use crate::trace;
 
 pub(crate) struct Stack {
     pub backdrop: usize,
@@ -67,13 +68,15 @@ pub(crate) trait Backend {
             params.transform = Transform::default();
             stack.current = self.pass(Shader::Fit, &params, texture, stack)?;
         }
-        for pass in stages
+        let (before_grade, from_grade): (Vec<Pass>, Vec<Pass>) = stages
             .into_iter()
             .filter(|pass| pass.shader != Shader::Geometry)
-        {
-            if pass.shader == Shader::Grade {
-                stack.ungraded = stack.current;
-            }
+            .partition(|pass| pass.shader < Shader::Grade);
+        for pass in before_grade {
+            self.effect(pass, &mut params, None, stack)?;
+        }
+        stack.ungraded = stack.current;
+        for pass in from_grade {
             self.effect(pass, &mut params, None, stack)?;
         }
         stack.backdrop = self.pass(Shader::Composite, &params, None, stack)?;
@@ -90,6 +93,7 @@ pub(crate) trait Backend {
         let clip = params.clip;
         let exporting = self.exporting();
         let mut draw = || {
+            trace::gpu_pass(pass.id, pass.shader);
             if pass.shader == Shader::Geometry {
                 params.transform = sampled_transform(clip, params.output.time_us - clip.start_us);
             }

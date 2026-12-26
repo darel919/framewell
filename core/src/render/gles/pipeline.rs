@@ -1,5 +1,5 @@
 use super::shaders::Shader;
-use crate::model::{Clip, Transform};
+use crate::model::{Clip, ColorGrade, Transform};
 use crate::render::effects::{Effect, Slot, builtin_effects};
 use crate::render::plan::colour::{InputStage, input_stage, look_intensity};
 use std::sync::OnceLock;
@@ -40,7 +40,7 @@ fn shader(clip: &Clip, slot: Slot) -> Option<Shader> {
         Slot::Geometry => (clip.transform != Transform::default() || !clip.keyframes.is_empty())
             .then_some(Shader::Geometry),
         Slot::ChromaKey => clip.chroma_key.as_ref().map(|_| Shader::Key),
-        Slot::Grade => Some(Shader::Grade),
+        Slot::Grade => (!neutral_grade(&clip.color)).then_some(Shader::Grade),
         Slot::Curve => (clip.color.curve.len() >= 2).then_some(Shader::Curve),
         Slot::Lut if input_stage(clip) == InputStage::ConversionLut => Some(Shader::Conversion),
         Slot::Lut => (clip.lut_path.is_some()
@@ -53,5 +53,39 @@ fn shader(clip: &Clip, slot: Slot) -> Option<Shader> {
         Slot::Fade => (clip.fade_in_us > 0 || clip.fade_out_us > 0).then_some(Shader::Fade),
         Slot::Transition => (clip.transition_in.is_some() || clip.transition_out.is_some())
             .then_some(Shader::Transition),
+    }
+}
+
+fn neutral_grade(grade: &ColorGrade) -> bool {
+    grade.auto.is_none()
+        && grade.lift == [0.0; 3]
+        && grade.gamma == [1.0; 3]
+        && grade.gain == [1.0; 3]
+        && grade.saturation == 1.0
+        && grade.hue_degrees == 0.0
+        && grade.lightness == 0.0
+        && grade.curve.len() < 2
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn neutral_grade_skips_only_the_grade_pass() {
+        let neutral = Clip::default();
+        assert!(
+            !passes(&neutral, true)
+                .iter()
+                .any(|pass| pass.shader == Shader::Grade)
+        );
+
+        let mut graded = Clip::default();
+        graded.color.saturation = 0.5;
+        assert!(
+            passes(&graded, true)
+                .iter()
+                .any(|pass| pass.shader == Shader::Grade)
+        );
     }
 }
