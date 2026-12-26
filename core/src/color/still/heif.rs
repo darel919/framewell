@@ -264,11 +264,11 @@ fn is_gain_map(data: &[u8]) -> bool {
         })
 }
 
-fn walk_boxes(
-    data: &[u8],
+fn walk_boxes<'a>(
+    data: &'a [u8],
     mut at: usize,
     end: usize,
-    mut visit: impl FnMut(BoxView<'_>) -> Option<()>,
+    mut visit: impl FnMut(BoxView<'a>) -> Option<()>,
 ) -> Option<()> {
     let mut count = 0;
     while at < end {
