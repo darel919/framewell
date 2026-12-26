@@ -16,6 +16,7 @@ enum Request {
     #[cfg(target_os = "android")]
     RunProbe(super::probe::Run),
     OpenGlPreview(super::gles::PreviewRequest),
+    TimelineHdr(super::hdr_display::HdrRequest),
     RendererEffective(RendererRequest),
     RendererFailure(RendererRequest),
     SoftwarePlan(PlanRequest),
@@ -48,6 +49,9 @@ pub fn call(request: Value) -> Result<Value, String> {
         Request::RunProbe(input) => super::probe::run(input),
         Request::OpenGlPreview(request) => json!(request.supported()),
         Request::RendererChoices => json!(renderer::choices()),
+        Request::TimelineHdr(request) => {
+            json!(super::hdr_display::timeline_is_hdr(&request.project))
+        }
         Request::RendererEffective(request) => json!(renderer::preview(request)),
         Request::RendererFailure(request) => json!(renderer::failure(request.renderer)),
         Request::SoftwarePlan(request) => software_plan::plan_json(request)?,

@@ -6,5 +6,5 @@ import androidx.media3.effect.GlShaderProgram
 
 internal class ClipVisualEffect(private val settings: VisualSettings) : GlEffect {
     override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram =
-        ClipVisualShaderProgram(settings)
+        ClipVisualShaderProgram(settings, useHdr)
 }

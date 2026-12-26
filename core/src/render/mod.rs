@@ -9,6 +9,7 @@ pub mod golden;
 pub mod gpu_timing;
 pub mod grade;
 pub mod grain;
+pub mod hdr_display;
 pub mod key;
 mod keyframe;
 mod lut;

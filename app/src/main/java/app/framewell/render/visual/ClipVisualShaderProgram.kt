@@ -8,7 +8,8 @@ import androidx.media3.common.util.Size
 import androidx.media3.effect.BaseGlShaderProgram
 import app.framewell.render.health.EffectFaults
 
-internal class ClipVisualShaderProgram(private val settings: VisualSettings) : BaseGlShaderProgram(false, 1) {
+internal class ClipVisualShaderProgram(private val settings: VisualSettings, useHdr: Boolean) :
+    BaseGlShaderProgram(useHdr, 1) {
     private var program: GlProgram? = null
     private var curveTexture = 0
     private var lutTexture = 0

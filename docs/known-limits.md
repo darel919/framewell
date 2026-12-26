@@ -153,3 +153,12 @@ Resolve these before the release notes list any device results.
 | `docs/device-gates.md` | A runbook with no results recorded. |
 
 Action: record the MatePad run (date, build, commit) in `docs/device-gates.md`, or remove the claims from the README. Then update this list.
+
+## HDR preview
+
+A timeline with HLG or PQ video puts the window in HDR mode, previews through Media3 and plays the original files instead of SDR proxies.
+
+- Colour accuracy on a device is unverified.
+- Grade, key, LUT and grain shaders were written for SDR values. On an HDR clip that uses them the preview colours are not accurate.
+- The Software renderer shows SDR, and the window stays in SDR mode while it is active.
+- The source monitor does not switch the window mode on its own.

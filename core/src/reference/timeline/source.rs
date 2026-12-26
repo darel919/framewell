@@ -1,3 +1,4 @@
+use crate::color::hdr::Hdr;
 use crate::model::{Clip, Media, Us};
 use crate::retime;
 use serde::Serialize;
@@ -31,10 +32,12 @@ pub fn source_time(clip: &Clip, timeline_us: Us) -> Us {
 
 pub fn source_choice(media: &Media, use_proxies: bool) -> SourceChoice {
     match &media.proxy_path {
-        Some(proxy) if use_proxies || media.offline => SourceChoice {
-            location: proxy.clone(),
-            proxy: true,
-        },
+        Some(proxy) if media.offline || (use_proxies && Hdr::of(media.colour).is_none()) => {
+            SourceChoice {
+                location: proxy.clone(),
+                proxy: true,
+            }
+        }
         _ => SourceChoice {
             location: media.uri.clone(),
             proxy: false,

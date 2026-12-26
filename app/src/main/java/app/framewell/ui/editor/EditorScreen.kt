@@ -27,6 +27,7 @@ import app.framewell.editor.EditorViewModel
 import app.framewell.ui.export.ExportScreen
 import app.framewell.ui.export.rememberExportStarter
 import app.framewell.ui.media.MediaScreen
+import app.framewell.ui.viewer.HdrDisplay
 import app.framewell.ui.viewer.PreviewViewModel
 import app.framewell.ui.viewer.TheatreMode
 import java.io.File
@@ -42,6 +43,7 @@ fun EditorScreen(
     val preview: PreviewViewModel = viewModel()
     val starter = rememberExportStarter(editor, projectDir, state.view.name)
     val chrome = rememberEditorChrome()
+    HdrDisplay(state.view, preview)
     when {
         chrome.exporting -> {
             BackHandler { chrome.exporting = false }
