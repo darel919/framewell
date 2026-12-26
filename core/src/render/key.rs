@@ -20,6 +20,9 @@ pub fn suppress_spill(rgb: [f32; 3], key: &ChromaKey) -> [f32; 3] {
         .color
         .map(|channel| if channel >= 0.999 * peak { 1.0 } else { 0.0 });
     let others = mask.map(|weight| 1.0 - weight);
+    if !others.contains(&1.0) {
+        return rgb;
+    }
     let dominant = weighted_mean(rgb, mask);
     let average = weighted_mean(rgb, others);
     let limited = dominant.min(dominant + key.spill * (average - dominant));
