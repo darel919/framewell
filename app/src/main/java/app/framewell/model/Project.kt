@@ -35,6 +35,9 @@ enum class SourceProfile { auto, rec709, appleLog2, hlg, pq, unknown }
 enum class LutKind { look, conversion }
 
 @Serializable
+enum class Renderer { auto, vulkan, openGlEs, software }
+
+@Serializable
 enum class ColourStandard { BT709, BT2020, OTHER }
 
 @Serializable
@@ -43,6 +46,7 @@ enum class ColourTransfer { SDR, HLG, PQ, OTHER }
 @Serializable
 data class MediaColour(val standard: ColourStandard, val transfer: ColourTransfer)
 
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class Project(
     val formatVersion: Int = FORMAT_VERSION,
@@ -53,6 +57,7 @@ data class Project(
     val activeSequenceId: String = FIRST_SEQUENCE_ID,
     val sequences: List<Sequence> = listOf(Sequence()),
     val nextId: Long = 1,
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val renderer: Renderer = Renderer.auto,
 ) {
     val activeSequence: Sequence get() = sequences.first { it.id == activeSequenceId }
     val sequenceId: String get() = activeSequence.id

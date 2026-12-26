@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="renderer_section_title">Project renderer</string>
+    <string name="renderer_auto">Auto</string>
+    <string name="renderer_auto_detail">Chooses the renderer for this device</string>
+    <string name="renderer_vulkan">Vulkan</string>
+    <string name="renderer_opengl_es">OpenGL ES</string>
+    <string name="renderer_software">Software (CPU)</string>
+    <string name="renderer_software_detail">Uses more CPU and is slower</string>
+    <string name="renderer_reason_vulkan_not_built">No Vulkan renderer exists yet.</string>
+    <string name="renderer_failed_title">%1$s preview stopped</string>
+    <string name="renderer_failed_detail">%1$s\n\nThe project is saved and unchanged. The playhead stays where it was.</string>
+    <string name="renderer_retry">Retry</string>
+    <string name="renderer_switch_software">Switch to Software rendering</string>
+    <string name="renderer_software_notice">Software preview: slower and uses more CPU. Sound does not play.</string>
+    <string name="viewer_software_picture">Software preview picture</string>
+</resources>

@@ -6,6 +6,7 @@ import app.framewell.model.ConformMode
 import app.framewell.model.LutKind
 import app.framewell.model.Marker
 import app.framewell.model.Media
+import app.framewell.model.Renderer
 import app.framewell.model.SourceProfile
 import app.framewell.model.Track
 import app.framewell.model.TrackKind
@@ -34,6 +35,7 @@ enum class CorePreset { Linear, EaseIn, EaseOut, EaseInOut, Hold }
 @JsonClassDiscriminator("op")
 sealed interface ProjectCommand {
     @Serializable @SerialName("setProjectName") data class SetProjectName(val name: String) : ProjectCommand
+    @Serializable @SerialName("setRenderer") data class SetRenderer(val renderer: Renderer) : ProjectCommand
 
     @Serializable @SerialName("addMedia") data class AddMedia(val media: Media) : ProjectCommand
     @Serializable @SerialName("updateMedia") data class UpdateMedia(val media: Media) : ProjectCommand

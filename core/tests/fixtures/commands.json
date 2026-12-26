@@ -5,6 +5,11 @@
     "name": "Golden"
   },
   {
+    "scope": "project",
+    "op": "setRenderer",
+    "renderer": "software"
+  },
+  {
     "scope": "timeline",
     "sequenceId": "sequence-main",
     "op": "setSequenceRate",

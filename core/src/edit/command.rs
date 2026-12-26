@@ -1,6 +1,7 @@
 use super::history::Scope;
 use crate::model::{
-    Bin, Clip, ConformMode, EasePreset, LutKind, Marker, Media, SourceProfile, Track, TrackKind, Us,
+    Bin, Clip, ConformMode, EasePreset, LutKind, Marker, Media, Renderer, SourceProfile, Track,
+    TrackKind, Us,
 };
 use serde::{Deserialize, Serialize};
 
@@ -71,6 +72,9 @@ impl Command {
 pub enum ProjectEdit {
     SetProjectName {
         name: String,
+    },
+    SetRenderer {
+        renderer: Renderer,
     },
     AddMedia {
         media: Media,

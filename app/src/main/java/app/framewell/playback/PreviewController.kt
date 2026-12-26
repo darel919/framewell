@@ -6,10 +6,14 @@ import android.util.Log
 import androidx.media3.common.C
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import app.framewell.FramewellApp
+import app.framewell.R
+import app.framewell.diagnostics.LogLevel
 import app.framewell.engine.CoreJson
 import app.framewell.engine.askCore
 import app.framewell.media.SurfaceDecoderQuirk
 import app.framewell.model.Project
+import app.framewell.model.Renderer
 import app.framewell.preview.FrameTiming
 import app.framewell.render.OutputFormat
 import app.framewell.render.RenderOptions
@@ -42,6 +46,10 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
     private var bufferingSinceMs: Long? = null
     private var engine: PreviewEngine = compositionEngine(layered = false)
     private val playerState = MutableStateFlow(engine.player)
+    private val softwareState = MutableStateFlow(false)
+    private val failureState = MutableStateFlow<RendererFailure?>(null)
+    private val softwarePlayback = SoftwarePlayback(appContext, scope, ::failSoftware)
+    private var rendererOverride: Renderer? = null
 
     val activePlayer: StateFlow<Player> = playerState.asStateFlow()
     val player: Player get() = playerState.value
@@ -49,6 +57,9 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
     val playing: StateFlow<Boolean> = playingState.asStateFlow()
     val simplified: StateFlow<Boolean> = fallbackState.asStateFlow()
     val frameTiming: StateFlow<FrameTiming> = metrics.frameTiming
+    val softwareActive: StateFlow<Boolean> = softwareState.asStateFlow()
+    val softwareFrame: StateFlow<SoftwareFrame?> = softwarePlayback.frame
+    val rendererFailure: StateFlow<RendererFailure?> = failureState.asStateFlow()
 
     init {
         attach(engine.player)
@@ -70,14 +81,24 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
     private fun apply(next: Content): Boolean {
         val previous = content
         content = next
+        if (previous?.project?.renderer != next.project.renderer) rendererOverride = null
+        return applyAt(next, previous?.project, currentPositionUs(), player.playWhenReady)
+    }
+
+    private fun applyAt(next: Content, previousProject: Project?, positionUs: Long, resume: Boolean): Boolean {
+        val choice = effectiveRenderer(rendererOverride ?: next.project.renderer)
+        choice.reason?.let { reason ->
+            failRenderer(choice.renderer, reasonText(reason), null, resume)
+            return false
+        }
+        if (choice.renderer == Renderer.software) return showSoftware(next.project, positionUs)
+        leaveSoftware()
         val key = LoadedComposition(next.project, loadIdentity(next))
         if (!fallbackState.value && loaded == key) return false
         loaded = key
-        val resumeAt = engine.positionUs()
-        val resume = player.playWhenReady
         val layered = CompositionPreviewEngine.needsLayering(next.project)
-        selectEngine(next.project, previous?.project, layered)
-        reload(resumeAt, resume)
+        selectEngine(next.project, previousProject, layered)
+        reload(positionUs, resume)
         return true
     }
 
@@ -120,22 +141,44 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
     fun setPreviewFrameRate(fps: Float) = metrics.setPreviewFrameRate(fps)
 
     fun seekTo(timeUs: Long) {
-        if (content != null) engine.seekTo(timeUs)
+        if (softwareState.value) seekSoftware(timeUs) else if (content != null) engine.seekTo(timeUs)
         positionState.value = timeUs
     }
 
     fun play() {
+        if (softwareState.value) return playSoftware()
         if (isAtEnd(player.currentPosition, player.duration.takeIf { it != C.TIME_UNSET })) seekTo(0L)
         player.play()
     }
 
     fun pause() {
-        player.pause()
+        if (softwareState.value) pauseSoftware() else player.pause()
+    }
+
+    fun retryRenderer() {
+        val failure = failureState.value ?: return
+        failureState.value = null
+        restart(failure.resume)
+    }
+
+    fun switchToSoftwareRenderer() {
+        val failure = failureState.value ?: return
+        failureState.value = null
+        rendererOverride = Renderer.software
+        restart(failure.resume)
     }
 
     fun release() {
         engine.release()
+        softwarePlayback.release()
         scope.cancel()
+    }
+
+    private fun restart(resume: Boolean) {
+        val current = content ?: return
+        loaded = null
+        applyAt(current, current.project, positionState.value, resume)
+        if (resume && softwareState.value) playSoftware()
     }
 
     private fun reload(positionUs: Long, resume: Boolean) {
@@ -146,11 +189,7 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
             engine.load(current.project, current.options, positionUs)
             player.playWhenReady = resume
         } catch (error: RuntimeException) {
-            if (fallbackState.value) {
-                onFailure(error)
-            } else {
-                switchToFallback(error)
-            }
+            if (fallbackState.value) onFailure(error) else failComposition(error, resume)
         }
     }
 
@@ -158,16 +197,88 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
         CompositionPreviewEngine(appContext, metrics, ::onCompositionFailure, layered)
 
     private fun onCompositionFailure(error: PlaybackException) {
-        if (!fallbackState.value) switchToFallback(error)
+        if (!fallbackState.value) failComposition(error, playingState.value)
     }
 
-    private fun switchToFallback(cause: Throwable) {
-        Log.w(TAG, "Composition preview failed, using the fallback engine", cause)
-        val resumeAt = engine.positionUs()
-        val resume = player.playWhenReady
-        useFallbackEngine(content?.let { CompositionPreviewEngine.needsLayering(it.project) } ?: false)
-        reload(resumeAt, resume)
+    private fun failComposition(cause: Throwable, resume: Boolean) {
+        failRenderer(Renderer.openGlEs, messageOf(cause), cause, resume)
     }
+
+    private fun failSoftware(cause: Throwable) {
+        failRenderer(Renderer.software, messageOf(cause), cause, playingState.value)
+    }
+
+    private fun failRenderer(renderer: Renderer, what: String, cause: Throwable?, resume: Boolean) {
+        if (failureState.value != null) return
+        Log.w(TAG, "Preview on $renderer failed: $what", cause)
+        (appContext as FramewellApp).diagnostics.record(LogLevel.ERROR, "preview", "$renderer failed: $what")
+        pausePlayback()
+        failureState.value = RendererFailure(renderer, what, resume, rendererFailureOffersSwitch(renderer))
+    }
+
+    private fun pausePlayback() {
+        if (softwareState.value) pauseSoftware() else player.pause()
+        positionState.value = currentPositionUs()
+    }
+
+    private fun showSoftware(project: Project, timeUs: Long): Boolean {
+        if (!softwareState.value) enterSoftware()
+        softwarePlayback.show(project, timeUs)
+        return true
+    }
+
+    private fun enterSoftware() {
+        player.pause()
+        playingState.value = false
+        fallbackState.value = false
+        loaded = null
+        replaceEngine(compositionEngine(layered = false))
+        softwareState.value = true
+    }
+
+    private fun leaveSoftware() {
+        if (!softwareState.value) return
+        softwarePlayback.clear()
+        softwareState.value = false
+        loaded = null
+    }
+
+    private fun playSoftware() {
+        val current = content ?: return
+        val start = positionState.value
+        val from = if (start >= current.project.durationUs) 0L else start
+        playingState.value = true
+        softwarePlayback.play(current.project, from) { stoppedAtEnd() }
+    }
+
+    private fun stoppedAtEnd() {
+        playingState.value = false
+        positionState.value = softwarePlayback.positionUs()
+    }
+
+    private fun pauseSoftware() {
+        softwarePlayback.stop()
+        playingState.value = false
+        positionState.value = softwarePlayback.positionUs()
+    }
+
+    private fun seekSoftware(timeUs: Long) {
+        val current = content ?: return
+        if (playingState.value) pauseSoftware()
+        softwarePlayback.show(current.project, timeUs)
+    }
+
+    private fun currentPositionUs(): Long =
+        if (softwareState.value) softwarePlayback.positionUs() else engine.positionUs()
+
+    private fun reasonText(reason: String): String = appContext.getString(
+        when (reason) {
+            "vulkanNotBuilt" -> R.string.renderer_reason_vulkan_not_built
+            else -> R.string.error_unexpected
+        },
+    )
+
+    private fun messageOf(cause: Throwable): String = cause.message ?: appContext.getString(R.string.error_unexpected)
 
     private fun replaceEngine(next: PreviewEngine) {
         bufferingSinceMs = null
@@ -198,14 +309,14 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
                 pollPosition()
             } else {
                 bufferingSinceMs = null
-                positionState.value = engine.positionUs()
+                positionState.value = currentPositionUs()
             }
         }
     }
 
     private suspend fun pollPosition() {
         while (true) {
-            positionState.value = engine.positionUs()
+            positionState.value = currentPositionUs()
             checkForStall()
             delay(PLAYING_INTERVAL_MS)
         }
@@ -215,7 +326,7 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
         val waiting = !fallbackState.value && player.playWhenReady && player.playbackState == Player.STATE_BUFFERING
         val step = stallStep(waiting, bufferingSinceMs, SystemClock.elapsedRealtime())
         bufferingSinceMs = step.sinceMs
-        if (step.stalled) switchToFallback(IllegalStateException("Preview stalled while buffering"))
+        if (step.stalled) failComposition(IllegalStateException("Preview stalled while buffering"), playingState.value)
     }
 
     private suspend fun sampleMetrics() {
@@ -241,3 +352,5 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
         const val METRICS_INTERVAL_MS = 1_000L
     }
 }
+
+data class RendererFailure(val renderer: Renderer, val what: String, val resume: Boolean, val offersSwitch: Boolean)

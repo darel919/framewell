@@ -11,6 +11,7 @@ mod keyframe;
 mod lut;
 pub mod output;
 pub mod plan;
+pub mod renderer;
 pub mod requests;
 pub mod retime;
 pub mod scope;

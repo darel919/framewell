@@ -10,6 +10,7 @@ mod reference;
 mod registry;
 mod scope;
 pub mod session;
+mod software;
 mod stateless;
 mod subtitle;
 

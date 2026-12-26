@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="renderer_section_title">Perender proyek</string>
+    <string name="renderer_auto">Otomatis</string>
+    <string name="renderer_auto_detail">Memilih perender yang sesuai untuk perangkat ini</string>
+    <string name="renderer_vulkan">Vulkan</string>
+    <string name="renderer_opengl_es">OpenGL ES</string>
+    <string name="renderer_software">Perangkat lunak (CPU)</string>
+    <string name="renderer_software_detail">Memakai lebih banyak CPU dan lebih lambat</string>
+    <string name="renderer_reason_vulkan_not_built">Belum ada perender Vulkan.</string>
+    <string name="renderer_failed_title">Pratinjau %1$s berhenti</string>
+    <string name="renderer_failed_detail">%1$s\n\nProyek tersimpan dan tidak berubah. Penanda posisi tetap di tempatnya.</string>
+    <string name="renderer_retry">Coba lagi</string>
+    <string name="renderer_switch_software">Beralih ke perender perangkat lunak</string>
+    <string name="renderer_software_notice">Pratinjau perangkat lunak: lebih lambat dan memakai lebih banyak CPU. Suara tidak diputar.</string>
+    <string name="viewer_software_picture">Gambar pratinjau perangkat lunak</string>
+</resources>

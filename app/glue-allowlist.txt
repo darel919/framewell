@@ -42,6 +42,8 @@ app/src/main/java/app/framewell/media/source/ImageProbe.kt
 app/src/main/java/app/framewell/media/source/RemovableVolume.kt
 app/src/main/java/app/framewell/media/source/SourceInfo.kt
 app/src/main/java/app/framewell/media/source/SourceReachability.kt
+app/src/main/java/app/framewell/playback/SoftwareDecoder.kt
+app/src/main/java/app/framewell/playback/SoftwarePlayback.kt
 app/src/main/java/app/framewell/portable/ProjectArchiveExporter.kt
 app/src/main/java/app/framewell/portable/ProjectArchiveImporter.kt
 app/src/main/java/app/framewell/render/generator/GeneratorNative.kt

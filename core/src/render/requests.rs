@@ -1,3 +1,5 @@
+use super::renderer::{self, RendererRequest};
+use super::software::plan::{self as software_plan, PlanRequest};
 use super::{adjustment, audio_plan, ducking, gap, output, plan, retime};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -5,6 +7,10 @@ use serde_json::{Value, json};
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "camelCase")]
 enum Request {
+    RendererChoices,
+    RendererEffective(RendererRequest),
+    RendererFailure(RendererRequest),
+    SoftwarePlan(PlanRequest),
     RenderWindow(output::WindowRequest),
     OutputRate(output::RateRequest),
     GapImage(gap::GapRequest),
@@ -25,6 +31,10 @@ enum Request {
 pub fn call(request: Value) -> Result<Value, String> {
     let request: Request = serde_json::from_value(request).map_err(|e| e.to_string())?;
     Ok(match request {
+        Request::RendererChoices => json!(renderer::choices()),
+        Request::RendererEffective(request) => json!(renderer::effective(request.renderer)),
+        Request::RendererFailure(request) => json!(renderer::failure(request.renderer)),
+        Request::SoftwarePlan(request) => software_plan::plan_json(request)?,
         Request::RenderWindow(request) => json!(output::render_window(request)?),
         Request::OutputRate(request) => json!(output::output_rate(request)?),
         Request::GapImage(request) => json!(gap::gap_image(request)?),

@@ -10,6 +10,12 @@ pub struct SourceChoice {
     proxy: bool,
 }
 
+impl SourceChoice {
+    pub fn location(&self) -> &str {
+        &self.location
+    }
+}
+
 pub fn playback_speed(clip: &Clip) -> f32 {
     clip.speed.max(MIN_SPEED)
 }

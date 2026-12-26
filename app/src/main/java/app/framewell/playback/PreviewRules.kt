@@ -2,8 +2,10 @@ package app.framewell.playback
 
 import app.framewell.engine.CoreJson
 import app.framewell.engine.askCore
+import app.framewell.model.Renderer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
@@ -48,3 +50,31 @@ internal fun isAtEnd(positionMs: Long, durationMs: Long?): Boolean = askCore("pl
     put("positionMs", positionMs)
     put("durationMs", durationMs)
 }.jsonPrimitive.boolean
+
+@Serializable
+internal data class EffectiveRenderer(val renderer: Renderer, val reason: String? = null)
+
+@Serializable
+internal data class RendererChoice(val renderer: Renderer, val available: Boolean, val reason: String? = null)
+
+@Serializable
+private data class RendererFailureOffer(val offersSwitch: Boolean)
+
+internal fun effectiveRenderer(requested: Renderer): EffectiveRenderer = CoreJson.format.decodeFromJsonElement(
+    EffectiveRenderer.serializer(),
+    askCore("render", "rendererEffective") {
+        put("renderer", CoreJson.format.encodeToJsonElement(Renderer.serializer(), requested))
+    },
+)
+
+internal fun rendererChoices(): List<RendererChoice> = CoreJson.format.decodeFromJsonElement(
+    ListSerializer(RendererChoice.serializer()),
+    askCore("render", "rendererChoices") {},
+)
+
+internal fun rendererFailureOffersSwitch(failed: Renderer): Boolean = CoreJson.format.decodeFromJsonElement(
+    RendererFailureOffer.serializer(),
+    askCore("render", "rendererFailure") {
+        put("renderer", CoreJson.format.encodeToJsonElement(Renderer.serializer(), failed))
+    },
+).offersSwitch

@@ -1,6 +1,6 @@
 use jni::JNIEnv;
 use jni::objects::{JFloatArray, JIntArray, JString};
-use jni::sys::{jfloatArray, jlongArray, jstring};
+use jni::sys::{jfloatArray, jintArray, jlongArray, jstring};
 use serde_json::{Value, json};
 use std::any::Any;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -70,6 +70,15 @@ pub fn read_floats(env: &mut JNIEnv, array: &JFloatArray) -> Result<Vec<f32>, St
     env.get_float_array_region(array, 0, &mut values)
         .map_err(|e| e.to_string())?;
     Ok(values)
+}
+
+pub fn new_ints(env: &mut JNIEnv, values: &[i32]) -> Result<jintArray, String> {
+    let array = env
+        .new_int_array(values.len() as i32)
+        .map_err(|e| e.to_string())?;
+    env.set_int_array_region(&array, 0, values)
+        .map_err(|e| e.to_string())?;
+    Ok(array.into_raw())
 }
 
 pub fn new_floats(env: &mut JNIEnv, values: &[f32]) -> Result<jfloatArray, String> {

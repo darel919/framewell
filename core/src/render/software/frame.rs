@@ -14,9 +14,19 @@ pub fn render_frame(
     source: &dyn FrameSource,
 ) -> Result<Frame, String> {
     let sequence = active_sequence(project)?;
-    let (width, height) = (sequence.width as usize, sequence.height as usize);
+    let size = (sequence.width as usize, sequence.height as usize);
+    render_frame_at(project, time_us, size, source)
+}
+
+pub fn render_frame_at(
+    project: &Project,
+    time_us: Us,
+    (width, height): (usize, usize),
+    source: &dyn FrameSource,
+) -> Result<Frame, String> {
+    let sequence = active_sequence(project)?;
     if width == 0 || height == 0 {
-        return Err("sequence has no picture size".to_string());
+        return Err("the output has no picture size".to_string());
     }
     let output = Output {
         width,

@@ -8,6 +8,7 @@ mod lut_kind;
 mod mask;
 mod media;
 mod rate;
+mod renderer;
 mod sequence;
 mod source_profile;
 mod track;
@@ -21,6 +22,7 @@ pub use lut_kind::*;
 pub use mask::*;
 pub use media::*;
 pub use rate::*;
+pub use renderer::*;
 pub use sequence::*;
 pub use source_profile::*;
 pub use track::*;
@@ -43,6 +45,8 @@ pub struct Project {
     pub active_sequence_id: String,
     pub sequences: Vec<Sequence>,
     pub next_id: u64,
+    #[serde(default, skip_serializing_if = "Renderer::is_auto")]
+    pub renderer: Renderer,
 }
 
 impl Default for Project {
@@ -60,6 +64,7 @@ impl Default for Project {
                 ..Sequence::default()
             }],
             next_id: 1,
+            renderer: Renderer::Auto,
         }
     }
 }

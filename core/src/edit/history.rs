@@ -268,6 +268,7 @@ fn restore_body(
 
 fn restore_library(project: &mut Project, snapshot: &Project) {
     project.name = snapshot.name.clone();
+    project.renderer = snapshot.renderer;
     project.media = snapshot.media.clone();
     project.bins = snapshot.bins.clone();
     project

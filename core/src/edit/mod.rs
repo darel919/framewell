@@ -12,6 +12,7 @@ mod ops;
 mod overwrite;
 mod placement;
 mod rate;
+mod renderer;
 mod rules;
 mod sequence;
 mod slide;

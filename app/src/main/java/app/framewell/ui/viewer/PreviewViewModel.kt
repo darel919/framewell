@@ -12,6 +12,8 @@ import app.framewell.device.PressureSampler
 import app.framewell.editor.EditorViewModel
 import app.framewell.model.Project
 import app.framewell.playback.PreviewController
+import app.framewell.playback.RendererFailure
+import app.framewell.playback.SoftwareFrame
 import app.framewell.preview.FrameTiming
 import app.framewell.render.RenderOptions
 import app.framewell.render.health.EffectFaults
@@ -53,6 +55,9 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     val positionUs: StateFlow<Long> = controller.positionUs
     val frameTiming: StateFlow<FrameTiming> = controller.frameTiming
     val simplified: StateFlow<Boolean> = controller.simplified
+    val softwareActive: StateFlow<Boolean> = controller.softwareActive
+    val softwareFrame: StateFlow<SoftwareFrame?> = controller.softwareFrame
+    val rendererFailure: StateFlow<RendererFailure?> = controller.rendererFailure
     private val mutableUnavailable = MutableStateFlow<List<UnavailableSpan>>(emptyList())
     internal val unavailableSpans: StateFlow<List<UnavailableSpan>> = mutableUnavailable.asStateFlow()
     val settings: StateFlow<PreviewSettings> = mutableSettings.asStateFlow()
@@ -118,6 +123,10 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     fun togglePlayback() = if (playing.value) pause() else play()
 
     fun play() = controller.play()
+
+    fun retryRenderer() = controller.retryRenderer()
+
+    fun switchToSoftwareRenderer() = controller.switchToSoftwareRenderer()
 
     fun pause() = controller.pause()
 

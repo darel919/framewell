@@ -47,19 +47,21 @@ fun ViewerPanel(
     val unavailable by preview.unavailableSpans.collectAsStateWithLifecycle()
     val player by preview.activePlayer.collectAsStateWithLifecycle()
     val guides by preview.guides.collectAsStateWithLifecycle()
+    val software by preview.softwareActive.collectAsStateWithLifecycle()
+    val softwareFrame by preview.softwareFrame.collectAsStateWithLifecycle()
+    val failure by preview.rendererFailure.collectAsStateWithLifecycle()
     LaunchedEffect(editor) { preview.bind(editor) }
     val project = state.view
     val pictureRatio = pictureAspectRatio(project.width, project.height)
     Column(modifier = modifier.fillMaxSize()) {
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            PlayerSurface(
-                player = player,
-                modifier = Modifier.align(Alignment.Center).aspectRatio(pictureRatio),
-            )
-            PictureFrame(Modifier.align(Alignment.Center).aspectRatio(pictureRatio))
+            val pictureModifier = Modifier.align(Alignment.Center).aspectRatio(pictureRatio)
+            if (software) SoftwarePicture(softwareFrame, pictureModifier) else PlayerSurface(player = player, modifier = pictureModifier)
+            PictureFrame(pictureModifier)
             GuideOverlay(guides, project.width, project.height)
             TitleOverlay(editor = editor, preview = preview, modifier = Modifier.fillMaxSize())
             if (simplified) SimplifiedNotice(Modifier.align(Alignment.TopStart).padding(8.dp))
+            if (software) SoftwareNotice(Modifier.align(Alignment.BottomStart).padding(8.dp))
             if (isEffectsUnavailableAt(unavailable, playhead)) EffectsUnavailableNotice(Modifier.align(Alignment.BottomEnd).padding(8.dp))
             if (frameTiming.dropping) DroppingFramesDot(Modifier.align(Alignment.TopEnd).padding(12.dp))
         }
@@ -67,6 +69,23 @@ fun ViewerPanel(
             preview = preview,
             timecode = formatTimecode(playhead, project.frameRate),
             onTheatre = onTheatre,
+        )
+    }
+    failure?.let { RendererFailureDialog(it, onRetry = preview::retryRenderer, onSwitch = preview::switchToSoftwareRenderer) }
+}
+
+@Composable
+private fun SoftwareNotice(modifier: Modifier) {
+    Surface(
+        modifier = modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        shape = RoundedCornerShape(6.dp),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+    ) {
+        Text(
+            text = stringResource(R.string.renderer_software_notice),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
         )
     }
 }

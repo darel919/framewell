@@ -1,0 +1,129 @@
+use framewell_core::edit::{Command, History, ProjectEdit, Scope, apply};
+use framewell_core::model::{Project, Renderer};
+use framewell_core::render::renderer::effective;
+use framewell_core::render::software::plan::needs;
+use framewell_core::render::software::preview::preview_frame;
+use serde_json::{Value, json};
+
+const SECOND: i64 = 1_000_000;
+const GREY_ARGB: i32 = 0xFF80_8080_u32 as i32;
+
+fn layered_project() -> Project {
+    serde_json::from_value(json!({
+        "activeSequenceId": "seq",
+        "media": [
+            {"id": "a", "uri": "a.mp4", "kind": "video", "width": 4, "height": 4},
+            {"id": "b", "uri": "b.mp4", "kind": "video", "width": 4, "height": 4}
+        ],
+        "sequences": [{
+            "id": "seq",
+            "name": "Main",
+            "width": 4,
+            "height": 4,
+            "tracks": [
+                {"id": "v1", "kind": "video", "clips": [{
+                    "id": "under", "mediaId": "a", "startUs": 0,
+                    "durationUs": SECOND, "sourceInUs": 0
+                }]},
+                {"id": "v2", "kind": "video", "clips": [{
+                    "id": "over", "mediaId": "b", "startUs": 0,
+                    "durationUs": SECOND, "sourceInUs": SECOND / 4
+                }]}
+            ]
+        }]
+    }))
+    .expect("project fixture")
+}
+
+#[test]
+fn auto_is_left_out_of_the_file_and_a_chosen_renderer_is_stored() {
+    let mut project = Project::default();
+    let auto = serde_json::to_value(&project).expect("project encodes");
+    assert!(auto.get("renderer").is_none());
+
+    project.renderer = Renderer::Software;
+    let software = serde_json::to_value(&project).expect("project encodes");
+    assert_eq!(software["renderer"], json!("software"));
+}
+
+#[test]
+fn a_project_without_the_key_opens_on_auto() {
+    let project: Project = serde_json::from_value(json!({"name": "Older"})).expect("project");
+    assert_eq!(project.renderer, Renderer::Auto);
+}
+
+#[test]
+fn the_renderer_edit_is_undone_with_the_project_scope() {
+    let mut project = Project::default();
+    let before = project.clone();
+    let edit = ProjectEdit::SetRenderer {
+        renderer: Renderer::Software,
+    };
+    apply(&mut project, Command::Project(edit)).expect("software is available");
+    assert_eq!(project.renderer, Renderer::Software);
+
+    let mut history = History::new(10);
+    history.record(Scope::Project, before);
+    let step = history
+        .prepare_undo(&project, &project.active_sequence_id)
+        .expect("undo prepares")
+        .expect("one step to undo");
+    assert_eq!(history.commit(step).renderer, Renderer::Auto);
+}
+
+#[test]
+fn a_renderer_that_cannot_run_is_refused_and_the_project_keeps_its_value() {
+    let mut project = Project::default();
+    let edit = ProjectEdit::SetRenderer {
+        renderer: Renderer::Vulkan,
+    };
+    let error = apply(&mut project, Command::Project(edit)).expect_err("vulkan is refused");
+    assert!(error.to_string().contains("cannot run"));
+    assert_eq!(project.renderer, Renderer::Auto);
+}
+
+#[test]
+fn auto_resolves_to_opengl_es_and_vulkan_reports_why() {
+    let auto: Value = serde_json::to_value(effective(Renderer::Auto)).expect("encodes");
+    assert_eq!(auto, json!({"renderer": "openGlEs", "reason": null}));
+
+    let vulkan: Value = serde_json::to_value(effective(Renderer::Vulkan)).expect("encodes");
+    assert_eq!(
+        vulkan,
+        json!({"renderer": "vulkan", "reason": "vulkanNotBuilt"})
+    );
+}
+
+#[test]
+fn software_preview_asks_for_each_layer_at_its_own_source_time() {
+    let project = layered_project();
+    let found = needs(&project, SECOND / 2, (4, 4)).expect("needs resolve");
+    let described: Vec<Value> = found
+        .iter()
+        .map(|need| serde_json::to_value(need).expect("need encodes"))
+        .collect();
+    assert_eq!(
+        described,
+        vec![
+            json!({"mediaId": "a", "location": "a.mp4", "sourceUs": 500_000, "width": 4, "height": 4}),
+            json!({"mediaId": "b", "location": "b.mp4", "sourceUs": 750_000, "width": 4, "height": 4}),
+        ]
+    );
+}
+
+#[test]
+fn software_preview_composes_decoded_pixels_back_to_argb() {
+    let project = layered_project();
+    let pixels = vec![GREY_ARGB; 16 * 2];
+    let frame = preview_frame(&project, SECOND / 2, &pixels).expect("frame renders");
+    assert_eq!(frame.len(), 16);
+    assert!(frame.iter().all(|pixel| *pixel == GREY_ARGB));
+}
+
+#[test]
+fn software_preview_refuses_a_pixel_count_that_does_not_match_the_plan() {
+    let project = layered_project();
+    let error = preview_frame(&project, SECOND / 2, &[GREY_ARGB; 16])
+        .expect_err("one layer of pixels is not two");
+    assert!(error.contains("expected 32"));
+}

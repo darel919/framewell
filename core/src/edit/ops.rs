@@ -3,8 +3,8 @@ use super::command::{ClipMove, Command, ProjectEdit, TimelineEdit};
 use super::library::{add_bin, add_media, remove_bin, remove_media, update_bin, update_media};
 use super::sequence::{self, SequenceFormat};
 use super::{
-    clip, conform, insert, lut_kind, marker, overwrite, rate, slide, source_profile, speed_keys,
-    track, trim,
+    clip, conform, insert, lut_kind, marker, overwrite, rate, renderer, slide, source_profile,
+    speed_keys, track, trim,
 };
 use crate::model::{Project, Sequence};
 
@@ -28,6 +28,7 @@ fn project_edit(project: &mut Project, edit: ProjectEdit) -> Result<(), EditErro
             project.name = name;
             Ok(())
         }
+        ProjectEdit::SetRenderer { renderer: chosen } => renderer::set(project, chosen),
         ProjectEdit::AddMedia { media } => add_media(project, media),
         ProjectEdit::UpdateMedia { media } => update_media(project, media),
         ProjectEdit::RemoveMedia { media_id } => remove_media(project, &media_id),
