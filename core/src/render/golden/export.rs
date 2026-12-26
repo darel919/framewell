@@ -88,7 +88,7 @@ fn encode(frame: &Frame, path: &Path, input: EncoderInput) -> Result<(), String>
         bitrate: BITRATE,
         size: (frame.width(), frame.height()),
         fps: FRAME_RATE,
-        delivery: false,
+        high_profile: false,
         video: &video,
     };
     let (mut encoder, _) = Encoder::video(settings, path)?;
