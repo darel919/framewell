@@ -79,6 +79,13 @@ unsafe extern "C" {
     pub fn glUniform4fv(location: i32, count: i32, value: *const f32);
     pub fn glViewport(x: i32, y: i32, width: i32, height: i32);
     pub fn glDrawArrays(mode: u32, start: i32, count: i32);
+    pub fn glGetString(name: u32) -> *const c_char;
+    pub fn glGetIntegerv(name: u32, data: *mut i32);
+    pub fn glGenQueries(count: i32, ids: *mut u32);
+    pub fn glDeleteQueries(count: i32, ids: *const u32);
+    pub fn glBeginQuery(target: u32, id: u32);
+    pub fn glEndQuery(target: u32);
+    pub fn glGetQueryObjectuiv(id: u32, name: u32, params: *mut u32);
 }
 
 pub fn check(action: &str) -> Result<(), String> {

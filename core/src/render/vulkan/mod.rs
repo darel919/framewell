@@ -4,6 +4,7 @@ mod external;
 mod ffi;
 mod memory;
 mod pipelines;
+mod timer;
 mod types;
 mod upload;
 mod window;
@@ -13,11 +14,13 @@ use super::gles::android::assets::Assets;
 use super::gles::android::composition::{Backend, Stack};
 use super::gles::android::uniforms::Params;
 use super::gles::shaders::{ALL, Shader};
+use super::gpu_timing;
 use super::vulkan_features::{API_VERSION, FEATURES};
 use batch::Batch;
 use device::{Adapter, Device};
 use memory::Buffer;
 use pipelines::{Pipelines, Values};
+use timer::Timer;
 use upload::Pixels;
 pub use window::Window;
 
@@ -33,6 +36,7 @@ pub struct Renderer {
     assets: Assets<Pixels>,
     size: (usize, usize),
     strict: bool,
+    timing: Timer,
     device: Device,
 }
 
@@ -65,6 +69,7 @@ impl Renderer {
         let targets = (0..4)
             .map(|_| Buffer::new(&device, count as u64 * 16, 34, false))
             .collect::<Result<_, _>>()?;
+        let timing = Timer::new(&device);
         Ok(Self {
             batch,
             pipelines,
@@ -73,6 +78,7 @@ impl Renderer {
             assets: Assets::default(),
             size,
             strict,
+            timing,
             device,
         })
     }
@@ -87,7 +93,7 @@ impl Renderer {
         }
         let count = 1 + plan.layers.len() * ALL.len();
         self.batch
-            .begin(&self.device, count as u32, &self.targets[0])?;
+            .begin(&self.device, count as u32, &self.targets[0], &self.timing)?;
         let (index, fault) = self.compose(plan, pixels)?;
         let source = &self.targets[index];
         self.batch.dispatch(
@@ -98,7 +104,11 @@ impl Renderer {
             Values::new(Shader::Present, self.size),
             None,
         )?;
+        self.timing.end(self.batch.command());
         self.batch.submit(self.device.queue)?;
+        if let Some(sample) = self.timing.collect() {
+            gpu_timing::publish(sample);
+        }
         Ok((self.output.words(), fault))
     }
 

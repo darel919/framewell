@@ -435,6 +435,17 @@ pub struct SubmitInfo {
 
 #[repr(C)]
 #[derive(Clone, Copy)]
+pub struct QueryPoolCreateInfo {
+    pub s_type: u32,
+    pub p_next: *const c_void,
+    pub flags: u32,
+    pub query_type: u32,
+    pub query_count: u32,
+    pub pipeline_statistics: u32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
 pub struct PhysicalDeviceSamplerYcbcrConversionFeatures {
     pub s_type: u32,
     pub p_next: *mut c_void,

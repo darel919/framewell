@@ -12,11 +12,22 @@ pub fn check(code: i32, operation: &str) -> Result<(), String> {
     }
 }
 
+// Offsets into Properties.rest, which starts at byte 16 of VkPhysicalDeviceProperties; the crate has no full Vulkan header.
+const TIMESTAMP_COMPUTE_AND_GRAPHICS: usize = 700;
+const TIMESTAMP_PERIOD: usize = 704;
+
+#[derive(Clone, Copy)]
+pub struct TimestampClock {
+    pub period_ns: f32,
+    pub valid_bits: u32,
+}
+
 pub struct Adapter {
     instance: Handle,
     pub physical: Handle,
     pub identity: [u32; 4],
     pub family: u32,
+    pub clock: Option<TimestampClock>,
 }
 
 impl Adapter {
@@ -26,6 +37,7 @@ impl Adapter {
             physical: 0,
             identity: [0; 4],
             family: 0,
+            clock: None,
         };
         unsafe {
             let app = ApplicationInfo {
@@ -55,10 +67,13 @@ impl Adapter {
             for physical in devices.into_iter().take(count as usize) {
                 let mut p = zeroed();
                 vkGetPhysicalDeviceProperties(physical, &mut p);
-                if let Some(family) = compute_family(physical).filter(|_| p.api >= API_VERSION) {
+                if let Some((family, valid_bits)) =
+                    compute_family(physical).filter(|_| p.api >= API_VERSION)
+                {
                     adapter.physical = physical;
                     adapter.family = family;
                     adapter.identity = [p.vendor, p.device, p.driver, p.api];
+                    adapter.clock = timestamp_clock(&p, valid_bits);
                     return Ok(adapter);
                 }
             }
@@ -96,17 +111,33 @@ impl Adapter {
     }
 }
 
-fn compute_family(physical: Handle) -> Option<u32> {
+fn compute_family(physical: Handle) -> Option<(u32, u32)> {
     let mut count = 0;
     unsafe {
         vkGetPhysicalDeviceQueueFamilyProperties(physical, &mut count, null_mut());
         let mut families = vec![zeroed(); count as usize];
         vkGetPhysicalDeviceQueueFamilyProperties(physical, &mut count, families.as_mut_ptr());
-        families
+        let index = families
             .iter()
-            .position(|q| q.queue_flags & 2 != 0 && q.queue_count > 0)
-            .map(|i| i as u32)
+            .position(|q| q.queue_flags & 2 != 0 && q.queue_count > 0)?;
+        Some((index as u32, families[index].timestamp_valid_bits))
     }
+}
+
+fn timestamp_clock(props: &Properties, valid_bits: u32) -> Option<TimestampClock> {
+    let supported = u32::from_ne_bytes(limit_word(props, TIMESTAMP_COMPUTE_AND_GRAPHICS)) != 0;
+    let period_ns = f32::from_ne_bytes(limit_word(props, TIMESTAMP_PERIOD));
+    (supported && (1..=64).contains(&valid_bits) && period_ns.is_finite() && period_ns > 0.0)
+        .then_some(TimestampClock {
+            period_ns,
+            valid_bits,
+        })
+}
+
+fn limit_word(props: &Properties, offset: usize) -> [u8; 4] {
+    let mut word = [0; 4];
+    word.copy_from_slice(&props.rest[offset..offset + 4]);
+    word
 }
 
 impl Drop for Adapter {

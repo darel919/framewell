@@ -1,7 +1,9 @@
-use serde::Deserialize;
+use crate::render::gpu_timing::{self, FrameGpuTime};
+use serde::{Deserialize, Serialize};
 
 const NANOS_PER_SECOND: f64 = 1_000_000_000.0;
 const PERCENT: f64 = 100.0;
+const NO_RATE_REASON: &str = "GPU share needs a positive timeline frame rate";
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -16,8 +18,14 @@ pub struct CpuShareRequest {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GpuShareRequest {
-    frame_gpu_ns: Option<u64>,
     timeline_fps: f64,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum GpuShare {
+    Available(u32),
+    Unavailable(String),
 }
 
 pub fn cpu_share(request: CpuShareRequest) -> f32 {
@@ -30,12 +38,17 @@ pub fn cpu_share(request: CpuShareRequest) -> f32 {
     (cpu_ms as f64 / capacity_ms).clamp(0.0, 1.0) as f32
 }
 
-pub fn gpu_frame_share(request: GpuShareRequest) -> Option<u32> {
-    let frame_gpu_ns = request.frame_gpu_ns?;
-    let fps = request.timeline_fps;
-    if !fps.is_finite() || fps <= 0.0 {
-        return None;
+pub fn gpu_frame_share(request: GpuShareRequest) -> Option<GpuShare> {
+    gpu_timing::latest().map(|sample| share_of(sample, request.timeline_fps))
+}
+
+fn share_of(sample: FrameGpuTime, timeline_fps: f64) -> GpuShare {
+    match sample {
+        FrameGpuTime::Unavailable(reason) => GpuShare::Unavailable(reason.to_owned()),
+        FrameGpuTime::Measured(frame_gpu_ns) if timeline_fps.is_finite() && timeline_fps > 0.0 => {
+            let budget_ns = NANOS_PER_SECOND / timeline_fps;
+            GpuShare::Available((frame_gpu_ns as f64 / budget_ns * PERCENT).round() as u32)
+        }
+        FrameGpuTime::Measured(_) => GpuShare::Unavailable(NO_RATE_REASON.to_owned()),
     }
-    let budget_ns = NANOS_PER_SECOND / fps;
-    Some((frame_gpu_ns as f64 / budget_ns * PERCENT).round() as u32)
 }

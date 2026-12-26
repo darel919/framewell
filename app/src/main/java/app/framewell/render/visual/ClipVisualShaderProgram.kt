@@ -17,7 +17,6 @@ internal class ClipVisualShaderProgram(private val settings: VisualSettings) : B
     private var inputHeight = 0
     private val passthrough = PassthroughProgram()
     private val passLog = EffectPassLog(settings.clip.id, settings.stageId)
-    private val gpuTimer = GpuFrameTimer()
     private val faults by lazy { EffectFaults(settings.clip) }
     private val geometryOnly by lazy { settings.geometryOnly() }
     private val inputTransform by lazy {
@@ -40,7 +39,6 @@ internal class ClipVisualShaderProgram(private val settings: VisualSettings) : B
         if (settings.plan.input == InputStage.conversionLut && settings.grade.lut == null) {
             faults.guard("conversionLut") { error("Conversion LUT could not be loaded") }
         }
-        gpuTimer.collect()
         val built = program
         val drawn = built?.let {
             faults.guard(settings.stageId) { drawEffect(it, settings, inputTexId, presentationTimeUs) }
@@ -58,7 +56,6 @@ internal class ClipVisualShaderProgram(private val settings: VisualSettings) : B
             GlUtil.deleteTexture(lutTexture)
             GlUtil.deleteTexture(grainTexture)
             passthrough.release()
-            gpuTimer.release()
         } catch (e: GlUtil.GlException) {
             throw VideoFrameProcessingException.from(e)
         }
@@ -91,12 +88,11 @@ internal class ClipVisualShaderProgram(private val settings: VisualSettings) : B
             GlUtil.HOMOGENEOUS_COORDINATE_VECTOR_SIZE,
         )
         program.bindAttributesAndUniforms()
-        gpuTimer.measure { GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4) }
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
         GlUtil.checkGlError()
     }
 
     private fun createResources(): GlProgram {
-        gpuTimer.start()
         val created = GlProgram(ClipShaderSource.VERTEX, ClipShaderSource.FRAGMENT)
         val curve = settings.grade.curve
         curveTexture = GlTextures.upload(curve?.rgba, CurveTable.WIDTH, 1)

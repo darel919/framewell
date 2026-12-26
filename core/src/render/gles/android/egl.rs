@@ -1,5 +1,5 @@
 use jni::sys::{JNIEnv, jobject};
-use std::ffi::c_void;
+use std::ffi::{CStr, c_void};
 use std::ptr::{null, null_mut};
 
 type Handle = *mut c_void;
@@ -211,4 +211,8 @@ impl Drop for Window {
 
 fn error(action: &str) -> String {
     format!("Could not {action} (EGL {:#x})", unsafe { eglGetError() })
+}
+
+pub fn proc_address(name: &CStr) -> *const c_void {
+    unsafe { eglGetProcAddress(name.as_ptr()) }
 }

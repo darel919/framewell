@@ -4,6 +4,7 @@ use super::sources::SOURCES;
 use crate::model::Renderer;
 use crate::model::{Project, Us};
 use crate::render::gles::frame_plan;
+use crate::render::gpu_timing::{self, FrameGpuTime};
 use crate::render::renderer::effective;
 use crate::render::sources::Sources;
 use crate::render::{gles, vulkan};
@@ -95,6 +96,7 @@ pub extern "system" fn Java_app_framewell_engine_NativeCore_openGlSurface(
 ) {
     guarded(&mut env, (), |env| {
         PREVIEW.set(None);
+        gpu_timing::clear();
         if surface.is_null() || width <= 0 || height <= 0 {
             return Err("Invalid preview surface or size".into());
         }
@@ -136,6 +138,7 @@ pub extern "system" fn Java_app_framewell_engine_NativeCore_closeOpenGl(
 ) {
     guarded(&mut env, (), |_| {
         PREVIEW.set(None);
+        gpu_timing::publish(FrameGpuTime::Unavailable(gpu_timing::NO_NATIVE_RENDERER));
         Ok(())
     });
 }

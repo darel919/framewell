@@ -4,10 +4,12 @@ mod egl;
 mod gl;
 mod program;
 mod texture;
+mod timer;
 pub(crate) mod uniforms;
 
 use super::FramePlan;
 use super::shaders::Shader;
+use crate::render::gpu_timing;
 use assets::{Assets, Image};
 use composition::{Backend, Stack};
 use egl::Window;
@@ -15,12 +17,14 @@ use jni::JNIEnv;
 use jni::objects::JObject;
 use program::Programs;
 use texture::{Targets, Texture};
+use timer::Timer;
 use uniforms::Params;
 
 pub struct Renderer {
     programs: Programs,
     targets: Targets,
     assets: Assets<Texture>,
+    timer: Timer,
     window: Window,
     exporting: bool,
 }
@@ -75,6 +79,7 @@ impl Renderer {
             programs: Programs::default(),
             targets: Targets::new()?,
             assets: Assets::default(),
+            timer: Timer::default(),
             window,
             exporting,
         })
@@ -96,12 +101,26 @@ impl Renderer {
     }
 
     fn render(&mut self, plan: &FramePlan, pixels: &[i32]) -> Result<bool, String> {
+        self.publish_timing();
+        self.timer.begin();
+        let drawn = self.draw_targets(plan, pixels);
+        self.timer.end();
+        drawn
+    }
+
+    fn draw_targets(&mut self, plan: &FramePlan, pixels: &[i32]) -> Result<bool, String> {
         self.targets
             .begin((plan.output.width, plan.output.height))?;
         let (index, fault) = self.compose(plan, pixels)?;
         self.targets.window(index, self.window.size()?);
         self.programs.bind(Shader::Present)?.draw()?;
         Ok(fault)
+    }
+
+    fn publish_timing(&mut self) {
+        if let Some(sample) = self.timer.collect() {
+            gpu_timing::publish(sample);
+        }
     }
 }
 

@@ -256,4 +256,33 @@ unsafe extern "C" {
         fence: Handle,
     ) -> i32;
     pub fn vkQueueWaitIdle(queue: Handle) -> i32;
+    pub fn vkCreateQueryPool(
+        device: Handle,
+        p_create_info: *const QueryPoolCreateInfo,
+        p_allocator: *const c_void,
+        p_query_pool: *mut Handle,
+    ) -> i32;
+    pub fn vkDestroyQueryPool(device: Handle, query_pool: Handle, p_allocator: *const c_void);
+    pub fn vkGetQueryPoolResults(
+        device: Handle,
+        query_pool: Handle,
+        first_query: u32,
+        query_count: u32,
+        data_size: usize,
+        p_data: *mut c_void,
+        stride: u64,
+        flags: u32,
+    ) -> i32;
+    pub fn vkCmdResetQueryPool(
+        command_buffer: Handle,
+        query_pool: Handle,
+        first_query: u32,
+        query_count: u32,
+    );
+    pub fn vkCmdWriteTimestamp(
+        command_buffer: Handle,
+        pipeline_stage: u32,
+        query_pool: Handle,
+        query: u32,
+    );
 }

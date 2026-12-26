@@ -2,6 +2,7 @@ use super::device::{Device, check};
 use super::ffi::*;
 use super::memory::Buffer;
 use super::pipelines::{Pipelines, Values};
+use super::timer::Timer;
 use super::upload::{Pixels, Upload};
 use crate::render::gles::android::assets::Image;
 use crate::render::gles::shaders::Shader;
@@ -90,7 +91,17 @@ impl Batch {
         Ok(())
     }
 
-    pub fn begin(&mut self, device: &Device, count: u32, first: &Buffer) -> Result<(), String> {
+    pub fn command(&self) -> Handle {
+        self.cmd
+    }
+
+    pub fn begin(
+        &mut self,
+        device: &Device,
+        count: u32,
+        first: &Buffer,
+        timing: &Timer,
+    ) -> Result<(), String> {
         self.reserve(device, count)?;
         self.used = 0;
         self.upload_index = 0;
@@ -105,6 +116,7 @@ impl Batch {
                 ..zeroed()
             };
             check(vkBeginCommandBuffer(self.cmd, &begin), "begin")?;
+            timing.begin(self.cmd);
             vkCmdFillBuffer(self.cmd, first.raw, 0, first.info().range_, 0);
         }
         self.barrier(0x1000, 0x1000, 0x800, 0x20);

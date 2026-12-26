@@ -1,4 +1,5 @@
 use framewell_core::device::call;
+use framewell_core::render::gpu_timing::{self, FrameGpuTime};
 use serde_json::{Value, json};
 
 fn run(request: Value) -> Value {
@@ -33,21 +34,21 @@ fn cpu_share_is_zero_when_no_wall_time_has_passed() {
 }
 
 #[test]
-fn gpu_share_is_frame_gpu_time_over_one_timeline_frame() {
-    let share = run(json!({
-        "op": "gpuShare",
-        "frameGpuNs": 8_000_000,
-        "timelineFps": 25.0,
-    }));
-    assert_eq!(share, json!(20));
+fn gpu_share_follows_the_latest_native_frame() {
+    gpu_timing::clear();
+    assert_eq!(run(gpu_request()), Value::Null);
+    gpu_timing::publish(FrameGpuTime::Measured(8_000_000));
+    assert_eq!(run(gpu_request()), json!({ "available": 20 }));
+    gpu_timing::publish(FrameGpuTime::Unavailable("GPU timing is off"));
+    assert_eq!(
+        run(gpu_request()),
+        json!({ "unavailable": "GPU timing is off" })
+    );
 }
 
-#[test]
-fn gpu_share_is_unavailable_without_a_measurement() {
-    let share = run(json!({
+fn gpu_request() -> Value {
+    json!({
         "op": "gpuShare",
-        "frameGpuNs": null,
         "timelineFps": 25.0,
-    }));
-    assert_eq!(share, Value::Null);
+    })
 }
