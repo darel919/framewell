@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="editor_reopen_failed">Proyek tidak dapat dibuka kembali</string>
+    <string name="editor_create_failed">Proyek tidak dapat dibuat</string>
+    <string name="editor_open_failed">Proyek tidak dapat dibuka</string>
+    <string name="editor_edit_failed">Perubahan tidak diterapkan</string>
+    <string name="editor_undo_failed">Urungkan gagal</string>
+    <string name="editor_redo_failed">Ulangi gagal</string>
+    <string name="editor_import_failed">Impor gagal</string>
+    <string name="editor_add_media_failed">Media tidak dapat ditambahkan</string>
+    <string name="editor_add_clip_failed">Klip tidak dapat ditambahkan</string>
+    <string name="editor_relink_failed">Tidak dapat menautkan ulang</string>
+    <string name="editor_export_failed">File tidak dapat diekspor</string>
+    <string name="editor_destination_unwritable">Tujuan tidak dapat ditulis</string>
+    <string name="editor_saved">Tersimpan</string>
+    <string name="editor_target_missing">Sekuens atau klip itu sudah tidak ada, jadi perubahan tidak diterapkan.</string>
+    <string name="editor_no_free_track_title">Tidak ada trek kosong</string>
+    <string name="editor_no_free_track_video">Tambahkan atau buka kunci trek video, lalu coba lagi.</string>
+    <string name="editor_no_free_track_audio">Tambahkan atau buka kunci trek audio, lalu coba lagi.</string>
+    <string name="editor_relink_wrong_type_title">Jenis file salah</string>
+    <string name="editor_relink_wrong_type_video">Pilih file video untuk menggantikan %1$s.</string>
+    <string name="editor_relink_wrong_type_audio">Pilih file audio untuk menggantikan %1$s.</string>
+    <string name="editor_relink_wrong_type_image">Pilih file gambar untuk menggantikan %1$s.</string>
+    <string name="editor_relink_different_file">File lain ditautkan ke %1$s. Periksa klipnya.</string>
+    <string name="editor_restored_title">Proyek dipulihkan</string>
+    <string name="editor_restored_detail">File proyek rusak, jadi versi terakhir yang baik telah dipulihkan.</string>
+    <string name="editor_read_only_banner">Hanya baca. Proyek ini disimpan oleh versi Framewell yang lebih baru.</string>
+    <string name="editor_read_only_refused">Perubahan ini tidak dibuat. Proyek disimpan oleh versi Framewell yang lebih baru dan hanya dapat dibaca. Perbarui Framewell untuk mengeditnya.</string>
+    <string name="editor_cpu_share">CPU %1$s</string>
+    <string name="editor_gpu_share">GPU %1$s</string>
+    <string name="editor_load_unavailable">tidak tersedia</string>
+    <string name="editor_load_pending">--</string>
+    <string name="viewer_effects_glyph">⭐</string>
+</resources>

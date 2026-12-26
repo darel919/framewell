@@ -1,38 +1,75 @@
 package app.framewell.media.proxy
 
 import android.content.Context
-import android.net.Uri
+import android.util.Log
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.effect.Presentation
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.EditedMediaItem
+import androidx.media3.transformer.EditedMediaItemSequence
 import androidx.media3.transformer.Effects
 import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.ProgressHolder
 import androidx.media3.transformer.Transformer
-import kotlinx.coroutines.CancellableContinuation
-import kotlinx.coroutines.suspendCancellableCoroutine
 import java.io.File
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import kotlinx.coroutines.CancellableContinuation
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.suspendCancellableCoroutine
+
+internal enum class Route(val wire: String) {
+    Native("native"),
+    Media3("media3");
+
+    fun alternate(): Route = if (this == Native) Media3 else Native
+}
 
 internal class ProxyTranscoder(private val context: Context, private val targetHeight: Int) {
+    private val nativeEncoder = NativeSegmentEncoder(context, targetHeight)
     private var current: Transformer? = null
 
-    suspend fun encode(source: Uri, segment: Segment, sourceHeight: Int, output: File): Unit =
-        suspendCancellableCoroutine { continuation ->
-            val transformer = newTransformer(continuation)
-            current = transformer
-            continuation.invokeOnCancellation { transformer.cancel() }
-            transformer.start(editedItem(source, segment, sourceHeight), output.path)
+    suspend fun encode(job: ProxyJob, segment: Segment, output: File, preferred: Route): Route =
+        when (preferred) {
+            Route.Native -> encodeNative(job, segment, output)
+            Route.Media3 -> {
+                encodeWithMedia3(job, segment, output)
+                Route.Media3
+            }
         }
 
     fun progressPercent(): Int {
-        val transformer = current ?: return 0
+        val transformer = current ?: return nativeEncoder.progressPercent()
         val holder = ProgressHolder()
         return if (transformer.getProgress(holder) == Transformer.PROGRESS_STATE_AVAILABLE) holder.progress else 0
+    }
+
+    private suspend fun encodeNative(job: ProxyJob, segment: Segment, output: File): Route {
+        val reply = nativeEncoder.encode(job, segment, output)
+        return when (reply.status) {
+            STATUS_DONE -> Route.Native
+            STATUS_CANCELLED -> throw CancellationException("Proxy encoding was paused")
+            else -> {
+                Log.w(TAG, "Native proxy cannot finish ${job.name}, using Media3: ${reply.reason}")
+                encodeWithMedia3(job, segment, output)
+                Route.Media3
+            }
+        }
+    }
+
+    private suspend fun encodeWithMedia3(job: ProxyJob, segment: Segment, output: File) {
+        try {
+            suspendCancellableCoroutine<Unit> { continuation ->
+                val transformer = newTransformer(continuation)
+                current = transformer
+                continuation.invokeOnCancellation { transformer.cancel() }
+                transformer.start(composition(job, segment), output.path)
+            }
+        } finally {
+            current = null
+        }
     }
 
     private fun newTransformer(continuation: CancellableContinuation<Unit>): Transformer =
@@ -49,13 +86,20 @@ internal class ProxyTranscoder(private val context: Context, private val targetH
             })
             .build()
 
-    private fun editedItem(source: Uri, segment: Segment, sourceHeight: Int): EditedMediaItem {
+    private fun composition(job: ProxyJob, segment: Segment): Composition {
+        val sequence = EditedMediaItemSequence.Builder(listOf(editedItem(job, segment))).build()
+        return Composition.Builder(listOf(sequence))
+            .setHdrMode(Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL)
+            .build()
+    }
+
+    private fun editedItem(job: ProxyJob, segment: Segment): EditedMediaItem {
         val clip = MediaItem.ClippingConfiguration.Builder()
             .setStartPositionUs(segment.startUs)
             .setEndPositionUs(segment.endUs)
             .build()
-        val item = MediaItem.Builder().setUri(source).setClippingConfiguration(clip).build()
-        return EditedMediaItem.Builder(item).setEffects(effects(sourceHeight)).build()
+        val item = MediaItem.Builder().setUri(job.sourceUri).setClippingConfiguration(clip).build()
+        return EditedMediaItem.Builder(item).setEffects(effects(job.sourceHeight)).build()
     }
 
     private fun effects(sourceHeight: Int): Effects =
@@ -64,4 +108,10 @@ internal class ProxyTranscoder(private val context: Context, private val targetH
         } else {
             Effects.EMPTY
         }
+
+    private companion object {
+        const val TAG = "ProxyTranscoder"
+        const val STATUS_DONE = "done"
+        const val STATUS_CANCELLED = "cancelled"
+    }
 }

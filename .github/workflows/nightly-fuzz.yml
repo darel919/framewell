@@ -1,0 +1,29 @@
+name: Nightly fuzz
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  import-fuzz:
+    name: Import fuzz
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      FUZZ_ITERATIONS: 200000
+      FUZZ_SEED: ${{ github.run_id }}
+    defaults:
+      run:
+        working-directory: core
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Record the fuzz settings
+        run: echo "iterations=$FUZZ_ITERATIONS seed=$FUZZ_SEED"
+      - name: Fuzz subtitle, LUT and project import paths
+        run: cargo test --locked --test import_fuzz

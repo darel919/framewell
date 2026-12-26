@@ -10,6 +10,15 @@ pub enum ClipKind {
     Title,
     Adjustment,
     Caption,
+    Generator,
+}
+
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub enum ConformMode {
+    #[default]
+    RealTime,
+    InterpretAtSequenceRate,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -23,6 +32,8 @@ pub struct Clip {
     pub duration_us: Us,
     pub source_in_us: Us,
     pub speed: f32,
+    pub conform_mode: ConformMode,
+    pub speed_before_conform: Option<f32>,
     pub smooth_retime: bool,
     pub preserve_pitch: bool,
     pub gain_db: f32,
@@ -35,13 +46,39 @@ pub struct Clip {
     pub color: ColorGrade,
     pub lut_path: Option<String>,
     pub lut_intensity: f32,
+    #[serde(skip_serializing_if = "LutKind::is_look")]
+    pub lut_kind: LutKind,
+    #[serde(skip_serializing_if = "LutColourSpace::is_rec709")]
+    pub lut_colour_space: LutColourSpace,
+    #[serde(skip_serializing_if = "SourceProfile::is_auto")]
+    pub source_profile: SourceProfile,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub input_override: Option<InputOverride>,
+    #[serde(skip_serializing_if = "PreMapping::is_default")]
+    pub pre_mapping: PreMapping,
     pub film_grain: Option<FilmGrain>,
     pub chroma_key: Option<ChromaKey>,
+    pub mask: Option<GradeMask>,
     pub blend_mode: BlendMode,
     pub transition_in: Option<Transition>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub transition_out: Option<Transition>,
     pub text: Option<TextStyle>,
+    pub generator: Option<Generator>,
     pub audio_effects: Vec<AudioEffect>,
     pub keyframes: BTreeMap<String, Vec<Keyframe>>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub speed_keys: Vec<Keyframe>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stabilisation: Option<Stabilisation>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Stabilisation {
+    pub previous: BTreeMap<String, Vec<Keyframe>>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub applied: BTreeMap<String, Vec<Keyframe>>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
@@ -73,6 +110,8 @@ impl Default for Clip {
             duration_us: 0,
             source_in_us: 0,
             speed: 1.0,
+            conform_mode: ConformMode::RealTime,
+            speed_before_conform: None,
             smooth_retime: false,
             preserve_pitch: true,
             gain_db: 0.0,
@@ -85,13 +124,23 @@ impl Default for Clip {
             color: ColorGrade::default(),
             lut_path: None,
             lut_intensity: 1.0,
+            lut_kind: LutKind::Look,
+            lut_colour_space: LutColourSpace::Rec709,
+            source_profile: SourceProfile::Auto,
+            input_override: None,
+            pre_mapping: PreMapping::default(),
             film_grain: None,
             chroma_key: None,
+            mask: None,
             blend_mode: BlendMode::Normal,
             transition_in: None,
+            transition_out: None,
             text: None,
+            generator: None,
             audio_effects: Vec::new(),
             keyframes: BTreeMap::new(),
+            speed_keys: Vec::new(),
+            stabilisation: None,
         }
     }
 }
@@ -142,6 +191,7 @@ pub struct ColorGrade {
     pub hue_degrees: f32,
     pub lightness: f32,
     pub curve: Vec<[f32; 2]>,
+    pub auto: Option<AutoCorrection>,
 }
 
 impl Default for ColorGrade {
@@ -154,6 +204,25 @@ impl Default for ColorGrade {
             hue_degrees: 0.0,
             lightness: 0.0,
             curve: Vec::new(),
+            auto: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct AutoCorrection {
+    pub lift: [f32; 3],
+    pub gamma: [f32; 3],
+    pub gain: [f32; 3],
+}
+
+impl Default for AutoCorrection {
+    fn default() -> Self {
+        Self {
+            lift: [0.0; 3],
+            gamma: [1.0; 3],
+            gain: [1.0; 3],
         }
     }
 }
@@ -203,6 +272,14 @@ pub enum TransitionKind {
 pub struct Transition {
     pub kind: TransitionKind,
     pub duration_us: Us,
+    #[serde(skip_serializing_if = "is_false")]
+    pub outgoing: bool,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub parameters: BTreeMap<String, f32>,
+}
+
+fn is_false(value: &bool) -> bool {
+    !value
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -231,6 +308,47 @@ impl Default for TextStyle {
     }
 }
 
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub enum GeneratorPattern {
+    #[default]
+    ColorBars75,
+    ColorBars100,
+    GrayRamp,
+    Pluge,
+    Solid,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Generator {
+    pub pattern: GeneratorPattern,
+    pub color_argb: u32,
+}
+
+impl Default for Generator {
+    fn default() -> Self {
+        Self {
+            pattern: GeneratorPattern::default(),
+            color_argb: 0xFF80_8080,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub enum Easing {
+    #[default]
+    Bezier,
+    Hold,
+}
+
+impl Easing {
+    fn is_bezier(&self) -> bool {
+        matches!(self, Self::Bezier)
+    }
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Keyframe {
@@ -240,4 +358,6 @@ pub struct Keyframe {
     pub out_y: f32,
     pub in_x: f32,
     pub in_y: f32,
+    #[serde(skip_serializing_if = "Easing::is_bezier")]
+    pub out_easing: Easing,
 }

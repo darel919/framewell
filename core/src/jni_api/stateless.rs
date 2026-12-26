@@ -1,9 +1,10 @@
+use crate::archive;
 use crate::audio::ducking_gain;
 use crate::base64;
 use crate::model::{Ducking, Keyframe};
 use crate::pressure::{PressureInput, PressureMonitor};
 use crate::render::grain::{self, GrainAtlas};
-use crate::render::{curve_lut, keyframe_value, parse_cube};
+use crate::render::{Texels, curve_lut, curve_texels, keyframe_value, lut_texels, parse_cube};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::sync::{LazyLock, Mutex, PoisonError};
@@ -35,6 +36,12 @@ enum Call {
     Curve {
         points: Vec<[f32; 2]>,
     },
+    CurveTexels {
+        points: Vec<[f32; 2]>,
+    },
+    CubeTexels {
+        text: String,
+    },
     Ducking {
         source_db: Vec<f32>,
         window_ms: u32,
@@ -44,6 +51,20 @@ enum Call {
         input: PressureInput,
     },
     GrainAtlas,
+    Archive(archive::Request),
+    Color(Value),
+    AudioTools(Value),
+    Export(Value),
+    Device(Value),
+    Reference(Value),
+    Media(Value),
+    Diagnostics(Value),
+    Playback(Value),
+    Render(Value),
+    Interaction(Value),
+    Interpretation(Value),
+    Stabilise(Value),
+    Speech(Value),
 }
 
 pub fn call(request: &str) -> Result<Value, String> {
@@ -70,6 +91,11 @@ pub fn call(request: &str) -> Result<Value, String> {
                 json!({ "size": lut.size, "rgb": lut.rgb })
             }
             Call::Curve { points } => json!(curve_lut(&points).to_vec()),
+            Call::CurveTexels { points } => texels_json(&curve_texels(&curve_lut(&points))),
+            Call::CubeTexels { text } => {
+                let lut = parse_cube(&text).map_err(|e| e.to_string())?;
+                texels_json(&lut_texels(&lut))
+            }
             Call::Ducking {
                 source_db,
                 window_ms,
@@ -79,6 +105,20 @@ pub fn call(request: &str) -> Result<Value, String> {
                 let mut monitor = PRESSURE.lock().unwrap_or_else(PoisonError::into_inner);
                 json!(monitor.update(input))
             }
+            Call::Archive(request) => archive::call(request)?,
+            Call::Color(request) => crate::color::call(request)?,
+            Call::AudioTools(request) => crate::audio_tools::call(request)?,
+            Call::Export(request) => crate::export::call(request)?,
+            Call::Device(request) => crate::device::call(request)?,
+            Call::Reference(request) => crate::reference::call(request)?,
+            Call::Media(request) => crate::media::call(request)?,
+            Call::Diagnostics(request) => crate::diagnostics::call(request)?,
+            Call::Playback(request) => crate::playback::call(request)?,
+            Call::Render(request) => crate::render::requests::call(request)?,
+            Call::Interpretation(request) => crate::interpretation::call(request)?,
+            Call::Interaction(request) => crate::interaction::call(request)?,
+            Call::Stabilise(request) => crate::stabilise::call(request)?,
+            Call::Speech(request) => crate::speech::call(request)?,
             Call::GrainAtlas => {
                 let atlas = GrainAtlas::generate();
                 json!({
@@ -90,4 +130,13 @@ pub fn call(request: &str) -> Result<Value, String> {
             }
         },
     )
+}
+
+fn texels_json(texels: &Texels) -> Value {
+    json!({
+        "width": texels.width,
+        "height": texels.height,
+        "rgba8": base64::encode(&texels.rgba8),
+        "rgba16f": base64::encode(&texels.rgba16f),
+    })
 }

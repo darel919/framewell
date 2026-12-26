@@ -2,6 +2,7 @@ package app.framewell.ui.editor
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -25,13 +26,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.framewell.R
 import app.framewell.editor.EditorState
+import app.framewell.editor.EditorViewModel
 import app.framewell.ui.controls.IconActionButton
 import app.framewell.ui.viewer.PreviewViewModel
 
 @Composable
 fun EditorTopBar(
     state: EditorState,
+    editor: EditorViewModel,
     preview: PreviewViewModel,
+    compact: Boolean,
     onClose: () -> Unit,
     onUndo: () -> Unit,
     onRedo: () -> Unit,
@@ -39,7 +43,7 @@ fun EditorTopBar(
     onOpenSettings: () -> Unit,
 ) {
     TopAppBar(
-        title = { ProjectTitle(state.view.name, state.view.frameRate, preview) },
+        title = { ProjectTitle(state, editor, preview, compact) },
         navigationIcon = {
             IconActionButton(
                 icon = Icons.AutoMirrored.Filled.ArrowBack,
@@ -81,10 +85,10 @@ private fun HistoryButtons(state: EditorState, onUndo: () -> Unit, onRedo: () ->
 }
 
 @Composable
-private fun ProjectTitle(name: String, frameRate: Float, preview: PreviewViewModel) {
+private fun ProjectTitle(state: EditorState, editor: EditorViewModel, preview: PreviewViewModel, compact: Boolean) {
     Column {
-        Text(name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        FrameRateReadout(timelineFps = frameRate, preview = preview)
+        Text(state.view.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (!compact) TitleReadouts(state, editor, preview)
     }
 }
 
@@ -100,7 +104,7 @@ private fun ExportButton(onClick: () -> Unit) {
     } else {
         FilledTonalButton(
             onClick = onClick,
-            modifier = Modifier.padding(end = 4.dp),
+            modifier = Modifier.padding(end = 4.dp).heightIn(min = 48.dp),
         ) {
             Icon(Icons.Filled.FileUpload, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
             Spacer(Modifier.width(ButtonDefaults.IconSpacing))

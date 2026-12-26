@@ -1,0 +1,37 @@
+mod checkpoint;
+mod chunks;
+mod destination;
+mod digest;
+mod outcome;
+mod plan;
+mod presets;
+mod sizes;
+
+use serde::Deserialize;
+use serde_json::Value;
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+pub enum Request {
+    Chunks(chunks::Request),
+    Sizes(sizes::Request),
+    Outcome(outcome::Request),
+    Plan(plan::Request),
+    Checkpoint(checkpoint::Request),
+    Presets(presets::Request),
+    Digest(digest::Request),
+    Destination(destination::Request),
+}
+
+pub fn call(request: Request) -> Result<Value, String> {
+    match request {
+        Request::Chunks(request) => chunks::call(request),
+        Request::Sizes(request) => sizes::call(request),
+        Request::Outcome(request) => outcome::call(request),
+        Request::Plan(request) => plan::call(request),
+        Request::Checkpoint(request) => checkpoint::call(request),
+        Request::Presets(request) => presets::call(request),
+        Request::Digest(request) => digest::call(request),
+        Request::Destination(request) => destination::call(request),
+    }
+}

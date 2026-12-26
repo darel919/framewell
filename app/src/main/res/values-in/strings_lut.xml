@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lut_invalid_detail">File ini tidak dapat dipakai sebagai LUT: %1$s</string>
+    <string name="lut_record_missing">Detail LUT tidak tercatat untuk file ini. Impor ulang untuk melihat digest dan ukurannya.</string>
+    <string name="lut_points">Titik tabel: %1$d × %1$d × %1$d</string>
+    <string name="lut_digest">Digest: %1$s</string>
+    <string name="lut_atlas_reduced">Ditampilkan %1$d × %1$d × %1$d di perangkat ini karena batas tekstur GPU. File memiliki %2$d × %2$d × %2$d titik.</string>
+    <string name="lut_assumed_domain">File tidak menyatakan domain sinyalnya. Dibaca sebagai %1$s. Ubah ruang warna LUT di bawah jika LUT ini untuk ruang lain.</string>
+    <string name="lut_conversion_note">LUT konversi menggantikan transformasi log bawaan dan selalu diterapkan penuh.</string>
+</resources>

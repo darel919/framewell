@@ -1,5 +1,7 @@
 package app.framewell.device
 
+import kotlinx.serialization.Serializable
+
 data class StorageUsage(
     val proxyBytes: Long,
     val thumbnailBytes: Long,
@@ -16,6 +18,7 @@ data class StorageUsage(
     }
 }
 
+@Serializable
 data class ProxyCandidate(val mediaId: String, val bytes: Long)
 
 data class CleanupReport(

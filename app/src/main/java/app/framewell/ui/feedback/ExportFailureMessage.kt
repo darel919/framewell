@@ -19,6 +19,6 @@ fun exportFailureMessage(context: Context, state: ExportState): UserMessage.Bloc
 
 private fun blockedDetail(context: Context, missing: List<String>): String {
     val summary = context.resources.getQuantityString(R.plurals.export_missing_files, missing.size, missing.size)
-    val hint = context.getString(R.string.export_blocked_hint)
+    val hint = context.getString(R.string.export_blocked_resume_hint)
     return listOf(summary, hint, missing.joinToString("\n")).joinToString("\n\n")
 }

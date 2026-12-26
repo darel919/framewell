@@ -1,8 +1,12 @@
 use super::EditError;
-use super::command::ClipMove;
-use super::rules::{check_media_fit, ensure_unlocked, position_of, resolve_id, validate_clip};
-use super::{Command, clip, trim};
-use crate::model::{Bin, Marker, Media, Project, Track, TrackKind};
+use super::command::{ClipMove, Command, ProjectEdit, TimelineEdit};
+use super::library::{add_bin, add_media, remove_bin, remove_media, update_bin, update_media};
+use super::sequence::{self, SequenceFormat};
+use super::{
+    clip, colour, conform, insert, lut_kind, marker, overwrite, rate, renderer, slide,
+    source_profile, speed_keys, track, trim,
+};
+use crate::model::{Project, Sequence};
 
 pub fn apply(project: &mut Project, command: Command) -> Result<(), EditError> {
     let mut next = project.clone();
@@ -13,255 +17,171 @@ pub fn apply(project: &mut Project, command: Command) -> Result<(), EditError> {
 
 fn dispatch(project: &mut Project, command: Command) -> Result<(), EditError> {
     match command {
-        Command::SetProjectSettings {
+        Command::Project(edit) => project_edit(project, edit),
+        Command::Timeline { sequence_id, edit } => timeline(project, &sequence_id, *edit),
+    }
+}
+
+fn project_edit(project: &mut Project, edit: ProjectEdit) -> Result<(), EditError> {
+    match edit {
+        ProjectEdit::SetProjectName { name } => {
+            project.name = name;
+            Ok(())
+        }
+        ProjectEdit::SetRenderer { renderer: chosen } => renderer::set(project, chosen),
+        ProjectEdit::AddMedia { media } => add_media(project, *media),
+        ProjectEdit::UpdateMedia { media } => update_media(project, *media),
+        ProjectEdit::SetAssetInput {
+            media_id,
+            assumption,
+            input,
+        } => colour::set_asset_input(project, &media_id, input, assumption),
+        ProjectEdit::DuplicateSequenceWithMaster {
+            sequence_id,
+            name,
+            intent,
+            graphics_white_nits,
+        } => {
+            colour::duplicate_with_master(project, &sequence_id, name, intent, graphics_white_nits)
+        }
+        ProjectEdit::RemoveMedia { media_id } => remove_media(project, &media_id),
+        ProjectEdit::AddBin { bin } => add_bin(project, bin),
+        ProjectEdit::UpdateBin { bin } => update_bin(project, bin),
+        ProjectEdit::RemoveBin { bin_id } => remove_bin(project, &bin_id),
+        ProjectEdit::AddSequence {
             name,
             fps_num,
             fps_den,
             width,
             height,
-        } => set_settings(project, name, fps_num, fps_den, width, height),
-        Command::AddMedia { media } => add_media(project, media),
-        Command::UpdateMedia { media } => update_media(project, media),
-        Command::RemoveMedia { media_id } => remove_media(project, &media_id),
-        Command::AddBin { bin } => add_bin(project, bin),
-        Command::UpdateBin { bin } => update_bin(project, bin),
-        Command::RemoveBin { bin_id } => remove_bin(project, &bin_id),
-        Command::AddTrack { id, kind, name } => add_track(project, id, kind, name),
-        Command::UpdateTrack { track } => update_track(project, track),
-        Command::RemoveTrack { track_id } => remove_track(project, &track_id),
-        Command::AddClip { track_id, clip } => clip::add(project, &track_id, clip),
-        Command::Batch { commands } => commands
+        } => sequence::add(
+            project,
+            name,
+            SequenceFormat {
+                fps_num,
+                fps_den,
+                width,
+                height,
+            },
+        ),
+        ProjectEdit::DuplicateSequence { sequence_id, name } => {
+            sequence::duplicate(project, &sequence_id, name)
+        }
+        ProjectEdit::RenameSequence { sequence_id, name } => {
+            sequence::rename(project, &sequence_id, name)
+        }
+        ProjectEdit::RemoveSequence { sequence_id } => sequence::remove(project, &sequence_id),
+        ProjectEdit::SwitchSequence { sequence_id } => sequence::switch(project, &sequence_id),
+    }
+}
+
+fn timeline(project: &mut Project, sequence_id: &str, edit: TimelineEdit) -> Result<(), EditError> {
+    let slot = sequence::slot(project, sequence_id)?;
+    let mut sequence = project.sequences.remove(slot);
+    let result = timeline_edit(project, &mut sequence, edit);
+    if result.is_ok() {
+        sequence.revision += 1;
+    }
+    project.sequences.insert(slot, sequence);
+    result
+}
+
+fn timeline_edit(
+    project: &mut Project,
+    sequence: &mut Sequence,
+    edit: TimelineEdit,
+) -> Result<(), EditError> {
+    match edit {
+        TimelineEdit::SetSequenceMaster { intent } => colour::set_master(project, sequence, intent),
+        TimelineEdit::SetGraphicsWhite { nits } => colour::set_graphics_white(sequence, nits),
+        TimelineEdit::ConfirmAutomaticMaster { clip_id } => {
+            colour::confirm_automatic(project, sequence, &clip_id)
+        }
+        TimelineEdit::SetClipInput { clip_id, input } => {
+            colour::set_clip_input(project, sequence, &clip_id, input)
+        }
+        TimelineEdit::SetPreMapping { clip_id, mapping } => {
+            colour::set_pre_mapping(project, sequence, &clip_id, mapping)
+        }
+        TimelineEdit::SetSequenceRate { fps_num, fps_den } => {
+            rate::set_sequence_rate(project, sequence, fps_num, fps_den)
+        }
+        TimelineEdit::SetSequenceRaster { width, height } => {
+            rate::set_raster(sequence, width, height)
+        }
+        TimelineEdit::AddTrack { id, kind, name } => track::add(project, sequence, id, kind, name),
+        TimelineEdit::UpdateTrack { track: edited } => track::update(project, sequence, edited),
+        TimelineEdit::RemoveTrack { track_id } => track::remove(sequence, &track_id),
+        TimelineEdit::AddClip { track_id, clip } => clip::add(project, sequence, &track_id, clip),
+        TimelineEdit::Batch { commands } => commands
             .into_iter()
-            .try_for_each(|command| dispatch(project, command)),
-        Command::UpdateClip { clip } => clip::update(project, clip),
-        Command::RemoveClip { clip_id, ripple } => clip::remove(project, &clip_id, ripple),
-        Command::MoveClip {
+            .try_for_each(|command| timeline_edit(project, sequence, command)),
+        TimelineEdit::UpdateClip { clip } => clip::update(project, sequence, clip),
+        TimelineEdit::RemoveClip { clip_id, ripple } => clip::remove(sequence, &clip_id, ripple),
+        TimelineEdit::MoveClip {
             clip_id,
             track_id,
             start_us,
         } => clip::move_all(
             project,
+            sequence,
             vec![ClipMove {
                 clip_id,
                 track_id,
                 start_us,
             }],
         ),
-        Command::MoveClips { moves } => clip::move_all(project, moves),
-        Command::Split { clip_id, at_us } => clip::split(project, &clip_id, at_us),
-        Command::Trim {
+        TimelineEdit::MoveClips { moves } => clip::move_all(project, sequence, moves),
+        TimelineEdit::Split { clip_id, at_us } => clip::split(project, sequence, &clip_id, at_us),
+        TimelineEdit::InsertClips { at_us, placements } => {
+            insert::insert_clips(project, sequence, at_us, placements)
+        }
+        TimelineEdit::OverwriteClips { at_us, placements } => {
+            overwrite::overwrite_clips(project, sequence, at_us, placements)
+        }
+        TimelineEdit::Slide { clip_id, delta_us } => {
+            slide::slide(project, sequence, &clip_id, delta_us)
+        }
+        TimelineEdit::Trim {
             clip_id,
             edge,
             delta_us,
             mode,
-        } => trim::trim(project, &clip_id, edge, delta_us, mode),
-        Command::Slip { clip_id, delta_us } => clip::slip(project, &clip_id, delta_us),
-        Command::SetSpeed { clip_id, speed } => clip::set_speed(project, &clip_id, speed),
-        Command::AddMarker { marker } => add_marker(project, marker),
-        Command::AddMarkers { markers } => markers
+        } => trim::trim(project, sequence, &clip_id, edge, delta_us, mode),
+        TimelineEdit::Slip { clip_id, delta_us } => {
+            clip::slip(project, sequence, &clip_id, delta_us)
+        }
+        TimelineEdit::SetSpeed { clip_id, speed } => {
+            clip::set_speed(project, sequence, &clip_id, speed)
+        }
+        TimelineEdit::SetSpeedKey {
+            clip_id,
+            timeline_us,
+            speed,
+            preset,
+        } => speed_keys::set_key(project, sequence, &clip_id, timeline_us, speed, preset),
+        TimelineEdit::RemoveSpeedKey {
+            clip_id,
+            timeline_us,
+        } => speed_keys::remove_key(project, sequence, &clip_id, timeline_us),
+        TimelineEdit::ClearSpeedKeys { clip_id } => speed_keys::clear(project, sequence, &clip_id),
+        TimelineEdit::SetClipConform { clip_id, mode } => {
+            conform::set_clip_conform(project, sequence, &clip_id, mode)
+        }
+        TimelineEdit::SetSourceProfile { clip_id, profile } => {
+            source_profile::set(project, sequence, &clip_id, profile)
+        }
+        TimelineEdit::SetLutKind { clip_id, kind } => {
+            lut_kind::set(project, sequence, &clip_id, kind)
+        }
+        TimelineEdit::SetLutColourSpace { clip_id, space } => {
+            lut_kind::set_colour_space(project, sequence, &clip_id, space)
+        }
+        TimelineEdit::AddMarker { marker: added } => marker::add(project, sequence, added),
+        TimelineEdit::AddMarkers { markers } => markers
             .into_iter()
-            .try_for_each(|marker| add_marker(project, marker)),
-        Command::RemoveMarker { marker_id } => remove_marker(project, &marker_id),
+            .try_for_each(|added| marker::add(project, sequence, added)),
+        TimelineEdit::UpdateMarker { marker: edited } => marker::update(sequence, edited),
+        TimelineEdit::RemoveMarker { marker_id } => marker::remove(sequence, &marker_id),
     }
-}
-
-fn set_settings(
-    project: &mut Project,
-    name: String,
-    fps_num: u32,
-    fps_den: u32,
-    width: u32,
-    height: u32,
-) -> Result<(), EditError> {
-    if fps_num == 0 || fps_den == 0 {
-        return Err(EditError::Invalid("frame rate must be positive"));
-    }
-    if width == 0 || height == 0 {
-        return Err(EditError::Invalid("frame size must be positive"));
-    }
-    project.name = name;
-    project.fps_num = fps_num;
-    project.fps_den = fps_den;
-    project.width = width;
-    project.height = height;
-    Ok(())
-}
-
-fn add_media(project: &mut Project, mut media: Media) -> Result<(), EditError> {
-    ensure_bin_exists(project, media.bin_id.as_deref())?;
-    media.id = resolve_id(project, media.id, "media", |p, candidate| {
-        p.media.iter().any(|m| m.id == candidate)
-    })?;
-    project.media.push(media);
-    Ok(())
-}
-
-fn update_media(project: &mut Project, media: Media) -> Result<(), EditError> {
-    ensure_bin_exists(project, media.bin_id.as_deref())?;
-    let slot = position_of(&project.media, "media", &media.id, |m| m.id.as_str())?;
-    ensure_clips_fit(project, &media)?;
-    project.media[slot] = media;
-    Ok(())
-}
-
-fn ensure_clips_fit(project: &Project, media: &Media) -> Result<(), EditError> {
-    for track in &project.tracks {
-        for clip in track
-            .clips
-            .iter()
-            .filter(|c| c.media_id.as_deref() == Some(media.id.as_str()))
-        {
-            check_media_fit(track, clip, media)?;
-        }
-    }
-    Ok(())
-}
-
-fn remove_media(project: &mut Project, media_id: &str) -> Result<(), EditError> {
-    let slot = position_of(&project.media, "media", media_id, |m| m.id.as_str())?;
-    let in_use = project
-        .tracks
-        .iter()
-        .flat_map(|t| &t.clips)
-        .any(|c| c.media_id.as_deref() == Some(media_id));
-    if in_use {
-        return Err(EditError::MediaInUse {
-            media_id: media_id.to_owned(),
-        });
-    }
-    project.media.remove(slot);
-    Ok(())
-}
-
-fn add_bin(project: &mut Project, mut bin: Bin) -> Result<(), EditError> {
-    ensure_bin_exists(project, bin.parent_id.as_deref())?;
-    bin.id = resolve_id(project, bin.id, "bin", |p, candidate| {
-        p.bins.iter().any(|b| b.id == candidate)
-    })?;
-    project.bins.push(bin);
-    Ok(())
-}
-
-fn update_bin(project: &mut Project, bin: Bin) -> Result<(), EditError> {
-    let slot = position_of(&project.bins, "bin", &bin.id, |b| b.id.as_str())?;
-    ensure_bin_exists(project, bin.parent_id.as_deref())?;
-    ensure_not_nested_in_itself(project, &bin)?;
-    project.bins[slot] = bin;
-    Ok(())
-}
-
-fn ensure_not_nested_in_itself(project: &Project, bin: &Bin) -> Result<(), EditError> {
-    let mut ancestor = bin.parent_id.as_deref();
-    for _ in 0..project.bins.len() {
-        let Some(id) = ancestor else {
-            return Ok(());
-        };
-        if id == bin.id {
-            return Err(EditError::Invalid("a bin cannot be nested inside itself"));
-        }
-        ancestor = project
-            .bins
-            .iter()
-            .find(|b| b.id == id)
-            .and_then(|b| b.parent_id.as_deref());
-    }
-    Ok(())
-}
-
-fn remove_bin(project: &mut Project, bin_id: &str) -> Result<(), EditError> {
-    let slot = position_of(&project.bins, "bin", bin_id, |b| b.id.as_str())?;
-    project.bins.remove(slot);
-    for media in &mut project.media {
-        if media.bin_id.as_deref() == Some(bin_id) {
-            media.bin_id = None;
-        }
-    }
-    for bin in &mut project.bins {
-        if bin.parent_id.as_deref() == Some(bin_id) {
-            bin.parent_id = None;
-        }
-    }
-    Ok(())
-}
-
-fn ensure_bin_exists(project: &Project, bin_id: Option<&str>) -> Result<(), EditError> {
-    match bin_id {
-        Some(id) => position_of(&project.bins, "bin", id, |b| b.id.as_str()).map(|_| ()),
-        None => Ok(()),
-    }
-}
-
-fn add_track(
-    project: &mut Project,
-    id: String,
-    kind: TrackKind,
-    name: String,
-) -> Result<(), EditError> {
-    let id = resolve_id(project, id, "track", |p, candidate| {
-        p.tracks.iter().any(|t| t.id == candidate)
-    })?;
-    project.tracks.push(Track {
-        id,
-        name,
-        kind,
-        ..Track::default()
-    });
-    Ok(())
-}
-
-fn update_track(project: &mut Project, mut track: Track) -> Result<(), EditError> {
-    let slot = position_of(&project.tracks, "track", &track.id, |t| t.id.as_str())?;
-    track.clips = std::mem::take(&mut project.tracks[slot].clips);
-    for clip in &track.clips {
-        validate_clip(&project.media, &track, clip)?;
-    }
-    ensure_ducking_source(project, &track)?;
-    project.tracks[slot] = track;
-    Ok(())
-}
-
-fn ensure_ducking_source(project: &Project, track: &Track) -> Result<(), EditError> {
-    let Some(ducking) = track.ducking.as_ref() else {
-        return Ok(());
-    };
-    if ducking.source_track_id == track.id {
-        return Err(EditError::Invalid("a track cannot duck itself"));
-    }
-    position_of(&project.tracks, "track", &ducking.source_track_id, |t| {
-        t.id.as_str()
-    })
-    .map(|_| ())
-}
-
-fn remove_track(project: &mut Project, track_id: &str) -> Result<(), EditError> {
-    let slot = position_of(&project.tracks, "track", track_id, |t| t.id.as_str())?;
-    ensure_unlocked(&project.tracks[slot])?;
-    project.tracks.remove(slot);
-    for track in &mut project.tracks {
-        if track
-            .ducking
-            .as_ref()
-            .is_some_and(|d| d.source_track_id == track_id)
-        {
-            track.ducking = None;
-        }
-    }
-    Ok(())
-}
-
-fn add_marker(project: &mut Project, mut marker: Marker) -> Result<(), EditError> {
-    if marker.time_us < 0 {
-        return Err(EditError::Invalid("marker time must not be negative"));
-    }
-    marker.id = resolve_id(project, marker.id, "marker", |p, candidate| {
-        p.markers.iter().any(|m| m.id == candidate)
-    })?;
-    project.markers.push(marker);
-    Ok(())
-}
-
-fn remove_marker(project: &mut Project, marker_id: &str) -> Result<(), EditError> {
-    let slot = position_of(&project.markers, "marker", marker_id, |m| m.id.as_str())?;
-    project.markers.remove(slot);
-    Ok(())
 }

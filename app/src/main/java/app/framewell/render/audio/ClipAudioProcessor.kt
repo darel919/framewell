@@ -16,6 +16,8 @@ internal class ClipAudioProcessor(
     private val converter = StereoFloatConverter()
     private var chain: NativeAudioChain? = null
     private var framesSinceFlush = 0L
+    private var framesToSkip = 0
+    private var tailFrames = 0
 
     override fun onConfigure(inputAudioFormat: AudioFormat): AudioFormat =
         StereoFloatConverter.outputFormat(inputAudioFormat)
@@ -24,6 +26,8 @@ internal class ClipAudioProcessor(
         chain?.close()
         chain = NativeAudioChain.open(effects, outputAudioFormat.sampleRate)
         framesSinceFlush = 0L
+        framesToSkip = chain?.latencyFrames ?: 0
+        tailFrames = framesToSkip
     }
 
     override fun onReset() {
@@ -40,15 +44,35 @@ internal class ClipAudioProcessor(
         ducking?.apply(samples, frames, framesSinceFlush, outputAudioFormat.sampleRate)
         chain?.process(samples, sampleCount)
         if (silenced) samples.fill(0f, 0, sampleCount)
-        writeOutput(samples, sampleCount)
+        val skipped = minOf(framesToSkip, frames)
+        framesToSkip -= skipped
+        writeOutput(samples, skipped * 2, sampleCount)
         framesSinceFlush += frames
     }
 
-    private fun writeOutput(samples: FloatArray, sampleCount: Int) {
-        val bytes = sampleCount * Short.SIZE_BYTES
+    override fun getOutput(): ByteBuffer {
+        if (super.isEnded() && tailFrames > 0) writeTail()
+        return super.getOutput()
+    }
+
+    override fun isEnded(): Boolean = super.isEnded() && tailFrames == 0
+
+    private fun writeTail() {
+        val sampleCount = tailFrames * 2
+        val samples = FloatArray(sampleCount)
+        chain?.process(samples, sampleCount)
+        if (silenced) samples.fill(0f)
+        val skipped = minOf(framesToSkip, tailFrames)
+        framesToSkip -= skipped
+        tailFrames = 0
+        writeOutput(samples, skipped * 2, sampleCount)
+    }
+
+    private fun writeOutput(samples: FloatArray, fromSample: Int, toSample: Int) {
+        val bytes = (toSample - fromSample) * Short.SIZE_BYTES
         val output = replaceOutputBuffer(bytes)
         val shorts = output.asShortBuffer()
-        for (index in 0 until sampleCount) {
+        for (index in fromSample until toSample) {
             shorts.put((samples[index].coerceIn(-1f, 1f) * Short.MAX_VALUE).toInt().toShort())
         }
         output.limit(bytes)

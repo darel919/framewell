@@ -2,20 +2,35 @@ package app.framewell.export
 
 import android.content.Context
 import app.framewell.engine.CoreJson
+import app.framewell.model.Renderer
 import app.framewell.media.writeAtomically
 import java.io.File
+import java.util.UUID
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.Serializable
 
 @Serializable
 internal data class PendingExport(
-    val projectDir: String,
+    val jobId: String = UUID.randomUUID().toString(),
+    val sequenceId: String? = null,
     val presetId: String,
-    val destination: String,
+    val destination: String? = null,
     val audioOnly: Boolean,
     val workspaceKey: String? = null,
+    val snapshotSha256: String? = null,
     val videoBitrate: Int? = null,
+    val copyStarted: Boolean = false,
+    val mediaUri: String? = null,
+    val waiting: List<PendingSource> = emptyList(),
+    val startUs: Long = 0L,
+    val endUs: Long? = null,
+    val software: Boolean = false,
+    val failure: ExportFailure? = null,
+    val retryRenderer: Renderer? = null,
 )
+
+@Serializable
+internal data class PendingSource(val name: String, val uri: String)
 
 internal class PendingExportStore(context: Context) {
     private val file = File(context.filesDir, "export/pending.json")

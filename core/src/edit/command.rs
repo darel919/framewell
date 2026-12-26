@@ -1,4 +1,8 @@
-use crate::model::{Bin, Clip, Marker, Media, Track, TrackKind, Us};
+use super::history::Scope;
+use crate::model::{
+    Bin, Clip, ColourIntent, ConformMode, EasePreset, InputOverride, LutColourSpace, LutKind,
+    Marker, Media, PreMapping, Renderer, SourceProfile, Track, TrackKind, Us,
+};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
@@ -25,20 +29,71 @@ pub struct ClipMove {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[serde(rename_all = "camelCase")]
+pub struct ClipPlacement {
+    pub track_id: String,
+    pub clip: Clip,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(
+    tag = "scope",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 pub enum Command {
-    SetProjectSettings {
+    Project(ProjectEdit),
+    Timeline {
+        sequence_id: String,
+        #[serde(flatten)]
+        edit: Box<TimelineEdit>,
+    },
+}
+
+impl Command {
+    pub fn timeline(sequence_id: impl Into<String>, edit: TimelineEdit) -> Self {
+        Self::Timeline {
+            sequence_id: sequence_id.into(),
+            edit: Box::new(edit),
+        }
+    }
+
+    pub fn undo_scope(&self) -> Option<Scope> {
+        match self {
+            Self::Project(ProjectEdit::SwitchSequence { .. }) => None,
+            Self::Project(_) => Some(Scope::Project),
+            Self::Timeline { sequence_id, .. } => Some(Scope::Sequence(sequence_id.clone())),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum ProjectEdit {
+    SetProjectName {
         name: String,
-        fps_num: u32,
-        fps_den: u32,
-        width: u32,
-        height: u32,
+    },
+    SetRenderer {
+        renderer: Renderer,
     },
     AddMedia {
-        media: Media,
+        media: Box<Media>,
     },
     UpdateMedia {
-        media: Media,
+        media: Box<Media>,
+    },
+    SetAssetInput {
+        media_id: String,
+        assumption: bool,
+        #[serde(default)]
+        input: Option<InputOverride>,
+    },
+    DuplicateSequenceWithMaster {
+        sequence_id: String,
+        name: String,
+        intent: ColourIntent,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        graphics_white_nits: Option<u32>,
     },
     RemoveMedia {
         media_id: String,
@@ -52,11 +107,57 @@ pub enum Command {
     RemoveBin {
         bin_id: String,
     },
-    MoveClips {
-        moves: Vec<ClipMove>,
+    AddSequence {
+        name: String,
+        fps_num: u32,
+        fps_den: u32,
+        width: u32,
+        height: u32,
     },
-    AddMarkers {
-        markers: Vec<Marker>,
+    DuplicateSequence {
+        sequence_id: String,
+        name: String,
+    },
+    RenameSequence {
+        sequence_id: String,
+        name: String,
+    },
+    RemoveSequence {
+        sequence_id: String,
+    },
+    SwitchSequence {
+        sequence_id: String,
+    },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum TimelineEdit {
+    SetSequenceMaster {
+        intent: ColourIntent,
+    },
+    SetGraphicsWhite {
+        nits: u32,
+    },
+    ConfirmAutomaticMaster {
+        clip_id: String,
+    },
+    SetClipInput {
+        clip_id: String,
+        #[serde(default)]
+        input: Option<InputOverride>,
+    },
+    SetPreMapping {
+        clip_id: String,
+        mapping: PreMapping,
+    },
+    SetSequenceRate {
+        fps_num: u32,
+        fps_den: u32,
+    },
+    SetSequenceRaster {
+        width: u32,
+        height: u32,
     },
     AddTrack {
         #[serde(default)]
@@ -75,7 +176,7 @@ pub enum Command {
         clip: Clip,
     },
     Batch {
-        commands: Vec<Command>,
+        commands: Vec<TimelineEdit>,
     },
     UpdateClip {
         clip: Clip,
@@ -89,9 +190,24 @@ pub enum Command {
         track_id: String,
         start_us: Us,
     },
+    MoveClips {
+        moves: Vec<ClipMove>,
+    },
     Split {
         clip_id: String,
         at_us: Us,
+    },
+    InsertClips {
+        at_us: Us,
+        placements: Vec<ClipPlacement>,
+    },
+    OverwriteClips {
+        at_us: Us,
+        placements: Vec<ClipPlacement>,
+    },
+    Slide {
+        clip_id: String,
+        delta_us: Us,
     },
     Trim {
         clip_id: String,
@@ -107,7 +223,42 @@ pub enum Command {
         clip_id: String,
         speed: f32,
     },
+    SetSpeedKey {
+        clip_id: String,
+        timeline_us: Us,
+        speed: f32,
+        preset: EasePreset,
+    },
+    RemoveSpeedKey {
+        clip_id: String,
+        timeline_us: Us,
+    },
+    ClearSpeedKeys {
+        clip_id: String,
+    },
+    SetClipConform {
+        clip_id: String,
+        mode: ConformMode,
+    },
+    SetSourceProfile {
+        clip_id: String,
+        profile: SourceProfile,
+    },
+    SetLutKind {
+        clip_id: String,
+        kind: LutKind,
+    },
+    SetLutColourSpace {
+        clip_id: String,
+        space: LutColourSpace,
+    },
     AddMarker {
+        marker: Marker,
+    },
+    AddMarkers {
+        markers: Vec<Marker>,
+    },
+    UpdateMarker {
         marker: Marker,
     },
     RemoveMarker {

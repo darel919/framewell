@@ -69,4 +69,28 @@ pub enum AudioEffect {
         tonal_hz: f32,
         rumble_cutoff_hz: f32,
     },
+    Limiter {
+        ceiling_db: f32,
+        release_ms: f32,
+    },
+    StereoWidth {
+        width: f32,
+    },
+}
+
+impl AudioEffect {
+    pub fn id(&self) -> &'static str {
+        match self {
+            Self::Eq { .. } => "eq",
+            Self::Compressor { .. } => "compressor",
+            Self::Reverb { .. } => "reverb",
+            Self::Delay { .. } => "delay",
+            Self::Chorus { .. } => "chorus",
+            Self::Flanger { .. } => "flanger",
+            Self::Distortion { .. } => "distortion",
+            Self::Denoise { .. } => "denoise",
+            Self::Limiter { .. } => "limiter",
+            Self::StereoWidth { .. } => "stereoWidth",
+        }
+    }
 }

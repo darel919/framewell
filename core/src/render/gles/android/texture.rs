@@ -1,0 +1,372 @@
+use super::assets::Image;
+use super::gl::*;
+use crate::render::Lut3d;
+use crate::render::grain::{GrainAtlas, LEVELS, TILE};
+use std::ffi::c_void;
+use std::ptr::null;
+use std::time::{Duration, Instant};
+
+const SCOPE_READBACK_WAIT: Duration = Duration::from_millis(100);
+const SCOPE_READBACK_SLICE: Duration = Duration::from_millis(10);
+
+pub struct Texture(u32);
+
+impl Texture {
+    fn allocate(
+        (width, height): (usize, usize),
+        format: (i32, u32, u32),
+        data: *const c_void,
+    ) -> Result<Self, String> {
+        let mut name = 0;
+        unsafe { glGenTextures(1, &mut name) };
+        let texture = Self(name);
+        texture.bind(2);
+        unsafe {
+            glTexParameteri(TEXTURE_2D, MIN_FILTER, NEAREST);
+            glTexParameteri(TEXTURE_2D, MAG_FILTER, NEAREST);
+            glTexImage2D(
+                TEXTURE_2D,
+                0,
+                format.0,
+                width as i32,
+                height as i32,
+                0,
+                format.1,
+                format.2,
+                data,
+            );
+        }
+        check("allocate preview texture")?;
+        Ok(texture)
+    }
+
+    pub fn unbind_asset() {
+        unsafe {
+            glActiveTexture(TEXTURE0 + 2);
+            glBindTexture(TEXTURE_2D, 0);
+        }
+    }
+}
+
+impl Image for Texture {
+    fn source(size: (usize, usize), pixels: &[i32]) -> Result<Self, String> {
+        if size.0.checked_mul(size.1) != Some(pixels.len()) {
+            return Err("Wrong number of preview pixels".into());
+        }
+        Self::allocate(size, (RGBA8, RGBA, UNSIGNED_BYTE), pixels.as_ptr().cast())
+    }
+
+    fn decoded(frame: &crate::compositor::Frame) -> Result<Self, String> {
+        let size = (frame.width(), frame.height());
+        let pixels: Vec<[f32; 4]> = (0..size.1)
+            .flat_map(|y| (0..size.0).map(move |x| frame.pixel(x, y)))
+            .collect();
+        Self::allocate(size, (RGBA32F, RGBA, FLOAT), pixels.as_ptr().cast())
+    }
+
+    fn curve(table: &[f32; 256]) -> Result<Self, String> {
+        Self::allocate((256, 1), (R32F, RED, FLOAT), table.as_ptr().cast())
+    }
+
+    fn lut(lut: &Lut3d) -> Result<Self, String> {
+        if !(2..=65).contains(&lut.size) || lut.rgb.len() != lut.size.pow(3) * 3 {
+            return Err("Invalid LUT dimensions".into());
+        }
+        Self::allocate(
+            (lut.size, lut.size * lut.size),
+            (RGB32F, RGB, FLOAT),
+            lut.rgb.as_ptr().cast(),
+        )
+    }
+
+    fn grain(atlas: &GrainAtlas) -> Result<Self, String> {
+        Self::allocate(
+            (TILE, TILE * LEVELS),
+            (RGB8, RGB, UNSIGNED_BYTE),
+            atlas.bytes().as_ptr().cast(),
+        )
+    }
+
+    fn bind(&self, unit: u32) {
+        unsafe {
+            glActiveTexture(TEXTURE0 + unit);
+            glBindTexture(TEXTURE_2D, self.0);
+        }
+    }
+}
+
+impl Drop for Texture {
+    fn drop(&mut self) {
+        unsafe { glDeleteTextures(1, &self.0) }
+    }
+}
+
+pub struct Targets {
+    framebuffer: u32,
+    textures: Vec<Texture>,
+    program_output: Option<Texture>,
+    size: (usize, usize),
+}
+
+impl Targets {
+    pub fn new() -> Result<Self, String> {
+        let mut framebuffer = 0;
+        unsafe { glGenFramebuffers(1, &mut framebuffer) };
+        check("create preview framebuffer")?;
+        Ok(Self {
+            framebuffer,
+            textures: Vec::new(),
+            program_output: None,
+            size: (0, 0),
+        })
+    }
+
+    pub fn begin(&mut self, size: (usize, usize)) -> Result<(), String> {
+        if self.size != size {
+            self.textures.clear();
+            self.program_output = None;
+            self.size = size;
+        }
+        unsafe {
+            glBindFramebuffer(FRAMEBUFFER, self.framebuffer);
+            glViewport(0, 0, size.0 as i32, size.1 as i32);
+        }
+        self.target(&[])?;
+        unsafe { glClearBufferuiv(COLOR, 0, [0; 4].as_ptr()) };
+        check("clear preview")
+    }
+
+    pub fn target(&mut self, protected: &[usize]) -> Result<usize, String> {
+        let index = (0..=self.textures.len())
+            .find(|i| !protected.contains(i))
+            .ok_or("No free preview texture")?;
+        if index == self.textures.len() {
+            let texture =
+                Texture::allocate(self.size, (RGBA32UI, RGBA_INTEGER, UNSIGNED_INT), null())?;
+            self.textures.push(texture);
+        }
+        unsafe {
+            glFramebufferTexture2D(
+                FRAMEBUFFER,
+                COLOR_ATTACHMENT0,
+                TEXTURE_2D,
+                self.textures[index].0,
+                0,
+            );
+            if glCheckFramebufferStatus(FRAMEBUFFER) != FRAMEBUFFER_COMPLETE {
+                return Err("Incomplete OpenGL ES preview framebuffer".into());
+            }
+        }
+        check("bind preview framebuffer")?;
+        Ok(index)
+    }
+
+    pub fn program_output(&mut self, index: usize) -> Result<(), String> {
+        if self.program_output.is_none() {
+            self.program_output = Some(Texture::allocate(
+                self.size,
+                (RGBA8, RGBA, UNSIGNED_BYTE),
+                null(),
+            )?);
+        }
+        let output = self
+            .program_output
+            .as_ref()
+            .ok_or("Missing Program output texture")?;
+        let program = self.textures.get(index).ok_or("Missing Program texture")?;
+        unsafe {
+            glBindFramebuffer(FRAMEBUFFER, self.framebuffer);
+            glFramebufferTexture2D(FRAMEBUFFER, COLOR_ATTACHMENT0, TEXTURE_2D, output.0, 0);
+            glViewport(0, 0, self.size.0 as i32, self.size.1 as i32);
+            if glCheckFramebufferStatus(FRAMEBUFFER) != FRAMEBUFFER_COMPLETE {
+                return Err("Incomplete Program output framebuffer".into());
+            }
+        }
+        program.bind(0);
+        check("bind Program output framebuffer")
+    }
+
+    pub fn composite(&self, index: usize) -> Result<Vec<[f32; 4]>, String> {
+        let count = self
+            .size
+            .0
+            .checked_mul(self.size.1)
+            .ok_or("Invalid scope readback dimensions")?;
+        let words = count.checked_mul(4).ok_or("Invalid scope readback size")?;
+        let texture = self.textures.get(index).ok_or("Missing scope texture")?;
+        let width = i32::try_from(self.size.0).map_err(|error| error.to_string())?;
+        let height = i32::try_from(self.size.1).map_err(|error| error.to_string())?;
+        unsafe {
+            glBindFramebuffer(FRAMEBUFFER, self.framebuffer);
+            glFramebufferTexture2D(FRAMEBUFFER, COLOR_ATTACHMENT0, TEXTURE_2D, texture.0, 0);
+            glViewport(0, 0, width, height);
+            if glCheckFramebufferStatus(FRAMEBUFFER) != FRAMEBUFFER_COMPLETE {
+                return Err("Incomplete scope framebuffer".into());
+            }
+        }
+        check("bind scope framebuffer")?;
+        let data = read_scope_pixels(width, height, words)?;
+        scope_frame(self.size, data)
+    }
+
+    pub fn release_program_output(&mut self) {
+        self.program_output = None;
+    }
+
+    pub fn inputs(&self, previous: usize, reference: usize) {
+        self.textures[previous].bind(0);
+        self.textures[reference].bind(1);
+    }
+
+    pub fn window(&self, index: usize, (width, height): (i32, i32)) {
+        unsafe {
+            glBindFramebuffer(FRAMEBUFFER, 0);
+            glViewport(0, 0, width, height);
+        }
+        self.textures[index].bind(0);
+    }
+}
+
+fn read_scope_pixels(width: i32, height: i32, words: usize) -> Result<Vec<u32>, String> {
+    let bytes = words
+        .checked_mul(std::mem::size_of::<u32>())
+        .ok_or("Invalid scope readback size")?;
+    let bytes = isize::try_from(bytes).map_err(|error| error.to_string())?;
+    let buffer = PixelPackBuffer::new(bytes)?;
+    unsafe {
+        glBindBuffer(PIXEL_PACK_BUFFER, buffer.0);
+        glReadPixels(
+            0,
+            0,
+            width,
+            height,
+            RGBA_INTEGER,
+            UNSIGNED_INT,
+            std::ptr::null_mut(),
+        );
+    }
+    check("queue mastered scope pixel readback")?;
+    let fence = Fence::new()?;
+    unsafe { glFlush() };
+    fence.wait()?;
+    copy_scope_pixels(bytes, words)
+}
+
+fn copy_scope_pixels(bytes: isize, words: usize) -> Result<Vec<u32>, String> {
+    let mapped = unsafe { glMapBufferRange(PIXEL_PACK_BUFFER, 0, bytes, MAP_READ_BIT) };
+    if mapped.is_null() {
+        check("map mastered scope pixel readback")?;
+        return Err("Could not map mastered scope pixel readback".into());
+    }
+    let data = unsafe { std::slice::from_raw_parts(mapped.cast::<u32>(), words) };
+    let mut pixels = Vec::new();
+    let copy = (|| {
+        pixels
+            .try_reserve_exact(data.len())
+            .map_err(|error| error.to_string())?;
+        pixels.extend_from_slice(data);
+        Ok::<(), String>(())
+    })();
+    let unmapped = unsafe { glUnmapBuffer(PIXEL_PACK_BUFFER) };
+    check("unmap mastered scope pixel readback")?;
+    copy?;
+    if unmapped == 0 {
+        return Err("Mastered scope pixel readback was corrupted".into());
+    }
+    Ok(pixels)
+}
+
+fn scope_frame(size: (usize, usize), words: Vec<u32>) -> Result<Vec<[f32; 4]>, String> {
+    let count = size
+        .0
+        .checked_mul(size.1)
+        .ok_or("Invalid scope readback dimensions")?;
+    let expected = count.checked_mul(4).ok_or("Invalid scope readback size")?;
+    let row_words = size
+        .0
+        .checked_mul(4)
+        .ok_or("Invalid scope readback row size")?;
+    if size.0 == 0 || size.1 == 0 || words.len() != expected {
+        return Err("Invalid scope pixel data".into());
+    }
+    let mut frame = Vec::<[f32; 4]>::new();
+    frame
+        .try_reserve_exact(count)
+        .map_err(|error| error.to_string())?;
+    for row in words.chunks_exact(row_words).rev() {
+        for pixel in row.chunks_exact(4) {
+            let pixel: [u32; 4] = pixel.try_into().map_err(|_| "Invalid scope pixel data")?;
+            frame.push(pixel.map(f32::from_bits));
+        }
+    }
+    Ok(frame)
+}
+
+struct PixelPackBuffer(u32);
+
+impl PixelPackBuffer {
+    fn new(bytes: isize) -> Result<Self, String> {
+        let mut name = 0;
+        unsafe { glGenBuffers(1, &mut name) };
+        if name == 0 {
+            return Err("Could not create mastered scope pixel buffer".into());
+        }
+        let buffer = Self(name);
+        unsafe {
+            glBindBuffer(PIXEL_PACK_BUFFER, name);
+            glBufferData(PIXEL_PACK_BUFFER, bytes, null(), STREAM_READ);
+        }
+        check("allocate mastered scope pixel buffer")?;
+        Ok(buffer)
+    }
+}
+
+impl Drop for PixelPackBuffer {
+    fn drop(&mut self) {
+        unsafe {
+            glBindBuffer(PIXEL_PACK_BUFFER, 0);
+            glDeleteBuffers(1, &self.0);
+        }
+    }
+}
+
+struct Fence(*mut c_void);
+
+impl Fence {
+    fn new() -> Result<Self, String> {
+        let sync = unsafe { glFenceSync(SYNC_GPU_COMMANDS_COMPLETE, 0) };
+        if sync.is_null() {
+            return Err("Could not create mastered scope readback fence".into());
+        }
+        let fence = Self(sync);
+        check("create mastered scope readback fence")?;
+        Ok(fence)
+    }
+
+    fn wait(&self) -> Result<(), String> {
+        let start = Instant::now();
+        loop {
+            let remaining = SCOPE_READBACK_WAIT.saturating_sub(start.elapsed());
+            if remaining.is_zero() {
+                return Err("Mastered scope pixel readback timed out".into());
+            }
+            let timeout = remaining.min(SCOPE_READBACK_SLICE).as_nanos() as u64;
+            match unsafe { glClientWaitSync(self.0, 0, timeout) } {
+                ALREADY_SIGNALED | CONDITION_SATISFIED => return Ok(()),
+                TIMEOUT_EXPIRED => {}
+                WAIT_FAILED => return Err("Mastered scope pixel readback fence failed".into()),
+                _ => {
+                    return Err(
+                        "Mastered scope pixel readback returned an unknown fence status".into(),
+                    );
+                }
+            }
+        }
+    }
+}
+
+impl Drop for Fence {
+    fn drop(&mut self) {
+        unsafe { glDeleteSync(self.0) }
+    }
+}

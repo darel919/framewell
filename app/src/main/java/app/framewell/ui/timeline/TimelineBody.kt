@@ -13,13 +13,14 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.State
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -34,6 +35,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.framewell.model.Project
+import app.framewell.ui.controls.MIN_TOUCH_TARGET
 import app.framewell.ui.viewer.PreviewViewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -52,15 +54,16 @@ fun TimelineBody(
     modifier: Modifier = Modifier,
 ) {
     val vertical = rememberScrollState()
+    val playhead = preview.positionUs.collectAsStateWithLifecycle()
     val contentWidth = with(LocalDensity.current) { ts.contentWidthPx(project.durationUs).toDp() }
     Row(modifier.fillMaxSize()) {
-        TrackHeaders(project, selectedTrackId, preview, actions, vertical)
+        TrackHeaders(project, selectedTrackId, playhead, actions, vertical)
         Box(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxHeight()
                 .clipToBounds()
-                .onSizeChanged { ts.viewportPx = it.width }
+                .onSizeChanged { ts.updateViewport(it.width) }
                 .pinchZoom(ts),
         ) {
             Column(Modifier.fillMaxSize()) {
@@ -69,7 +72,8 @@ fun TimelineBody(
                     TrackRows(project, selectedTrackId, ts, drags, actions, vertical, contentWidth)
                 }
             }
-            PlayheadLine(ts, preview)
+            RangeOverlay(ts)
+            PlayheadLine(ts)
         }
     }
 }
@@ -103,16 +107,15 @@ private fun TrackRows(
 private fun TrackHeaders(
     project: Project,
     selectedTrackId: String?,
-    preview: PreviewViewModel,
+    playhead: State<Long>,
     actions: TimelineActions,
     vertical: ScrollState,
 ) {
-    val playheadUs by preview.positionUs.collectAsStateWithLifecycle()
     Column(Modifier.fillMaxHeight()) {
         Spacer(Modifier.height(RULER_HEIGHT + MARKER_ROW_HEIGHT))
         Column(Modifier.weight(1f).verticalScroll(vertical)) {
             project.displayTracks.forEach { track ->
-                TrackHeader(track, project, playheadUs, track.id == selectedTrackId, actions)
+                TrackHeader(track, project, playhead, track.id == selectedTrackId, actions)
             }
         }
     }
@@ -129,18 +132,17 @@ private fun RulerArea(project: Project, ts: TimelineState, actions: TimelineActi
 }
 
 @Composable
-private fun PlayheadLine(ts: TimelineState, preview: PreviewViewModel) {
-    val playheadUs by preview.positionUs.collectAsStateWithLifecycle()
+private fun PlayheadLine(ts: TimelineState) {
     Box(
         Modifier
-            .offset { IntOffset(ts.usToPx(playheadUs).roundToInt() - ts.scroll.value, 0) }
+            .offset { IntOffset(((ts.viewportPx - PLAYHEAD_WIDTH.toPx()) / 2f).roundToInt(), 0) }
             .width(PLAYHEAD_WIDTH)
             .fillMaxHeight()
             .background(MaterialTheme.colorScheme.primary),
     )
 }
 
-private fun Modifier.pinchZoom(ts: TimelineState): Modifier = pointerInput(ts) {
+private fun Modifier.pinchZoom(ts: TimelineState): Modifier = heightIn(min = MIN_TOUCH_TARGET).pointerInput(ts) {
     awaitEachGesture {
         awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
         var previousSpan = 0f
@@ -148,6 +150,7 @@ private fun Modifier.pinchZoom(ts: TimelineState): Modifier = pointerInput(ts) {
             val event = awaitPointerEvent(PointerEventPass.Initial)
             val pressed = event.changes.filter { it.pressed }
             previousSpan = if (pressed.size == 2) {
+                event.changes.forEach { it.consume() }
                 pinchStep(ts, pressed[0].position, pressed[1].position, previousSpan)
             } else {
                 0f
@@ -159,11 +162,11 @@ private fun Modifier.pinchZoom(ts: TimelineState): Modifier = pointerInput(ts) {
 private fun pinchStep(ts: TimelineState, first: Offset, second: Offset, previousSpan: Float): Float {
     val span = (first - second).getDistance()
     if (previousSpan > 0f && span > 0f) {
-        ts.zoomAround(span / previousSpan, (first.x + second.x) / 2f)
+        ts.zoomAroundCentre(span / previousSpan)
     }
     return span
 }
 
 private fun Modifier.applyPendingScroll(ts: TimelineState, scope: CoroutineScope): Modifier = onPlaced {
-    ts.takePendingScroll()?.let { target -> scope.launch { ts.scroll.scrollTo(target) } }
+    ts.takePendingScroll()?.let { target -> scope.launch { ts.scrollProgrammatically(target) } }
 }

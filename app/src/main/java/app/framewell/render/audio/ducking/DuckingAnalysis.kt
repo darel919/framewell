@@ -2,7 +2,7 @@ package app.framewell.render.audio.ducking
 
 import android.content.Context
 import android.net.Uri
-import app.framewell.media.PcmDecoder
+import app.framewell.media.MediaJob
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executor
@@ -27,9 +27,11 @@ internal object DuckingAnalysis {
     }
 
     private fun decode(context: Context, uri: String): FloatArray {
-        val accumulator = EnvelopeAccumulator()
-        PcmDecoder.decode(context, Uri.parse(uri), DuckingWindow.RATE_HZ) { stereo -> accumulator.push(stereo) }
-        return accumulator.finish()
+        val window = DuckingWindow.current
+        return MediaJob.decibels(context, Uri.parse(uri), window.rateHz, window.windowMs).use { job ->
+            job.consume()
+            job.finish()
+        }
     }
 
     private data class EnvelopeKey(val uri: String, val identity: String)

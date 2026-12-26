@@ -14,12 +14,14 @@ import java.io.File
 class ThumbnailCache(private val context: Context) {
     suspend fun thumbnail(media: Media, timeUs: Long): Bitmap? = withContext(Dispatchers.IO) {
         require(media.id.isNotBlank()) { "Media needs a core-assigned id before it can have thumbnails" }
-        val key = ThumbnailKey(media.id, timeUs)
+        val revision = media.sourceRevision ?: 0L
+        val key = ThumbnailKey(media.id, revision, timeUs)
         memory.get(key) ?: loadOrExtract(media, timeUs)?.also { memory.put(key, it) }
     }
 
     private fun loadOrExtract(media: Media, timeUs: Long): Bitmap? {
-        val file = File(File(context.cacheDir, "thumbnails/${media.id}"), "$timeUs.jpg")
+        val revision = media.sourceRevision ?: 0L
+        val file = File(File(context.cacheDir, "thumbnails/${media.id}/$revision"), "$timeUs.jpg")
         return BitmapFactory.decodeFile(file.path) ?: extract(media, timeUs)?.also { bitmap ->
             file.writeAtomically { temp ->
                 temp.outputStream().use { stream ->
@@ -56,15 +58,20 @@ class ThumbnailCache(private val context: Context) {
     private fun rgb565Params(): MediaMetadataRetriever.BitmapParams =
         MediaMetadataRetriever.BitmapParams().apply { preferredConfig = Bitmap.Config.RGB_565 }
 
-    private data class ThumbnailKey(val mediaId: String, val timeUs: Long)
+    private data class ThumbnailKey(val mediaId: String, val sourceRevision: Long, val timeUs: Long)
 
-    private companion object {
-        const val THUMBNAIL_HEIGHT = 240
-        const val JPEG_QUALITY = 85
-        const val MEMORY_DIVISOR = 16L
+    companion object {
+        private const val THUMBNAIL_HEIGHT = 240
+        private const val JPEG_QUALITY = 85
+        private const val MEMORY_DIVISOR = 16L
+        private const val PERCENT = 100L
 
-        val memory = object : LruCache<ThumbnailKey, Bitmap>((Runtime.getRuntime().maxMemory() / MEMORY_DIVISOR).toInt()) {
+        private val memory = object : LruCache<ThumbnailKey, Bitmap>((Runtime.getRuntime().maxMemory() / MEMORY_DIVISOR).toInt()) {
             override fun sizeOf(key: ThumbnailKey, value: Bitmap): Int = value.byteCount
+        }
+
+        fun trimMemory(retainedPercent: Int) {
+            memory.trimToSize((memory.maxSize() * retainedPercent.toLong() / PERCENT).toInt())
         }
     }
 }

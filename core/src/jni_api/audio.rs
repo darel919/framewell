@@ -1,6 +1,6 @@
 use super::boundary::{guarded, new_floats, new_longs, read_floats, read_string};
-use super::registry::Registry;
 use crate::audio::{EffectChain, detect_beats, envelope_db, integrated_lufs, waveform_peaks};
+use crate::registry::Registry;
 use jni::JNIEnv;
 use jni::objects::{JFloatArray, JObject, JString};
 use jni::sys::{jfloat, jfloatArray, jint, jlong, jlongArray};
@@ -36,6 +36,19 @@ pub extern "system" fn Java_app_framewell_engine_NativeCore_processAudio(
         env.set_float_array_region(&samples, 0, &buffer[..used])
             .map_err(|e| e.to_string())
     });
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_framewell_engine_NativeCore_audioChainLatency(
+    mut env: JNIEnv,
+    _this: JObject,
+    chain: jlong,
+) -> jint {
+    guarded(&mut env, 0, |_| {
+        let mut frames = 0;
+        CHAINS.with(chain, |c| frames = c.latency_frames())?;
+        Ok(jint::try_from(frames).unwrap_or(jint::MAX))
+    })
 }
 
 #[unsafe(no_mangle)]

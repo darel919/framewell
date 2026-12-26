@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="generator_insert">Sisipkan generator</string>
+    <string name="generator_color_bars_75">Bilah warna 75%</string>
+    <string name="generator_color_bars_100">Bilah warna 100%</string>
+    <string name="generator_gray_ramp">Tangga abu-abu</string>
+    <string name="generator_pluge">PLUGE hampir hitam</string>
+    <string name="generator_solid_white">Putih polos</string>
+    <string name="generator_solid_grey">Abu-abu polos</string>
+    <string name="generator_solid_black">Hitam polos</string>
+    <string name="generator_solid_red">Merah polos</string>
+    <string name="generator_solid_green">Hijau polos</string>
+    <string name="generator_solid_blue">Biru polos</string>
+</resources>

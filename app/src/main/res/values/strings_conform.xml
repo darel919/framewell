@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="conform_interpret">Interpret at sequence rate</string>
+    <string name="conform_rates_differ">Source %1$s · Sequence %2$s</string>
+    <string name="conform_real_time_note">Real time repeats or drops frames when the rates differ. Interpret at sequence rate plays each source frame once by changing the speed.</string>
+    <string name="conform_source_unknown">Source frame rate unknown. Interpret at sequence rate is unavailable.</string>
+    <string name="conform_rate_fraction">%1$d/%2$d fps</string>
+    <string name="conform_fps_23976">23.976 fps</string>
+    <string name="conform_fps_50">50 fps</string>
+    <string name="conform_fps_5994">59.94 fps</string>
+    <string name="sequence_change_rate">Frame rate…</string>
+    <string name="sequence_rate_title">Sequence frame rate</string>
+    <string name="sequence_rate_note">Clip and marker edges snap to the new frames. Undo reverts the change.</string>
+</resources>

@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sequence_active">Active</string>
+    <string name="sequence_new">New sequence…</string>
+    <string name="sequence_duplicate">Duplicate sequence…</string>
+    <string name="sequence_rename">Rename sequence…</string>
+    <string name="sequence_delete">Delete sequence…</string>
+    <string name="sequence_default_name">Sequence %1$d</string>
+    <string name="sequence_copy_name">%1$s copy</string>
+    <string name="sequence_create_title">New sequence</string>
+    <string name="sequence_duplicate_title">Duplicate sequence</string>
+    <string name="sequence_rename_title">Rename sequence</string>
+    <string name="sequence_name_label">Sequence name</string>
+    <string name="sequence_name_required">Enter a name.</string>
+    <string name="sequence_frame_size">Frame size</string>
+    <string name="sequence_frame_rate">Frame rate</string>
+    <string name="sequence_size_custom">Custom</string>
+    <string name="sequence_size_landscape">16:9 · 1920 × 1080</string>
+    <string name="sequence_size_portrait_720">9:16 · 720 × 1280</string>
+    <string name="sequence_size_portrait">9:16 · 1080 × 1920</string>
+    <string name="sequence_size_portrait_1440">9:16 · 1440 × 2560</string>
+    <string name="sequence_size_portrait_2160">9:16 · 2160 × 3840</string>
+    <string name="sequence_size_social">4:5 · 1080 × 1350</string>
+    <string name="sequence_size_square">1:1 · 1080 × 1080</string>
+    <string name="sequence_width_label">Width</string>
+    <string name="sequence_height_label">Height</string>
+    <string name="sequence_size_invalid">Use an even number from 16 to 4096.</string>
+    <string name="sequence_fps_24">24 fps</string>
+    <string name="sequence_fps_25">25 fps</string>
+    <string name="sequence_fps_30">30 fps</string>
+    <string name="sequence_fps_60">60 fps</string>
+    <string name="sequence_fps_ntsc">29.97 fps</string>
+    <string name="sequence_delete_title">Delete %1$s?</string>
+    <string name="sequence_delete_detail">Its tracks, clips and markers are removed. Undo can bring them back.</string>
+    <string name="sequence_delete_action">Delete</string>
+</resources>

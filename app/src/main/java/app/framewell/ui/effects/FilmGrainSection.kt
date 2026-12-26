@@ -8,14 +8,12 @@ import androidx.compose.ui.res.stringResource
 import app.framewell.R
 import app.framewell.editor.EditorViewModel
 import app.framewell.model.Clip
+import app.framewell.model.EffectDeclarations
 import app.framewell.model.FilmGrain
 import app.framewell.ui.controls.ValueSlider
 import app.framewell.ui.inspector.ClipEdit
 import app.framewell.ui.inspector.InspectorSection
 import app.framewell.ui.inspector.editClip
-
-private const val MIN_GRAIN_SIZE = 0.5f
-private const val MAX_GRAIN_SIZE = 3f
 
 @Composable
 fun FilmGrainSection(clip: Clip, editor: EditorViewModel) {
@@ -34,13 +32,13 @@ fun FilmGrainSection(clip: Clip, editor: EditorViewModel) {
 
 @Composable
 private fun GrainControls(grain: FilmGrain, edit: ClipEdit) {
-    ValueSlider(stringResource(R.string.effects_grain_amount), grain.amount, 0f..1f) { value ->
+    ValueSlider(EffectDeclarations.Grain.amount, grain.amount) { value ->
         edit { it.copy(filmGrain = it.filmGrain?.copy(amount = value)) }
     }
-    ValueSlider(stringResource(R.string.effects_grain_size), grain.size, MIN_GRAIN_SIZE..MAX_GRAIN_SIZE) { value ->
+    ValueSlider(EffectDeclarations.Grain.size, grain.size) { value ->
         edit { it.copy(filmGrain = it.filmGrain?.copy(size = value)) }
     }
-    ValueSlider(stringResource(R.string.effects_grain_color), grain.chroma, 0f..1f) { value ->
+    ValueSlider(EffectDeclarations.Grain.chroma, grain.chroma) { value ->
         edit { it.copy(filmGrain = it.filmGrain?.copy(chroma = value)) }
     }
     TextButton(onClick = { edit { it.copy(filmGrain = null) } }) {

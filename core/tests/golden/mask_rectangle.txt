@@ -1,0 +1,5 @@
+framewell-golden mask_rectangle 4 4 tolerance 1
+000080ff 550080ff aa0080ff ff0080ff
+005580ff 5a5a5aff 737373ff ff5580ff
+00aa80ff 8c8c8cff a5a5a5ff ffaa80ff
+00ff80ff 55ff80ff aaff80ff ffff80ff

@@ -1,5 +1,5 @@
 use super::keyframe::{keyframe_value, solve_parameter};
-use crate::model::Keyframe;
+use crate::model::{Easing, Keyframe};
 
 type Point = (f32, f32);
 
@@ -38,6 +38,10 @@ fn divide_segment(
     end: &mut Keyframe,
     start: &mut Keyframe,
 ) {
+    start.out_easing = left.out_easing;
+    if left.out_easing == Easing::Hold {
+        return;
+    }
     let span = (right.time_us - left.time_us) as f32;
     let fraction = (end.time_us - left.time_us) as f32 / span;
     let p1 = (left.out_x.clamp(0.0, 1.0), left.out_y);

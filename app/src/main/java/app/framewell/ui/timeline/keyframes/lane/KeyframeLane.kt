@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -29,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import app.framewell.R
 import app.framewell.model.Keyframe
 import app.framewell.render.visual.Animatable
+import app.framewell.ui.controls.MIN_TOUCH_TARGET
 import app.framewell.ui.timeline.keyframes.KEY_HIT_SLOP
 import app.framewell.ui.timeline.keyframes.KEY_RADIUS
 import app.framewell.ui.timeline.keyframes.KeyframeContext
@@ -53,7 +55,7 @@ internal fun KeyframeLane(
     val draft = remember(keys) { mutableStateOf<LaneDrag?>(null) }
     val current by rememberUpdatedState(context)
     val slopPx = with(LocalDensity.current) { KEY_HIT_SLOP.toPx() }
-    val selected = context.ui.selection?.takeIf { it.property == property }?.index
+    val selected = context.ui.selection?.takeIf { it.property == property }?.indices.orEmpty()
     val colors = MaterialTheme.colorScheme
     val description = stringResource(R.string.keyframes_lane, stringResource(property.labelRes()))
     Canvas(
@@ -79,13 +81,20 @@ private fun Modifier.keyTap(
     slopPx: Float,
     context: () -> KeyframeContext,
     property: Animatable,
-): Modifier = pointerInput(keys, widthPx) {
-    detectTapGestures(onTap = { at ->
-        val ctx = context()
-        val scale = TimeScale(widthPx, ctx.clip.durationUs)
-        val hit = keys.nearestIndex(scale, at.x, slopPx)
-        if (hit != null) ctx.ui.select(property, hit) else ctx.seek(scale.timeOf(at.x))
-    })
+): Modifier = heightIn(min = MIN_TOUCH_TARGET).pointerInput(keys, widthPx) {
+    detectTapGestures(
+        onTap = { at ->
+            val ctx = context()
+            val scale = TimeScale(widthPx, ctx.clip.durationUs)
+            val hit = keys.nearestIndex(scale, at.x, slopPx)
+            if (hit != null) ctx.ui.select(property, hit) else ctx.seek(scale.timeOf(at.x))
+        },
+        onLongPress = { at ->
+            val ctx = context()
+            val hit = keys.nearestIndex(TimeScale(widthPx, ctx.clip.durationUs), at.x, slopPx)
+            if (hit != null) ctx.ui.toggle(property, hit)
+        },
+    )
 }
 
 private fun Modifier.keyDrag(
@@ -95,7 +104,7 @@ private fun Modifier.keyDrag(
     context: () -> KeyframeContext,
     property: Animatable,
     draft: MutableState<LaneDrag?>,
-): Modifier = pointerInput(keys, widthPx) {
+): Modifier = heightIn(min = MIN_TOUCH_TARGET).pointerInput(keys, widthPx) {
     detectHorizontalDragGestures(
         onDragStart = { at ->
             val ctx = context()
@@ -134,7 +143,7 @@ private fun DrawScope.drawTrack(color: Color) {
 private fun DrawScope.drawKeys(
     keys: List<Keyframe>,
     draft: LaneDrag?,
-    selected: Int?,
+    selected: Set<Int>,
     scale: TimeScale,
     colors: ColorScheme,
 ) {
@@ -144,7 +153,7 @@ private fun DrawScope.drawKeys(
         val timeUs = draft?.takeIf { it.index == index }?.timeUs ?: key.timeUs
         val path = diamondPath(Offset(scale.xOf(timeUs), centerY), radius)
         drawPath(path, colors.primary)
-        if (index == selected) {
+        if (index in selected) {
             drawPath(path, colors.onSurface, style = Stroke(width = 2.dp.toPx()))
         }
     }

@@ -2,13 +2,19 @@ package app.framewell.device
 
 import android.content.Context
 import android.net.Uri
+import android.util.Log
+import app.framewell.device.benchmark.RendererProbes
 import app.framewell.device.benchmark.AudioLatencyProbe
+import app.framewell.device.benchmark.AudioMixProbe
 import app.framewell.device.benchmark.BenchmarkMeasurements
 import app.framewell.device.benchmark.BenchmarkRules
 import app.framewell.device.benchmark.BuildIdentity
 import app.framewell.device.benchmark.CodecProbe
 import app.framewell.device.benchmark.DeviceProfileStore
-import app.framewell.device.benchmark.GlFillRate
+import app.framewell.engine.askCore
+import kotlinx.serialization.json.floatOrNull
+import kotlinx.serialization.json.jsonPrimitive
+import app.framewell.device.benchmark.GraphicsProbe
 import app.framewell.device.benchmark.H264Throughput
 import app.framewell.device.benchmark.StorageReadProbe
 import app.framewell.device.benchmark.readMbPerSec
@@ -23,15 +29,17 @@ import kotlinx.coroutines.withContext
 class DeviceBenchmark(context: Context) {
     private val appContext = context.applicationContext
     private val store = DeviceProfileStore(File(appContext.filesDir, PROFILE_FILE_NAME))
-    private val gate = Mutex()
 
     fun profile(): DeviceProfile? = store.load()?.takeIf { BuildIdentity.of(appContext).matches(it) }
 
     suspend fun run(force: Boolean = false): DeviceProfile = withContext(Dispatchers.IO) {
+        RendererProbes.await()
         gate.withLock {
             val identity = BuildIdentity.of(appContext)
             val cached = if (force) null else store.load()?.takeIf { identity.matches(it) }
-            cached ?: measure(identity).also(store::save)
+            val profile = store.recordProbes(cached ?: measure(identity))
+            if (profile != cached) store.save(profile)
+            profile
         }
     }
 
@@ -41,18 +49,29 @@ class DeviceBenchmark(context: Context) {
         stream.readMbPerSec(SOURCE_SAMPLE_BYTES)
     }
 
-    private fun measure(identity: BuildIdentity): DeviceProfile = BenchmarkRules.profile(
-        identity,
-        BenchmarkMeasurements(
-            codec = CodecProbe.probe(),
-            h264 = unavailableAsNull { H264Throughput.measure() },
-            fillRateMpxPerSec = unavailableAsNull { GlFillRate.measure() },
-            storageMbPerSec = StorageReadProbe(appContext.cacheDir).measure(),
-            recordingLatencyUs = AudioLatencyProbe(appContext).measure(),
-        ),
-    )
+    fun graphicsCapabilities(): GraphicsCapabilities = GraphicsProbe(appContext).probe()
+
+    private fun measure(identity: BuildIdentity): DeviceProfile {
+        val graphics = graphicsCapabilities()
+        val profile = BenchmarkRules.profile(
+            identity,
+            BenchmarkMeasurements(
+                codec = CodecProbe.probe(),
+                h264 = unavailableAsNull { H264Throughput.measure() },
+                fillRateMpxPerSec = askCore("render", "probeFillRate") {}.jsonPrimitive.floatOrNull,
+                storageMbPerSec = StorageReadProbe(appContext.cacheDir).measure(),
+                recordingLatencyUs = AudioLatencyProbe(appContext).measure(),
+                audioMixCostPerTrack = unavailableAsNull { AudioMixProbe().costPerTrack() },
+            ),
+        )
+        graphics.lines().forEach { Log.i(TAG, it) }
+        Log.i(TAG, "Benchmark result: $profile")
+        return profile
+    }
 
     private companion object {
+        val gate = Mutex()
+        const val TAG = "DeviceBenchmark"
         const val PROFILE_FILE_NAME = "device-profile.json"
         const val SOURCE_SAMPLE_BYTES = 64L * 1024 * 1024
     }

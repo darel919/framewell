@@ -1,13 +1,12 @@
 package app.framewell.ui.timeline
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowRightAlt
+import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.Circle
 import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.Delete
@@ -21,6 +20,8 @@ import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.NearMe
+import androidx.compose.material.icons.filled.OpenWith
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.Straighten
@@ -28,9 +29,6 @@ import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.SyncAlt
 import androidx.compose.material.icons.filled.Title
 import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.ZoomIn
-import androidx.compose.material.icons.filled.ZoomOut
-import androidx.compose.material.icons.filled.ZoomOutMap
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -45,14 +43,16 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.framewell.R
 import app.framewell.editor.EditorState
+import app.framewell.model.Clip
 import app.framewell.model.Media
 import app.framewell.model.Project
 import app.framewell.model.TrackKind
+import app.framewell.ui.audiotools.AudioTool
+import app.framewell.ui.audiotools.AudioToolHost
+import app.framewell.ui.audiotools.audioToolItems
 import app.framewell.ui.controls.AdaptiveToolbar
 import app.framewell.ui.controls.ToolbarItem
 import kotlinx.coroutines.launch
-
-private const val ZOOM_STEP = 1.25f
 
 @Composable
 fun TimelineToolbar(
@@ -61,16 +61,42 @@ fun TimelineToolbar(
     actions: TimelineActions,
     modifier: Modifier = Modifier,
 ) {
+    var choosingGenerator by remember { mutableStateOf(false) }
+    var audioTool by remember { mutableStateOf<AudioTool?>(null) }
     val items = editItems(actions) +
         toolItems(ts) +
-        insertItems(actions) +
-        zoomItems(state.view, ts) +
+        insertItems(actions) { choosingGenerator = true } +
         toggleItems(ts) +
         listOf(markerColorItem(ts)) +
-        contextItems(state, ts, actions)
+        contextItems(state, ts, actions) +
+        rangeItems(ts, actions) +
+        attributeItems(state, ts, actions) +
+        audioToolItems(state.view, state.selectedClip) { audioTool = it }
     Column(modifier.padding(horizontal = 4.dp)) {
         AdaptiveToolbar(items)
         if (ts.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+    }
+    if (choosingGenerator) {
+        GeneratorPickerDialog(
+            onPick = { choice ->
+                choosingGenerator = false
+                actions.insertGenerator(choice)
+            },
+            onDismiss = { choosingGenerator = false },
+        )
+    }
+    audioTool?.let { tool ->
+        AudioToolHost(
+            tool = tool,
+            project = state.view,
+            selected = state.selectedClip,
+            selectedIds = ts.selectedIds,
+            onApply = { commands ->
+                actions.applyAll(commands)
+                audioTool = null
+            },
+            onDismiss = { audioTool = null },
+        )
     }
 }
 
@@ -97,6 +123,7 @@ private fun EditTool.icon(): ImageVector = when (this) {
     EditTool.Ripple -> Icons.AutoMirrored.Filled.ArrowRightAlt
     EditTool.Roll -> Icons.Filled.SwapHoriz
     EditTool.Slip -> Icons.Filled.SyncAlt
+    EditTool.Slide -> Icons.Filled.OpenWith
 }
 
 @StringRes
@@ -105,22 +132,17 @@ private fun EditTool.labelRes(): Int = when (this) {
     EditTool.Ripple -> R.string.timeline_tool_ripple
     EditTool.Roll -> R.string.timeline_tool_roll
     EditTool.Slip -> R.string.timeline_tool_slip
+    EditTool.Slide -> R.string.timeline_tool_slide
 }
 
 @Composable
-private fun insertItems(actions: TimelineActions): List<ToolbarItem> = listOf(
+private fun insertItems(actions: TimelineActions, onGenerator: () -> Unit): List<ToolbarItem> = listOf(
     ToolbarItem(Icons.Filled.Title, stringResource(R.string.timeline_insert_title), actions::insertTitle),
     actionItem(Icons.Filled.Flag, R.string.timeline_add_marker, actions, TimelineAction.AddMarker),
     ToolbarItem(Icons.Filled.Movie, stringResource(R.string.timeline_add_video_track), { actions.addTrack(TrackKind.video) }),
     ToolbarItem(Icons.Filled.MusicNote, stringResource(R.string.timeline_add_audio_track), { actions.addTrack(TrackKind.audio) }),
     ToolbarItem(Icons.Filled.Tune, stringResource(R.string.timeline_insert_adjustment), actions::insertAdjustment),
-)
-
-@Composable
-private fun zoomItems(project: Project, ts: TimelineState): List<ToolbarItem> = listOf(
-    ToolbarItem(Icons.Filled.ZoomIn, stringResource(R.string.timeline_zoom_in), { ts.zoomAround(ZOOM_STEP, ts.viewportPx / 2f) }),
-    ToolbarItem(Icons.Filled.ZoomOut, stringResource(R.string.timeline_zoom_out), { ts.zoomAround(1f / ZOOM_STEP, ts.viewportPx / 2f) }),
-    ToolbarItem(Icons.Filled.ZoomOutMap, stringResource(R.string.timeline_zoom_fit), { ts.fitTo(project.durationUs) }),
+    ToolbarItem(Icons.Filled.Palette, stringResource(R.string.generator_insert), onGenerator),
 )
 
 @Composable
@@ -149,10 +171,20 @@ private fun markerColorItem(ts: TimelineState) = ToolbarItem(
 )
 
 @Composable
-private fun contextItems(state: EditorState, ts: TimelineState, actions: TimelineActions): List<ToolbarItem> {
+private fun contextItems(state: EditorState, ts: TimelineState, actions: TimelineActions): List<ToolbarItem> =
+    clipActionItems(state.view, state.selectedClip, ts, actions, rememberClipRelink(actions))
+
+@Composable
+fun clipActionItems(
+    project: Project,
+    clip: Clip?,
+    ts: TimelineState,
+    actions: TimelineActions,
+    relink: (String) -> Unit,
+): List<ToolbarItem> {
     val scope = rememberCoroutineScope()
-    val clip = state.selectedClip
-    val relink = relinkItem(clip?.let { state.view.mediaById(it.mediaId) }, actions)
+    val match = clip?.let { matchFrameItem(it, actions) }
+    val relinkItem = relinkItem(clip?.let { project.mediaById(it.mediaId) }, relink)
     val beats = clip?.let { selected ->
         ToolbarItem(
             Icons.Filled.Equalizer,
@@ -161,12 +193,20 @@ private fun contextItems(state: EditorState, ts: TimelineState, actions: Timelin
             enabled = !ts.busy,
         )
     }
-    return listOfNotNull(relink, beats) + linkItems(state.view, ts, actions)
+    return listOfNotNull(match, relinkItem, beats) + linkItems(project, ts, actions)
 }
 
 @Composable
+private fun matchFrameItem(clip: Clip, actions: TimelineActions) = ToolbarItem(
+    Icons.Filled.CenterFocusStrong,
+    stringResource(R.string.timeline_match_frame),
+    { actions.matchFrame(clip) },
+    enabled = clip.mediaId != null,
+)
+
+@Composable
 private fun linkItems(project: Project, ts: TimelineState, actions: TimelineActions): List<ToolbarItem> {
-    val selected = unlockedClips(project, ts.selectedIds)
+    val selected = remember(project, ts.selectedIds) { unlockedClips(project, ts.selectedIds) }
     return listOf(
         ToolbarItem(
             Icons.Filled.Link,
@@ -184,16 +224,7 @@ private fun linkItems(project: Project, ts: TimelineState, actions: TimelineActi
 }
 
 @Composable
-private fun relinkItem(media: Media?, actions: TimelineActions): ToolbarItem? {
-    var target by remember { mutableStateOf<String?>(null) }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        val mediaId = target ?: return@rememberLauncherForActivityResult
-        if (uri != null) actions.relink(mediaId, uri)
-    }
-    val label = stringResource(R.string.timeline_relink)
+private fun relinkItem(media: Media?, relink: (String) -> Unit): ToolbarItem? {
     if (media?.offline != true) return null
-    return ToolbarItem(Icons.Filled.FindReplace, label, {
-        target = media.id
-        picker.launch(arrayOf("*/*"))
-    })
+    return ToolbarItem(Icons.Filled.FindReplace, stringResource(R.string.timeline_relink), { relink(media.id) })
 }

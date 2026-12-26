@@ -14,11 +14,14 @@
     <string name="keyframes_lane">Keyframes for %1$s</string>
     <string name="keyframes_selected">Keyframe at %1$s</string>
     <string name="keyframes_select_hint">Tap a keyframe to edit its easing or delete it.</string>
+    <string name="keyframes_select_more_hint">Long-press another keyframe to add it to the selection.</string>
+    <string name="keyframes_selected_count">Selected: %1$d</string>
     <string name="keyframes_graph">Value graph for %1$s</string>
     <string name="keyframes_graph_empty">Animate this property to see its value graph.</string>
     <string name="keyframes_ease_in">Ease in</string>
     <string name="keyframes_ease_out">Ease out</string>
     <string name="keyframes_ease_in_out">Ease in-out</string>
+    <string name="keyframes_ease_hold">Hold</string>
     <string name="transitions_title">Transitions</string>
     <string name="transitions_fade_in">Fade in</string>
     <string name="transitions_fade_out">Fade out</string>

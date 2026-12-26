@@ -33,7 +33,13 @@ private val GRAPH_KEY_RADIUS = 4.dp
 private val GRAPH_CURVE_STROKE = 2.dp
 
 @Composable
-internal fun ValueGraph(context: KeyframeContext, property: Animatable, keys: List<Keyframe>, base: Float, selected: Int?) {
+internal fun ValueGraph(
+    context: KeyframeContext,
+    property: Animatable,
+    keys: List<Keyframe>,
+    base: Float,
+    selected: Set<Int>,
+) {
     val durationUs = context.clip.durationUs
     val samples = remember(keys, base, durationUs) { sampleCurve(keys, base, durationUs) }
     val colors = MaterialTheme.colorScheme
@@ -76,7 +82,7 @@ private fun DrawScope.drawCurve(samples: FloatArray, range: ClosedFloatingPointR
 
 private fun DrawScope.drawGraphKeys(
     keys: List<Keyframe>,
-    selected: Int?,
+    selected: Set<Int>,
     range: ClosedFloatingPointRange<Float>,
     scale: TimeScale,
     colors: ColorScheme,
@@ -84,7 +90,7 @@ private fun DrawScope.drawGraphKeys(
     val radius = GRAPH_KEY_RADIUS.toPx()
     keys.forEachIndexed { index, key ->
         val center = Offset(scale.xOf(key.timeUs), valueY(key.value, range, size.height))
-        val tint = if (index == selected) colors.onSurface else colors.primary
+        val tint = if (index in selected) colors.onSurface else colors.primary
         drawCircle(tint, radius, center)
     }
 }

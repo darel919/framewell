@@ -10,6 +10,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -20,10 +21,13 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.framewell.R
 import app.framewell.editor.EditorViewModel
 import app.framewell.editor.UserMessage
 import app.framewell.export.ExportService
+import app.framewell.export.ExportState
+import app.framewell.ui.export.ExportFailureDialog
 import kotlinx.coroutines.launch
 
 private val DetailMaxHeight = 360.dp
@@ -46,6 +50,9 @@ fun MessageHost(editor: EditorViewModel, snackbars: SnackbarHostState) {
             exportFailureMessage(context, state)?.let { blockers.add(it) }
         }
     }
+    val export by ExportService.state.collectAsStateWithLifecycle()
+    val failure = (export as? ExportState.Paused)?.failure
+    if (failure != null) ExportFailureDialog(failure)
     blockers.firstOrNull()?.let { current ->
         BlockerDialog(current) { blockers.remove(current) }
     }

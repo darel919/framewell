@@ -1,0 +1,184 @@
+use super::hdr_display::{
+    SequenceMaster, ViewerRequest, ViewerStatus, sequence_master, viewer_status,
+};
+use crate::model::{Project, Renderer};
+use serde::{Deserialize, Serialize};
+
+const CHOICES: [Renderer; 4] = [
+    Renderer::Auto,
+    Renderer::Vulkan,
+    Renderer::OpenGlEs,
+    Renderer::Software,
+];
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Choice {
+    renderer: Renderer,
+    available: bool,
+    reason: Option<&'static str>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Effective {
+    pub renderer: Renderer,
+    reason: Option<&'static str>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Preview {
+    #[serde(flatten)]
+    pub effective: Effective,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub viewer: Option<ViewerStatus>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Failure {
+    offers_switch: bool,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RendererRequest {
+    pub renderer: Renderer,
+    pub native_video: Option<bool>,
+    pub viewer: Option<Box<ViewerRequest>>,
+    pub project: Option<Box<Project>>,
+}
+
+pub fn unavailable_reason(renderer: Renderer) -> Option<&'static str> {
+    super::probe::reason(renderer)
+}
+
+fn choose(requested: Renderer, reason: impl Fn(Renderer) -> Option<&'static str>) -> Effective {
+    let renderer = if requested.is_auto() {
+        [Renderer::Vulkan, Renderer::OpenGlEs]
+            .into_iter()
+            .find(|&candidate| reason(candidate).is_none())
+            .unwrap_or(Renderer::Software)
+    } else {
+        requested
+    };
+    Effective {
+        renderer,
+        reason: reason(renderer),
+    }
+}
+
+pub fn choices() -> Vec<Choice> {
+    CHOICES
+        .into_iter()
+        .map(|renderer| {
+            let reason = unavailable_reason(renderer);
+            Choice {
+                renderer,
+                available: reason.is_none(),
+                reason: if renderer.is_auto() && effective(renderer).renderer == Renderer::Software
+                {
+                    Some("autoSoftware")
+                } else {
+                    reason
+                },
+            }
+        })
+        .collect()
+}
+
+pub fn effective(requested: Renderer) -> Effective {
+    choose(requested, unavailable_reason)
+}
+
+pub fn preview(request: RendererRequest) -> Preview {
+    let effective = if request.native_video == Some(false)
+        && request
+            .project
+            .as_deref()
+            .is_some_and(requires_mastered_video)
+    {
+        effective(Renderer::Software)
+    } else {
+        compose(
+            request.renderer,
+            request.native_video != Some(false),
+            unavailable_reason,
+        )
+    };
+    let viewer = request
+        .viewer
+        .map(|viewer| viewer_status(&viewer, effective.renderer));
+    Preview { effective, viewer }
+}
+
+fn requires_mastered_video(project: &Project) -> bool {
+    super::mastering::managed(project)
+        && matches!(
+            sequence_master(project),
+            SequenceMaster::Pq | SequenceMaster::Hlg
+        )
+}
+
+fn compose(
+    requested: Renderer,
+    native_video: bool,
+    reason: impl Fn(Renderer) -> Option<&'static str>,
+) -> Effective {
+    let mut choice = choose(requested, &reason);
+    if native_video || choice.renderer != Renderer::Vulkan || choice.reason.is_some() {
+        return choice;
+    }
+    if !requested.is_auto() {
+        choice.reason = Some("unsupportedComposition");
+    } else if reason(Renderer::OpenGlEs).is_none() {
+        choice.renderer = Renderer::OpenGlEs;
+    }
+    choice
+}
+
+pub fn failure(failed: Renderer) -> Failure {
+    Failure {
+        offers_switch: failed != Renderer::Software,
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn auto_uses_only_passing_probes_and_never_overrides_an_explicit_choice() {
+    use Renderer::*;
+    assert_eq!(choose(Auto, |_| None).renderer, Vulkan);
+    let skip_vulkan = |r| (r == Vulkan).then_some("probeCrash");
+    assert_eq!(choose(Auto, skip_vulkan).renderer, OpenGlEs);
+    let explicit = choose(Vulkan, skip_vulkan);
+    assert_eq!(explicit.renderer, Vulkan);
+    assert_eq!(explicit.reason, Some("probeCrash"));
+    let neither = |r| matches!(r, Vulkan | OpenGlEs).then_some("probeFailed");
+    assert_eq!(choose(Auto, neither).renderer, Software);
+}
+
+#[cfg(test)]
+#[test]
+fn auto_moves_a_composition_vulkan_cannot_draw_to_opengl() {
+    use Renderer::*;
+    assert_eq!(compose(Auto, false, |_| None).renderer, OpenGlEs);
+    assert_eq!(compose(Auto, false, |_| None).reason, None);
+    assert_eq!(compose(Auto, true, |_| None).renderer, Vulkan);
+    let explicit = compose(Vulkan, false, |_| None);
+    assert_eq!(explicit.reason, Some("unsupportedComposition"));
+}
+
+#[cfg(test)]
+#[test]
+fn auto_keeps_a_passing_renderer_instead_of_reporting_an_unsupported_composition() {
+    use Renderer::*;
+    let no_opengl = |r| (r == OpenGlEs).then_some("probeFailed");
+    let chosen = compose(Auto, false, no_opengl);
+    assert_eq!((chosen.renderer, chosen.reason), (Vulkan, None));
+    let explicit = compose(OpenGlEs, false, no_opengl);
+    assert_eq!(
+        (explicit.renderer, explicit.reason),
+        (OpenGlEs, Some("probeFailed"))
+    );
+}

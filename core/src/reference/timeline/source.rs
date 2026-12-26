@@ -1,0 +1,58 @@
+use crate::color::hdr::Hdr;
+use crate::model::{Clip, Media, Us};
+use crate::retime;
+use serde::Serialize;
+
+const MIN_SPEED: f32 = 0.01;
+
+#[derive(Debug, Serialize)]
+pub struct SourceChoice {
+    location: String,
+    proxy: bool,
+}
+
+impl SourceChoice {
+    pub fn location(&self) -> &str {
+        &self.location
+    }
+
+    pub fn is_proxy(&self) -> bool {
+        self.proxy
+    }
+}
+
+pub fn playback_speed(clip: &Clip) -> f32 {
+    clip.speed.max(MIN_SPEED)
+}
+
+pub fn source_time(clip: &Clip, timeline_us: Us) -> Us {
+    let timeline_offset = timeline_us - clip.start_us;
+    if retime::is_keyed(clip) {
+        return clip.source_in_us + retime::speed_curve(clip).source_at(timeline_offset);
+    }
+    let source_offset = (timeline_offset as f64 * f64::from(playback_speed(clip)) + 0.5).floor();
+    clip.source_in_us + source_offset as Us
+}
+
+pub fn source_choice(media: &Media, use_proxies: bool) -> SourceChoice {
+    match &media.proxy_path {
+        Some(proxy) if media.offline || (use_proxies && Hdr::of(media.colour).is_none()) => {
+            SourceChoice {
+                location: proxy.clone(),
+                proxy: true,
+            }
+        }
+        _ => SourceChoice {
+            location: media.uri.clone(),
+            proxy: false,
+        },
+    }
+}
+
+pub fn source_hdr(media: &Media) -> Option<Hdr> {
+    if source_choice(media, false).is_proxy() {
+        None
+    } else {
+        Hdr::of(media.colour)
+    }
+}

@@ -1,0 +1,51 @@
+pub mod autocorrect;
+pub mod gamut;
+pub mod hdr;
+pub mod input;
+pub mod log2;
+pub mod lut;
+pub mod master;
+pub mod rec709;
+pub mod reference;
+pub mod source;
+pub mod still;
+pub(crate) mod transfer_constants;
+
+use crate::model::{AutoCorrection, ColourTags, SourceProfile};
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+#[derive(Deserialize)]
+#[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase")]
+enum Request {
+    ScaleCorrection {
+        correction: AutoCorrection,
+        strength: f32,
+    },
+    InputTransform {
+        profile: SourceProfile,
+    },
+    AutoColorSupport {
+        colour: Option<ColourTags>,
+    },
+    InspectLut {
+        text: String,
+    },
+    LutAtlas {
+        text: String,
+    },
+}
+
+pub fn call(request: Value) -> Result<Value, String> {
+    let request: Request = serde_json::from_value(request).map_err(|e| e.to_string())?;
+    Ok(match request {
+        Request::ScaleCorrection {
+            correction,
+            strength,
+        } => json!(autocorrect::scaled(correction, strength)),
+        Request::InputTransform { profile } => json!(input::shader_transform(profile)),
+        Request::AutoColorSupport { colour } => json!(autocorrect::analysis_support(colour)),
+        Request::InspectLut { text } => lut::inspect(&text)?,
+        Request::LutAtlas { text } => lut::atlas(&text)?,
+    })
+}

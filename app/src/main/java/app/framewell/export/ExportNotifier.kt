@@ -6,26 +6,34 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.graphics.drawable.Icon
-import kotlin.math.roundToInt
+import app.framewell.R
+import app.framewell.engine.CoreJson
+import app.framewell.engine.askCore
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.put
 
 internal const val NOTIFICATION_ID = 4101
 
 private const val CHANNEL_ID = "export"
 private const val TITLE = "Exporting"
 private const val PROGRESS_MAX = 100
-private const val NO_PERCENT = -1
 private const val CANCEL_REQUEST_CODE = 4102
 
 internal class ExportNotifier(private val context: Context) {
     private val manager = context.getSystemService(NotificationManager::class.java)
-    private var lastPercent = NO_PERCENT
+    private var lastPercent: Int? = null
 
     fun createChannel() {
         manager.createNotificationChannel(NotificationChannel(CHANNEL_ID, "Exports", NotificationManager.IMPORTANCE_LOW))
     }
 
+    fun clear() {
+        manager.cancel(NOTIFICATION_ID)
+    }
+
     fun preparing(): Notification {
-        lastPercent = NO_PERCENT
+        lastPercent = null
         return build(text = "Preparing export", percent = null)
     }
 
@@ -33,30 +41,47 @@ internal class ExportNotifier(private val context: Context) {
         val notification = when (state) {
             is ExportState.Running -> runningNotification(state) ?: return
             is ExportState.Paused -> pausedNotification(state)
+            is ExportState.Blocked -> blockedNotification()
             else -> return
         }
         manager.notify(NOTIFICATION_ID, notification)
     }
 
+    private fun blockedNotification(): Notification {
+        lastPercent = null
+        return build(text = context.getString(R.string.export_waiting_for_media), percent = null)
+    }
+
     private fun runningNotification(state: ExportState.Running): Notification? {
-        val percent = (state.progress * PROGRESS_MAX).roundToInt()
-        if (percent == lastPercent) return null
-        lastPercent = percent
-        return build(text = describe(state, percent), percent = percent)
+        val notice = progressNotice(state, lastPercent) ?: return null
+        lastPercent = notice.percent
+        return build(text = notice.text, percent = notice.percent)
     }
 
     private fun pausedNotification(state: ExportState.Paused): Notification {
-        lastPercent = NO_PERCENT
-        return build(text = state.reason, percent = null)
+        lastPercent = null
+        val failure = state.failure ?: return build(text = state.reason, percent = null)
+        val builder = Notification.Builder(context, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.stat_notify_error)
+            .setContentTitle(failure.title)
+            .setContentText(failure.detail)
+            .setStyle(Notification.BigTextStyle().bigText(failure.detail))
+            .setOnlyAlertOnce(true)
+            .addAction(retryAction(false, R.string.renderer_retry))
+        if (failure.offersSwitch) builder.addAction(retryAction(true, R.string.renderer_switch_software))
+        return builder.build()
     }
 
-    private fun describe(state: ExportState.Running, percent: Int): String {
-        val eta = state.etaSeconds?.let { seconds -> " · ${formatEta(seconds)} left" }.orEmpty()
-        val note = state.note?.let { " · $it" }.orEmpty()
-        return "$percent%$eta$note"
+    private fun retryAction(software: Boolean, label: Int): Notification.Action {
+        val action = PendingIntent.getForegroundService(
+            context,
+            label,
+            ExportService.retryIntent(context, software),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val icon = Icon.createWithResource(context, android.R.drawable.ic_popup_sync)
+        return Notification.Action.Builder(icon, context.getString(label), action).build()
     }
-
-    private fun formatEta(seconds: Long): String = if (seconds >= 60) "${seconds / 60} min" else "$seconds s"
 
     private fun build(text: String, percent: Int?): Notification {
         val builder = Notification.Builder(context, CHANNEL_ID)
@@ -86,4 +111,17 @@ internal class ExportNotifier(private val context: Context) {
         val icon = Icon.createWithResource(context, android.R.drawable.ic_menu_close_clear_cancel)
         return Notification.Action.Builder(icon, "Cancel", intent).build()
     }
+}
+
+@Serializable
+private data class RunningNotice(val percent: Int, val text: String)
+
+private fun progressNotice(state: ExportState.Running, lastPercent: Int?): RunningNotice? {
+    val reply = askCore("export", "progressNotice") {
+        put("progress", state.progress)
+        put("etaSeconds", state.etaSeconds)
+        put("note", state.note)
+        put("lastPercent", lastPercent)
+    }
+    return if (reply is JsonNull) null else CoreJson.format.decodeFromJsonElement(RunningNotice.serializer(), reply)
 }

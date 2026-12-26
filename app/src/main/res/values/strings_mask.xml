@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mask_title">Grade mask</string>
+    <string name="mask_enable">Limit grade with mask</string>
+    <string name="mask_shape_rectangle">Rectangle</string>
+    <string name="mask_shape_ellipse">Ellipse</string>
+    <string name="mask_center_x">Centre X</string>
+    <string name="mask_center_y">Centre Y</string>
+    <string name="mask_width">Width</string>
+    <string name="mask_height">Height</string>
+    <string name="mask_rotation">Rotation (°)</string>
+    <string name="mask_feather">Feather</string>
+    <string name="mask_invert">Invert mask</string>
+    <string name="mask_reset">Reset mask</string>
+</resources>

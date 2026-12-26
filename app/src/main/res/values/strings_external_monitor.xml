@@ -1,0 +1,34 @@
+<resources>
+    <string name="program_monitor_title">Program monitor</string>
+    <string name="program_monitor_auto">Auto</string>
+    <string name="program_monitor_off">Off</string>
+    <string name="program_monitor_blackout">Blackout</string>
+    <string name="program_monitor_pattern">Framing test pattern</string>
+    <string name="program_monitor_starting">Waiting for the current Program frame</string>
+    <string name="program_monitor_active">External Program active</string>
+    <string name="program_monitor_failed">Android could not open or keep the presentation. Reconnect the display or switch the monitor off and back to Auto.</string>
+    <string name="program_monitor_unsupported">External picture unavailable. Media3 has one video output, and the software compositor could not take over with the current media or preview settings.</string>
+    <string name="program_monitor_suspended">Program output is paused while the editor is inactive.</string>
+    <string name="program_monitor_unavailable">No independent presentation display is available. Check the device video output, adapter, TV input, and Android display mode.</string>
+    <string name="program_monitor_mirror_note">Turning off Program output can restore Android screen mirroring. Use Blackout to keep an open presentation black.</string>
+    <string name="program_monitor_surface">%1$d × %2$d surface · %3$s Hz Android display mode</string>
+    <string name="program_monitor_sdr">8-bit SDR preview</string>
+    <string name="program_monitor_pq_simulation">PQ viewed in 8-bit SDR</string>
+    <string name="program_monitor_hlg_simulation">HLG viewed in 8-bit SDR</string>
+    <string name="program_monitor_mixed_simulation">Mixed signal viewed in 8-bit SDR</string>
+    <string name="program_monitor_link_unknown">HDMI link format and bit depth unavailable. Android does not expose them.</string>
+    <string name="program_monitor_hdr_rejected">HDR output failed on this surface, so this shows the SDR simulation.</string>
+    <string name="program_monitor_app_timing">App timing on this device (not TV latency)</string>
+    <string name="program_monitor_physical_latency">Physical TV latency: unavailable. It needs a frame counter and synchronized capture.</string>
+    <string name="program_monitor_dropped">Superseded external submissions: %1$d</string>
+    <string name="program_monitor_dropped_unknown">External submission drops unavailable.</string>
+    <string name="program_monitor_preview_limit">Shares the current Program preview resolution and effects settings.</string>
+    <string name="program_monitor_software_preview">Software preview for the external Program monitor</string>
+    <string name="program_monitor_pq">PQ · confirmed 10-bit BT.2020 Android surface</string>
+    <string name="program_monitor_hlg">HLG · confirmed 10-bit BT.2020 Android surface</string>
+    <string name="program_monitor_measurement_unavailable">unavailable</string>
+    <string name="program_monitor_first_submission">First app submission after frame readiness (ms) · %1$s</string>
+    <string name="program_monitor_submission_skew">Local to external app submission, same frame (ms) · %1$s</string>
+    <string name="program_monitor_trials_unavailable">First-submission statistics (30 trials) unavailable.</string>
+    <string name="program_monitor_trials">Last 30 first submissions (ms) · median %1$s · p95 %2$s · worst %3$s</string>
+</resources>

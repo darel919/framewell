@@ -1,4 +1,4 @@
-use crate::model::Keyframe;
+use crate::model::{Easing, Keyframe};
 
 const BISECTION_STEPS: u32 = 32;
 
@@ -20,6 +20,9 @@ pub fn keyframe_value(keys: &[Keyframe], time_us: i64, default: f32) -> f32 {
 }
 
 fn segment_value(left: &Keyframe, right: &Keyframe, time_us: i64) -> f32 {
+    if left.out_easing == Easing::Hold {
+        return left.value;
+    }
     let span = right.time_us as f64 - left.time_us as f64;
     if span <= 0.0 {
         return right.value;

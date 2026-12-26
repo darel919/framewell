@@ -1,7 +1,6 @@
 mod edl;
 mod fcpxml;
 mod otio;
-mod rate;
 mod timeline;
 mod xml;
 

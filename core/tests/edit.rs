@@ -1,6 +1,9 @@
-use framewell_core::edit::{ClipMove, Command, Edge, EditError, History, TrimMode, apply};
+use framewell_core::edit::{
+    ClipMove, Command, Edge, EditError, History, ProjectEdit, Scope, TimelineEdit, TrimMode, apply,
+};
 use framewell_core::model::{
-    Bin, Clip, ClipKind, Keyframe, Marker, Media, MediaKind, Project, Track, TrackKind,
+    Bin, Clip, ClipKind, FIRST_SEQUENCE_ID, Keyframe, Marker, Media, MediaKind, Project, Sequence,
+    Track, TrackKind,
 };
 use std::collections::BTreeMap;
 
@@ -28,13 +31,17 @@ fn video_clip(id: &str, start_us: i64, duration_us: i64, source_in_us: i64) -> C
 
 fn project_with(clips: Vec<Clip>) -> Project {
     Project {
-        media: vec![video_media()],
-        tracks: vec![Track {
-            id: "v1".into(),
-            kind: TrackKind::Video,
-            clips,
-            ..Track::default()
+        sequences: vec![Sequence {
+            id: FIRST_SEQUENCE_ID.into(),
+            tracks: vec![Track {
+                id: "v1".into(),
+                kind: TrackKind::Video,
+                clips,
+                ..Track::default()
+            }],
+            ..Sequence::default()
         }],
+        media: vec![video_media()],
         ..Project::default()
     }
 }
@@ -58,10 +65,13 @@ fn overlapping_clip_is_rejected_and_project_is_unchanged() {
     let mut project = two_clips();
     let before = project.clone();
 
-    let overlapping = Command::AddClip {
-        track_id: "v1".into(),
-        clip: video_clip("c", 1_500, 1_000, 0),
-    };
+    let overlapping = Command::timeline(
+        FIRST_SEQUENCE_ID,
+        TimelineEdit::AddClip {
+            track_id: "v1".into(),
+            clip: video_clip("c", 1_500, 1_000, 0),
+        },
+    );
     assert_eq!(
         apply(&mut project, overlapping),
         Err(EditError::Overlap {
@@ -71,35 +81,44 @@ fn overlapping_clip_is_rejected_and_project_is_unchanged() {
     );
     assert_eq!(project, before);
 
-    let touching = Command::AddClip {
-        track_id: "v1".into(),
-        clip: video_clip("c", 2_000, 500, 0),
-    };
+    let touching = Command::timeline(
+        FIRST_SEQUENCE_ID,
+        TimelineEdit::AddClip {
+            track_id: "v1".into(),
+            clip: video_clip("c", 2_000, 500, 0),
+        },
+    );
     apply(&mut project, touching).unwrap();
-    assert_eq!(project.tracks[0].clips.len(), 3);
+    assert_eq!(project.sequences[0].tracks[0].clips.len(), 3);
 }
 
 #[test]
 fn ripple_trim_end_pushes_later_clips() {
     let mut project = two_clips();
-    let trim = Command::Trim {
-        clip_id: "a".into(),
-        edge: Edge::End,
-        delta_us: 500,
-        mode: TrimMode::Ripple,
-    };
+    let trim = Command::timeline(
+        FIRST_SEQUENCE_ID,
+        TimelineEdit::Trim {
+            clip_id: "a".into(),
+            edge: Edge::End,
+            delta_us: 500,
+            mode: TrimMode::Ripple,
+        },
+    );
     apply(&mut project, trim).unwrap();
-    let clips = &project.tracks[0].clips;
+    let clips = &project.sequences[0].tracks[0].clips;
     assert_eq!((clips[0].start_us, clips[0].duration_us), (0, 1_500));
     assert_eq!(clips[1].start_us, 1_500);
 
     let before = project.clone();
-    let past_media = Command::Trim {
-        clip_id: "a".into(),
-        edge: Edge::End,
-        delta_us: 10_000_000,
-        mode: TrimMode::Ripple,
-    };
+    let past_media = Command::timeline(
+        FIRST_SEQUENCE_ID,
+        TimelineEdit::Trim {
+            clip_id: "a".into(),
+            edge: Edge::End,
+            delta_us: 10_000_000,
+            mode: TrimMode::Ripple,
+        },
+    );
     assert_eq!(
         apply(&mut project, past_media),
         Err(EditError::SourceOutOfRange {
@@ -112,14 +131,17 @@ fn ripple_trim_end_pushes_later_clips() {
 #[test]
 fn roll_moves_the_shared_boundary_and_keeps_neighbour_content_aligned() {
     let mut project = two_clips();
-    let roll = Command::Trim {
-        clip_id: "a".into(),
-        edge: Edge::End,
-        delta_us: 200,
-        mode: TrimMode::Roll,
-    };
+    let roll = Command::timeline(
+        FIRST_SEQUENCE_ID,
+        TimelineEdit::Trim {
+            clip_id: "a".into(),
+            edge: Edge::End,
+            delta_us: 200,
+            mode: TrimMode::Roll,
+        },
+    );
     apply(&mut project, roll).unwrap();
-    let clips = &project.tracks[0].clips;
+    let clips = &project.sequences[0].tracks[0].clips;
     assert_eq!(
         (
             clips[0].start_us,
@@ -137,12 +159,15 @@ fn roll_moves_the_shared_boundary_and_keeps_neighbour_content_aligned() {
         (1_200, 800, 200)
     );
 
-    let no_neighbour = Command::Trim {
-        clip_id: "a".into(),
-        edge: Edge::Start,
-        delta_us: 100,
-        mode: TrimMode::Roll,
-    };
+    let no_neighbour = Command::timeline(
+        FIRST_SEQUENCE_ID,
+        TimelineEdit::Trim {
+            clip_id: "a".into(),
+            edge: Edge::Start,
+            delta_us: 100,
+            mode: TrimMode::Roll,
+        },
+    );
     assert_eq!(
         apply(&mut project, no_neighbour),
         Err(EditError::Invalid(
@@ -159,13 +184,16 @@ fn split_at_double_speed_maps_source_offsets() {
     fast.keyframes = BTreeMap::from([("opacity".to_owned(), vec![keyframe(100), keyframe(600)])]);
     let mut project = project_with(vec![fast]);
 
-    let split = Command::Split {
-        clip_id: "a".into(),
-        at_us: 400,
-    };
+    let split = Command::timeline(
+        FIRST_SEQUENCE_ID,
+        TimelineEdit::Split {
+            clip_id: "a".into(),
+            at_us: 400,
+        },
+    );
     apply(&mut project, split).unwrap();
 
-    let clips = &project.tracks[0].clips;
+    let clips = &project.sequences[0].tracks[0].clips;
     let (left, right) = (&clips[0], &clips[1]);
     assert_eq!(
         (left.start_us, left.duration_us, left.source_in_us),
@@ -192,10 +220,13 @@ fn split_at_double_speed_maps_source_offsets() {
         [0, 200]
     );
 
-    let outside = Command::Split {
-        clip_id: "a".into(),
-        at_us: 1_000,
-    };
+    let outside = Command::timeline(
+        FIRST_SEQUENCE_ID,
+        TimelineEdit::Split {
+            clip_id: "a".into(),
+            at_us: 1_000,
+        },
+    );
     assert_eq!(
         apply(&mut project, outside),
         Err(EditError::Invalid("split point must be inside the clip"))
@@ -207,23 +238,27 @@ fn history_keeps_only_the_newest_snapshots() {
     let mut project = project_with(Vec::new());
     let mut history = History::new(2);
     for n in 1..=3 {
-        history.record(project.clone());
+        history.record(Scope::Sequence(FIRST_SEQUENCE_ID.into()), project.clone());
         let marker = Marker {
             id: format!("k{n}"),
             ..Marker::default()
         };
-        apply(&mut project, Command::AddMarker { marker }).unwrap();
+        apply(
+            &mut project,
+            Command::timeline(FIRST_SEQUENCE_ID, TimelineEdit::AddMarker { marker }),
+        )
+        .unwrap();
     }
 
-    assert!(history.undo(&mut project));
-    assert!(history.undo(&mut project));
-    assert!(!history.undo(&mut project));
-    assert_eq!(project.markers.len(), 1);
+    assert!(undo(&mut history, &mut project));
+    assert!(undo(&mut history, &mut project));
+    assert!(!undo(&mut history, &mut project));
+    assert_eq!(project.sequences[0].markers.len(), 1);
 
-    assert!(history.redo(&mut project));
-    assert_eq!(project.markers.len(), 2);
-    history.record(project.clone());
-    assert!(!history.redo(&mut project));
+    assert!(redo(&mut history, &mut project));
+    assert_eq!(project.sequences[0].markers.len(), 2);
+    history.record(Scope::Sequence(FIRST_SEQUENCE_ID.into()), project.clone());
+    assert!(!redo(&mut history, &mut project));
 }
 
 #[test]
@@ -244,12 +279,12 @@ fn renaming_a_bin_keeps_its_media_assignment() {
 
     apply(
         &mut project,
-        Command::UpdateBin {
+        Command::Project(ProjectEdit::UpdateBin {
             bin: Bin {
                 name: "New".into(),
                 ..bin
             },
-        },
+        }),
     )
     .unwrap();
 
@@ -266,7 +301,10 @@ fn updating_an_unknown_bin_is_rejected() {
     };
 
     assert_eq!(
-        apply(&mut project, Command::UpdateBin { bin }),
+        apply(
+            &mut project,
+            Command::Project(ProjectEdit::UpdateBin { bin })
+        ),
         Err(EditError::NotFound {
             entity: "bin",
             id: "missing".into()
@@ -287,35 +325,48 @@ fn moving_adjacent_clips_together_validates_only_the_final_layout() {
         })
         .collect();
 
-    assert_eq!(apply(&mut project, Command::MoveClips { moves }), Ok(()));
-    let starts: Vec<i64> = project.tracks[0].clips.iter().map(|c| c.start_us).collect();
+    assert_eq!(
+        apply(
+            &mut project,
+            Command::timeline(FIRST_SEQUENCE_ID, TimelineEdit::MoveClips { moves })
+        ),
+        Ok(())
+    );
+    let starts: Vec<i64> = project.sequences[0].tracks[0]
+        .clips
+        .iter()
+        .map(|c| c.start_us)
+        .collect();
     assert_eq!(starts, vec![500, 1_500]);
 }
 
 #[test]
 fn splitting_linked_clips_keeps_each_side_linked_to_its_own_partner() {
     let mut project = project_with(vec![video_clip("v", 0, 4_000_000, 0)]);
-    project.tracks[0].clips[0].link_id = Some("pair".into());
+    project.sequences[0].tracks[0].clips[0].link_id = Some("pair".into());
     let mut partner = video_clip("a", 0, 4_000_000, 0);
     partner.link_id = Some("pair".into());
-    let mut second = project.tracks[0].clone();
+    let mut second = project.sequences[0].tracks[0].clone();
     second.id = "other".into();
     second.clips = vec![partner];
-    project.tracks.push(second);
+    project.sequences[0].tracks.push(second);
 
     for clip_id in ["v", "a"] {
         apply(
             &mut project,
-            Command::Split {
-                clip_id: clip_id.into(),
-                at_us: 1_000_000,
-            },
+            Command::timeline(
+                FIRST_SEQUENCE_ID,
+                TimelineEdit::Split {
+                    clip_id: clip_id.into(),
+                    at_us: 1_000_000,
+                },
+            ),
         )
         .unwrap();
     }
 
     let links = |track: usize| -> Vec<Option<String>> {
-        project.tracks[track]
+        project.sequences[0].tracks[track]
             .clips
             .iter()
             .map(|c| c.link_id.clone())
@@ -328,22 +379,25 @@ fn splitting_linked_clips_keeps_each_side_linked_to_its_own_partner() {
 #[test]
 fn batch_is_all_or_nothing_when_one_clip_is_on_a_locked_track() {
     let mut project = project_with(vec![video_clip("v", 0, 4_000_000, 0)]);
-    let mut locked = project.tracks[0].clone();
+    let mut locked = project.sequences[0].tracks[0].clone();
     locked.id = "locked".into();
     locked.locked = true;
     locked.clips = vec![video_clip("a", 0, 4_000_000, 0)];
-    project.tracks.push(locked);
+    project.sequences[0].tracks.push(locked);
     let before = project.clone();
 
-    let split = |clip_id: &str| Command::Split {
+    let split = |clip_id: &str| TimelineEdit::Split {
         clip_id: clip_id.into(),
         at_us: 1_000_000,
     };
     let result = apply(
         &mut project,
-        Command::Batch {
-            commands: vec![split("v"), split("a")],
-        },
+        Command::timeline(
+            FIRST_SEQUENCE_ID,
+            TimelineEdit::Batch {
+                commands: vec![split("v"), split("a")],
+            },
+        ),
     );
 
     assert!(result.is_err());
@@ -354,18 +408,65 @@ fn batch_is_all_or_nothing_when_one_clip_is_on_a_locked_track() {
 fn a_video_with_sound_can_place_its_audio_on_an_audio_track() {
     let mut project = project_with(vec![]);
     project.media[0].has_audio = true;
-    let mut audio = project.tracks[0].clone();
+    let mut audio = project.sequences[0].tracks[0].clone();
     audio.id = "a1".into();
     audio.kind = TrackKind::Audio;
-    project.tracks.push(audio);
+    project.sequences[0].tracks.push(audio);
 
     let placed = apply(
         &mut project,
-        Command::AddClip {
-            track_id: "a1".into(),
-            clip: video_clip("sound", 0, 1_000_000, 0),
-        },
+        Command::timeline(
+            FIRST_SEQUENCE_ID,
+            TimelineEdit::AddClip {
+                track_id: "a1".into(),
+                clip: video_clip("sound", 0, 1_000_000, 0),
+            },
+        ),
     );
 
     assert!(placed.is_ok());
+}
+
+#[test]
+fn slip_moves_the_source_by_the_clip_speed() {
+    let mut clip = video_clip("a", 0, 1_000, 1_000);
+    clip.speed = 2.0;
+    let mut project = project_with(vec![clip]);
+
+    let slip = Command::timeline(
+        FIRST_SEQUENCE_ID,
+        TimelineEdit::Slip {
+            clip_id: "a".into(),
+            delta_us: 500,
+        },
+    );
+    apply(&mut project, slip).unwrap();
+
+    assert_eq!(project.sequences[0].tracks[0].clips[0].source_in_us, 2_000);
+}
+
+fn undo(history: &mut History, project: &mut Project) -> bool {
+    match history
+        .prepare_undo(project, FIRST_SEQUENCE_ID)
+        .expect("undo prepares")
+    {
+        Some(step) => {
+            *project = history.commit(step);
+            true
+        }
+        None => false,
+    }
+}
+
+fn redo(history: &mut History, project: &mut Project) -> bool {
+    match history
+        .prepare_redo(project, FIRST_SEQUENCE_ID)
+        .expect("redo prepares")
+    {
+        Some(step) => {
+            *project = history.commit(step);
+            true
+        }
+        None => false,
+    }
 }

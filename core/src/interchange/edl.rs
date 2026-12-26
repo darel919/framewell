@@ -1,10 +1,9 @@
-use crate::model::{Project, TrackKind};
+use crate::model::{Project, Rate, Sequence, TrackKind};
 
-use super::rate::Rate;
 use super::timeline::{ClipView, Source, Timeline};
 
-pub fn to_edl(project: &Project) -> String {
-    let timeline = Timeline::new(project);
+pub fn to_edl(project: &Project, sequence: &Sequence) -> String {
+    let timeline = Timeline::new(project, sequence);
     let mut out = format!(
         "TITLE: {}\nFCM: NON-DROP FRAME\n\n",
         printable(&project.name)

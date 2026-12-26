@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="export_snapshot_missing">The export snapshot is missing or damaged. Start the export again.</string>
+    <string name="export_snapshot_failed">Could not save a copy of the project for export. Check the storage and try again.</string>
+</resources>

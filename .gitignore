@@ -4,3 +4,7 @@ core/target/
 local.properties
 docs/agents/
 *.apk
+keystore.properties
+*.jks
+*.keystore
+.kotlin/

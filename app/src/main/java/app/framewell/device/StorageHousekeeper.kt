@@ -21,7 +21,7 @@ class StorageHousekeeper(
         thumbnailBytes = layout.thumbnails.totalBytes(),
         waveformBytes = layout.waveforms.totalBytes(),
         projectBytes = projectsDir.totalBytes(),
-        exportTempBytes = layout.exportTemp.totalBytes(),
+        exportTempBytes = File(filesDir, EXPORT_WORKSPACES).totalBytes(),
         availableBytes = filesDir.usableSpace,
     )
 
@@ -39,6 +39,7 @@ class StorageHousekeeper(
 
     private companion object {
         const val PROJECTS_DIR = "projects"
+        const val EXPORT_WORKSPACES = "export/workspaces"
         const val DEFAULT_UNUSED_DAYS = 7
         const val DEFAULT_CACHE_LIMIT_BYTES = 2L * 1024 * 1024 * 1024
     }

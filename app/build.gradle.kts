@@ -20,8 +20,8 @@ android {
         applicationId = "app.framewell"
         minSdk = 31
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = providers.environmentVariable("FRAMEWELL_VERSION_CODE").orNull?.toInt() ?: 1
+        versionName = providers.environmentVariable("FRAMEWELL_VERSION_NAME").orNull ?: "0.1.0"
         ndk { abiFilters += rustAbis.keys }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -51,7 +51,17 @@ android {
 
     buildFeatures { compose = true }
     sourceSets["main"].jniLibs.directories.add("build/rustJniLibs")
+    sourceSets["main"].kotlin.directories.add("build/generated/boundary/kotlin")
 }
+
+val generateBoundary = tasks.register<Exec>("generateBoundary") {
+    val cargo = System.getenv("CARGO") ?: "${System.getProperty("user.home")}/.cargo/bin/cargo"
+    workingDir = rootProject.file("core")
+    commandLine(cargo, "run", "--quiet", "--bin", "generate_boundary", "--", layout.buildDirectory.dir("generated/boundary").get().asFile.absolutePath)
+}
+
+tasks.named("preBuild") { dependsOn(generateBoundary) }
+tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompilationTask<*>>().configureEach { dependsOn(generateBoundary) }
 
 val buildRust = tasks.register("buildRust")
 
@@ -96,4 +106,8 @@ dependencies {
     implementation("androidx.media3:media3-muxer:$media3")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
+    implementation(libs.litert)
+    implementation(libs.litert.gpu)
+
+    testImplementation(libs.junit)
 }

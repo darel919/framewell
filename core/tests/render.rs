@@ -1,5 +1,5 @@
 use framewell_core::model::Keyframe;
-use framewell_core::pressure::{PressureInput, PressureLevel, PressureMonitor};
+use framewell_core::pressure::{PressureInput, PressureLevel, PressureMonitor, SignalReading};
 use framewell_core::render::{LutError, curve_lut, keyframe_value, parse_cube};
 
 const IDENTITY_CUBE: &str = concat!(
@@ -65,8 +65,9 @@ fn bezier_handles_ease_in_out() {
             ..Keyframe::default()
         },
     ];
+    assert_close(keyframe_value(&keys, 250, 0.0), 0.129162);
     assert_close(keyframe_value(&keys, 500, 0.0), 0.5);
-    assert!(keyframe_value(&keys, 250, 0.0) < 0.2);
+    assert_close(keyframe_value(&keys, 750, 0.0), 0.870838);
 }
 
 #[test]
@@ -80,6 +81,7 @@ fn keyframes_survive_non_finite_and_out_of_range_handles() {
             out_y: f32::NAN,
             in_x: -3.0,
             in_y: f32::NAN,
+            ..Keyframe::default()
         },
         key(2_000, 2.0),
     ];
@@ -95,15 +97,6 @@ fn cube_parses_entries_with_red_varying_fastest() {
     assert_eq!(lut.rgb.len(), 24);
     assert_eq!(&lut.rgb[3..6], &[1.0, 0.0, 0.0]);
     assert_eq!(&lut.rgb[6..9], &[0.0, 1.0, 0.0]);
-}
-
-#[test]
-fn cube_rejects_non_unit_domain() {
-    let text = IDENTITY_CUBE.replace("DOMAIN_MAX 1 1 1", "DOMAIN_MAX 2 2 2");
-    assert!(matches!(
-        parse_cube(&text),
-        Err(LutError::UnsupportedDomain { .. })
-    ));
 }
 
 #[test]
@@ -148,7 +141,7 @@ fn cube_requires_size_before_data_and_known_keywords() {
     assert_eq!(parse_cube(""), Err(LutError::MissingSize));
     assert!(matches!(
         parse_cube("LUT_1D_SIZE 4\n"),
-        Err(LutError::UnsupportedKeyword { line: 1 })
+        Err(LutError::OneDimensional { line: 1 })
     ));
 }
 
@@ -219,6 +212,8 @@ fn idle() -> PressureInput {
         battery_drain_pct_per_hour: 0.0,
         battery_pct: 100.0,
         charging: true,
+        gpu: SignalReading::default(),
+        npu: SignalReading::default(),
     }
 }
 
@@ -249,7 +244,7 @@ fn critically_low_unplugged_battery_pauses() {
         ..idle()
     };
     assert_eq!(
-        PressureMonitor::default().update(unplugged).level,
+        PressureMonitor::default().update(unplugged.clone()).level,
         PressureLevel::Pause
     );
     let plugged = PressureInput {
@@ -272,7 +267,7 @@ fn minutes_to_failure_follows_drain_only_when_unplugged() {
     };
     assert_eq!(
         PressureMonitor::default()
-            .update(draining)
+            .update(draining.clone())
             .minutes_to_failure,
         Some(120.0)
     );
@@ -298,15 +293,15 @@ fn levels_rise_immediately_and_fall_only_ten_points_below_threshold() {
     };
     let cpu_idle = PressureInput {
         cpu_load: 0.0,
-        ..hot
+        ..hot.clone()
     };
     let half_memory = PressureInput {
         mem_available_fraction: 0.5,
-        ..cpu_idle
+        ..cpu_idle.clone()
     };
 
     assert_eq!(
-        PressureMonitor::default().update(hot).level,
+        PressureMonitor::default().update(hot.clone()).level,
         PressureLevel::Reduce
     );
 
@@ -322,7 +317,10 @@ fn levels_rise_immediately_and_fall_only_ten_points_below_threshold() {
     );
     assert_eq!(monitor.update(hot).level, PressureLevel::Pause);
     assert_eq!(monitor.update(cpu_idle).level, PressureLevel::Reduce);
-    assert_eq!(monitor.update(half_memory).level, PressureLevel::Reduce);
+    assert_eq!(
+        monitor.update(half_memory.clone()).level,
+        PressureLevel::Reduce
+    );
 
     let pressure = monitor.update(PressureInput {
         mem_available_fraction: 1.0,

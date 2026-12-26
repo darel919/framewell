@@ -1,28 +1,44 @@
 package app.framewell.export
 
 import android.content.Context
+import app.framewell.engine.CoreJson
+import app.framewell.engine.askCore
 import app.framewell.model.Project
+import app.framewell.render.visual.Media3Ledger
+import java.io.File
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.put
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 internal class RenderStage(
-    context: Context,
-    project: Project,
-    preset: ExportPreset,
+    private val context: Context,
+    private val project: Project,
+    private val preset: ExportPreset,
     private val workspace: ExportWorkspace,
     private val checkpoints: CheckpointStore,
     private val gate: PressureGate,
     private val progress: ExportProgress,
     private val report: (ExportState) -> Unit,
+    private val range: ExportRange,
+    private val route: RenderRoute,
+    private val size: OutputSize?,
 ) {
-    private val renderer = TimelineRenderer(context, project, preset, buildTransformer(context, preset))
-    private val durationUs = project.durationUs
+    private val compatibility = context.getString(app.framewell.R.string.export_compatibility)
+    private val delivery = route.target?.let(::DeliveryTarget)
+    private val transformer by lazy {
+        TimelineRenderer(context, project, preset, buildTransformer(context, preset, delivery), delivery)
+    }
+    private val native by lazy { NativeExport(context, project, preset, checkNotNull(size), delivery) }
 
     suspend fun renderVideo(spans: List<ChunkSpan>) {
+        val pending = withContext(Dispatchers.IO) { spans.withoutCheckpoints(checkpoints::hasChunk) }
         for (span in spans) {
-            if (!withContext(Dispatchers.IO) { checkpoints.hasChunk(span.index) }) {
-                renderChunk(span, spans.size)
-            }
+            if (span in pending) renderChunk(span, spans.size)
             progress.completeUnit()
         }
     }
@@ -30,9 +46,11 @@ internal class RenderStage(
     suspend fun renderAudio() {
         if (!withContext(Dispatchers.IO) { checkpoints.hasAudio() }) {
             gate.awaitClear(report)
-            renderer.renderAudio(workspace.audio) { fraction ->
-                tick(fraction, "Mixing audio", (durationUs * fraction).toLong())
+            val update: (Float) -> Unit = { fraction ->
+                tick(fraction, "Mixing audio", range.startUs + (range.durationUs * fraction).toLong())
             }
+            if (route.nativeAudio) native.render(range, workspace.audio, null, null, update)
+            else transformer.renderAudio(workspace.audio, range, update)
             withContext(Dispatchers.IO) { checkpoints.recordAudio() }
         }
         progress.completeUnit()
@@ -40,14 +58,61 @@ internal class RenderStage(
 
     private suspend fun renderChunk(span: ChunkSpan, total: Int) {
         gate.awaitClear(report)
-        renderer.renderVideo(span, workspace.chunk(span.index)) { fraction ->
+        val update: (Float) -> Unit = { fraction ->
             tick(fraction, "Encoding part ${span.index + 1} of $total", span.playheadAt(fraction))
         }
-        withContext(Dispatchers.IO) { checkpoints.recordChunk(span.index) }
+        val file = workspace.chunk(span.index)
+        val chunkRange = ExportRange(span.startUs, span.endUs)
+        val expectation = OutputExpectation(
+            preset.frameRate, chunkRange.durationUs, expectedFrames(chunkRange.durationUs, preset.frameRate),
+            false, size, delivery?.wire, false, chunkRange, route.description, span.index,
+        )
+        val reportFile = workspace.chunkEvidence(span.index)
+        val nativeRoute = route.video != null
+        val encoder = try {
+            if (nativeRoute) renderNativeChunk(chunkRange, file, update)
+            else renderTransformerChunk(span, file, update)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            withContext(Dispatchers.IO) { OutputCheck.recordFailure(reportFile, expectation, failure) }
+            throw failure
+        }
+        withContext(Dispatchers.IO) {
+            val refusals = if (nativeRoute) JsonArray(emptyList()) else effectRefusals(checkpoints.ledger(), chunkRange)
+            OutputCheck.requireValid(context, file, expectation, reportFile, encoder, refusals)
+            checkpoints.recordChunk(span.index)
+        }
     }
+
+    private suspend fun renderNativeChunk(range: ExportRange, file: File, update: (Float) -> Unit): JsonObject {
+        val ledger = withContext(Dispatchers.IO) { checkpoints.ledger() }
+        val outcome = native.render(range, file, route.video, ledger, update)
+        withContext(Dispatchers.IO) { checkpoints.saveLedger(outcome.ledger) }
+        outcome.held?.let { throw OutputRejected(it) }
+        return outcome.evidence
+    }
+
+    private suspend fun renderTransformerChunk(span: ChunkSpan, file: File, update: (Float) -> Unit): JsonObject {
+        val ledger = withContext(Dispatchers.IO) { checkpoints.ledger() }
+        Media3Ledger.begin(ledger)
+        try {
+            return transformer.renderVideo(span, file, update)
+        } finally {
+            Media3Ledger.end()?.let { saved ->
+                withContext(Dispatchers.IO) { checkpoints.saveLedger(saved) }
+            }
+        }
+    }
+
+    private fun effectRefusals(ledger: JsonElement, range: ExportRange): JsonArray = askCore("export", "deliveryFaults") {
+        put("ledger", ledger)
+        put("range", CoreJson.format.encodeToJsonElement(ExportRange.serializer(), range))
+    }.jsonArray
 
     private fun tick(fraction: Float, note: String, playheadUs: Long) {
         progress.advance(fraction, playheadUs)
-        report(progress.snapshot(note))
+        val status = if (route.compatibility == null) note else "$compatibility · $note"
+        report(progress.snapshot(status).copy(previewAvailable = route.video == null))
     }
 }

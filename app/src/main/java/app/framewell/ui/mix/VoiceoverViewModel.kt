@@ -32,16 +32,18 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 
-private const val VOICEOVER_DIR = "voiceover"
+internal const val VOICEOVER_DIR = "voiceover"
 private const val WAV_HEADER_BYTES = 44L
 private const val MICROS_PER_SECOND = 1_000_000L
 private const val COMMIT_TIMEOUT_MS = 5_000L
+
+private class VoiceoverTake(val sequenceId: String, val startUs: Long)
 
 class VoiceoverViewModel(application: Application) : AndroidViewModel(application) {
     private val recorder = VoiceoverRecorder(application)
     private val gate = Mutex()
     private val mutableRecording = MutableStateFlow(false)
-    private var takeStartUs: Long? = null
+    private var take: VoiceoverTake? = null
 
     val recording: StateFlow<Boolean> = mutableRecording.asStateFlow()
     val levelDb: StateFlow<Float> = recorder.levelDb
@@ -57,11 +59,12 @@ class VoiceoverViewModel(application: Application) : AndroidViewModel(applicatio
             editor.post(UserMessage.Toast(getApplication<Application>().getString(R.string.mix_voiceover_no_project)))
             return
         }
+        val sequenceId = editor.state.value.view.sequenceId
         viewModelScope.launchReporting(getApplication(), editor, R.string.mix_voiceover_failed) {
             gate.withLock {
-                if (takeStartUs != null) return@withLock
+                if (take != null) return@withLock
                 withContext(Dispatchers.IO) { recorder.start(takeFile(directory)) }
-                takeStartUs = playheadUs
+                take = VoiceoverTake(sequenceId, playheadUs)
                 mutableRecording.value = true
             }
         }
@@ -69,17 +72,17 @@ class VoiceoverViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun stop(editor: EditorViewModel) {
         viewModelScope.launchReporting(getApplication(), editor, R.string.mix_voiceover_failed) {
-            val (file, startUs) = gate.withLock { finishTake() } ?: return@launchReporting
-            commitTake(editor, file, startUs)
+            val (file, finished) = gate.withLock { finishTake() } ?: return@launchReporting
+            commitTake(editor, file, finished)
         }
     }
 
-    private suspend fun finishTake(): Pair<File, Long>? {
-        val startUs = takeStartUs ?: return null
-        takeStartUs = null
+    private suspend fun finishTake(): Pair<File, VoiceoverTake>? {
+        val finished = take ?: return null
+        take = null
         mutableRecording.value = false
         val file = withContext(Dispatchers.IO) { recorder.stop() } ?: return null
-        return file to startUs
+        return file to finished
     }
 
     override fun onCleared() {
@@ -92,10 +95,10 @@ class VoiceoverViewModel(application: Application) : AndroidViewModel(applicatio
         return File(folder, "${System.currentTimeMillis()}.wav")
     }
 
-    private suspend fun commitTake(editor: EditorViewModel, file: File, playheadUs: Long) {
+    private suspend fun commitTake(editor: EditorViewModel, file: File, finished: VoiceoverTake) {
         val durationUs = voiceoverDurationUs(file.length())
         val latencyUs = withContext(Dispatchers.IO) { DeviceBenchmark(getApplication()).profile()?.recordingLatencyUs ?: 0L }
-        val shiftedUs = playheadUs - latencyUs
+        val shiftedUs = finished.startUs - latencyUs
         val sourceInUs = (-shiftedUs).coerceAtLeast(0L)
         val clipDurationUs = durationUs - sourceInUs
         if (clipDurationUs <= 0L) {
@@ -103,7 +106,7 @@ class VoiceoverViewModel(application: Application) : AndroidViewModel(applicatio
             return
         }
         val mediaId = registerMedia(editor, file, durationUs)
-        val track = addNarrationTrack(editor)
+        val track = addNarrationTrack(editor, finished.sequenceId)
         val clip = Clip(
             mediaId = mediaId,
             name = file.nameWithoutExtension,
@@ -111,7 +114,7 @@ class VoiceoverViewModel(application: Application) : AndroidViewModel(applicatio
             durationUs = clipDurationUs,
             sourceInUs = sourceInUs,
         )
-        editor.apply(Command.AddClip(track.id, clip)).join()
+        editor.applyTo(finished.sequenceId, Command.AddClip(track.id, clip)).join()
     }
 
     private suspend fun registerMedia(editor: EditorViewModel, file: File, durationUs: Long): String {
@@ -130,18 +133,21 @@ class VoiceoverViewModel(application: Application) : AndroidViewModel(applicatio
         return editor.awaitProject { view -> view.media.firstOrNull { it.uri == uri }?.id }
     }
 
-    private suspend fun addNarrationTrack(editor: EditorViewModel): Track {
-        val number = editor.state.value.view.tracks.count { it.role == TrackRole.narration } + 1
+    private suspend fun addNarrationTrack(editor: EditorViewModel, sequenceId: String): Track {
+        val tracks = editor.state.value.view.showing(sequenceId)?.tracks.orEmpty()
+        val number = tracks.count { it.role == TrackRole.narration } + 1
         val name = getApplication<Application>().getString(R.string.mix_narration_track, number)
-        editor.apply(Command.AddTrack(TrackKind.audio, name)).join()
-        val created = editor.awaitProject { view -> view.tracks.lastOrNull { it.name == name && it.kind == TrackKind.audio } }
-        editor.apply(Command.UpdateTrack(created.copy(role = TrackRole.narration))).join()
+        editor.applyTo(sequenceId, Command.AddTrack(TrackKind.audio, name)).join()
+        val created = editor.awaitProject { view ->
+            view.showing(sequenceId)?.tracks?.lastOrNull { it.name == name && it.kind == TrackKind.audio }
+        }
+        editor.applyTo(sequenceId, Command.UpdateTrack(created.copy(role = TrackRole.narration))).join()
         return created
     }
 
     private suspend fun <T : Any> EditorViewModel.awaitProject(pick: (Project) -> T?): T =
         withTimeoutOrNull(COMMIT_TIMEOUT_MS) { state.map { pick(it.view) }.filterNotNull().first() }
-            ?: error("Timed out waiting for the project to update")
+            ?: error(getApplication<Application>().getString(R.string.mix_voiceover_timeout))
 
     private fun voiceoverDurationUs(sizeBytes: Long): Long {
         val pcmBytes = (sizeBytes - WAV_HEADER_BYTES).coerceAtLeast(0L)

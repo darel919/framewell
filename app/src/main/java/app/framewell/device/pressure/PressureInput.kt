@@ -1,5 +1,6 @@
 package app.framewell.device.pressure
 
+import app.framewell.device.Reading
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -12,4 +13,10 @@ data class PressureInput(
     val batteryDrainPctPerHour: Float,
     val batteryPct: Float,
     val charging: Boolean,
+)
+
+internal data class PressureSnapshot(
+    val input: PressureInput,
+    val gpu: Reading<Float>,
+    val npu: Reading<Float>,
 )

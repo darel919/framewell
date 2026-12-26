@@ -16,6 +16,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.framewell.model.Rate
 import app.framewell.R
 import app.framewell.editor.EditorViewModel
 import app.framewell.editor.UserMessage
@@ -39,8 +41,10 @@ data class ExportStarter(
 @Composable
 fun rememberExportStarter(editor: EditorViewModel, projectDir: File, projectName: String): ExportStarter {
     val context = LocalContext.current
-    val presets by produceState<List<ExportPreset>?>(initialValue = null) {
-        value = withContext(Dispatchers.Default) { ExportPresets.available() }
+    val state by editor.state.collectAsStateWithLifecycle()
+    val sequence = state.view
+    val presets by produceState<List<ExportPreset>?>(initialValue = null, sequence.width, sequence.height) {
+        value = withContext(Dispatchers.Default) { ExportPresets.available(sequence) }
     }
     var pending by remember { mutableStateOf<ExportRequest?>(null) }
     val busyTitle = stringResource(R.string.export_busy_title)
@@ -50,50 +54,72 @@ fun rememberExportStarter(editor: EditorViewModel, projectDir: File, projectName
         pending = null
         if (uri != null && request != null) dispatch(context, editor, projectDir, request, uri)
     }
+    val route: (ExportRequest) -> Unit = { request ->
+        if (request.opensGallery()) {
+            dispatch(context, editor, projectDir, request, null)
+        } else {
+            pending = request
+            saveLauncher.launch(SaveRequest(request.documentName(projectName), request.mimeType()))
+        }
+    }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-        pending?.let { saveLauncher.launch(SaveRequest(it.documentName(projectName), it.mimeType())) }
+        val request = pending
+        pending = null
+        request?.let(route)
     }
     val start: (ExportRequest) -> Unit = { request ->
         if (request is ExportRequest.Render && isRenderBusy()) {
             editor.post(UserMessage.Blocker(busyTitle, busyDetail))
-        } else {
+        } else if (needsNotificationPermission(context)) {
             pending = request
-            if (needsNotificationPermission(context)) {
-                permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-            } else {
-                saveLauncher.launch(SaveRequest(request.documentName(projectName), request.mimeType()))
-            }
+            permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            route(request)
         }
     }
     return ExportStarter(presets = presets, defaultPreset = presets.orEmpty().defaultPreset(), start = start)
 }
 
 private fun List<ExportPreset>.defaultPreset(): ExportPreset? =
-    firstOrNull { !it.hdr && it.videoMime == MediaFormat.MIMETYPE_VIDEO_AVC && it.height == DEFAULT_HEIGHT && it.fps == DEFAULT_FPS }
-        ?: firstOrNull()
+    firstOrNull { it.isDefault() } ?: firstOrNull()
+
+private fun ExportPreset.isDefault(): Boolean =
+    !hdr &&
+        delivery == null &&
+        videoMime == MediaFormat.MIMETYPE_VIDEO_AVC &&
+        shortEdge == DEFAULT_SHORT_EDGE &&
+        frameRate == Rate.whole(DEFAULT_FPS)
 
 private fun isRenderBusy(): Boolean {
     val state = ExportService.state.value
-    return ExportStatus.busy || state is ExportState.Running || state is ExportState.Paused
+    return ExportStatus.busy || state is ExportState.Running || state is ExportState.Paused || state is ExportState.Blocked
 }
 
 private fun needsNotificationPermission(context: Context): Boolean =
     Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
         context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
 
-private fun dispatch(context: Context, editor: EditorViewModel, projectDir: File, request: ExportRequest, destination: Uri) {
+private fun dispatch(
+    context: Context,
+    editor: EditorViewModel,
+    projectDir: File,
+    request: ExportRequest,
+    destination: Uri?,
+) {
     when (request) {
         is ExportRequest.Render -> ExportService.start(
             context,
             projectDir,
+            editor.state.value.view.sequenceId,
             request.preset,
             destination,
             request.audioOnly,
             request.videoBitrate,
+            request.range,
         )
-        is ExportRequest.Timeline -> editor.exportInterchange(request.format, destination)
+        is ExportRequest.Timeline -> editor.exportInterchange(request.format, requireNotNull(destination))
     }
 }
 
-private const val DEFAULT_HEIGHT = 1080
+private const val DEFAULT_SHORT_EDGE = 1080
 private const val DEFAULT_FPS = 30

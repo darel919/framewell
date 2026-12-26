@@ -7,6 +7,7 @@ import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -23,10 +24,13 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.framewell.editor.EditorViewModel
 import app.framewell.model.Project
+import app.framewell.render.visual.GradeUnavailable
 import app.framewell.ui.theme.FramewellDark
+import app.framewell.ui.viewer.guides.GuideOverlay
 import kotlinx.coroutines.delay
 
 private const val CONTROLS_HIDE_MS = 3_000L
@@ -41,6 +45,7 @@ fun TheatreMode(
     val state by editor.state.collectAsStateWithLifecycle()
     BackHandler(onBack = onExit)
     ImmersiveSystemBars()
+    TheatreBrightness()
     MaterialTheme(colorScheme = FramewellDark) {
         CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
             TheatreScreen(state.view, preview, onExit, modifier)
@@ -55,9 +60,24 @@ private fun TheatreScreen(
     onExit: () -> Unit,
     modifier: Modifier,
 ) {
-    val player by preview.activePlayer.collectAsStateWithLifecycle()
     val playing by preview.playing.collectAsStateWithLifecycle()
     val playhead by preview.positionUs.collectAsStateWithLifecycle()
+    val guides by preview.guides.collectAsStateWithLifecycle()
+    val software by preview.softwareActive.collectAsStateWithLifecycle()
+    val native by preview.openGl.active.collectAsStateWithLifecycle()
+    val display by preview.display.collectAsStateWithLifecycle()
+    val unavailable by preview.unavailableSpans.collectAsStateWithLifecycle()
+    val graded by GradeUnavailable.unavailableClipIds.collectAsStateWithLifecycle()
+    val status = rememberViewerStatus(
+        project,
+        ViewerInput(
+            software = software,
+            media3 = !software && !native,
+            display = display,
+            proxies = playing,
+            gradeUnavailable = graded.isNotEmpty() || isEffectsUnavailableAt(unavailable, playhead),
+        ),
+    )
     val scrubSource = remember { MutableInteractionSource() }
     val scrubbing by scrubSource.collectIsDraggedAsState()
     var wakeCount by remember { mutableIntStateOf(0) }
@@ -68,10 +88,12 @@ private fun TheatreScreen(
             .background(MaterialTheme.colorScheme.background)
             .pointerInput(Unit) { observePresses { wakeCount++ } },
     ) {
-        PlayerSurface(
-            player = player,
+        PreviewPicture(
+            preview = preview,
             modifier = Modifier.align(Alignment.Center).aspectRatio(pictureAspectRatio(project.width, project.height)),
         )
+        GuideOverlay(guides, project.width, project.height)
+        ViewerStatusLine(status, Modifier.align(Alignment.TopStart).padding(16.dp))
         if (controlsShown) {
             TheatreControls(
                 timecode = formatTimecode(playhead, project.frameRate),

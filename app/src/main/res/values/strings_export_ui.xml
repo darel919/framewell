@@ -4,6 +4,10 @@
     <string name="export_back_name">Back</string>
     <string name="export_back_detail">Return to the editor</string>
     <string name="export_preview_description">Live preview of the frames being exported</string>
+    <string name="export_program_preview_title">Program preview</string>
+    <string name="export_proof_preview_title">Delivery proof preview</string>
+    <string name="export_proof_preview_pq">HDR10 (PQ) target at %1$s · 8-bit SDR simulation. SDR diffuse white maps to 203 cd/m².</string>
+    <string name="export_proof_preview_unavailable">Delivery proof picture unavailable for this frame.</string>
     <string name="export_preview_idle">Frames appear here while an export runs.</string>
     <string name="export_timecode">%1$s / %2$s</string>
     <string name="export_audio_only">Audio only</string>
@@ -17,6 +21,8 @@
     <string name="export_format_edl">EDL</string>
     <string name="export_format_otio">OTIO</string>
     <string name="export_format_fcpxml">FCPXML</string>
+    <string name="export_resume">Resume export</string>
+    <string name="export_paused_after_crash">The app crashed during the last session, so the export did not restart. Resume or cancel it.</string>
     <string name="export_cancel">Cancel export</string>
     <string name="export_open">Open file</string>
     <string name="export_running_title">Exporting</string>
@@ -24,7 +30,6 @@
     <string name="export_progress_eta">%1$s · %2$s left</string>
     <string name="export_paused_title">Export paused</string>
     <string name="export_blocked_title">Export blocked</string>
-    <string name="export_blocked_hint">Relink the missing media in the media pool, then export again.</string>
     <plurals name="export_missing_files">
         <item quantity="one">%1$d file is missing</item>
         <item quantity="other">%1$d files are missing</item>
@@ -33,4 +38,8 @@
     <string name="export_done_title">Export saved</string>
     <string name="export_busy_title">Export already running</string>
     <string name="export_busy_detail">Wait for the current export to finish or cancel it before starting another.</string>
+    <string name="export_held_title">Export held</string>
+    <string name="export_metadata_basic_hdr">Basic HDR: mastering display, content light and dynamic metadata are omitted and not verified.</string>
+    <string name="export_target_unresolved">Choose an explicit delivery target before exporting this sequence.</string>
+    <string name="export_proof_preview_loading">Rendering delivery proof…</string>
 </resources>

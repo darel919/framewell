@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="effects_add_adjustment">Tambahkan layer penyesuaian</string>
+    <string name="effects_empty">Pilih klip media atau penyesuaian untuk menambahkan LUT atau butiran film.</string>
+    <string name="effects_layer">Layer</string>
+    <string name="effects_film_grain">Butiran film</string>
+    <string name="effects_add_grain">Tambahkan butiran film</string>
+    <string name="effects_remove_grain">Hapus butiran film</string>
+    <string name="effects_grain_amount">Jumlah butiran</string>
+    <string name="effects_grain_size">Ukuran butiran</string>
+    <string name="effects_grain_color">Warna butiran</string>
+    <string name="lut_intensity">Intensitas LUT</string>
+    <string name="lut_kind_look">Tampilan</string>
+    <string name="lut_kind_conversion">Log ke Rec.709</string>
+    <string name="lut_colour_space">Ruang warna LUT</string>
+    <string name="lut_colour_space_rec709">Rec.709</string>
+    <string name="lut_colour_space_hlg">HLG</string>
+    <string name="lut_colour_space_pq">PQ</string>
+</resources>

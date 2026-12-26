@@ -18,6 +18,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import app.framewell.ui.timeline.rippleDeleteCommands
 import app.framewell.R
 import app.framewell.editor.EditorViewModel
 import app.framewell.engine.Command
@@ -47,7 +48,7 @@ fun ClipActionsSection(clip: Clip, editor: EditorViewModel) {
             OutlinedButton(onClick = { editor.apply(Command.RemoveClip(clip.id, ripple = false)) }) {
                 Text(stringResource(R.string.delete_clip))
             }
-            OutlinedButton(onClick = { editor.apply(Command.RemoveClip(clip.id, ripple = true)) }) {
+            OutlinedButton(onClick = { editor.applyAll(rippleDeleteCommands(editor.state.value.view, listOf(clip.id))) }) {
                 Text(stringResource(R.string.ripple_delete_clip))
             }
         }

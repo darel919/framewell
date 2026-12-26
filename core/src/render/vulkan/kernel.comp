@@ -1,0 +1,36 @@
+#version 450
+#define OUTPUT
+layout(local_size_x=8, local_size_y=8) in;
+layout(std430, binding=0) readonly buffer Current { vec4 pixels[]; };
+layout(std430, binding=1) readonly buffer Reference { vec4 referencePixels[]; };
+#ifdef PRESENT
+layout(std430, binding=2) writeonly buffer Target { uint result[]; };
+#else
+layout(std430, binding=2) writeonly buffer Target { vec4 result[]; };
+#endif
+layout(std140, binding=3) uniform Parameters {
+UNIFORMS
+};
+layout(binding=4) uniform sampler2D asset;
+
+vec2 coordinate() { return vec2(gl_GlobalInvocationID.xy) + 0.5; }
+int indexOf(ivec2 p) { return p.y * int(resolution.x) + p.x; }
+vec4 previousAt(ivec2 p) { return pixels[indexOf(p)]; }
+const int previous = 0;
+const int referenceImage = 1;
+vec4 readPixel(int source) {
+    int i = indexOf(ivec2(gl_GlobalInvocationID.xy));
+    return source == previous ? pixels[i] : referencePixels[i];
+}
+BODY
+void main() {
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(p, ivec2(resolution)))) return;
+#ifdef PRESENT
+    vec4 c = pixels[indexOf(p)];
+    p.y = int(resolution.y) - 1 - p.y;
+    result[indexOf(p)] = packUnorm4x8(presentPixel(c));
+#else
+    result[indexOf(p)] = renderPixel();
+#endif
+}

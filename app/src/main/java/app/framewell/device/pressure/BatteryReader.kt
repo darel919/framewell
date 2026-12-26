@@ -3,6 +3,7 @@ package app.framewell.device.pressure
 import android.content.Context
 import android.os.BatteryManager
 import kotlin.math.abs
+import kotlinx.serialization.Serializable
 
 internal class BatteryReader(context: Context) {
     private val battery = context.getSystemService(BatteryManager::class.java)
@@ -32,4 +33,5 @@ internal class BatteryReader(context: Context) {
     }
 }
 
+@Serializable
 internal data class BatteryReading(val capacityPct: Float, val charging: Boolean, val drainPctPerHour: Float)

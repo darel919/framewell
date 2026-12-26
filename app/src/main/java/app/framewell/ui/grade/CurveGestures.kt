@@ -2,11 +2,13 @@ package app.framewell.ui.grade
 
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.MutableState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.pointer.pointerInput
+import app.framewell.ui.controls.MIN_TOUCH_TARGET
 
 internal fun Modifier.curveTapGestures(
     curve: List<List<Float>>,
@@ -14,7 +16,7 @@ internal fun Modifier.curveTapGestures(
     canvas: MutableState<Size>,
     slopPx: Float,
     onCommit: () -> Unit,
-): Modifier = pointerInput(curve) {
+): Modifier = heightIn(min = MIN_TOUCH_TARGET).pointerInput(curve) {
     detectTapGestures(
         onTap = { at ->
             val size = canvas.value
@@ -39,7 +41,7 @@ internal fun Modifier.curveDragGestures(
     canvas: MutableState<Size>,
     slopPx: Float,
     onCommit: () -> Unit,
-): Modifier = pointerInput(curve) {
+): Modifier = heightIn(min = MIN_TOUCH_TARGET).pointerInput(curve) {
     var active: Int? = null
     var point = Offset.Zero
     detectDragGestures(

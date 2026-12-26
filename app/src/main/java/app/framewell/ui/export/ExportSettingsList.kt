@@ -1,6 +1,7 @@
 package app.framewell.ui.export
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -16,10 +17,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -27,40 +24,56 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import app.framewell.R
 import app.framewell.engine.Interchange
+import app.framewell.export.CustomCheck
 import app.framewell.export.ExportPreset
+import app.framewell.export.ExportRange
+import app.framewell.export.OutputSize
+import app.framewell.export.outputFor
+import app.framewell.model.Project
 import app.framewell.ui.controls.SwitchRow
 
 @Composable
-internal fun ExportSettingsList(starter: ExportStarter, durationUs: Long, modifier: Modifier = Modifier) {
-    var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
-    var audioOnly by rememberSaveable { mutableStateOf(false) }
-    val selected = starter.presets?.firstOrNull { it.id == selectedId } ?: starter.defaultPreset
-    var bitrateOverride by rememberSaveable(selected?.id) { mutableStateOf<Int?>(null) }
+internal fun ExportSettingsList(
+    starter: ExportStarter,
+    state: ExportSettingsState,
+    sequence: Project,
+    selection: ExportRange?,
+    modifier: Modifier = Modifier,
+) {
     LazyColumn(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        startItem(
-            canStart = selected != null,
-            onStart = {
-                selected?.let { preset ->
-                    starter.start(ExportRequest.Render(preset, audioOnly, bitrateOverride ?: preset.videoBitrate))
-                }
-            },
-        )
-        selected?.let { preset ->
+        startItem(canStart = state.canStart, onStart = { state.request()?.let(starter.start) })
+        state.selected?.let { preset ->
             bitrateItem(
                 preset = preset,
-                bitrate = bitrateOverride ?: preset.videoBitrate,
-                durationUs = durationUs,
-                audioOnly = audioOnly,
-                onBitrate = { bitrateOverride = it },
+                bitrate = state.bitrateOf(preset),
+                durationUs = state.span?.durationUs ?: sequence.durationUs,
+                audioOnly = state.audioOnly,
+                onBitrate = state::overrideBitrate,
             )
         }
-        audioOnlyItem(audioOnly = audioOnly, onAudioOnly = { audioOnly = it })
+        state.selected?.takeIf { it.hdr && !state.audioOnly }?.let {
+            item(key = "hdr-disclosure") {
+                Text(stringResource(R.string.export_metadata_basic_hdr), style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        audioOnlyItem(audioOnly = state.audioOnly, onAudioOnly = { state.audioOnly = it })
+        folderItem(saveToFolder = state.saveToFolder, onSaveToFolder = { state.saveToFolder = it })
         presetItems(
             presets = starter.presets,
-            selectedId = selected?.id,
-            enabled = !audioOnly,
-            onSelect = { selectedId = it.id },
+            sequence = sequence,
+            selectedId = if (state.customOn) null else state.selected?.id,
+            enabled = !state.audioOnly,
+            onSelect = state::choose,
         )
+        customItem(
+            selected = state.customOn,
+            enabled = !state.audioOnly,
+            text = state.customText,
+            check = state.customCheck,
+            onSelect = { state.customOn = true },
+            onText = { state.customText = it },
+        )
+        rangeItem(draft = state.draft, input = state.input, selection = selection, onDraft = { state.draft = it })
         timelineItems(onExport = starter.start)
     }
 }
@@ -79,14 +92,24 @@ private fun LazyListScope.audioOnlyItem(audioOnly: Boolean, onAudioOnly: (Boolea
     }
 }
 
+private fun LazyListScope.folderItem(saveToFolder: Boolean, onSaveToFolder: (Boolean) -> Unit) {
+    item(key = "save-to-folder") {
+        SwitchRow(stringResource(R.string.publish_folder_switch), saveToFolder) { onSaveToFolder(it) }
+    }
+}
+
 private fun LazyListScope.presetItems(
     presets: List<ExportPreset>?,
+    sequence: Project,
     selectedId: String?,
     enabled: Boolean,
     onSelect: (ExportPreset) -> Unit,
 ) {
     item(key = "presets-title") {
         Text(stringResource(R.string.export_presets_title), style = MaterialTheme.typography.titleSmall)
+    }
+    item(key = "presets-note") {
+        Text(stringResource(R.string.delivery_presets_note), style = MaterialTheme.typography.bodySmall)
     }
     when {
         presets == null -> item(key = "presets-loading") {
@@ -98,11 +121,43 @@ private fun LazyListScope.presetItems(
         else -> items(presets, key = { it.id }) { preset ->
             PresetRow(
                 preset = preset,
+                output = preset.outputFor(sequence),
                 selected = preset.id == selectedId,
                 enabled = enabled,
                 onSelect = { onSelect(preset) },
             )
         }
+    }
+}
+
+private fun LazyListScope.customItem(
+    selected: Boolean,
+    enabled: Boolean,
+    text: String,
+    check: CustomCheck,
+    onSelect: () -> Unit,
+    onText: (String) -> Unit,
+) {
+    item(key = "custom-size") {
+        CustomSizeRow(
+            selected = selected,
+            enabled = enabled,
+            text = text,
+            check = check,
+            onSelect = onSelect,
+            onText = onText,
+        )
+    }
+}
+
+private fun LazyListScope.rangeItem(
+    draft: RangeDraft,
+    input: RangeInput,
+    selection: ExportRange?,
+    onDraft: (RangeDraft) -> Unit,
+) {
+    item(key = "range") {
+        RangeSection(draft = draft, input = input, selection = selection, onDraft = onDraft)
     }
 }
 
@@ -140,7 +195,13 @@ private fun LazyListScope.timelineItems(onExport: (ExportRequest) -> Unit) {
 }
 
 @Composable
-private fun PresetRow(preset: ExportPreset, selected: Boolean, enabled: Boolean, onSelect: () -> Unit) {
+private fun PresetRow(
+    preset: ExportPreset,
+    output: OutputSize?,
+    selected: Boolean,
+    enabled: Boolean,
+    onSelect: () -> Unit,
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -149,13 +210,21 @@ private fun PresetRow(preset: ExportPreset, selected: Boolean, enabled: Boolean,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RadioButton(selected = selected, onClick = null, enabled = enabled)
-        Text(
-            preset.label,
-            style = MaterialTheme.typography.bodyLarge,
-            modifier = Modifier.padding(start = 8.dp),
-        )
+        Column(Modifier.padding(start = 8.dp)) {
+            Text(presetTitle(preset), style = MaterialTheme.typography.bodyLarge)
+            output?.let { size ->
+                Text(
+                    stringResource(R.string.delivery_size, size.width, size.height),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
     }
 }
+
+@Composable
+private fun presetTitle(preset: ExportPreset): String =
+    if (preset.delivery == null) preset.label else stringResource(R.string.delivery_provisional_label, preset.label)
 
 private fun Interchange.labelRes(): Int = when (this) {
     Interchange.edl -> R.string.export_format_edl

@@ -1,0 +1,5 @@
+framewell-golden grade_auto_then_manual 4 4 tolerance 1
+80807fff 80807fff 80807fff 80807fff
+80807fff 80807fff 80807fff 80807fff
+80807fff 80807fff 80807fff 80807fff
+80807fff 80807fff 80807fff 80807fff

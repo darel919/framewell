@@ -1,0 +1,88 @@
+use crate::model::Rate;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    Video,
+    Audio,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Colour {
+    pub standard: Option<i32>,
+    pub transfer: Option<i32>,
+    pub range: Option<i32>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Track {
+    pub mime: String,
+    pub width: i32,
+    pub height: i32,
+    pub rotation: i32,
+    pub duration_us: i64,
+    pub profile: Option<i32>,
+    pub colour: Colour,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VideoFacts {
+    pub mime: String,
+    pub profile: Option<i32>,
+    pub colour: Colour,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Probe {
+    pub kind: Kind,
+    pub duration_us: i64,
+    pub width: i32,
+    pub height: i32,
+    pub has_audio: bool,
+    pub audio_mime: Option<String>,
+    pub frame_rate: Option<Rate>,
+    pub video: Option<VideoFacts>,
+}
+
+pub fn interpret(tracks: &[Track], frame_rate: Option<Rate>) -> Option<Probe> {
+    let video = tracks.iter().find(|track| track.mime.starts_with("video/"));
+    let audio = tracks.iter().find(|track| track.mime.starts_with("audio/"));
+    let has_audio = audio.is_some();
+    if video.is_none() && !has_audio {
+        return None;
+    }
+    let (width, height) = video.map_or((0, 0), oriented_size);
+    Some(Probe {
+        kind: if video.is_some() {
+            Kind::Video
+        } else {
+            Kind::Audio
+        },
+        duration_us: tracks
+            .iter()
+            .map(|track| track.duration_us)
+            .max()
+            .unwrap_or(0),
+        width,
+        height,
+        has_audio,
+        audio_mime: audio.map(|track| track.mime.clone()),
+        frame_rate: video.and(frame_rate),
+        video: video.map(video_facts),
+    })
+}
+
+fn oriented_size(track: &Track) -> (i32, i32) {
+    if matches!(track.rotation, 90 | 270) {
+        (track.height, track.width)
+    } else {
+        (track.width, track.height)
+    }
+}
+
+fn video_facts(track: &Track) -> VideoFacts {
+    VideoFacts {
+        mime: track.mime.clone(),
+        profile: track.profile,
+        colour: track.colour,
+    }
+}

@@ -1,0 +1,215 @@
+use super::{inspect, probe};
+use crate::export::bitstream::Signal;
+use std::fs::File;
+use std::io::{Seek, SeekFrom, Write};
+use std::path::{Path, PathBuf};
+
+const JUNK: usize = 4096;
+const MDAT_SIZE: u32 = 40 * 1024 * 1024 + 8;
+const SAMPLE: [u8; 6] = [0, 0, 0, 2, 0x41, 0x9a];
+
+struct Fixture(PathBuf);
+
+impl Drop for Fixture {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+fn fixture(name: &str) -> Fixture {
+    Fixture(std::env::temp_dir().join(format!("framewell-mp4-{}-{name}.mp4", std::process::id())))
+}
+
+fn write_movie(path: &Path, junk_then_movie: bool) -> std::io::Result<()> {
+    let ftyp = boxed(b"ftyp", &cat(&[b"isom", &[0u8; 4], b"isom"]));
+    let chunk = u32::try_from(ftyp.len() + 8).expect("chunk offset fits");
+    let moov = moov(chunk);
+    let window_length = ftyp.len() as u64 + 8 + u64::from(MDAT_SIZE - 8);
+    let mut file = File::create(path)?;
+    if junk_then_movie {
+        file.write_all(&[0xEE; JUNK])?;
+    }
+    file.write_all(&ftyp)?;
+    file.write_all(&MDAT_SIZE.to_be_bytes())?;
+    file.write_all(b"mdat")?;
+    file.write_all(&SAMPLE)?;
+    let base = if junk_then_movie { JUNK as u64 } else { 0 };
+    file.set_len(base + window_length)?;
+    file.seek(SeekFrom::End(0))?;
+    file.write_all(&moov)
+}
+
+fn moov(chunk: u32) -> Vec<u8> {
+    let icc = boxed(b"colr", &cat(&[b"prof", &[0u8; 4]]));
+    let nclx = boxed(b"colr", &nclx());
+    boxed(
+        b"moov",
+        &[track(1, &icc, chunk), track(2, &nclx, chunk)].concat(),
+    )
+}
+
+fn nclx() -> Vec<u8> {
+    let mut colr = b"nclx".to_vec();
+    colr.extend(9u16.to_be_bytes());
+    colr.extend(16u16.to_be_bytes());
+    colr.extend(9u16.to_be_bytes());
+    colr.push(0);
+    colr
+}
+
+fn track(id: u32, colour: &[u8], chunk: u32) -> Vec<u8> {
+    let mut entry = vec![0; 78];
+    entry.extend_from_slice(colour);
+    entry.extend(boxed(b"avcC", &avcc()));
+    let stsd = boxed(b"stsd", &[words(&[0, 1]), boxed(b"avc1", &entry)].concat());
+    let stsz = boxed(b"stsz", &words(&[0, 0, 1, SAMPLE.len() as u32]));
+    let stsc = boxed(b"stsc", &words(&[0, 1, 1, 1, 1]));
+    let stco = boxed(b"stco", &words(&[0, 1, chunk]));
+    let stbl = boxed(b"stbl", &[stsd, stsz, stsc, stco].concat());
+    let minf = boxed(b"minf", &stbl);
+    let hdlr = boxed(
+        b"hdlr",
+        &[words(&[0, 0]), b"vide".to_vec(), vec![0; 12]].concat(),
+    );
+    let mdia = boxed(b"mdia", &[hdlr, minf].concat());
+    let tkhd = boxed(b"tkhd", &words(&[0, 0, 0, id]));
+    boxed(b"trak", &[tkhd, mdia].concat())
+}
+
+fn avcc() -> Vec<u8> {
+    let sps = sps();
+    let length = u16::try_from(sps.len()).expect("SPS length fits");
+    let mut payload = vec![1, 66, 0, 30, 0xFF, 0xE1];
+    payload.extend(length.to_be_bytes());
+    payload.extend(sps);
+    payload
+}
+
+fn sps() -> Vec<u8> {
+    let mut bits = Bits::default();
+    for value in [0, 0, 2, 1] {
+        bits.ue(value);
+    }
+    bits.put(0, 1);
+    bits.ue(3);
+    bits.ue(3);
+    for flag in [1, 1, 0, 1, 0, 0, 1] {
+        bits.put(flag, 1);
+    }
+    bits.put(5, 3);
+    bits.put(0, 1);
+    bits.put(1, 1);
+    for code in [9, 16, 9] {
+        bits.put(code, 8);
+    }
+    bits.put(1, 1);
+    bits.ue(0);
+    bits.ue(0);
+    let mut sps = vec![0x67, 66, 0, 30];
+    sps.extend(bits.finish());
+    sps
+}
+
+fn cat(parts: &[&[u8]]) -> Vec<u8> {
+    parts.concat()
+}
+
+fn boxed(kind: &[u8; 4], payload: &[u8]) -> Vec<u8> {
+    let size = u32::try_from(payload.len() + 8).expect("box size fits");
+    [size.to_be_bytes().as_slice(), kind.as_slice(), payload].concat()
+}
+
+fn words(values: &[u32]) -> Vec<u8> {
+    values
+        .iter()
+        .flat_map(|value| value.to_be_bytes())
+        .collect()
+}
+
+#[derive(Default)]
+struct Bits(Vec<bool>);
+
+impl Bits {
+    fn put(&mut self, value: u32, count: u32) {
+        self.0
+            .extend((0..count).rev().map(|bit| (value >> bit) & 1 == 1));
+    }
+
+    fn ue(&mut self, value: u32) {
+        let code = value + 1;
+        let width = 32 - code.leading_zeros();
+        self.put(0, width - 1);
+        self.put(code, width);
+    }
+
+    fn finish(mut self) -> Vec<u8> {
+        self.0.push(true);
+        let aligned = self.0.len().next_multiple_of(8);
+        self.0.resize(aligned, false);
+        self.0
+            .chunks(8)
+            .map(|byte| {
+                byte.iter()
+                    .fold(0u8, |acc, &bit| (acc << 1) | u8::from(bit))
+            })
+            .collect()
+    }
+}
+
+#[test]
+fn probe_reads_the_declared_track_at_a_window_offset_in_a_large_file() {
+    let fixture = fixture("select");
+    write_movie(&fixture.0, true).expect("write synthetic movie");
+    let start = JUNK as u64;
+    let icc = probe(&fixture.0, start, None, Some(1), "video/avc").expect("ICC track");
+    assert!(icc.icc);
+    assert!(icc.container_colour.is_empty());
+    let pq = probe(&fixture.0, start, None, Some(2), "video/avc").expect("nclx track");
+    assert!(!pq.icc);
+    let colour = Signal {
+        primaries: Some(9),
+        transfer: Some(16),
+        matrix: Some(9),
+        full_range: Some(false),
+    };
+    assert_eq!(pq.container_colour, vec![colour]);
+    assert_eq!(pq.headers.len(), 1);
+    assert_eq!(pq.headers[0].signal, colour);
+    assert_eq!(pq.headers[0].chroma_siting.as_deref(), Some("left"));
+}
+
+fn write_fragmented(path: &Path) -> std::io::Result<()> {
+    let ftyp = boxed(b"ftyp", &cat(&[b"isom", &[0u8; 4], b"isom"]));
+    let moov = boxed(b"moov", &track(1, &boxed(b"colr", &nclx()), 0));
+    let moof = boxed(b"moof", &[]);
+    std::fs::write(path, [ftyp, moov, moof].concat())
+}
+
+#[test]
+fn probe_of_a_fragmented_file_reads_the_moov_colour_description() {
+    let fixture = fixture("fragmented");
+    write_fragmented(&fixture.0).expect("write synthetic fragmented movie");
+    let description =
+        probe(&fixture.0, 0, None, None, "video/avc").expect("moov sample description");
+    let colour = Signal {
+        primaries: Some(9),
+        transfer: Some(16),
+        matrix: Some(9),
+        full_range: Some(false),
+    };
+    assert_eq!(description.container_colour, vec![colour]);
+    assert!(!description.icc);
+    assert_eq!(description.headers.len(), 1);
+    assert_eq!(description.headers[0].signal, colour);
+}
+
+#[test]
+fn probe_refuses_ambiguous_wrong_or_truncated_tracks() {
+    let fixture = fixture("refuse");
+    write_movie(&fixture.0, false).expect("write synthetic movie");
+    assert!(inspect(&fixture.0).is_none());
+    assert!(probe(&fixture.0, 0, None, None, "video/avc").is_none());
+    assert!(probe(&fixture.0, 0, None, Some(3), "video/avc").is_none());
+    assert!(probe(&fixture.0, 0, None, Some(2), "video/hevc").is_none());
+    assert!(probe(&fixture.0, 0, Some(1024), Some(2), "video/avc").is_none());
+}

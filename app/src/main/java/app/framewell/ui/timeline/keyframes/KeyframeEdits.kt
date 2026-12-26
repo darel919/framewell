@@ -2,12 +2,18 @@ package app.framewell.ui.timeline.keyframes
 
 import app.framewell.editor.EditorViewModel
 import app.framewell.engine.Command
+import app.framewell.engine.CoreJson
 import app.framewell.model.Clip
 import app.framewell.model.Keyframe
 import app.framewell.render.visual.Animatable
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
 
 private const val LINEAR_HANDLE = 1f / 3f
 
+internal const val EASING_HOLD = "hold"
+
+@Serializable
 data class EaseHandles(val outX: Float, val outY: Float, val inX: Float, val inY: Float) {
     companion object {
         val Linear = EaseHandles(LINEAR_HANDLE, LINEAR_HANDLE, 1f - LINEAR_HANDLE, 1f - LINEAR_HANDLE)
@@ -16,6 +22,8 @@ data class EaseHandles(val outX: Float, val outY: Float, val inX: Float, val inY
         val EaseInOut = EaseHandles(0.42f, 0f, 0.58f, 1f)
     }
 }
+
+internal fun EaseHandles.toCoreCurve(): JsonElement = CoreJson.format.encodeToJsonElement(EaseHandles.serializer(), this)
 
 internal fun Clip.keysOf(property: Animatable): List<Keyframe> = keyframes[property.key].orEmpty()
 
@@ -39,13 +47,10 @@ internal fun List<Keyframe>.easeOf(index: Int): EaseHandles? {
     return EaseHandles(from.outX, from.outY, to.inX, to.inY)
 }
 
-internal fun List<Keyframe>.withEase(index: Int, handles: EaseHandles): List<Keyframe> = mapIndexed { i, key ->
-    when (i) {
-        index -> key.copy(outX = handles.outX, outY = handles.outY)
-        index + 1 -> key.copy(inX = handles.inX, inY = handles.inY)
-        else -> key
-    }
-}
+internal fun Keyframe.holds(): Boolean = outEasing == EASING_HOLD
+
+internal fun List<Keyframe>.segmentStarts(indices: Collection<Int>): Set<Int> =
+    indices.filterTo(linkedSetOf()) { it in 0 until lastIndex }
 
 internal fun newKeyframe(timeUs: Long, value: Float): Keyframe = Keyframe(
     timeUs = timeUs,

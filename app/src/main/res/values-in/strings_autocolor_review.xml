@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="auto_colour_hdr_blocked">Klip HDR tidak dianalisis. Auto colour hanya memakai frame SDR, jadi koreksi klip ini secara manual.</string>
+    <string name="auto_colour_proposal_title">Tinjau auto colour</string>
+    <string name="auto_colour_proposal_note">Terapkan koreksi ini untuk mengganti auto colour saat ini. Penyesuaian manual tetap, dan Urungkan mengembalikan grade sebelumnya.</string>
+    <string name="auto_colour_proposal_values">Lift %1$s · Gamma %2$s · Gain %3$s</string>
+    <string name="auto_colour_apply_proposal">Terapkan</string>
+    <string name="auto_colour_discard_proposal">Buang</string>
+</resources>

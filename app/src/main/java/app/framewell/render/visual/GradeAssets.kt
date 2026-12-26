@@ -16,7 +16,7 @@ internal class GradeAssets {
         private const val TAG = "GradeAssets"
         private const val CACHE_BYTES = 32 * 1024 * 1024
         private val luts = object : LruCache<String, CubeLut>(CACHE_BYTES) {
-            override fun sizeOf(key: String, value: CubeLut): Int = value.atlas.capacity()
+            override fun sizeOf(key: String, value: CubeLut): Int = value.texels.byteSize
         }
 
         fun uncached(project: Project): List<String> = project.tracks.asSequence()
@@ -28,6 +28,10 @@ internal class GradeAssets {
 
         suspend fun preload(paths: List<String>) {
             if (paths.isNotEmpty()) withContext(Dispatchers.IO) { paths.forEach(::load) }
+        }
+
+        fun trimMemory(retainedPercent: Int) {
+            luts.trimToSize((luts.maxSize().toLong() * retainedPercent / 100).toInt())
         }
 
         private fun load(path: String): CubeLut? {
@@ -47,6 +51,6 @@ internal class GradeAssets {
             null
         }
 
-        private fun keyOf(file: File): String = "${file.path}:${file.lastModified()}"
+        private fun keyOf(file: File): String = "${file.path}:${file.length()}:${file.lastModified()}"
     }
 }

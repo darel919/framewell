@@ -116,7 +116,7 @@ private fun EditBody(
             modifier,
             onOpenMedia = { chrome.importing = true },
         )
-        EditTab.Inspector -> InspectorPanel(editor, modifier)
+        EditTab.Inspector -> InspectorPanel(editor, preview, modifier)
         EditTab.Keyframes -> KeyframePanel(editor, preview, modifier)
     }
 }

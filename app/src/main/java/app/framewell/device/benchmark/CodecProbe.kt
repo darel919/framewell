@@ -3,7 +3,9 @@ package app.framewell.device.benchmark
 import android.media.MediaCodecInfo
 import android.media.MediaCodecList
 import android.media.MediaFormat
+import kotlinx.serialization.Serializable
 
+@Serializable
 internal data class CodecCapability(val maxInstances: Int, val supports4k: Boolean)
 
 internal object CodecProbe {

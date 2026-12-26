@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="captions_tools_options">Caption tools</string>
+    <string name="captions_search_action">Search captions…</string>
+    <string name="captions_search_label">Search caption text</string>
+    <string name="captions_search_close">Close search</string>
+    <string name="captions_select_action">Select captions</string>
+    <string name="captions_select_done">Done</string>
+    <string name="captions_selected">%1$d selected</string>
+    <string name="captions_shift_all_menu">Shift all captions…</string>
+    <string name="captions_shift_selected_action">Shift selected…</string>
+    <string name="captions_shift_title">Shift captions</string>
+    <plurals name="captions_shift_count">
+        <item quantity="one">Shifting %1$d caption</item>
+        <item quantity="other">Shifting %1$d captions</item>
+    </plurals>
+    <string name="captions_shift_later">Later</string>
+    <string name="captions_shift_earlier">Earlier</string>
+    <string name="captions_shift_amount_label">Amount (s)</string>
+    <string name="captions_shift_apply">Shift</string>
+    <string name="captions_shift_before_start">A caption would start before 0:00.</string>
+    <string name="captions_shift_overlap">A caption would overlap another caption on the same track.</string>
+    <string name="captions_shift_missing">A selected caption no longer exists. Select captions again.</string>
+    <string name="captions_shift_locked">Track %1$s is locked.</string>
+    <string name="caption_split_action">Split at playhead</string>
+    <string name="captions_import_menu">Import subtitles…</string>
+    <string name="captions_export_srt_menu">Export SRT…</string>
+    <string name="captions_export_vtt_menu">Export WebVTT…</string>
+    <string name="captions_import_title">Import captions</string>
+    <string name="captions_import_file">File: %1$s</string>
+    <plurals name="captions_ready">
+        <item quantity="one">%1$d caption ready to import</item>
+        <item quantity="other">%1$d captions ready to import</item>
+    </plurals>
+    <plurals name="captions_skipped">
+        <item quantity="one">%1$d cue could not be read and will not be imported</item>
+        <item quantity="other">%1$d cues could not be read and will not be imported</item>
+    </plurals>
+    <plurals name="captions_more_issues">
+        <item quantity="one">…and %1$d more</item>
+        <item quantity="other">…and %1$d more</item>
+    </plurals>
+    <string name="captions_import_issue_item">Cue %1$d: %2$s</string>
+    <string name="captions_import_unsupported_styles">Styling not applied: %1$s</string>
+    <string name="captions_import_start_title">Start at</string>
+    <string name="captions_import_start_sequence">Sequence start</string>
+    <string name="captions_import_start_playhead">Playhead (%1$s)</string>
+    <string name="captions_import_start_custom">Custom offset</string>
+    <string name="captions_import_offset_label">Offset (s)</string>
+    <plurals name="captions_existing">
+        <item quantity="one">CC1 already has %1$d caption</item>
+        <item quantity="other">CC1 already has %1$d captions</item>
+    </plurals>
+    <string name="captions_import_mode_title">If captions already exist</string>
+    <string name="captions_import_mode_merge">Merge into CC1</string>
+    <string name="captions_import_mode_replace">Replace captions on CC1</string>
+    <string name="captions_import_mode_new">New caption track</string>
+    <string name="captions_import_action">Import</string>
+    <string name="captions_import_none">No captions were found in this file.</string>
+    <string name="captions_import_replace_title">Replace existing captions?</string>
+    <string name="captions_import_replace_detail">Replacing removes the existing captions on CC1. Other clips stay. You can undo the import.</string>
+    <string name="captions_import_replace_action">Replace</string>
+    <string name="captions_import_back">Back</string>
+    <string name="captions_saved">Captions saved</string>
+    <string name="captions_import_failed">Could not import captions</string>
+    <string name="captions_export_failed">Could not save captions</string>
+    <string name="captions_import_unsupported_file">Choose an SRT, VTT, ASS, SSA, TTML, DFXP or XML file.</string>
+    <string name="captions_import_too_large">Subtitle files must be 8 MB or smaller.</string>
+    <string name="captions_import_unreadable">The subtitle file could not be opened.</string>
+    <string name="captions_destination_unwritable">The destination could not be opened for writing.</string>
+    <string name="captions_reason_missing_timing">No timing line</string>
+    <string name="captions_reason_bad_timestamp">Invalid timestamp</string>
+    <string name="captions_reason_end_not_after_start">Ends before it starts</string>
+    <string name="captions_reason_empty_text">No text</string>
+    <string name="captions_reason_bad_event">Invalid ASS event</string>
+    <string name="captions_reason_unsupported_timing">Unsupported timing</string>
+</resources>

@@ -1,16 +1,14 @@
 package app.framewell.device.pressure
 
-import app.framewell.device.PressureSample
-
-internal class PressureHistory(private val capacity: Int) {
-    private val samples = ArrayDeque<PressureSample>(capacity)
+internal class PressureHistory<T>(private val capacity: Int) {
+    private val items = ArrayDeque<T>(capacity)
 
     @Synchronized
-    fun add(sample: PressureSample) {
-        if (samples.size == capacity) samples.removeFirst()
-        samples.addLast(sample)
+    fun add(item: T) {
+        if (items.size == capacity) items.removeFirst()
+        items.addLast(item)
     }
 
     @Synchronized
-    fun snapshot(): List<PressureSample> = samples.toList()
+    fun snapshot(): List<T> = items.toList()
 }

@@ -1,8 +1,7 @@
 use std::collections::HashMap;
 
-use crate::model::{Clip, Media, Project, Track};
-
-use super::rate::Rate;
+use crate::model::{Clip, Media, Project, Rate, Sequence, Track};
+use crate::retime::{is_keyed, source_span};
 
 #[derive(Debug, Clone, Copy)]
 pub struct Source<'a> {
@@ -22,27 +21,27 @@ pub struct TrackView<'a> {
 }
 
 pub struct Timeline<'a> {
-    pub project: &'a Project,
+    pub sequence: &'a Sequence,
     pub rate: Rate,
     pub tracks: Vec<TrackView<'a>>,
 }
 
 impl<'a> Timeline<'a> {
-    pub fn new(project: &'a Project) -> Self {
+    pub fn new(project: &'a Project, sequence: &'a Sequence) -> Self {
         let sources: HashMap<&str, Source<'a>> = project
             .media
             .iter()
             .enumerate()
             .map(|(index, media)| (media.id.as_str(), Source { index, media }))
             .collect();
-        let tracks = project
+        let tracks = sequence
             .tracks
             .iter()
             .map(|track| track_view(track, &sources))
             .collect();
         Self {
-            project,
-            rate: Rate::of(project),
+            sequence,
+            rate: Rate::of(sequence),
             tracks,
         }
     }
@@ -58,9 +57,22 @@ impl<'a> ClipView<'a> {
     }
 
     pub fn source_out_us(self) -> i64 {
-        let consumed = (self.clip.duration_us as f64 * f64::from(self.clip.speed)).round() as i64;
-        self.clip.source_in_us + consumed
+        self.clip.source_in_us + consumed_us(self.clip)
     }
+}
+
+pub fn mean_speed(clip: &Clip) -> f32 {
+    if !is_keyed(clip) || clip.duration_us <= 0 {
+        return clip.speed;
+    }
+    (consumed_us(clip) as f64 / clip.duration_us as f64) as f32
+}
+
+fn consumed_us(clip: &Clip) -> i64 {
+    if is_keyed(clip) {
+        return source_span(clip, clip.duration_us);
+    }
+    (clip.duration_us as f64 * f64::from(clip.speed)).round() as i64
 }
 
 fn track_view<'a>(track: &'a Track, sources: &HashMap<&str, Source<'a>>) -> TrackView<'a> {

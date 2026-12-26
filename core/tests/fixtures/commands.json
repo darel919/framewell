@@ -1,0 +1,1081 @@
+[
+  {
+    "scope": "project",
+    "op": "setProjectName",
+    "name": "Golden"
+  },
+  {
+    "scope": "project",
+    "op": "setRenderer",
+    "renderer": "software"
+  },
+  {
+    "scope": "timeline",
+    "sequenceId": "sequence-main",
+    "op": "setSequenceRate",
+    "fpsNum": 25,
+    "fpsDen": 1
+  },
+  {
+    "scope": "timeline",
+    "sequenceId": "sequence-main",
+    "op": "setSequenceRaster",
+    "width": 1920,
+    "height": 1080
+  },
+  {
+    "scope": "timeline",
+    "sequenceId": "sequence-main",
+    "op": "setSequenceRate",
+    "fpsNum": 30000,
+    "fpsDen": 1001
+  },
+  {
+    "scope": "project",
+    "op": "addMedia",
+    "media": {
+      "id": "media-video",
+      "uri": "content://media/external/video/1",
+      "name": "Interview.mp4",
+      "kind": "video",
+      "durationUs": 12000000,
+      "sizeBytes": 52428800,
+      "modifiedMs": 1767225600000,
+      "edgeHash": "9f2c41",
+      "width": 1920,
+      "height": 1080,
+      "frameRate": null,
+      "hasAudio": true,
+      "proxyPath": null,
+      "offline": false,
+      "binId": "bin-footage",
+      "keywords": [
+        "interview"
+      ]
+    }
+  },
+  {
+    "scope": "project",
+    "op": "updateMedia",
+    "media": {
+      "id": "media-video",
+      "uri": "content://media/external/video/1",
+      "name": "Interview.mp4",
+      "kind": "video",
+      "durationUs": 12000000,
+      "sizeBytes": 52428800,
+      "modifiedMs": 1767225600000,
+      "edgeHash": "9f2c41",
+      "width": 1920,
+      "height": 1080,
+      "frameRate": null,
+      "hasAudio": true,
+      "proxyPath": "proxies/media-video.mp4",
+      "offline": false,
+      "binId": null,
+      "keywords": []
+    }
+  },
+  {
+    "scope": "project",
+    "op": "removeMedia",
+    "mediaId": "media-video"
+  },
+  {
+    "scope": "project",
+    "op": "addBin",
+    "bin": {
+      "id": "bin-takes",
+      "name": "Takes",
+      "parentId": "bin-footage",
+      "smartQuery": null
+    }
+  },
+  {
+    "scope": "project",
+    "op": "updateBin",
+    "bin": {
+      "id": "bin-takes",
+      "name": "Takes",
+      "parentId": null,
+      "smartQuery": "keyword:take"
+    }
+  },
+  {
+    "scope": "project",
+    "op": "removeBin",
+    "binId": "bin-takes"
+  },
+  {
+    "scope": "timeline",
+    "sequenceId": "sequence-main",
+    "op": "addTrack",
+    "kind": "audio",
+    "name": "A2",
+    "id": "track-a2"
+  },
+  {
+    "scope": "timeline",
+    "sequenceId": "sequence-main",
+    "op": "updateTrack",
+    "track": {
+      "id": "track-video",
+      "name": "V1",
+      "kind": "video",
+      "role": "none",
+      "locked": false,
+      "solo": false,
+      "mute": false,
+      "gainDb": 0.0,
+      "pan": 0.0,
+      "height": 64,
+      "ducking": null,
+      "effects": [],
+      "clips": []
+    }
+  },
+  {
+    "scope": "timeline",
+    "sequenceId": "sequence-main",
+    "op": "removeTrack",
+    "trackId": "track-a2"
+  },
+  {
+    "scope": "timeline",
+    "sequenceId": "sequence-main",
+    "op": "addClip",
+    "trackId": "track-video",
+    "clip": {
+      "id": "clip-1",
+      "kind": "media",
+      "mediaId": "media-video",
+      "name": "Interview",
+      "startUs": 0,
+      "durationUs": 4000000,
+      "sourceInUs": 500000,
+      "speed": 1.0,
+      "smoothRetime": false,
+      "conformMode": "realTime",
+      "speedBeforeConform": null,
+      "preservePitch": true,
+      "gainDb": 0.0,
+      "pan": 0.0,
+      "fadeInUs": 0,
+      "fadeOutUs": 250000,
+      "linkId": null,
+      "detachedAudio": false,
+      "transform": {
+        "x": 0.0,
+        "y": 0.0,
+        "scale": 1.0,
+        "rotation": 0.0,
+        "cropLeft": 0.0,
+        "cropTop": 0.0,
+        "cropRight": 0.0,
+        "cropBottom": 0.0,
+        "opacity": 1.0
+      },
+      "color": {
+        "lift": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "gamma": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "gain": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "saturation": 1.0,
+        "hueDegrees": 0.0,
+        "lightness": 0.0,
+        "curve": [],
+        "auto": null
+      },
+      "lutPath": null,
+      "lutIntensity": 1.0,
+      "filmGrain": null,
+      "chromaKey": null,
+      "mask": null,
+      "blendMode": "normal",
+      "transitionIn": null,
+      "text": null,
+      "generator": null,
+      "audioEffects": [],
+      "keyframes": {}
+    }
+  },
+  {
+    "scope": "timeline",
+    "sequenceId": "sequence-main",
+    "op": "batch",
+    "commands": [
+      {
+        "op": "removeClip",
+        "clipId": "clip-1",
+        "ripple": true
+      },
+      {
+        "op": "split",
+        "clipId": "clip-2",
+        "atUs": 5000000
+      }
+    ]
+  },
+  {
+    "scope": "timeline",
+    "sequenceId": "sequence-main",
+    "op": "updateClip",
+    "clip": {
+      "id": "clip-1",
+      "kind": "media",
+      "mediaId": "media-video",
+      "name": "Interview",
+      "startUs": 0,
+      "durationUs": 4000000,
+      "sourceInUs": 500000,
+      "speed": 1.0,
+      "smoothRetime": false,
+      "conformMode": "realTime",
+      "speedBeforeConform": null,
+      "preservePitch": true,
+      "gainDb": 0.0,
+      "pan": 0.0,
+      "fadeInUs": 0,
+      "fadeOutUs": 250000,
+      "linkId": null,
+      "detachedAudio": false,
+      "transform": {
+        "x": 0.0,
+        "y": 0.0,
+        "scale": 1.0,
+        "rotation": 0.0,
+        "cropLeft": 0.0,
+        "cropTop": 0.0,
+        "cropRight": 0.0,
+        "cropBottom": 0.0,
+        "opacity": 1.0
+      },
+      "color": {
+        "lift": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "gamma": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "gain": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "saturation": 1.0,
+        "hueDegrees": 0.0,
+        "lightness": 0.0,
+        "curve": [],
+        "auto": null
+      },
+      "lutPath": null,
+      "lutIntensity": 1.0,
+      "filmGrain": null,
+      "chromaKey": null,
+      "mask": {
+        "shape": "rectangle",
+        "centerX": 0.4,
+        "centerY": 0.6,
+        "width": 0.5,
+        "height": 0.25,
+        "rotation": -15.0,
+        "feather": 0.1,
+        "invert": false
+      },
+      "blendMode": "normal",
+      "transitionIn": null,
+      "text": null,
+      "generator": null,
+      "audioEffects": [],
+      "keyframes": {}
+    }
+  },
+  {
+    "scope": "timeline",
+    "sequenceId": "sequence-main",
+    "op": "removeClip",
+    "clipId": "clip-1",
+    "ripple": false
+  },
+  {
+    "scope": "timeline",
+    "sequenceId": "sequence-main",
+    "op": "moveClips",
+    "moves": [
+      {
+        "clipId": "clip-1",
+        "trackId": "track-video",
+        "startUs": 1000000
+      }
+    ]
+  },
+  {
+    "scope": "timeline",
+    "sequenceId": "sequence-main",
+    "op": "moveClip",
+    "clipId": "clip-1",
+    "trackId": "track-video",
+    "startUs": 2000000
+  },
+  {
+    "scope": "timeline",
+    "sequenceId": "sequence-main",
+    "op": "split",
+    "clipId": "clip-2",
+    "atUs": 5000000
+  },
+  {
+    "scope": "timeline",
+    "sequenceId": "sequence-main",
+    "op": "insertClips",
+    "atUs": 1000000,
+    "placements": [
+      {
+        "trackId": "track-video",
+        "clip": {
+          "id": "clip-1",
+          "kind": "media",
+          "mediaId": "media-video",
+          "name": "Interview",
+          "startUs": 0,
+          "durationUs": 4000000,
+          "sourceInUs": 500000,
+          "speed": 1.0,
+          "smoothRetime": false,
+          "conformMode": "realTime",
+          "speedBeforeConform": null,
+          "preservePitch": true,
+          "gainDb": 0.0,
+          "pan": 0.0,
+          "fadeInUs": 0,
+          "fadeOutUs": 250000,
+          "linkId": null,
+          "detachedAudio": false,
+          "transform": {
+            "x": 0.0,
+            "y": 0.0,
+            "scale": 1.0,
+            "rotation": 0.0,
+            "cropLeft": 0.0,
+            "cropTop": 0.0,
+            "cropRight": 0.0,
+            "cropBottom": 0.0,
+            "opacity": 1.0
+          },
+          "color": {
+            "lift": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "gamma": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "gain": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "saturation": 1.0,
+            "hueDegrees": 0.0,
+            "lightness": 0.0,
+            "curve": [],
+            "auto": null
+          },
+          "lutPath": null,
+          "lutIntensity": 1.0,
+          "filmGrain": null,
+          "chromaKey": null,
+          "mask": null,
+          "blendMode": "normal",
+          "transitionIn": null,
+          "text": null,
+          "generator": null,
+          "audioEffects": [],
+          "keyframes": {}
+        }
+      }
+    ]
+  },
+  {
+    "scope": "timeline",
+    "sequenceId": "sequence-main",
+    "op": "overwriteClips",
+    "atUs": 1000000,
+    "placements": [
+      {
+        "trackId": "track-video",
+        "clip": {
+          "id": "clip-1",
+          "kind": "media",
+          "mediaId": "media-video",
+          "name": "Interview",
+          "startUs": 0,
+          "durationUs": 4000000,
+          "sourceInUs": 500000,
+          "speed": 1.0,
+          "smoothRetime": false,
+          "conformMode": "realTime",
+          "speedBeforeConform": null,
+          "preservePitch": true,
+          "gainDb": 0.0,
+          "pan": 0.0,
+          "fadeInUs": 0,
+          "fadeOutUs": 250000,
+          "linkId": null,
+          "detachedAudio": false,
+          "transform": {
+            "x": 0.0,
+            "y": 0.0,
+            "scale": 1.0,
+            "rotation": 0.0,
+            "cropLeft": 0.0,
+            "cropTop": 0.0,
+            "cropRight": 0.0,
+            "cropBottom": 0.0,
+            "opacity": 1.0
+          },
+          "color": {
+            "lift": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "gamma": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "gain": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "saturation": 1.0,
+            "hueDegrees": 0.0,
+            "lightness": 0.0,
+            "curve": [],
+            "auto": null
+          },
+          "lutPath": null,
+          "lutIntensity": 1.0,
+          "filmGrain": null,
+          "chromaKey": null,
+          "mask": null,
+          "blendMode": "normal",
+          "transitionIn": null,
+          "text": null,
+          "generator": null,
+          "audioEffects": [],
+          "keyframes": {}
+        }
+      }
+    ]
+  },
+  {
+    "scope": "timeline",
+    "sequenceId": "sequence-main",
+    "op": "slide",
+    "clipId": "clip-1",
+    "deltaUs": 250000
+  },
+  {
+    "scope": "timeline",
+    "sequenceId": "sequence-main",
+    "op": "trim",
+    "clipId": "clip-1",
+    "edge": "start",
+    "deltaUs": 250000,
+    "mode": "normal"
+  },
+  {
+    "scope": "timeline",
+    "sequenceId": "sequence-main",
+    "op": "trim",
+    "clipId": "clip-2",
+    "edge": "end",
+    "deltaUs": -100000,
+    "mode": "ripple"
+  },
+  {
+    "scope": "timeline",
+    "sequenceId": "sequence-main",
+    "op": "trim",
+    "clipId": "clip-1",
+    "edge": "end",
+    "deltaUs": -500000,
+    "mode": "roll"
+  },
+  {
+    "scope": "timeline",
+    "sequenceId": "sequence-main",
+    "op": "slip",
+    "clipId": "clip-1",
+    "deltaUs": 100000
+  },
+  {
+    "scope": "timeline",
+    "sequenceId": "sequence-main",
+    "op": "setSpeed",
+    "clipId": "clip-1",
+    "speed": 0.5
+  },
+  {
+    "scope": "timeline",
+    "sequenceId": "sequence-main",
+    "op": "setSpeedKey",
+    "clipId": "clip-1",
+    "timelineUs": 1000000,
+    "speed": 0.5,
+    "preset": "EaseInOut"
+  },
+  {
+    "scope": "timeline",
+    "sequenceId": "sequence-main",
+    "op": "removeSpeedKey",
+    "clipId": "clip-1",
+    "timelineUs": 1000000
+  },
+  {
+    "scope": "timeline",
+    "sequenceId": "sequence-main",
+    "op": "setClipConform",
+    "clipId": "clip-1",
+    "mode": "interpretAtSequenceRate"
+  },
+  {
+    "scope": "timeline",
+    "sequenceId": "sequence-main",
+    "op": "setSourceProfile",
+    "clipId": "clip-1",
+    "profile": "appleLog2"
+  },
+  {
+    "scope": "timeline",
+    "sequenceId": "sequence-main",
+    "op": "setLutKind",
+    "clipId": "clip-1",
+    "kind": "conversion"
+  },
+  {
+    "scope": "timeline",
+    "sequenceId": "sequence-main",
+    "op": "addMarker",
+    "marker": {
+      "id": "marker-intro",
+      "timeUs": 2000000,
+      "name": "Intro",
+      "colorArgb": 4283215606
+    }
+  },
+  {
+    "scope": "timeline",
+    "sequenceId": "sequence-main",
+    "op": "addMarkers",
+    "markers": [
+      {
+        "id": "marker-intro",
+        "timeUs": 2000000,
+        "name": "Intro",
+        "colorArgb": 4283215606
+      }
+    ]
+  },
+  {
+    "scope": "timeline",
+    "sequenceId": "sequence-main",
+    "op": "updateMarker",
+    "marker": {
+      "id": "marker-intro",
+      "timeUs": 2500000,
+      "name": "Intro",
+      "colorArgb": 4283215606
+    }
+  },
+  {
+    "scope": "timeline",
+    "sequenceId": "sequence-main",
+    "op": "removeMarker",
+    "markerId": "marker-intro"
+  },
+  {
+    "scope": "timeline",
+    "sequenceId": "sequence-main",
+    "op": "addClip",
+    "trackId": "track-video",
+    "clip": {
+      "id": "clip-adjust",
+      "kind": "adjustment",
+      "mediaId": null,
+      "name": "Grade",
+      "startUs": 0,
+      "durationUs": 4000000,
+      "sourceInUs": 500000,
+      "speed": 1.0,
+      "smoothRetime": false,
+      "conformMode": "realTime",
+      "speedBeforeConform": null,
+      "preservePitch": true,
+      "gainDb": 0.0,
+      "pan": 0.0,
+      "fadeInUs": 0,
+      "fadeOutUs": 250000,
+      "linkId": null,
+      "detachedAudio": false,
+      "transform": {
+        "x": 0.0,
+        "y": 0.0,
+        "scale": 1.0,
+        "rotation": 0.0,
+        "cropLeft": 0.0,
+        "cropTop": 0.0,
+        "cropRight": 0.0,
+        "cropBottom": 0.0,
+        "opacity": 1.0
+      },
+      "color": {
+        "lift": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "gamma": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "gain": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "saturation": 1.0,
+        "hueDegrees": 0.0,
+        "lightness": 0.0,
+        "curve": [],
+        "auto": null
+      },
+      "lutPath": null,
+      "lutIntensity": 1.0,
+      "filmGrain": null,
+      "chromaKey": null,
+      "mask": null,
+      "blendMode": "multiply",
+      "transitionIn": null,
+      "text": null,
+      "generator": null,
+      "audioEffects": [],
+      "keyframes": {}
+    }
+  },
+  {
+    "scope": "timeline",
+    "sequenceId": "sequence-main",
+    "op": "updateTrack",
+    "track": {
+      "id": "track-narration",
+      "name": "T",
+      "kind": "audio",
+      "role": "narration",
+      "locked": false,
+      "solo": false,
+      "mute": false,
+      "gainDb": 0.0,
+      "pan": 0.0,
+      "height": 64,
+      "ducking": null,
+      "effects": [],
+      "clips": []
+    }
+  },
+  {
+    "scope": "timeline",
+    "sequenceId": "sequence-main",
+    "op": "updateTrack",
+    "track": {
+      "id": "track-dialogue",
+      "name": "T",
+      "kind": "audio",
+      "role": "dialogue",
+      "locked": false,
+      "solo": false,
+      "mute": false,
+      "gainDb": 0.0,
+      "pan": 0.0,
+      "height": 64,
+      "ducking": null,
+      "effects": [],
+      "clips": []
+    }
+  },
+  {
+    "scope": "timeline",
+    "sequenceId": "sequence-main",
+    "op": "updateTrack",
+    "track": {
+      "id": "track-effects",
+      "name": "T",
+      "kind": "audio",
+      "role": "effects",
+      "locked": false,
+      "solo": false,
+      "mute": false,
+      "gainDb": 0.0,
+      "pan": 0.0,
+      "height": 64,
+      "ducking": null,
+      "effects": [],
+      "clips": []
+    }
+  },
+  {
+    "scope": "timeline",
+    "sequenceId": "sequence-main",
+    "op": "updateClip",
+    "clip": {
+      "id": "clip-gen-colorBars75",
+      "kind": "generator",
+      "mediaId": null,
+      "name": "Bars",
+      "startUs": 0,
+      "durationUs": 4000000,
+      "sourceInUs": 500000,
+      "speed": 1.0,
+      "smoothRetime": false,
+      "conformMode": "realTime",
+      "speedBeforeConform": null,
+      "preservePitch": true,
+      "gainDb": 0.0,
+      "pan": 0.0,
+      "fadeInUs": 0,
+      "fadeOutUs": 250000,
+      "linkId": null,
+      "detachedAudio": false,
+      "transform": {
+        "x": 0.0,
+        "y": 0.0,
+        "scale": 1.0,
+        "rotation": 0.0,
+        "cropLeft": 0.0,
+        "cropTop": 0.0,
+        "cropRight": 0.0,
+        "cropBottom": 0.0,
+        "opacity": 1.0
+      },
+      "color": {
+        "lift": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "gamma": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "gain": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "saturation": 1.0,
+        "hueDegrees": 0.0,
+        "lightness": 0.0,
+        "curve": [],
+        "auto": null
+      },
+      "lutPath": null,
+      "lutIntensity": 1.0,
+      "filmGrain": null,
+      "chromaKey": null,
+      "mask": null,
+      "blendMode": "normal",
+      "transitionIn": null,
+      "text": null,
+      "generator": {
+        "pattern": "colorBars75",
+        "colorArgb": 4286611584
+      },
+      "audioEffects": [],
+      "keyframes": {}
+    }
+  },
+  {
+    "scope": "timeline",
+    "sequenceId": "sequence-main",
+    "op": "updateClip",
+    "clip": {
+      "id": "clip-gen-colorBars100",
+      "kind": "generator",
+      "mediaId": null,
+      "name": "Bars",
+      "startUs": 0,
+      "durationUs": 4000000,
+      "sourceInUs": 500000,
+      "speed": 1.0,
+      "smoothRetime": false,
+      "conformMode": "realTime",
+      "speedBeforeConform": null,
+      "preservePitch": true,
+      "gainDb": 0.0,
+      "pan": 0.0,
+      "fadeInUs": 0,
+      "fadeOutUs": 250000,
+      "linkId": null,
+      "detachedAudio": false,
+      "transform": {
+        "x": 0.0,
+        "y": 0.0,
+        "scale": 1.0,
+        "rotation": 0.0,
+        "cropLeft": 0.0,
+        "cropTop": 0.0,
+        "cropRight": 0.0,
+        "cropBottom": 0.0,
+        "opacity": 1.0
+      },
+      "color": {
+        "lift": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "gamma": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "gain": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "saturation": 1.0,
+        "hueDegrees": 0.0,
+        "lightness": 0.0,
+        "curve": [],
+        "auto": null
+      },
+      "lutPath": null,
+      "lutIntensity": 1.0,
+      "filmGrain": null,
+      "chromaKey": null,
+      "mask": null,
+      "blendMode": "normal",
+      "transitionIn": null,
+      "text": null,
+      "generator": {
+        "pattern": "colorBars100",
+        "colorArgb": 4286611584
+      },
+      "audioEffects": [],
+      "keyframes": {}
+    }
+  },
+  {
+    "scope": "timeline",
+    "sequenceId": "sequence-main",
+    "op": "updateClip",
+    "clip": {
+      "id": "clip-gen-grayRamp",
+      "kind": "generator",
+      "mediaId": null,
+      "name": "Bars",
+      "startUs": 0,
+      "durationUs": 4000000,
+      "sourceInUs": 500000,
+      "speed": 1.0,
+      "smoothRetime": false,
+      "conformMode": "realTime",
+      "speedBeforeConform": null,
+      "preservePitch": true,
+      "gainDb": 0.0,
+      "pan": 0.0,
+      "fadeInUs": 0,
+      "fadeOutUs": 250000,
+      "linkId": null,
+      "detachedAudio": false,
+      "transform": {
+        "x": 0.0,
+        "y": 0.0,
+        "scale": 1.0,
+        "rotation": 0.0,
+        "cropLeft": 0.0,
+        "cropTop": 0.0,
+        "cropRight": 0.0,
+        "cropBottom": 0.0,
+        "opacity": 1.0
+      },
+      "color": {
+        "lift": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "gamma": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "gain": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "saturation": 1.0,
+        "hueDegrees": 0.0,
+        "lightness": 0.0,
+        "curve": [],
+        "auto": null
+      },
+      "lutPath": null,
+      "lutIntensity": 1.0,
+      "filmGrain": null,
+      "chromaKey": null,
+      "mask": null,
+      "blendMode": "normal",
+      "transitionIn": null,
+      "text": null,
+      "generator": {
+        "pattern": "grayRamp",
+        "colorArgb": 4286611584
+      },
+      "audioEffects": [],
+      "keyframes": {}
+    }
+  },
+  {
+    "scope": "timeline",
+    "sequenceId": "sequence-main",
+    "op": "updateClip",
+    "clip": {
+      "id": "clip-gen-pluge",
+      "kind": "generator",
+      "mediaId": null,
+      "name": "Bars",
+      "startUs": 0,
+      "durationUs": 4000000,
+      "sourceInUs": 500000,
+      "speed": 1.0,
+      "smoothRetime": false,
+      "conformMode": "realTime",
+      "speedBeforeConform": null,
+      "preservePitch": true,
+      "gainDb": 0.0,
+      "pan": 0.0,
+      "fadeInUs": 0,
+      "fadeOutUs": 250000,
+      "linkId": null,
+      "detachedAudio": false,
+      "transform": {
+        "x": 0.0,
+        "y": 0.0,
+        "scale": 1.0,
+        "rotation": 0.0,
+        "cropLeft": 0.0,
+        "cropTop": 0.0,
+        "cropRight": 0.0,
+        "cropBottom": 0.0,
+        "opacity": 1.0
+      },
+      "color": {
+        "lift": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "gamma": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "gain": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "saturation": 1.0,
+        "hueDegrees": 0.0,
+        "lightness": 0.0,
+        "curve": [],
+        "auto": null
+      },
+      "lutPath": null,
+      "lutIntensity": 1.0,
+      "filmGrain": null,
+      "chromaKey": null,
+      "mask": null,
+      "blendMode": "normal",
+      "transitionIn": null,
+      "text": null,
+      "generator": {
+        "pattern": "pluge",
+        "colorArgb": 4286611584
+      },
+      "audioEffects": [],
+      "keyframes": {}
+    }
+  },
+  {
+    "scope": "project",
+    "op": "addSequence",
+    "name": "Edit",
+    "fpsNum": 24,
+    "fpsDen": 1,
+    "width": 1080,
+    "height": 1920
+  },
+  {
+    "scope": "project",
+    "op": "duplicateSequence",
+    "name": "Edit copy",
+    "sequenceId": "sequence-main"
+  },
+  {
+    "scope": "project",
+    "op": "switchSequence",
+    "sequenceId": "sequence-edit"
+  },
+  {
+    "scope": "project",
+    "op": "renameSequence",
+    "sequenceId": "sequence-edit",
+    "name": "Vertical"
+  },
+  {
+    "scope": "project",
+    "op": "removeSequence",
+    "sequenceId": "sequence-edit"
+  },
+  {
+    "scope": "timeline",
+    "sequenceId": "sequence-main",
+    "op": "setGraphicsWhite",
+    "nits": 300
+  },
+  {
+    "scope": "project",
+    "op": "duplicateSequenceWithMaster",
+    "sequenceId": "sequence-main",
+    "name": "Graphics copy",
+    "intent": "hlg",
+    "graphicsWhiteNits": 300
+  }
+]

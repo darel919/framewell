@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audiotools_remove_silences">Remove silences</string>
+    <string name="audiotools_sync_by_sound">Sync by audio</string>
+    <string name="audiotools_silence_title">Remove silences</string>
+    <string name="audiotools_silence_action">Remove silences</string>
+    <string name="audiotools_silence_summary">%1$d silences, %2$s s to remove</string>
+    <string name="audiotools_silence_none">No silences match these settings.</string>
+    <string name="audiotools_threshold">Threshold (dB)</string>
+    <string name="audiotools_min_silence">Minimum silence (s)</string>
+    <string name="audiotools_padding">Padding kept by each sound (s)</string>
+    <string name="audiotools_analyzing">Analyzing audio…</string>
+    <string name="audiotools_analysis_failed">Audio analysis failed.</string>
+    <string name="audiotools_locked_track">A track in this clip group is locked.</string>
+    <string name="audiotools_linked_misaligned">Linked clips must start and end together.</string>
+    <string name="audiotools_keyframed">Clips with keyframes cannot be cut yet. Remove the keyframes first.</string>
+    <string name="audiotools_keeps_nothing">The whole clip is silent, so nothing would be kept.</string>
+    <string name="audiotools_sync_title">Sync by audio</string>
+    <string name="audiotools_reference">Reference clip</string>
+    <string name="audiotools_target">Clip to move</string>
+    <string name="audiotools_sync_pick">Choose two audio clips on different tracks.</string>
+    <string name="audiotools_sync_result">Offset %1$s s, confidence %2$s</string>
+    <string name="audiotools_sync_silent">One clip has no audible sound.</string>
+    <string name="audiotools_sync_no_overlap">The clips do not overlap enough to compare.</string>
+    <string name="audiotools_sync_no_match">No reliable match was found. Move the clip by hand.</string>
+    <string name="audiotools_sync_ambiguous">The sound repeats, so more than one alignment fits. Move the clip by hand.</string>
+    <string name="audiotools_sync_candidate">%1$s · %2$s</string>
+    <string name="audiotools_move_action">Move clip</string>
+</resources>

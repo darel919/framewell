@@ -1,69 +1,34 @@
 package app.framewell.export
 
-import android.media.MediaFormat
-import kotlin.math.roundToInt
+import app.framewell.engine.CoreJson
+import app.framewell.engine.askCore
+import app.framewell.model.Project
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.nullable
+import kotlinx.serialization.json.put
 
-object ExportPresets {
-    private val frameRates = listOf(30, 60)
+internal data class Candidate(val preset: ExportPreset, val output: OutputSize)
 
-    fun available(): List<ExportPreset> = EncoderCatalog.filterEncodable(candidates())
+internal object ExportPresets {
+    fun available(sequence: Project): List<ExportPreset> = EncoderCatalog.filterEncodable(candidates(sequence))
 
-    private fun candidates(): List<ExportPreset> = Codec.entries.flatMap { codec ->
-        Resolution.entries.flatMap { resolution ->
-            frameRates.flatMap { fps ->
-                codec.hdrVariants.map { hdr -> preset(codec, resolution, fps, hdr) }
-            }
+    fun resolve(id: String): ExportPreset? {
+        val data = askCore("export", "presetResolve") { put("id", id) }
+        return CoreJson.format.decodeFromJsonElement(PresetWire.serializer().nullable, data)?.toPreset()
+    }
+
+    private fun candidates(sequence: Project): List<Candidate> {
+        val data = askCore("export", "presetCatalog") {
+            put("sourceWidth", sequence.width)
+            put("sourceHeight", sequence.height)
         }
+        return CoreJson.format.decodeFromJsonElement(ListSerializer(CandidateWire.serializer()), data)
+            .map(CandidateWire::toCandidate)
     }
+}
 
-    private fun preset(codec: Codec, resolution: Resolution, fps: Int, hdr: Boolean): ExportPreset {
-        val name = if (hdr) "${codec.label} 10-bit HDR" else codec.label
-        val hdrSuffix = if (hdr) "-hdr10" else ""
-        return ExportPreset(
-            id = "${codec.id}-${resolution.id}-$fps$hdrSuffix",
-            label = "$name ${resolution.label} $fps fps",
-            width = resolution.width,
-            height = resolution.height,
-            fps = fps,
-            videoMime = codec.mime,
-            videoBitrate = bitrate(resolution, fps, codec, hdr),
-            videoBitrateRange = resolution.bitrateRange,
-            hdr = hdr,
-        )
-    }
-
-    private fun bitrate(resolution: Resolution, fps: Int, codec: Codec, hdr: Boolean): Int {
-        val frameRateFactor = if (fps > frameRates.first()) 1.5 else 1.0
-        val hdrFactor = if (hdr) 1.25 else 1.0
-        return (resolution.baseBitrate * frameRateFactor * codec.efficiency * hdrFactor).roundToInt()
-    }
-
-    private enum class Codec(
-        val id: String,
-        val label: String,
-        val mime: String,
-        val efficiency: Double,
-        val supportsTenBit: Boolean,
-    ) {
-        H264("h264", "H.264", MediaFormat.MIMETYPE_VIDEO_AVC, 1.0, supportsTenBit = false),
-        HEVC("hevc", "HEVC", MediaFormat.MIMETYPE_VIDEO_HEVC, 0.6, supportsTenBit = true),
-        AV1("av1", "AV1", MediaFormat.MIMETYPE_VIDEO_AV1, 0.5, supportsTenBit = true),
-        ;
-
-        val hdrVariants: List<Boolean>
-            get() = if (supportsTenBit) listOf(false, true) else listOf(false)
-    }
-
-    private enum class Resolution(
-        val id: String,
-        val label: String,
-        val width: Int,
-        val height: Int,
-        val baseBitrate: Int,
-        val bitrateRange: IntRange,
-    ) {
-        HD720("720p", "720p", 1280, 720, 6_000_000, 1_000_000..15_000_000),
-        HD1080("1080p", "1080p", 1920, 1080, 12_000_000, 2_000_000..30_000_000),
-        UHD("4k", "4K", 3840, 2160, 40_000_000, 8_000_000..80_000_000),
-    }
+@Serializable
+internal data class CandidateWire(val preset: PresetWire, val output: OutputSize) {
+    fun toCandidate(): Candidate = Candidate(preset.toPreset(), output)
 }

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audiotools_remove_silences">Hapus jeda hening</string>
+    <string name="audiotools_sync_by_sound">Sinkronkan lewat audio</string>
+    <string name="audiotools_silence_title">Hapus jeda hening</string>
+    <string name="audiotools_silence_action">Hapus jeda hening</string>
+    <string name="audiotools_silence_summary">%1$d jeda hening, %2$s dtk akan dihapus</string>
+    <string name="audiotools_silence_none">Tidak ada jeda hening yang cocok dengan pengaturan ini.</string>
+    <string name="audiotools_threshold">Ambang (dB)</string>
+    <string name="audiotools_min_silence">Jeda hening minimum (dtk)</string>
+    <string name="audiotools_padding">Sisa audio di tiap sisi suara (dtk)</string>
+    <string name="audiotools_analyzing">Menganalisis audio…</string>
+    <string name="audiotools_analysis_failed">Analisis audio gagal.</string>
+    <string name="audiotools_locked_track">Salah satu track dalam grup klip ini terkunci.</string>
+    <string name="audiotools_linked_misaligned">Klip yang terhubung harus mulai dan berakhir bersamaan.</string>
+    <string name="audiotools_keyframed">Klip dengan keyframe belum bisa dipotong. Hapus keyframe-nya dulu.</string>
+    <string name="audiotools_keeps_nothing">Seluruh klip hening, sehingga tidak ada yang tersisa.</string>
+    <string name="audiotools_sync_title">Sinkronkan lewat audio</string>
+    <string name="audiotools_reference">Klip acuan</string>
+    <string name="audiotools_target">Klip yang dipindah</string>
+    <string name="audiotools_sync_pick">Pilih dua klip audio di track yang berbeda.</string>
+    <string name="audiotools_sync_result">Selisih %1$s dtk, keyakinan %2$s</string>
+    <string name="audiotools_sync_silent">Salah satu klip tidak punya suara yang terdengar.</string>
+    <string name="audiotools_sync_no_overlap">Kedua klip tidak cukup tumpang tindih untuk dibandingkan.</string>
+    <string name="audiotools_sync_no_match">Tidak ditemukan kecocokan yang andal. Pindahkan klip secara manual.</string>
+    <string name="audiotools_sync_ambiguous">Suaranya berulang, sehingga lebih dari satu posisi cocok. Pindahkan klip secara manual.</string>
+    <string name="audiotools_sync_candidate">%1$s · %2$s</string>
+    <string name="audiotools_move_action">Pindahkan klip</string>
+</resources>

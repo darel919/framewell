@@ -1,8 +1,9 @@
 use std::path::Path;
 
+use serde::Deserialize;
 use serde_json::Value;
 
-use crate::model::{FORMAT_VERSION, Project};
+use crate::model::{FORMAT_VERSION, Project, validate};
 
 use super::error::StoreError;
 use super::file;
@@ -19,6 +20,7 @@ pub fn load(path: &Path) -> Result<Envelope, StoreError> {
 }
 
 pub fn encode(project: &Project) -> Result<Vec<u8>, StoreError> {
+    validate(project).map_err(StoreError::Invalid)?;
     let mut value = serde_json::to_value(project)?;
     if let Value::Object(fields) = &mut value {
         fields.insert("formatVersion".into(), Value::from(FORMAT_VERSION));
@@ -32,14 +34,48 @@ pub fn encode(project: &Project) -> Result<Vec<u8>, StoreError> {
     Ok(bytes)
 }
 
+pub fn saved_by_newer(bytes: &[u8]) -> bool {
+    serde_json::from_slice::<Header>(bytes)
+        .is_ok_and(|header| header.format_version > FORMAT_VERSION)
+}
+
+#[derive(Deserialize)]
+struct Header {
+    #[serde(rename = "formatVersion")]
+    format_version: u32,
+}
+
 fn decode(bytes: Vec<u8>) -> Result<Envelope, StoreError> {
     let (format_version, value) = split(&bytes)?;
     let project: Project =
         serde_json::from_value(migrate(value, format_version)).map_err(StoreError::Schema)?;
+    ensure_valid(&project, format_version)?;
     Ok(Envelope {
         bytes,
         project,
         format_version,
+    })
+}
+
+fn ensure_valid(project: &Project, format_version: u32) -> Result<(), StoreError> {
+    if project
+        .sequences
+        .iter()
+        .any(|sequence| !sequence.colour_policy.is_supported())
+    {
+        return Err(StoreError::Invalid(
+            "unsupported required sequence colour policy",
+        ));
+    }
+    if format_version > FORMAT_VERSION {
+        return Ok(());
+    }
+    validate(project).map_err(|reason| {
+        if format_version < FORMAT_VERSION {
+            StoreError::Migration(reason)
+        } else {
+            StoreError::Corrupt(reason)
+        }
     })
 }
 

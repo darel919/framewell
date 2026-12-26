@@ -1,0 +1,5 @@
+framewell-golden blend_add 4 4 tolerance 1
+0d59b3ff aa26bfff b759b3ff ff26bfff
+737bbfff 62aab3ff d47bbfff ffaab2ff
+0dd4b3ff aad0bfff b7d5b2ff ffd0bfff
+73ffbfff 62ffb2ff d5ffbfff ffffb2ff

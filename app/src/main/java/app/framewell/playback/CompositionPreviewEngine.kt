@@ -5,13 +5,16 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.effect.MultipleInputVideoGraph
 import androidx.media3.transformer.CompositionPlayer
+import app.framewell.engine.CoreJson
+import app.framewell.engine.askCore
 import app.framewell.model.Project
 import app.framewell.render.CompositionFactory
 import app.framewell.render.RenderOptions
 import app.framewell.render.RenderWindow
-import app.framewell.render.timeline.TrackSelection
-
-private const val MICROS_PER_MILLI = 1_000L
+import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
+import kotlinx.serialization.json.put
 
 internal class CompositionPreviewEngine(
     context: Context,
@@ -30,7 +33,6 @@ internal class CompositionPreviewEngine(
 
     init {
         compositionPlayer.setVideoFrameMetadataListener(metrics.frameListener)
-        compositionPlayer.addAnalyticsListener(metrics.analyticsListener)
         compositionPlayer.addListener(object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) = onFailure(error)
         })
@@ -39,7 +41,7 @@ internal class CompositionPreviewEngine(
     override fun supports(project: Project): Boolean = layered == needsLayering(project)
 
     override fun load(project: Project, options: RenderOptions, positionUs: Long) {
-        val composition = factory.build(project, options)
+        val composition = factory.build(project, options, previewTail = true)
         val window = RenderWindow.of(project, options)
         windowStartUs = window.startUs
         windowDurationUs = window.durationUs
@@ -47,8 +49,11 @@ internal class CompositionPreviewEngine(
         compositionPlayer.prepare()
     }
 
-    override fun positionUs(): Long =
-        windowStartUs + (compositionPlayer.currentPosition * MICROS_PER_MILLI).coerceIn(0L, windowDurationUs)
+    override fun positionUs(): Long = askCore("playback", "windowPosition") {
+        put("windowStartUs", windowStartUs)
+        put("windowDurationUs", windowDurationUs)
+        put("positionMs", compositionPlayer.currentPosition)
+    }.jsonPrimitive.long
 
     override fun seekTo(positionUs: Long) {
         compositionPlayer.seekTo(offsetMs(windowStartUs, positionUs))
@@ -58,10 +63,14 @@ internal class CompositionPreviewEngine(
         compositionPlayer.release()
     }
 
-    private fun offsetMs(originUs: Long, positionUs: Long): Long =
-        (positionUs - originUs).coerceAtLeast(0L) / MICROS_PER_MILLI
+    private fun offsetMs(originUs: Long, positionUs: Long): Long = askCore("playback", "windowOffsetMs") {
+        put("originUs", originUs)
+        put("positionUs", positionUs)
+    }.jsonPrimitive.long
 
     companion object {
-        fun needsLayering(project: Project): Boolean = TrackSelection.pictureTracks(project).size > 1
+        fun needsLayering(project: Project): Boolean = askCore("playback", "needsLayering") {
+            put("project", CoreJson.format.encodeToJsonElement(Project.serializer(), project))
+        }.jsonPrimitive.boolean
     }
 }

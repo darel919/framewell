@@ -1,7 +1,5 @@
 package app.framewell.ui.export
 
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
@@ -17,10 +15,15 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.framewell.R
 import app.framewell.editor.EditorViewModel
+import app.framewell.export.ExportRange
 import app.framewell.export.ExportService
 import app.framewell.export.ExportState
 import app.framewell.ui.controls.IconActionButton
 import app.framewell.ui.feedback.openExternal
+import app.framewell.ui.viewer.SequenceMaster
+import app.framewell.ui.viewer.ViewerInput
+import app.framewell.ui.viewer.rememberSoftwareInspection
+import app.framewell.ui.viewer.rememberViewerStatus
 
 @Composable
 fun ExportScreen(
@@ -28,12 +31,24 @@ fun ExportScreen(
     starter: ExportStarter,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    playheadUs: Long = 0L,
 ) {
     val context = LocalContext.current
     val exportState by ExportService.state.collectAsStateWithLifecycle()
     val editorState by editor.state.collectAsStateWithLifecycle()
     val timeline = editorState.view
-    val running = exportState as? ExportState.Running
+    val status = rememberViewerStatus(timeline, ViewerInput())
+    val settingsState = rememberExportSettings(starter, timeline)
+    val proofTime = if (
+        settingsState.selected?.hdr == true && settingsState.canStart && !settingsState.audioOnly &&
+        status.master == SequenceMaster.Sdr && !timeline.activeSequence.colourPolicy.legacy &&
+        exportState !is ExportState.Running && (exportState as? ExportState.Paused)?.held != true
+    ) {
+        settingsState.span?.startUs ?: playheadUs.coerceIn(0L, (timeline.durationUs - 1L).coerceAtLeast(0L))
+    } else {
+        null
+    }
+    val selection = editorState.selectedClip?.let { clip -> ExportRange(clip.startUs, clip.endUs) }
     Surface(modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             TopAppBar(
@@ -49,24 +64,28 @@ fun ExportScreen(
             )
             ExportLayout(
                 preview = { previewModifier ->
-                    ExportPreviewPane(running, timeline.width.toFloat() / timeline.height, previewModifier)
+                    ExportPreviewPane(
+                        state = exportState,
+                        status = status,
+                        aspectRatio = timeline.width.toFloat() / timeline.height,
+                        proof = proofTime?.let { rememberSoftwareInspection(timeline, it) },
+                        proofTimeUs = proofTime,
+                        modifier = previewModifier,
+                    )
                 },
                 status = {
                     ExportStatusPanel(
                         state = exportState,
                         onCancel = { ExportService.cancel(context) },
-                        onOpen = { uri -> openExternal(context, editor, viewIntent(uri)) },
+                        onOpen = { uri -> openExternal(context, editor, viewIntent(context, uri)) },
+                        onShare = { uri -> openExternal(context, editor, shareIntent(context, uri)) },
                     )
                 },
                 settings = { settingsModifier ->
-                    ExportSettingsList(starter, timeline.durationUs, settingsModifier)
+                    ExportSettingsList(starter, settingsState, timeline, selection, settingsModifier)
                 },
                 modifier = Modifier.weight(1f),
             )
         }
     }
 }
-
-private fun viewIntent(uri: Uri): Intent = Intent(Intent.ACTION_VIEW)
-    .setData(uri)
-    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)

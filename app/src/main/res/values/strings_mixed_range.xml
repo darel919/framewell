@@ -1,0 +1,18 @@
+<resources>
+    <string name="mixed_range_offline_proxy">Only an offline proxy is available. Relink the original before a colour-critical export.</string>
+    <string name="mixed_range_proxy_highlights">This SDR proxy may clip HDR highlights. Clipped detail cannot be recovered from the proxy; use the original for critical viewing.</string>
+    <string name="mixed_range_dynamic_metadata">Dynamic HDR metadata is present but is not interpreted. The editor uses the decoded base signal and does not preserve proprietary dynamic metadata through edits.</string>
+    <string name="mixed_range_affected_presets_title">Delivery presets affected by this master change</string>
+    <string name="mixed_range_no_affected_presets">No delivery preset changes its output target.</string>
+    <string name="mixed_range_affected_presets_unavailable">Affected presets could not be listed.</string>
+    <string name="mixed_range_preset_targets">%1$s: %2$s → %3$s</string>
+    <string name="mixed_range_target_unresolved">requires an explicit target</string>
+    <string name="mixed_range_pin_reference">Pin reference</string>
+    <string name="mixed_range_replace_reference">Replace reference</string>
+    <string name="mixed_range_show_comparison">Compare</string>
+    <string name="mixed_range_hide_comparison">Hide comparison</string>
+    <string name="mixed_range_clear_reference">Clear reference</string>
+    <string name="mixed_range_reference_mismatch">Comparison needs the same target, display adaptation and zoom as the pinned frame.</string>
+    <string name="mixed_range_reference_identity">Reference · %1$s · revision %2$d · %3$d ms</string>
+    <string name="mixed_range_current_identity">Current · %1$s · revision %2$d · %3$d ms</string>
+</resources>

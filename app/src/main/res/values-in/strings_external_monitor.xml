@@ -1,0 +1,34 @@
+<resources>
+    <string name="program_monitor_title">Monitor Program</string>
+    <string name="program_monitor_auto">Otomatis</string>
+    <string name="program_monitor_off">Nonaktif</string>
+    <string name="program_monitor_blackout">Layar hitam</string>
+    <string name="program_monitor_pattern">Pola uji bingkai</string>
+    <string name="program_monitor_starting">Menunggu bingkai Program saat ini</string>
+    <string name="program_monitor_active">Program eksternal aktif</string>
+    <string name="program_monitor_failed">Android tidak dapat membuka atau mempertahankan presentasi. Sambungkan ulang layar atau nonaktifkan monitor lalu kembalikan ke Otomatis.</string>
+    <string name="program_monitor_unsupported">Gambar eksternal tidak tersedia. Media3 hanya memiliki satu keluaran video dan kompositor perangkat lunak tidak dapat mengambil alih dengan media atau pengaturan pratinjau saat ini.</string>
+    <string name="program_monitor_suspended">Keluaran Program dijeda saat editor tidak aktif.</string>
+    <string name="program_monitor_unavailable">Tidak ada layar presentasi independen. Periksa keluaran video perangkat, adaptor, input TV, dan mode layar Android.</string>
+    <string name="program_monitor_mirror_note">Menonaktifkan keluaran Program dapat memulihkan pencerminan layar Android. Gunakan Layar hitam agar presentasi tetap terbuka dengan layar hitam.</string>
+    <string name="program_monitor_surface">Permukaan %1$d × %2$d · mode layar Android %3$s Hz</string>
+    <string name="program_monitor_sdr">Pratinjau SDR 8 bit</string>
+    <string name="program_monitor_pq_simulation">PQ ditampilkan dalam SDR 8 bit</string>
+    <string name="program_monitor_hlg_simulation">HLG ditampilkan dalam SDR 8 bit</string>
+    <string name="program_monitor_mixed_simulation">Sinyal campuran ditampilkan dalam SDR 8 bit</string>
+    <string name="program_monitor_link_unknown">Format dan kedalaman bit sambungan HDMI tidak tersedia. Android tidak menyediakannya.</string>
+    <string name="program_monitor_hdr_rejected">Keluaran HDR gagal pada permukaan ini, jadi ini menampilkan simulasi SDR.</string>
+    <string name="program_monitor_app_timing">Waktu aplikasi di perangkat ini (bukan latensi TV)</string>
+    <string name="program_monitor_physical_latency">Latensi TV fisik: tidak tersedia. Perlu penghitung bingkai dan tangkapan tersinkronisasi.</string>
+    <string name="program_monitor_dropped">Pengiriman eksternal yang tergantikan: %1$d</string>
+    <string name="program_monitor_dropped_unknown">Jumlah pengiriman eksternal yang terlewat tidak tersedia.</string>
+    <string name="program_monitor_preview_limit">Menggunakan resolusi pratinjau Program dan pengaturan efek saat ini.</string>
+    <string name="program_monitor_software_preview">Pratinjau perangkat lunak untuk monitor Program eksternal</string>
+    <string name="program_monitor_pq">PQ · permukaan Android BT.2020 10 bit terkonfirmasi</string>
+    <string name="program_monitor_hlg">HLG · permukaan Android BT.2020 10 bit terkonfirmasi</string>
+    <string name="program_monitor_measurement_unavailable">tidak tersedia</string>
+    <string name="program_monitor_first_submission">Pengiriman pertama aplikasi setelah bingkai siap (ms) · %1$s</string>
+    <string name="program_monitor_submission_skew">Selisih pengiriman lokal dan eksternal, bingkai yang sama (ms) · %1$s</string>
+    <string name="program_monitor_trials_unavailable">Statistik pengiriman pertama (30 percobaan) tidak tersedia.</string>
+    <string name="program_monitor_trials">30 pengiriman pertama terakhir (ms) · median %1$s · p95 %2$s · terburuk %3$s</string>
+</resources>

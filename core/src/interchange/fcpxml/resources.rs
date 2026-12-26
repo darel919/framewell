@@ -1,22 +1,21 @@
-use crate::model::{Media, MediaKind, Project};
+use crate::model::{Media, MediaKind, Project, Rate, Sequence};
 
-use super::super::rate::Rate;
 use super::super::xml::escape;
 use super::time::seconds;
 use super::{FORMAT_ID, asset_id, push_line};
 
-pub fn push(out: &mut String, project: &Project) {
+pub fn push(out: &mut String, project: &Project, sequence: &Sequence) {
     push_line(out, 2, "<resources>");
-    push_format(out, project);
+    push_format(out, sequence);
     for (index, media) in project.media.iter().enumerate() {
         push_asset(out, index, media);
     }
     push_line(out, 2, "</resources>");
 }
 
-fn push_format(out: &mut String, project: &Project) {
-    let (num, den) = Rate::of(project).parts();
-    let (width, height) = (project.width, project.height);
+fn push_format(out: &mut String, sequence: &Sequence) {
+    let (num, den) = Rate::of(sequence).parts();
+    let (width, height) = (sequence.width, sequence.height);
     let line = format!(
         "<format id=\"{FORMAT_ID}\" name=\"FFVideoFormat{width}x{height}\" frameDuration=\"{den}/{num}s\" width=\"{width}\" height=\"{height}\"/>"
     );

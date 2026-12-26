@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="viewer_status_headline">%1$s · %2$s</string>
+    <string name="viewer_status_master_sdr">Master SDR</string>
+    <string name="viewer_status_master_pq">Master PQ</string>
+    <string name="viewer_status_master_hlg">Master HLG</string>
+    <string name="viewer_status_transform_sdr">Pratinjau SDR</string>
+    <string name="viewer_status_transform_hdr">Pratinjau HDR</string>
+    <string name="viewer_status_transform_simulation">Simulasi SDR</string>
+    <string name="viewer_status_transform_source">Pratinjau sumber</string>
+    <string name="viewer_status_input_unresolved">Input belum terselesaikan</string>
+    <string name="viewer_status_grade_unavailable">Grade tidak tersedia</string>
+    <string name="viewer_status_unresolved_detail">Tampilan SDR sementara. Periksa input dan tentukan master sekuens.</string>
+    <string name="viewer_status_grade_detail">Sebuah tahap efek yang diperlukan gagal. Coba lagi atau pilih perender yang sesuai.</string>
+    <string name="viewer_status_hdr_detail">Bergantung pada perangkat. Keluaran HDR pada layar ini belum diukur.</string>
+    <string name="viewer_status_reason_display_unreported">Layar tidak melaporkan dukungan HDR. Menampilkan simulasi SDR.</string>
+    <string name="viewer_status_reason_display_not_hdr">Layar ini tidak melaporkan HDR untuk master ini. Menampilkan simulasi SDR.</string>
+    <string name="viewer_status_reason_window">Keluaran HDR tidak aktif pada jendela ini. Menampilkan simulasi SDR.</string>
+    <string name="viewer_status_proxy_detail">Pratinjau proksi. Periksa bingkai akhir pada berkas asli.</string>
+    <string name="viewer_status_source_detail">Berkas sumber sebagaimana perangkat ini mendekodekannya. Tanpa grade. Program mengikuti master sekuens.</string>
+    <string name="viewer_status_transform_approximate">Perkiraan pratinjau</string>
+    <string name="viewer_status_approximate_detail">Media3 menggunakan pemrosesan warna perangkat. Gambar dapat berbeda dari hasil ekspor.</string>
+    <string name="viewer_status_reason_sdr_output">Permukaan pratinjau menampilkan SDR. Master sekuens tetap HDR.</string>
+</resources>

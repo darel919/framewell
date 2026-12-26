@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a11y_clip_select">Select clip</string>
+    <string name="a11y_color_wheel">%1$s color wheel</string>
+    <string name="a11y_keyframe_ruler">Keyframe ruler</string>
+    <string name="a11y_marker_options">Marker options</string>
+    <string name="a11y_marker_seek">Go to marker</string>
+    <string name="a11y_nudge_down">Move down</string>
+    <string name="a11y_nudge_left">Move left</string>
+    <string name="a11y_nudge_right">Move right</string>
+    <string name="a11y_nudge_up">Move up</string>
+    <string name="a11y_timeline_ruler">Timeline ruler</string>
+    <string name="a11y_value_edit">Edit value</string>
+    <string name="mix_voiceover_timeout">The project did not update in time.</string>
+</resources>

@@ -5,6 +5,7 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -30,11 +31,13 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import app.framewell.R
+import app.framewell.ui.controls.MIN_TOUCH_TARGET
 import app.framewell.ui.timeline.keyframes.KEYFRAME_TOUCH
 import app.framewell.ui.timeline.keyframes.SCRUB_SPAN
 import app.framewell.ui.timeline.keyframes.VALUE_FIELD_WIDTH
@@ -93,9 +96,10 @@ private fun ValueScrubBox(
     val colors = MaterialTheme.colorScheme
     Box(
         modifier
+            .heightIn(min = MIN_TOUCH_TARGET)
             .clip(MaterialTheme.shapes.small)
             .background(colors.surfaceContainerHighest)
-            .semantics { contentDescription = readout }
+            .valueSemantics(readout) { currentEdit(draft ?: currentValue) }
             .pointerInput(Unit) {
                 detectTapGestures(onTap = { currentEdit(draft ?: currentValue) })
             }
@@ -121,6 +125,18 @@ private fun ValueScrubBox(
         contentAlignment = Alignment.Center,
     ) {
         Text(formatDecimal(shown), style = MaterialTheme.typography.labelLarge)
+    }
+}
+
+@Composable
+private fun Modifier.valueSemantics(readout: String, onEdit: () -> Unit): Modifier {
+    val editLabel = stringResource(R.string.a11y_value_edit)
+    return semantics {
+        contentDescription = readout
+        onClick(label = editLabel) {
+            onEdit()
+            true
+        }
     }
 }
 

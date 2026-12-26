@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="captions_tools_options">Alat keterangan</string>
+    <string name="captions_search_action">Cari keterangan…</string>
+    <string name="captions_search_label">Cari teks keterangan</string>
+    <string name="captions_search_close">Tutup pencarian</string>
+    <string name="captions_select_action">Pilih keterangan</string>
+    <string name="captions_select_done">Selesai</string>
+    <string name="captions_selected">%1$d dipilih</string>
+    <string name="captions_shift_all_menu">Geser semua keterangan…</string>
+    <string name="captions_shift_selected_action">Geser yang dipilih…</string>
+    <string name="captions_shift_title">Geser keterangan</string>
+    <plurals name="captions_shift_count">
+        <item quantity="other">Menggeser %1$d keterangan</item>
+    </plurals>
+    <string name="captions_shift_later">Lebih lambat</string>
+    <string name="captions_shift_earlier">Lebih cepat</string>
+    <string name="captions_shift_amount_label">Jumlah (dtk)</string>
+    <string name="captions_shift_apply">Geser</string>
+    <string name="captions_shift_before_start">Ada keterangan yang mulai sebelum 0:00.</string>
+    <string name="captions_shift_overlap">Ada keterangan yang tumpang tindih dengan keterangan lain di trek yang sama.</string>
+    <string name="captions_shift_missing">Keterangan yang dipilih sudah tidak ada. Pilih keterangan lagi.</string>
+    <string name="captions_shift_locked">Trek %1$s terkunci.</string>
+    <string name="caption_split_action">Pisah di posisi pemutaran</string>
+    <string name="captions_import_menu">Impor subtitel…</string>
+    <string name="captions_export_srt_menu">Ekspor SRT…</string>
+    <string name="captions_export_vtt_menu">Ekspor WebVTT…</string>
+    <string name="captions_import_title">Impor keterangan</string>
+    <string name="captions_import_file">File: %1$s</string>
+    <plurals name="captions_ready">
+        <item quantity="other">%1$d keterangan siap diimpor</item>
+    </plurals>
+    <plurals name="captions_skipped">
+        <item quantity="other">%1$d cue tidak dapat dibaca dan tidak akan diimpor</item>
+    </plurals>
+    <plurals name="captions_more_issues">
+        <item quantity="other">…dan %1$d lainnya</item>
+    </plurals>
+    <string name="captions_import_issue_item">Cue %1$d: %2$s</string>
+    <string name="captions_import_unsupported_styles">Gaya tidak diterapkan: %1$s</string>
+    <string name="captions_import_start_title">Mulai pada</string>
+    <string name="captions_import_start_sequence">Awal urutan</string>
+    <string name="captions_import_start_playhead">Posisi pemutaran (%1$s)</string>
+    <string name="captions_import_start_custom">Offset kustom</string>
+    <string name="captions_import_offset_label">Offset (dtk)</string>
+    <plurals name="captions_existing">
+        <item quantity="other">CC1 sudah memiliki %1$d keterangan</item>
+    </plurals>
+    <string name="captions_import_mode_title">Jika keterangan sudah ada</string>
+    <string name="captions_import_mode_merge">Gabungkan ke CC1</string>
+    <string name="captions_import_mode_replace">Ganti keterangan di CC1</string>
+    <string name="captions_import_mode_new">Trek keterangan baru</string>
+    <string name="captions_import_action">Impor</string>
+    <string name="captions_import_none">Tidak ada keterangan dalam file ini.</string>
+    <string name="captions_import_replace_title">Ganti keterangan yang ada?</string>
+    <string name="captions_import_replace_detail">Penggantian menghapus keterangan yang ada di CC1. Klip lain tetap ada. Impor dapat dibatalkan.</string>
+    <string name="captions_import_replace_action">Ganti</string>
+    <string name="captions_import_back">Kembali</string>
+    <string name="captions_saved">Keterangan disimpan</string>
+    <string name="captions_import_failed">Keterangan tidak dapat diimpor</string>
+    <string name="captions_export_failed">Keterangan tidak dapat disimpan</string>
+    <string name="captions_import_unsupported_file">Pilih file SRT, VTT, ASS, SSA, TTML, DFXP, atau XML.</string>
+    <string name="captions_import_too_large">File subtitel harus 8 MB atau lebih kecil.</string>
+    <string name="captions_import_unreadable">File subtitel tidak dapat dibuka.</string>
+    <string name="captions_destination_unwritable">Tujuan tidak dapat dibuka untuk ditulis.</string>
+    <string name="captions_reason_missing_timing">Tidak ada baris waktu</string>
+    <string name="captions_reason_bad_timestamp">Waktu tidak valid</string>
+    <string name="captions_reason_end_not_after_start">Berakhir sebelum mulai</string>
+    <string name="captions_reason_empty_text">Tidak ada teks</string>
+    <string name="captions_reason_bad_event">Event ASS tidak valid</string>
+    <string name="captions_reason_unsupported_timing">Format waktu tidak didukung</string>
+</resources>

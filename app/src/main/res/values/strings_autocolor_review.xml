@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="auto_colour_hdr_blocked">HDR clips are not analysed. Auto colour uses SDR frames only, so grade this clip by hand.</string>
+    <string name="auto_colour_proposal_title">Review auto colour</string>
+    <string name="auto_colour_proposal_note">Apply this correction to replace the current auto colour. Manual adjustments stay as they are, and Undo restores the previous grade.</string>
+    <string name="auto_colour_proposal_values">Lift %1$s · Gamma %2$s · Gain %3$s</string>
+    <string name="auto_colour_apply_proposal">Apply</string>
+    <string name="auto_colour_discard_proposal">Discard</string>
+</resources>

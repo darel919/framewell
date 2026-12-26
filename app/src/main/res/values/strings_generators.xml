@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="generator_insert">Insert generator</string>
+    <string name="generator_color_bars_75">Color bars 75%</string>
+    <string name="generator_color_bars_100">Color bars 100%</string>
+    <string name="generator_gray_ramp">Grayscale ramp</string>
+    <string name="generator_pluge">Near-black PLUGE</string>
+    <string name="generator_solid_white">Solid white</string>
+    <string name="generator_solid_grey">Solid grey</string>
+    <string name="generator_solid_black">Solid black</string>
+    <string name="generator_solid_red">Solid red</string>
+    <string name="generator_solid_green">Solid green</string>
+    <string name="generator_solid_blue">Solid blue</string>
+</resources>

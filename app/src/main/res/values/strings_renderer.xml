@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="renderer_section_title">Project renderer</string>
+    <string name="renderer_auto">Auto</string>
+    <string name="renderer_auto_detail">Chooses the renderer for this device</string>
+    <string name="renderer_vulkan">Vulkan</string>
+    <string name="renderer_opengl_es">OpenGL ES</string>
+    <string name="renderer_software">Software (CPU)</string>
+    <string name="renderer_software_detail">Uses more CPU and is slower</string>
+    <string name="renderer_auto_software">Auto uses Software because neither GPU renderer passed its device test.</string>
+    <string name="renderer_probe_crash">The device test stopped unexpectedly. This renderer is disabled for this device and build.</string>
+    <string name="renderer_probe_device">This device does not support Vulkan 1.1 compute.</string>
+    <string name="renderer_probe_pipeline">The device could not create the rendering pipelines.</string>
+    <string name="renderer_probe_decode">The device could not decode the test clip.</string>
+    <string name="renderer_probe_mismatch">The test image differed from the Software reference.</string>
+    <string name="renderer_unsupported_composition">This renderer cannot preview all clips in this sequence.</string>
+    <string name="renderer_probe_failed">The renderer did not pass its device test.</string>
+    <string name="renderer_failed_title">%1$s preview stopped</string>
+    <string name="renderer_failed_detail">%1$s\n\nThe project is saved and unchanged. The playhead stays where it was.</string>
+    <string name="renderer_retry">Retry</string>
+    <string name="renderer_switch_software">Switch to Software rendering</string>
+    <string name="renderer_software_notice">Software preview is slower and uses more CPU.</string>
+    <string name="renderer_use_project">Use project renderer</string>
+    <string name="viewer_software_picture">Software preview picture</string>
+    <string name="export_renderer_title">%1$s export paused</string>
+    <string name="export_renderer_detail">%1$s\n\nCompleted parts are saved. The project and playhead are unchanged.</string>
+    <string name="export_renderer_video">Could not render or encode a video frame.</string>
+    <string name="export_renderer_audio">Could not mix or encode the audio.</string>
+    <string name="export_renderer_mux">Could not assemble or verify the exported file.</string>
+    <string name="export_renderer_unavailable">This renderer is unavailable on this device.</string>
+    <string name="check_codec">The exported video uses the wrong codec.</string>
+    <string name="check_depth">Could not verify the requested %1$d-bit video.</string>
+    <string name="export_compatibility">Media3 compatibility export</string>
+    <string name="export_held_hdr_unavailable">Export stopped: a transition freezes an HDR frame, which cannot keep its highlight precision yet. Shorten the transition so the clip does not run out.</string>
+    <string name="export_held_frame_missing">Export stopped: a frame needed for a transition could not be read from the source. Relink or re-import the clip, then export again.</string>
+</resources>

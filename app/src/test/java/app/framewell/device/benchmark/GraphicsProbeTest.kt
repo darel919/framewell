@@ -1,0 +1,13 @@
+package app.framewell.device.benchmark
+
+import app.framewell.device.Reading
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class GraphicsProbeTest {
+    @Test
+    fun missingReportsAreUnavailableWithReason() {
+        assertEquals(Reading.Unavailable("no Vulkan version reported"), vulkanVersionReading(null))
+        assertEquals(Reading.Unavailable("no OpenGL ES version reported"), glesVersionReading(0))
+    }
+}

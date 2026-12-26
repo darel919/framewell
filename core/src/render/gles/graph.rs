@@ -1,0 +1,149 @@
+use crate::compositor::Output;
+use crate::model::{Clip, ClipKind, Generator, MediaKind, Project, Renderer, TextStyle, Us};
+use crate::reference::timeline::selection::{TrackList, media_of, track_list};
+use crate::render::hdr_display::has_hdr_contributor;
+use crate::render::mastering::preview_domain;
+use crate::render::output::active_sequence;
+use crate::render::software::cover::{Cover, covers_at, text_at};
+use crate::render::software::plan::{SourceNeed, blended_need};
+use serde::Deserialize;
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PreviewRequest {
+    pub project: Box<Project>,
+}
+
+impl PreviewRequest {
+    pub fn supported(&self) -> bool {
+        let project = &self.project;
+        (crate::render::mastering::managed(project) || !has_hdr_contributor(project))
+            && matches!(
+                crate::render::renderer::effective(project.renderer).renderer,
+                Renderer::Vulkan | Renderer::OpenGlEs
+            )
+            && supports_software_composition(project)
+    }
+
+    pub fn supports_external_software(&self) -> bool {
+        supports_software_composition(&self.project)
+    }
+}
+
+fn supports_software_composition(project: &Project) -> bool {
+    let Ok(sequence) = active_sequence(project) else {
+        return false;
+    };
+    track_list(project, TrackList::VisibleVideo)
+        .into_iter()
+        .filter_map(|index| sequence.tracks.get(index))
+        .flat_map(|track| &track.clips)
+        .all(|clip| supported_clip(project, clip))
+}
+
+fn supported_clip(project: &Project, clip: &Clip) -> bool {
+    match clip.kind {
+        ClipKind::Media => media_of(project, clip)
+            .is_some_and(|media| matches!(media.kind, MediaKind::Image | MediaKind::Video)),
+        ClipKind::Generator | ClipKind::Adjustment => true,
+        ClipKind::Title | ClipKind::Caption => clip.text.is_some(),
+    }
+}
+
+pub enum Input {
+    Picture(SourceNeed),
+    Generator(Generator),
+    Text { scale: f32, pixels: Vec<i32> },
+    Backdrop,
+}
+
+pub struct Layer<'a> {
+    pub clip: &'a Clip,
+    pub input: Input,
+}
+
+pub struct FramePlan<'a> {
+    pub output: Output,
+    pub layers: Vec<Layer<'a>>,
+    pub effects: bool,
+}
+
+impl FramePlan<'_> {
+    pub fn rasterize_text(
+        &mut self,
+        mut render: impl FnMut(&TextStyle, (usize, usize), f32) -> Result<Vec<i32>, String>,
+    ) -> Result<(), String> {
+        let size = (self.output.width, self.output.height);
+        for layer in &mut self.layers {
+            if let Input::Text { scale, pixels } = &mut layer.input {
+                let style = layer.clip.text.as_ref().ok_or("Missing text style")?;
+                *pixels = render(style, size, *scale)?;
+                if pixels.len() != size.0 * size.1 {
+                    return Err("The text raster has the wrong dimensions".into());
+                }
+            }
+        }
+        Ok(())
+    }
+
+    pub fn sources(&self) -> impl Iterator<Item = &SourceNeed> {
+        self.layers.iter().filter_map(|layer| match &layer.input {
+            Input::Picture(need) => Some(need),
+            _ => None,
+        })
+    }
+}
+
+pub fn frame_plan(
+    project: &Project,
+    time_us: Us,
+    size: (usize, usize),
+    proxies: bool,
+    effects: bool,
+) -> Result<FramePlan<'_>, String> {
+    let sequence = active_sequence(project)?;
+    let (width, height) = size;
+    if width == 0 || height == 0 || width.checked_mul(height).is_none() {
+        return Err("Invalid preview size".into());
+    }
+    let mut layers = Vec::new();
+    for index in track_list(project, TrackList::VisibleVideo) {
+        let track = &sequence.tracks[index];
+        for cover in covers_at(project, track, time_us)? {
+            let (clip, input) = match cover {
+                Cover::Adjustment(_) if !effects => continue,
+                Cover::Adjustment(clip) => (clip, Input::Backdrop),
+                Cover::Generator(clip, pattern) => (clip, Input::Generator(pattern)),
+                Cover::Picture {
+                    clip,
+                    media,
+                    source_us,
+                    blend,
+                } => {
+                    let need = blended_need(media, source_us, blend, size, proxies);
+                    (clip, Input::Picture(need))
+                }
+            };
+            layers.push(Layer { clip, input });
+        }
+        let scale = height as f32 / sequence.height.max(1) as f32;
+        for clip in text_at(track, time_us) {
+            let input = Input::Text {
+                scale,
+                pixels: Vec::new(),
+            };
+            layers.push(Layer { clip, input });
+        }
+    }
+    Ok(FramePlan {
+        output: Output {
+            width,
+            height,
+            time_us,
+            domain: preview_domain(project, time_us),
+            graphics_white_nits: sequence.colour_policy.graphics_white_nits(),
+        },
+        layers,
+        effects,
+    })
+}

@@ -1,0 +1,301 @@
+use framewell_core::export::call;
+use serde_json::{Value, json};
+
+fn request(hdr: bool, clips: Value, media: Value) -> Value {
+    json!({
+        "op": "renderRoute",
+        "project": {
+            "renderer": "software",
+            "activeSequenceId": "main",
+            "sequences": [{"id": "main", "tracks": [{"clips": clips}]}],
+            "media": media
+        },
+        "preset": {
+            "id": "generic", "videoMime": "video/hevc", "videoBitrate": 12_000_000,
+            "frameRate": {"num": 30, "den": 1}, "hdr": hdr, "shortEdge": 1080
+        },
+        "audioOnly": false,
+        "software": false,
+        "encoders": [{"name": "hardware", "formats": [19, 21, 54], "profiles": [1, 2]}]
+    })
+}
+
+fn with_policy(mut request: Value, policy: Value) -> Value {
+    request["project"]["sequences"][0]["colourPolicy"] = policy;
+    request
+}
+
+fn hlg_and_sdr() -> Value {
+    json!([
+        {
+            "id": "hlg", "colour": {"standard": "BT2020", "transfer": "HLG"},
+            "colourEvidence": {"codec": [{"signal": {
+                "primaries": 9, "transfer": 18, "matrix": 9, "fullRange": false
+            }}]}
+        },
+        {
+            "id": "sdr", "colour": {"standard": "BT709", "transfer": "SDR"},
+            "colourEvidence": {"codec": [{"signal": {
+                "primaries": 1, "transfer": 1, "matrix": 1, "fullRange": false
+            }}]}
+        }
+    ])
+}
+
+#[test]
+fn an_explicit_sdr_sequence_exports_natively() {
+    let mut media = hlg_and_sdr();
+    media[1]["frameRate"] = json!({"num": 30, "den": 1});
+    let route = call(with_policy(
+        request(
+            false,
+            json!([{"mediaId": "sdr", "speed": 0.25, "smoothRetime": true}]),
+            media,
+        ),
+        json!({"intent": "rec709"}),
+    ))
+    .unwrap();
+    assert!(route["compatibility"].is_null());
+    assert_eq!(route["video"]["format"], 21);
+    assert_eq!(route["video"]["transfer"], 3);
+}
+
+#[test]
+fn an_unresolved_sequence_blocks_the_export_start() {
+    let route = call(request(false, json!([{"mediaId": "sdr"}]), hlg_and_sdr())).unwrap();
+    assert_eq!(route["unavailable"], true);
+    assert!(route["video"].is_null());
+    assert!(route["problem"].as_str().unwrap().contains("colour target"));
+}
+
+#[test]
+fn an_hdr_delivery_from_an_sdr_sequence_uses_a_named_output_transform() {
+    let mut request = with_policy(
+        request(true, json!([{"mediaId": "sdr"}]), hlg_and_sdr()),
+        json!({"intent": "rec709"}),
+    );
+    request["hdrOverride"] = json!("pq");
+    let route = call(request).unwrap();
+    assert_eq!(route["target"]["transfer"], 16);
+    assert_eq!(
+        route["target"]["outputTransform"],
+        "sdrMasterToDiffuseWhite203"
+    );
+}
+
+#[test]
+fn an_hdr_delivery_from_a_legacy_sdr_sequence_uses_the_override() {
+    let mut request = with_policy(
+        request(true, json!([{"mediaId": "sdr"}]), hlg_and_sdr()),
+        json!({"legacy": true}),
+    );
+    request["hdrOverride"] = json!("pq");
+    let route = call(request).unwrap();
+    assert_eq!(route["target"]["transfer"], 16);
+    assert_eq!(
+        route["target"]["outputTransform"],
+        "sdrMasterToDiffuseWhite203"
+    );
+}
+
+#[test]
+fn audio_only_export_skips_an_unresolved_video_colour_gate() {
+    let mut request = with_policy(
+        request(false, json!([{"mediaId": "sdr"}]), hlg_and_sdr()),
+        json!({"intent": "automatic"}),
+    );
+    request["audioOnly"] = json!(true);
+    let route = call(request).unwrap();
+    assert_eq!(route["unavailable"], false);
+    assert!(route["target"].is_null());
+    let admission = call(json!({
+        "op": "admission",
+        "presetAvailable": true,
+        "timeline": {"durationUs": 1_000_000, "hasAudio": true},
+        "audioOnly": true,
+        "range": {"startUs": 0, "endUs": 1_000_000},
+        "target": null
+    }))
+    .unwrap();
+    assert!(admission.is_null());
+}
+
+#[test]
+fn unresolved_video_colour_holds_name_the_affected_clip() {
+    let route = call(with_policy(
+        request(
+            false,
+            json!([{"id": "clip-id", "name": "Interview Take", "mediaId": "unknown"}]),
+            json!([{"id": "unknown", "name": "Camera File"}]),
+        ),
+        json!({"intent": "rec709"}),
+    ))
+    .unwrap();
+    assert_eq!(route["unavailable"], true);
+    assert!(
+        route["problem"]
+            .as_str()
+            .unwrap()
+            .contains("Interview Take")
+    );
+}
+
+#[test]
+fn a_legacy_sdr_project_still_exports_without_a_target() {
+    let route = call(with_policy(
+        request(false, json!([{"mediaId": "sdr"}]), hlg_and_sdr()),
+        json!({"legacy": true}),
+    ))
+    .unwrap();
+    assert_eq!(route["unavailable"], false);
+    assert_eq!(route["video"]["transfer"], 3);
+}
+
+#[test]
+fn hdr_clips_in_an_sdr_sequence_compose_into_an_sdr_export() {
+    let route = call(with_policy(
+        request(
+            false,
+            json!([{"mediaId": "hlg"}, {"mediaId": "sdr"}]),
+            hlg_and_sdr(),
+        ),
+        json!({"intent": "rec709"}),
+    ))
+    .unwrap();
+    assert!(route["compatibility"].is_null());
+    assert_eq!(route["video"]["transfer"], 3);
+    assert_eq!(route["video"]["convertSdr"], false);
+}
+
+#[test]
+fn a_main10_export_of_hdr_sources_keeps_their_transfer() {
+    let route = call(with_policy(
+        request(true, json!([{"mediaId": "hlg"}]), hlg_and_sdr()),
+        json!({"intent": "hlg"}),
+    ))
+    .unwrap();
+    assert_eq!(route["video"]["format"], 54);
+    assert_eq!(route["video"]["transfer"], 7);
+    assert_eq!(route["target"]["transfer"], 18);
+    assert_eq!(route["target"]["depth"], 10);
+    assert!(
+        route["checkpoint"]
+            .as_str()
+            .unwrap()
+            .contains("\"transfer\":18")
+    );
+}
+
+#[test]
+fn a_main10_export_composes_mixed_sources_for_an_explicit_hdr_target() {
+    let route = call(with_policy(
+        request(
+            true,
+            json!([{"mediaId": "hlg"}, {"mediaId": "sdr"}]),
+            hlg_and_sdr(),
+        ),
+        json!({"intent": "hlg"}),
+    ))
+    .unwrap();
+    assert_eq!(route["unavailable"], false);
+    assert_eq!(route["video"]["format"], 54);
+    assert_eq!(route["target"]["transfer"], 18);
+}
+
+#[test]
+fn graphics_do_not_change_hdr_target_or_block_the_export() {
+    let mut media = hlg_and_sdr();
+    media
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"id": "still", "kind": "image"}));
+    let route = call(with_policy(
+        request(
+            true,
+            json!([
+                {"mediaId": "hlg"}, {"kind": "title", "text": {}}, {"kind": "caption", "text": {}},
+                {"kind": "generator"}, {"mediaId": "still"},
+            ]),
+            media,
+        ),
+        json!({"intent": "hlg"}),
+    ))
+    .unwrap();
+    assert_eq!(route["target"]["transfer"], 18);
+    assert_eq!(route["unavailable"], false);
+    assert_eq!(route["video"]["format"], 54);
+}
+
+#[test]
+fn an_explicit_sequence_target_is_preserved_for_mixed_sources() {
+    let route = call(with_policy(
+        request(
+            true,
+            json!([{"mediaId": "hlg"}, {"mediaId": "sdr"}]),
+            hlg_and_sdr(),
+        ),
+        json!({"intent": "pq"}),
+    ))
+    .unwrap();
+    assert_eq!(route["target"]["transfer"], 16);
+    assert_eq!(route["unavailable"], false);
+}
+
+#[test]
+fn a_legacy_match_source_hdr_preset_holds_when_the_sources_disagree() {
+    let route = call(with_policy(
+        request(
+            true,
+            json!([{"mediaId": "hlg"}, {"mediaId": "sdr"}]),
+            hlg_and_sdr(),
+        ),
+        json!({"legacy": true}),
+    ))
+    .unwrap();
+    assert_eq!(route["unavailable"], true);
+    assert!(route["target"].is_null());
+    assert!(
+        route["problem"]
+            .as_str()
+            .unwrap()
+            .contains("source transfers disagree")
+    );
+}
+
+#[test]
+fn graphics_white_changes_the_checkpoint_and_keeps_the_requested_target() {
+    let request = request(
+        true,
+        json!([{"mediaId": "hlg"}, {"kind": "title", "text": {}}]),
+        hlg_and_sdr(),
+    );
+    let before = call(with_policy(request.clone(), json!({"intent": "hlg"}))).unwrap();
+    let after = call(with_policy(
+        request,
+        json!({"version": 2, "intent": "hlg", "graphicsWhiteNits": 400}),
+    ))
+    .unwrap();
+    assert!(after["problem"].is_null(), "{after}");
+    assert_eq!(after["target"]["transfer"], 18);
+    assert_eq!(after["target"], before["target"]);
+    assert_ne!(after["checkpoint"], before["checkpoint"]);
+}
+
+#[test]
+fn t08_hdr_masters_choose_rec709_delivery_independently_of_graphics_white() {
+    for (intent, transfer, tag) in [("pq", 16, "PQ"), ("hlg", 18, "HLG")] {
+        let media = json!([{
+            "id":"hdr", "kind":"video", "colour":{"standard":"BT2020","transfer": tag},
+            "colourEvidence":{"codec":[{"signal":{"primaries":9,"transfer":transfer,"matrix":9,"fullRange":false}}]}
+        }]);
+        let route = call(with_policy(
+            request(false, json!([{"mediaId":"hdr"}]), media),
+            json!({"version":2, "intent": intent, "graphicsWhiteNits":300}),
+        ))
+        .unwrap();
+        assert!(route["problem"].is_null(), "{route}");
+        assert_eq!(route["target"]["primaries"], 1);
+        assert_eq!(route["target"]["transfer"], 1);
+        assert_eq!(route["target"]["matrix"], 1);
+    }
+}

@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="renderer_section_title">Perender proyek</string>
+    <string name="renderer_auto">Otomatis</string>
+    <string name="renderer_auto_detail">Memilih perender yang sesuai untuk perangkat ini</string>
+    <string name="renderer_vulkan">Vulkan</string>
+    <string name="renderer_opengl_es">OpenGL ES</string>
+    <string name="renderer_software">Perangkat lunak (CPU)</string>
+    <string name="renderer_software_detail">Memakai lebih banyak CPU dan lebih lambat</string>
+    <string name="renderer_auto_software">Otomatis memakai perangkat lunak karena kedua perender GPU gagal dalam pengujian perangkat.</string>
+    <string name="renderer_probe_crash">Pengujian berhenti tiba-tiba. Perender ini dinonaktifkan untuk perangkat dan versi ini.</string>
+    <string name="renderer_probe_device">Perangkat ini tidak mendukung komputasi Vulkan 1.1.</string>
+    <string name="renderer_probe_pipeline">Perangkat tidak dapat menyiapkan jalur perenderan.</string>
+    <string name="renderer_probe_decode">Perangkat tidak dapat mendekode klip uji.</string>
+    <string name="renderer_probe_mismatch">Gambar uji berbeda dari acuan perender perangkat lunak.</string>
+    <string name="renderer_unsupported_composition">Perender ini tidak dapat menampilkan pratinjau semua klip dalam sekuens ini.</string>
+    <string name="renderer_probe_failed">Perender tidak lulus pengujian perangkat.</string>
+    <string name="renderer_failed_title">Pratinjau %1$s berhenti</string>
+    <string name="renderer_failed_detail">%1$s\n\nProyek tersimpan dan tidak berubah. Penanda posisi tetap di tempatnya.</string>
+    <string name="renderer_retry">Coba lagi</string>
+    <string name="renderer_switch_software">Beralih ke perender perangkat lunak</string>
+    <string name="renderer_software_notice">Pratinjau perangkat lunak lebih lambat dan memakai lebih banyak CPU.</string>
+    <string name="renderer_use_project">Gunakan perender proyek</string>
+    <string name="viewer_software_picture">Gambar pratinjau perangkat lunak</string>
+    <string name="export_renderer_title">Ekspor %1$s dijeda</string>
+    <string name="export_renderer_detail">%1$s\n\nBagian yang selesai sudah disimpan. Proyek dan posisi pemutaran tidak berubah.</string>
+    <string name="export_renderer_video">Gagal merender atau mengodekan bingkai video.</string>
+    <string name="export_renderer_audio">Gagal mencampur atau mengodekan audio.</string>
+    <string name="export_renderer_mux">Gagal menggabungkan atau memverifikasi berkas ekspor.</string>
+    <string name="export_renderer_unavailable">Perender ini tidak tersedia di perangkat ini.</string>
+    <string name="check_codec">Video hasil ekspor menggunakan kodek yang salah.</string>
+    <string name="check_depth">Video %1$d-bit yang diminta tidak dapat diverifikasi.</string>
+    <string name="export_compatibility">Ekspor kompatibilitas Media3</string>
+    <string name="export_held_hdr_unavailable">Ekspor dihentikan: transisi membekukan frame HDR, yang belum dapat mempertahankan presisi highlight-nya. Perpendek transisi agar klip tidak habis.</string>
+    <string name="export_held_frame_missing">Ekspor dihentikan: frame yang dibutuhkan untuk transisi tidak dapat dibaca dari sumber. Tautkan ulang atau impor ulang klip, lalu ekspor lagi.</string>
+</resources>

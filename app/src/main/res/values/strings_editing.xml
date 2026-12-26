@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="timeline_tool_slide">Slide tool</string>
+    <string name="timeline_match_frame">Match frame</string>
+    <string name="source_insert_at_playhead">Insert at playhead</string>
+    <string name="source_overwrite_at_playhead">Overwrite at playhead</string>
+    <string name="editing_match_no_source">Only media clips have a source to match.</string>
+    <string name="editing_match_outside_clip">Move the playhead over the clip to match its frame.</string>
+</resources>

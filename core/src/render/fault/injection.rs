@@ -1,0 +1,147 @@
+use super::*;
+use crate::model::{Clip, GradeMask};
+use serde_json::json;
+
+const FRAMES: [i64; 5] = [0, 100, 200, 300, 400];
+const CHUNK: Span = Span {
+    start_us: 0,
+    end_us: 500,
+};
+
+fn masked_clip() -> Clip {
+    let mut clip = Clip {
+        id: "clip-a".into(),
+        ..Clip::default()
+    };
+    clip.color.saturation = 0.5;
+    clip.mask = Some(GradeMask::default());
+    clip
+}
+
+fn request(
+    clip: &Clip,
+    intent: Intent,
+    time_us: i64,
+    draw: &str,
+    failures: &[&str],
+    mask_bound: bool,
+) -> Media3Request {
+    serde_json::from_value(json!({
+        "clip": clip,
+        "intent": intent,
+        "effects": true,
+        "timeUs": time_us,
+        "draw": draw,
+        "failures": failures,
+        "maskBound": mask_bound,
+    }))
+    .expect("media3 request parses")
+}
+
+fn clean(clip: &Clip, intent: Intent, time_us: i64) -> Media3Request {
+    request(clip, intent, time_us, "clipVisual", &[], true)
+}
+
+fn truncated(clip: &Clip, intent: Intent, time_us: i64) -> Media3Request {
+    request(clip, intent, time_us, "geometryOnly", &["clipVisual"], true)
+}
+
+fn export_chunk(clip: &Clip, injected: usize) -> Session {
+    let mut session = Session::new(Intent::Export);
+    for (index, &time_us) in FRAMES.iter().enumerate() {
+        let frame = if index == injected {
+            truncated(clip, Intent::Export, time_us)
+        } else {
+            clean(clip, Intent::Export, time_us)
+        };
+        record_media3(&mut session, &frame);
+    }
+    session
+}
+
+#[test]
+fn a_media3_fault_at_the_first_mid_or_final_frame_holds_the_chunk() {
+    let clip = masked_clip();
+    for injected in [0, FRAMES.len() / 2, FRAMES.len() - 1] {
+        let session = export_chunk(&clip, injected);
+        let mut publications = 0;
+        assert!(checkpoint(&session, CHUNK, || publications += 1).is_err());
+        let hold = publish(&session, || publications += 1).err();
+        assert_eq!(publications, 0);
+        let reason = hold.map(|hold| hold.retry_reason()).unwrap_or_default();
+        assert!(reason.contains("was scheduled but not drawn"), "{reason}");
+
+        let faulted = media3_verdict(truncated(&clip, Intent::Export, FRAMES[injected]));
+        assert!(faulted.halt.is_some());
+        let clean_verdict = media3_verdict(clean(&clip, Intent::Export, FRAMES[injected]));
+        assert!(clean_verdict.halt.is_none());
+
+        let mut resumed = Session::new(Intent::Export);
+        for &time_us in &FRAMES {
+            record_media3(&mut resumed, &clean(&clip, Intent::Export, time_us));
+        }
+        assert!(checkpoint(&resumed, CHUNK, || ()).is_ok());
+        assert!(publish(&resumed, || publications += 1).is_ok());
+        assert_eq!(publications, 1);
+    }
+}
+
+#[test]
+fn a_media3_preview_fault_is_unavailable_but_does_not_hold_a_clean_export() {
+    let clip = masked_clip();
+    let verdict = media3_verdict(truncated(&clip, Intent::Interactive, FRAMES[2]));
+    assert!(verdict.unavailable);
+    assert!(verdict.halt.is_none());
+    assert!(!media3_verdict(clean(&clip, Intent::Interactive, FRAMES[2])).unavailable);
+
+    let mut export = Session::new(Intent::Export);
+    for &time_us in &FRAMES {
+        record_media3(&mut export, &clean(&clip, Intent::Export, time_us));
+    }
+    assert!(publish(&export, || ()).is_ok());
+}
+
+#[test]
+fn a_lost_mask_on_the_clip_visual_draw_is_a_gap() {
+    let clip = masked_clip();
+    let verdict = media3_verdict(request(
+        &clip,
+        Intent::Export,
+        FRAMES[0],
+        "clipVisual",
+        &[],
+        false,
+    ));
+    assert!(verdict.halt.is_some_and(|reason| reason.contains("mask")));
+}
+
+fn resumed(clip: &Clip, time_us: i64, draw: &str, ledger: &Ledger) -> Media3Request {
+    serde_json::from_value(json!({
+        "clip": clip,
+        "intent": Intent::Export,
+        "effects": true,
+        "timeUs": time_us,
+        "draw": draw,
+        "failures": [],
+        "maskBound": true,
+        "ledger": ledger,
+    }))
+    .expect("media3 request parses")
+}
+
+#[test]
+fn a_fault_in_the_job_ledger_holds_only_its_frame_until_a_clean_retry_clears_it() {
+    let clip = masked_clip();
+    let faulted = media3_verdict(truncated(&clip, Intent::Export, FRAMES[2]));
+    assert!(faulted.halt.is_some());
+    let ledger = faulted.ledger.expect("export returns the job ledger");
+    assert!(
+        media3_verdict(resumed(&clip, FRAMES[0], "clipVisual", &ledger))
+            .halt
+            .is_none()
+    );
+    let retried = media3_verdict(resumed(&clip, FRAMES[2], "clipVisual", &ledger));
+    assert!(retried.halt.is_none());
+    let cleared = retried.ledger.expect("export returns the job ledger");
+    assert_eq!(cleared.refusals().count(), 0);
+}

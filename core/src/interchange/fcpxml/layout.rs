@@ -24,7 +24,7 @@ pub struct Slot<'a> {
 
 pub fn build<'a>(timeline: &Timeline<'a>) -> Vec<Slot<'a>> {
     let (spine, connected) = split(timeline);
-    let mut slots = spine_slots(spine, timeline.project.duration_us());
+    let mut slots = spine_slots(spine, timeline.sequence.duration_us());
     for overlay in connected {
         attach(&mut slots, overlay);
     }

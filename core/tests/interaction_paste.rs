@@ -1,0 +1,146 @@
+use framewell_core::interaction::call;
+use framewell_core::model::{
+    Clip, ClipKind, ColorGrade, Keyframe, Project, Track, TrackKind, Transform,
+};
+use serde_json::{Value, json};
+use std::collections::BTreeMap;
+
+fn clip(id: &str, kind: ClipKind) -> Clip {
+    Clip {
+        id: id.into(),
+        kind,
+        duration_us: 4_000_000,
+        ..Clip::default()
+    }
+}
+
+fn track(id: &str, locked: bool, clips: Vec<Clip>) -> Track {
+    Track {
+        id: id.into(),
+        kind: TrackKind::Video,
+        locked,
+        clips,
+        ..Track::default()
+    }
+}
+
+fn document(tracks: Vec<Track>) -> Value {
+    let mut project = Project::default();
+    project.sequences[0].tracks = tracks;
+    serde_json::to_value(project).expect("project serializes")
+}
+
+fn paste(doc: &Value, selected: &[&str], source: &Clip, groups: Value) -> Value {
+    call(json!({
+        "op": "pasteAttributes",
+        "project": doc,
+        "selectedIds": selected,
+        "linked": false,
+        "source": source,
+        "groups": groups,
+    }))
+    .expect("paste request succeeds")
+}
+
+fn edit_for<'a>(edits: &'a Value, op: &str, clip_id: &str) -> Option<&'a Value> {
+    edits.as_array()?.iter().find(|edit| {
+        edit["op"] == op && (edit["clipId"] == clip_id || edit["clip"]["id"] == clip_id)
+    })
+}
+
+#[test]
+fn pastes_chosen_groups_and_speed_only_onto_matching_clips() {
+    let source = Clip {
+        id: "source".into(),
+        kind: ClipKind::Media,
+        speed: 2.0,
+        transform: Transform {
+            x: 0.25,
+            ..Transform::default()
+        },
+        color: ColorGrade {
+            saturation: 0.5,
+            ..ColorGrade::default()
+        },
+        keyframes: BTreeMap::from([(
+            "x".to_string(),
+            vec![Keyframe {
+                value: 0.5,
+                ..Keyframe::default()
+            }],
+        )]),
+        ..Clip::default()
+    };
+    let doc = document(vec![track(
+        "video",
+        false,
+        vec![clip("dst", ClipKind::Media), clip("title", ClipKind::Title)],
+    )]);
+
+    let groups = call(json!({ "op": "attributeGroups", "source": source }))
+        .expect("groups request succeeds");
+    assert!(groups.as_array().expect("groups").contains(&json!("Speed")));
+    let title_groups = call(json!({
+        "op": "attributeGroups",
+        "source": clip("title", ClipKind::Title),
+    }))
+    .expect("groups request succeeds");
+    assert!(
+        !title_groups
+            .as_array()
+            .expect("groups")
+            .contains(&json!("Speed"))
+    );
+
+    let edits = paste(
+        &doc,
+        &["dst", "title"],
+        &source,
+        json!(["Motion", "Color", "Speed"]),
+    );
+
+    let dst = edit_for(&edits, "updateClip", "dst").expect("dst updated");
+    assert_eq!(dst["clip"]["transform"]["x"], 0.25);
+    assert_eq!(dst["clip"]["color"]["saturation"], 0.5);
+    assert_eq!(dst["clip"]["keyframes"]["x"][0]["value"], 0.5);
+    let dst_speed = edit_for(&edits, "setSpeed", "dst").expect("dst speed set");
+    assert_eq!(dst_speed["speed"], 2.0);
+    let title = edit_for(&edits, "updateClip", "title").expect("title updated");
+    assert_eq!(title["clip"]["color"]["saturation"], 0.5);
+    assert!(edit_for(&edits, "setSpeed", "title").is_none());
+}
+
+#[test]
+fn locked_track_clips_are_never_paste_targets() {
+    let doc = document(vec![track(
+        "video",
+        true,
+        vec![clip("locked", ClipKind::Media)],
+    )]);
+    let source = Clip {
+        id: "source".into(),
+        transform: Transform {
+            x: 0.25,
+            ..Transform::default()
+        },
+        ..Clip::default()
+    };
+
+    let edits = paste(&doc, &["locked"], &source, json!(["Motion"]));
+
+    assert_eq!(edits, json!([]));
+}
+
+#[test]
+fn constant_speed_paste_skips_keyed_sources_and_targets() {
+    let mut ramp = clip("ramp", ClipKind::Media);
+    ramp.speed_keys.push(Keyframe {
+        value: 0.5,
+        ..Keyframe::default()
+    });
+    let mut fast = clip("fast", ClipKind::Media);
+    fast.speed = 2.0;
+    let doc = document(vec![track("v", false, vec![ramp.clone(), fast.clone()])]);
+    assert_eq!(paste(&doc, &["ramp"], &fast, json!(["Speed"])), json!([]));
+    assert_eq!(paste(&doc, &["fast"], &ramp, json!(["Speed"])), json!([]));
+}
