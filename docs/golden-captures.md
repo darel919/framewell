@@ -1,0 +1,7 @@
+# Golden frame captures
+
+The stored golden cases currently describe individual 4 by 4 compositor frames, not exportable projects. The Android renderer probe uses a different composition. Neither the probe nor the export pipeline produces captures for this test yet, so this comparison does not establish GPU or export coverage in CI.
+
+To compare captures once those producers exist, set `FRAMEWELL_GOLDEN_CAPTURE_DIR` and run `cargo test --test golden_frames captured_frames_match_every_reference -- --ignored`. The directory must contain every case under each of `software/preview`, `gles/preview`, `vulkan/preview`, `software/export`, `gles/export`, and `vulkan/export`. Name each file after the stored reference, with the `.rgba` extension. Each file is one top-to-bottom, row-major frame of 8-bit RGBA bytes, with no header. Export captures must come from decoding the actual exported output, not from the input to the encoder. The comparator rejects missing files, incorrect byte counts, and any channel differing by more than one code value from the stored reference.
+
+The one-code-value tolerance is the existing compositor tolerance. Lossy video encoding, chroma subsampling, and alpha removal may require a separately justified export format and tolerance; they must not be treated as passing by substituting an unencoded frame. Producing equivalent projects and media, running each renderer and export on a device, and wiring those runs into CI remain open.

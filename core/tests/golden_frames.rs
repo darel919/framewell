@@ -25,3 +25,27 @@ fn stored_references_match_every_case() {
     let report = failures.join("\n");
     assert!(failures.is_empty(), "{report}");
 }
+
+#[test]
+#[ignore = "requires real renderer and decoded export captures"]
+fn captured_frames_match_every_reference() {
+    let root = std::env::var_os("FRAMEWELL_GOLDEN_CAPTURE_DIR")
+        .expect("set FRAMEWELL_GOLDEN_CAPTURE_DIR to the capture directory");
+    let root = std::path::Path::new(&root);
+    let cases = golden::cases();
+    let mut failures = Vec::new();
+    for backend in ["software", "gles", "vulkan"] {
+        for kind in ["preview", "export"] {
+            for case in &cases {
+                let path = root
+                    .join(backend)
+                    .join(kind)
+                    .join(format!("{}.rgba", case.name));
+                if let Err(error) = golden::check_capture(case, &path) {
+                    failures.push(error);
+                }
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
