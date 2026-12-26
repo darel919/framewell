@@ -168,10 +168,10 @@ impl Run {
                 text: span.text,
             });
         }
-        if let Some(code) = decoder.language().and_then(language_code) {
-            if self.languages.last() != Some(&code) {
-                self.languages.push(code);
-            }
+        if let Some(code) = decoder.language().and_then(language_code)
+            && self.languages.last() != Some(&code)
+        {
+            self.languages.push(code);
         }
     }
 
