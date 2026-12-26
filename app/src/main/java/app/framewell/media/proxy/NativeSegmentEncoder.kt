@@ -69,7 +69,7 @@ internal class NativeSegmentEncoder(private val context: Context, private val ta
 
     private fun JsonArrayBuilder.addEncoder(encoder: MediaCodecInfo) {
         val capabilities = encoder.getCapabilitiesForType(H264_MIME)
-        val range = capabilities.videoCapabilities.bitrateRange
+        val range = capabilities.videoCapabilities?.bitrateRange ?: return
         addJsonObject {
             put("name", encoder.name)
             putJsonArray("formats") { capabilities.colorFormats.forEach { add(it) } }
