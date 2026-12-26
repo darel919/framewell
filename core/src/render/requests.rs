@@ -17,6 +17,8 @@ enum Request {
     RunProbe(super::probe::Run),
     OpenGlPreview(super::gles::PreviewRequest),
     TimelineHdr(super::hdr_display::HdrRequest),
+    WorkingSpaces(super::hdr_display::HdrRequest),
+    SdrWorkingSpace,
     RendererEffective(RendererRequest),
     RendererFailure(RendererRequest),
     SoftwarePlan(PlanRequest),
@@ -52,6 +54,11 @@ pub fn call(request: Value) -> Result<Value, String> {
         Request::TimelineHdr(request) => {
             json!(super::hdr_display::timeline_is_hdr(&request.project))
         }
+        Request::WorkingSpaces(request) => {
+            let timeline = super::hdr_display::timeline_hdr(&request.project);
+            json!(super::working_space::working_spaces(timeline))
+        }
+        Request::SdrWorkingSpace => json!(super::working_space::working_spaces(None).sdr),
         Request::RendererEffective(request) => json!(renderer::preview(request)),
         Request::RendererFailure(request) => json!(renderer::failure(request.renderer)),
         Request::SoftwarePlan(request) => software_plan::plan_json(request)?,

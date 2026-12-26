@@ -11,12 +11,14 @@ pub struct HdrRequest {
 }
 
 pub fn timeline_is_hdr(project: &Project) -> bool {
-    let Ok(sequence) = active_sequence(project) else {
-        return false;
-    };
+    timeline_hdr(project).is_some()
+}
+
+pub fn timeline_hdr(project: &Project) -> Option<Hdr> {
+    let sequence = active_sequence(project).ok()?;
     track_list(project, TrackList::VisibleVideo)
         .into_iter()
         .flat_map(|index| &sequence.tracks[index].clips)
         .filter_map(|clip| media_of(project, clip))
-        .any(|media| Hdr::of(media.colour).is_some())
+        .find_map(|media| Hdr::of(media.colour))
 }

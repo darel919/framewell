@@ -17,7 +17,7 @@ void main() {
 
 private const val PASSTHROUGH_FRAGMENT = """
 precision highp float;
-uniform sampler2D uTexSampler;
+uniform highp sampler2D uTexSampler;
 varying vec2 vTexSamplingCoord;
 void main() {
     gl_FragColor = texture2D(uTexSampler, vTexSamplingCoord);

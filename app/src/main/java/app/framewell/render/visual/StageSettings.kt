@@ -1,9 +1,15 @@
 package app.framewell.render.visual
 
+import app.framewell.engine.CoreJson
+import app.framewell.engine.askCore
 import app.framewell.model.Clip
+import app.framewell.model.Project
 import app.framewell.model.Transform
 import app.framewell.render.RenderContext
 import app.framewell.render.fadeGainAt
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 
 internal const val PROGRAM_STAGE = "program"
 internal const val CLIP_VISUAL_STAGE = "clipVisual"
@@ -15,6 +21,7 @@ internal class StageSettings(
     private val opaque: Boolean,
 ) {
     private val unfaded: (Long) -> Float = { 1f }
+    private val spaces by lazy { WorkingSpaces.of(context.project) }
 
     fun clip(clip: Clip): VisualSettings {
         val disabled = context.options.disableEffects
@@ -31,6 +38,7 @@ internal class StageSettings(
             clip = clip,
             stageId = CLIP_VISUAL_STAGE,
             geometryPlan = geometryPlan(clip, adjustment = false),
+            spaces = spaces,
         )
     }
 
@@ -49,6 +57,7 @@ internal class StageSettings(
             clip = clip,
             stageId = ADJUSTMENT_VISUAL_STAGE,
             geometryPlan = geometryPlan(clip, adjustment = true),
+            spaces = spaces,
         )
     }
 
@@ -80,3 +89,19 @@ internal class StageSettings(
         curve = assets.curve(clip.color.curve),
     )
 }
+
+internal class WorkingSpaces(val sdr: String, val hdr: String) {
+    companion object {
+        fun of(project: Project): WorkingSpaces {
+            val spaces = askCore("render", "workingSpaces") {
+                put("project", CoreJson.format.encodeToJsonElement(Project.serializer(), project))
+            }.jsonObject
+            return WorkingSpaces(
+                sdr = spaces.getValue("sdr").jsonPrimitive.content,
+                hdr = spaces.getValue("hdr").jsonPrimitive.content,
+            )
+        }
+    }
+}
+
+internal fun sdrWorkingSpace(): String = askCore("render", "sdrWorkingSpace") {}.jsonPrimitive.content

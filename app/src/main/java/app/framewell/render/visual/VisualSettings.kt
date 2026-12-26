@@ -15,6 +15,7 @@ internal class VisualSettings(
     val clip: Clip,
     val stageId: String,
     private val geometryPlan: Lazy<VisualPlan>,
+    val spaces: WorkingSpaces,
     val straightInput: Boolean = false,
 ) {
     fun geometryOnly(): VisualSettings {
@@ -31,6 +32,7 @@ internal class VisualSettings(
             clip = clip,
             stageId = GEOMETRY_ONLY_STAGE,
             geometryPlan = lazyOf(geometry),
+            spaces = spaces,
             straightInput = straightInput,
         )
     }

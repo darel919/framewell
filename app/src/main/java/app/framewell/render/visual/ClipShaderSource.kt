@@ -10,9 +10,9 @@ void main() {
 }
 """
 
-    const val FRAGMENT = """
+    fun fragment(workingSpace: String): String = """
 precision highp float;
-uniform sampler2D uTexSampler;
+uniform highp sampler2D uTexSampler;
 uniform sampler2D uCurve;
 uniform sampler2D uLut;
 uniform vec2 uInputSize;
@@ -61,7 +61,7 @@ uniform vec3 uLogRed;
 uniform vec3 uLogGreen;
 uniform vec3 uLogBlue;
 varying vec2 vTexSamplingCoord;
-
+$workingSpace
 vec3 decodeLog(vec3 code) {
     vec3 curved = exp2((code - uLogCurve.y) / uLogCurve.x) - uLogCurve.z;
     vec3 toe = sqrt(max(code, vec3(0.0)) / uLogToe.x) + uLogToe.y;
@@ -119,7 +119,7 @@ vec3 liftGammaGain(vec3 c, vec3 lift, vec3 gamma, vec3 gain) {
 vec3 grade(vec3 c) {
     vec3 corrected = uAutoEnabled > 0.5 ? liftGammaGain(c, uAutoLift, uAutoGamma, uAutoGain) : c;
     vec3 balanced = liftGammaGain(corrected, uLift, uGamma, uGain);
-    float luma = dot(balanced, vec3(0.299, 0.587, 0.114));
+    float luma = dot(balanced, LUMA);
     vec3 saturated = mix(vec3(luma), balanced, uSaturation);
     return hueRotate(saturated, uHue) + uLightness;
 }
@@ -193,7 +193,7 @@ void main() {
 
     vec4 texel = texture2D(uTexSampler, clamp(uv, 0.0, 1.0));
     vec3 unpremultiplied = texel.a > 0.0 ? texel.rgb / texel.a : vec3(0.0);
-    vec3 source = mix(unpremultiplied, texel.rgb, uStraightInput);
+    vec3 source = toWorking(mix(unpremultiplied, texel.rgb, uStraightInput));
     if (uLogEnabled > 0.5) source = logToRec709(source);
     if (uInputLut > 0.5) source = applyLut(clamp(source, 0.0, 1.0));
     vec3 rgb = source;
@@ -219,8 +219,8 @@ void main() {
     applyEdge(uTransitionOutMode, clamp(uTransitionOutProgress, 0.0, 1.0), c, alpha);
     alpha *= mix(uOpacity, 1.0, uOverlay);
 
-    vec4 processed = vec4(c, alpha);
-    vec4 original = vec4(source, texel.a);
+    vec4 processed = vec4(fromWorking(c), alpha);
+    vec4 original = vec4(fromWorking(source), texel.a);
     vec4 result = mix(original, processed, uActive);
     gl_FragColor = mix(result, vec4(result.rgb * result.a, 1.0), uOpaque);
 }

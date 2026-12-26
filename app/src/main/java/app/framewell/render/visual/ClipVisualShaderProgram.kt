@@ -8,7 +8,7 @@ import androidx.media3.common.util.Size
 import androidx.media3.effect.BaseGlShaderProgram
 import app.framewell.render.health.EffectFaults
 
-internal class ClipVisualShaderProgram(private val settings: VisualSettings, useHdr: Boolean) :
+internal class ClipVisualShaderProgram(private val settings: VisualSettings, private val useHdr: Boolean) :
     BaseGlShaderProgram(useHdr, 1) {
     private var program: GlProgram? = null
     private var curveTexture = 0
@@ -94,7 +94,8 @@ internal class ClipVisualShaderProgram(private val settings: VisualSettings, use
     }
 
     private fun createResources(): GlProgram {
-        val created = GlProgram(ClipShaderSource.VERTEX, ClipShaderSource.FRAGMENT)
+        val space = if (useHdr) settings.spaces.hdr else settings.spaces.sdr
+        val created = GlProgram(ClipShaderSource.VERTEX, ClipShaderSource.fragment(space))
         val curve = settings.grade.curve
         curveTexture = GlTextures.upload(curve?.rgba, CurveTable.WIDTH, 1)
         val lut = settings.grade.lut

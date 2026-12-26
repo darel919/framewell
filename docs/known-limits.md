@@ -159,6 +159,10 @@ Action: record the MatePad run (date, build, commit) in `docs/device-gates.md`, 
 A timeline with HLG or PQ video puts the window in HDR mode, previews through Media3 and plays the original files instead of SDR proxies.
 
 - Colour accuracy on a device is unverified.
-- Grade, key, LUT and grain shaders were written for SDR values. On an HDR clip that uses them the preview colours are not accurate.
+- The effect pass grades HDR clips in the timeline's HLG or PQ signal with BT.2020 luma, and hands linear light back to Media3. An untouched clip passes through unchanged.
+- LUTs made for SDR Rec.709 give wrong colours on HDR clips. Use LUTs made for the timeline's HDR signal.
+- Curves and LUTs are stored in 8 bits, so using them on an HDR clip can band.
+- The key colour and hue controls use SDR colour-difference weights, and the scopes have not been adapted to HDR.
+- A timeline that mixes HLG and PQ clips grades in the first one's signal.
 - The Software renderer shows SDR, and the window stays in SDR mode while it is active.
 - The source monitor does not switch the window mode on its own.

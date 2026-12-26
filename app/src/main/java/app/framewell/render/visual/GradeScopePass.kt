@@ -78,7 +78,7 @@ internal class GradeScopePass {
     private fun readyProgram(): GlProgram {
         program?.let { return it }
         if (egl == null) egl = OffscreenEglContext()
-        return GlProgram(ClipShaderSource.VERTEX, ClipShaderSource.FRAGMENT).also { program = it }
+        return GlProgram(ClipShaderSource.VERTEX, ClipShaderSource.fragment(sdrWorkingSpace())).also { program = it }
     }
 
     private fun readback(width: Int, height: Int): Bitmap {

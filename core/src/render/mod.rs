@@ -23,6 +23,7 @@ pub mod software;
 pub mod sources;
 mod split;
 pub mod transform;
+pub mod working_space;
 
 pub use curve::curve_lut;
 pub use keyframe::keyframe_value;
