@@ -59,6 +59,8 @@ pub struct Clip {
     pub generator: Option<Generator>,
     pub audio_effects: Vec<AudioEffect>,
     pub keyframes: BTreeMap<String, Vec<Keyframe>>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub speed_keys: Vec<Keyframe>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stabilisation: Option<Stabilisation>,
 }
@@ -123,6 +125,7 @@ impl Default for Clip {
             generator: None,
             audio_effects: Vec::new(),
             keyframes: BTreeMap::new(),
+            speed_keys: Vec::new(),
             stabilisation: None,
         }
     }

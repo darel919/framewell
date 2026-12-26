@@ -25,6 +25,9 @@ enum class Edge { start, end }
 @Serializable
 enum class TrimMode { normal, ripple, roll }
 
+@Serializable
+enum class CorePreset { Linear, EaseIn, EaseOut, EaseInOut, Hold }
+
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable
 @JsonClassDiscriminator("op")
@@ -69,6 +72,8 @@ sealed interface Command {
     @Serializable @SerialName("moveClip") data class MoveClip(val clipId: String, val trackId: String, val startUs: Long) : Command
     @Serializable @SerialName("slip") data class Slip(val clipId: String, val deltaUs: Long) : Command
     @Serializable @SerialName("setSpeed") data class SetSpeed(val clipId: String, val speed: Float) : Command
+    @Serializable @SerialName("setSpeedKey") data class SetSpeedKey(val clipId: String, val timelineUs: Long, val speed: Float, val preset: CorePreset) : Command
+    @Serializable @SerialName("removeSpeedKey") data class RemoveSpeedKey(val clipId: String, val timelineUs: Long) : Command
     @Serializable @SerialName("setClipConform") data class SetClipConform(val clipId: String, val mode: ConformMode) : Command
     @Serializable @SerialName("setSourceProfile") data class SetSourceProfile(val clipId: String, val profile: SourceProfile) : Command
     @Serializable @SerialName("addMarker") data class AddMarker(val marker: Marker) : Command

@@ -57,6 +57,11 @@
     <string name="speed_label">Kecepatan</string>
     <string name="audio_own_sound">Putar suara klip ini sendiri</string>
     <string name="speed_smooth_retime">Retime halus</string>
+    <string name="speed_at_playhead">Kecepatan di playhead</string>
+    <string name="speed_key_add">Tambah kunci kecepatan</string>
+    <string name="speed_key_remove">Hapus kunci kecepatan</string>
+    <string name="speed_keys_active">Kunci kecepatan menentukan kecepatan. Hapus semua kunci untuk kembali ke kecepatan tetap.</string>
+    <string name="speed_keys_outside">Pindahkan playhead ke dalam klip untuk mengedit kunci kecepatan.</string>
     <string name="audio_gain_label">Gain (dB)</string>
     <string name="audio_pan_label">Pan</string>
     <string name="audio_fade_in_label">Pudar masuk (dtk)</string>

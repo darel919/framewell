@@ -1,4 +1,5 @@
 use crate::model::{Clip, Media, Us};
+use crate::retime;
 use serde::Serialize;
 
 const MIN_SPEED: f32 = 0.01;
@@ -14,8 +15,11 @@ pub fn playback_speed(clip: &Clip) -> f32 {
 }
 
 pub fn source_time(clip: &Clip, timeline_us: Us) -> Us {
-    let timeline_offset = (timeline_us - clip.start_us) as f64;
-    let source_offset = (timeline_offset * f64::from(playback_speed(clip)) + 0.5).floor();
+    let timeline_offset = timeline_us - clip.start_us;
+    if retime::is_keyed(clip) {
+        return clip.source_in_us + retime::speed_curve(clip).source_at(timeline_offset);
+    }
+    let source_offset = (timeline_offset as f64 * f64::from(playback_speed(clip)) + 0.5).floor();
     clip.source_in_us + source_offset as Us
 }
 

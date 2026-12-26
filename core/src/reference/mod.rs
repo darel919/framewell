@@ -2,6 +2,7 @@ pub mod generator;
 pub mod timeline;
 
 use crate::model::{Clip, Generator, Media, Project, TrackKind, Us};
+use crate::retime;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use timeline::selection::TrackList;
@@ -29,6 +30,15 @@ enum Request {
     SourceTime {
         clip: Box<Clip>,
         timeline_us: Us,
+    },
+    SpeedAt {
+        clip: Box<Clip>,
+        timeline_us: Us,
+    },
+    SpeedSteps {
+        clip: Box<Clip>,
+        start_us: Us,
+        end_us: Us,
     },
     SourceSelection {
         media: Box<Media>,
@@ -65,6 +75,14 @@ pub fn call(request: Value) -> Result<Value, String> {
         Request::SourceTime { clip, timeline_us } => {
             json!(source::source_time(&clip, timeline_us))
         }
+        Request::SpeedAt { clip, timeline_us } => {
+            json!(retime::speed_at(&clip, timeline_us - clip.start_us))
+        }
+        Request::SpeedSteps {
+            clip,
+            start_us,
+            end_us,
+        } => json!(retime::speed_steps(&clip, start_us, end_us)),
         Request::SourceSelection { media, use_proxies } => {
             json!(source::source_choice(&media, use_proxies))
         }

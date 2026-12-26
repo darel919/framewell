@@ -177,6 +177,7 @@ data class Clip(
     val generator: Generator? = null,
     val audioEffects: List<AudioEffect> = emptyList(),
     val keyframes: Map<String, List<Keyframe>> = emptyMap(),
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val speedKeys: List<Keyframe> = emptyList(),
     @EncodeDefault(EncodeDefault.Mode.NEVER) val stabilisation: Stabilisation? = null,
 ) {
     val endUs: Long get() = startUs + durationUs

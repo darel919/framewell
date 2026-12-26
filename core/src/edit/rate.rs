@@ -52,6 +52,7 @@ fn snap_clip(clip: &mut Clip, target: Rate) -> Result<(), EditError> {
     }
     let duration = end - start;
     scale_keyframes(&mut clip.keyframes, clip.duration_us, duration);
+    scale_key_times(&mut clip.speed_keys, clip.duration_us, duration);
     if let Some(record) = clip.stabilisation.as_mut() {
         scale_keyframes(&mut record.previous, clip.duration_us, duration);
     }
@@ -62,10 +63,16 @@ fn snap_clip(clip: &mut Clip, target: Rate) -> Result<(), EditError> {
 }
 
 fn scale_keyframes(keyframes: &mut BTreeMap<String, Vec<Keyframe>>, from: Us, to: Us) {
+    for keys in keyframes.values_mut() {
+        scale_key_times(keys, from, to);
+    }
+}
+
+fn scale_key_times(keys: &mut [Keyframe], from: Us, to: Us) {
     if from <= 0 {
         return;
     }
-    for key in keyframes.values_mut().flatten() {
+    for key in keys {
         key.time_us = scale_round(key.time_us, from, to);
     }
 }

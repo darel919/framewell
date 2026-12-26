@@ -39,8 +39,8 @@ This is the list CT-RC-10 asks for. Copy the sections into the release notes, an
 | Keyframe lanes do not zoom. | README, Known gaps |
 | Velocity presets: Linear, Ease In, Ease Out and Ease In-Out only. There is no Hold preset. | Appendix B TL-4a |
 | On HiSilicon devices, preview of two or more video layers shows only the top layer. Export composites every layer. | Appendix B §4 item 1, TL-1; `media/SurfaceDecoderQuirk.kt`; README |
-| Speed: constant speed with a smoothing flag. No reverse, freeze or speed curve. | Appendix B TL-7; `core/src/model/clip.rs:34`; audit ledger F13 |
-| Motion-compensated frame interpolation runs on export only. Preview shows source frames. There is no model-based interpolation. | Appendix B TL-8; README, Slow motion and Known gaps |
+| Speed: constant speed, or speed keys (`Clip.speed_keys`) that ramp it. Speed keys need a free timeline gap to grow or shrink into, and a constant speed cannot be set while keys exist. No reverse or freeze. | Appendix B TL-3; `core/src/retime/`; `core/src/edit/speed_keys.rs`; audit ledger F13 |
+| Motion-compensated frame interpolation is applied in preview and export, but the fallback preview engine does not blend. | Appendix B TL-3, TL-8; README, Slow motion and Known gaps |
 | Bins: the UI is partial. | Appendix B PM-8 |
 | Takes are not implemented. | Appendix B AU-17 |
 | Interchange is export only. EDL, OTIO and FCPXML have writers. No import parser was found in `core/src/interchange/`. Appendix B lists the formats as Present. | `core/src/interchange/` (`to_edl`, `to_otio`, `to_fcpxml`); Appendix B PM-9 |

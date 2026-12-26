@@ -3,16 +3,13 @@ use crate::model::{
     Clip, ClipKind, ConformMode, GradeMask, Media, MediaKind, Project, Sequence, Track, TrackKind,
     Us,
 };
+use crate::retime::{SpeedCurve, source_span};
 
 pub const MIN_SPEED: f32 = 0.1;
 pub const MAX_SPEED: f32 = 10.0;
 const MIN_MASK_SIZE: f32 = 0.01;
 pub const INTERPRET_NEEDS_MEDIA: &str = "only media clips can interpret at the sequence rate";
 pub const INTERPRET_NEEDS_RATE: &str = "this media has no known frame rate to interpret";
-
-pub fn source_span(duration_us: Us, speed: f32) -> Us {
-    (duration_us as f64 * f64::from(speed)).floor() as Us
-}
 
 pub fn fit_fades(clip: &mut Clip) {
     let longest = clip.duration_us.max(0);
@@ -112,6 +109,18 @@ pub fn ensure_speed(speed: f32) -> Result<(), EditError> {
     Err(EditError::Invalid("speed must be between 0.1 and 10"))
 }
 
+fn ensure_speed_keys(clip: &Clip) -> Result<(), EditError> {
+    if clip.speed_keys.is_empty() {
+        return Ok(());
+    }
+    clip.speed_keys
+        .iter()
+        .try_for_each(|key| ensure_speed(key.value))?;
+    SpeedCurve::new(clip.speed_keys.clone(), clip.speed)
+        .map(drop)
+        .map_err(|_| EditError::Invalid("speed keys must be in increasing time order"))
+}
+
 fn ensure_grade_mask(mask: &GradeMask) -> Result<(), EditError> {
     let within_unit = |value: f32| (0.0..=1.0).contains(&value);
     if !(within_unit(mask.center_x) && within_unit(mask.center_y) && within_unit(mask.feather)) {
@@ -164,6 +173,7 @@ pub fn validate_clip(media: &[Media], track: &Track, clip: &Clip) -> Result<(), 
         return Err(EditError::Invalid("clip source-in must not be negative"));
     }
     ensure_speed(clip.speed)?;
+    ensure_speed_keys(clip)?;
     ensure_conform_kind(clip)?;
     if let Some(mask) = &clip.mask {
         ensure_grade_mask(mask)?;
@@ -251,8 +261,7 @@ pub fn check_media_fit(track: &Track, clip: &Clip, media: &Media) -> Result<(), 
         _ => {}
     }
     let bounded = media.kind != MediaKind::Image;
-    if bounded && clip.source_in_us + source_span(clip.duration_us, clip.speed) > media.duration_us
-    {
+    if bounded && clip.source_in_us + source_span(clip, clip.duration_us) > media.duration_us {
         return Err(EditError::SourceOutOfRange {
             clip_id: clip.id.clone(),
         });

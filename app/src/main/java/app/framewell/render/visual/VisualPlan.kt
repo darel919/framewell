@@ -60,7 +60,6 @@ internal fun clipVisualPlan(
     outputHeight: Int,
     effects: Boolean,
     adjustment: Boolean,
-    exporting: Boolean,
     opaque: Boolean,
 ): VisualPlan {
     val reply = askCore("render", "clipVisual") {
@@ -69,7 +68,6 @@ internal fun clipVisualPlan(
         put("outputHeight", outputHeight)
         put("adjustment", adjustment)
         put("effects", effects)
-        put("exporting", exporting)
         put("opaque", opaque)
     }
     return CoreJson.format.decodeFromJsonElement(VisualPlan.serializer(), reply)

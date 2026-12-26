@@ -1,64 +1,13 @@
 use crate::edit::TimelineEdit;
-use crate::model::{Clip, Easing, Keyframe};
+use crate::model::{Clip, EaseHandles, EasePreset, Easing, Keyframe};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 #[derive(Debug, Clone, Copy, Deserialize, PartialEq)]
-pub enum Preset {
-    Linear,
-    EaseIn,
-    EaseOut,
-    EaseInOut,
-    Hold,
-}
-
-impl Preset {
-    fn handles(self) -> Option<Handles> {
-        let third = 1.0_f32 / 3.0;
-        match self {
-            Self::Linear => Some(Handles {
-                out_x: third,
-                out_y: third,
-                in_x: 1.0 - third,
-                in_y: 1.0 - third,
-            }),
-            Self::EaseIn => Some(Handles {
-                out_x: 0.42,
-                out_y: 0.0,
-                in_x: 1.0,
-                in_y: 1.0,
-            }),
-            Self::EaseOut => Some(Handles {
-                out_x: 0.0,
-                out_y: 0.0,
-                in_x: 0.58,
-                in_y: 1.0,
-            }),
-            Self::EaseInOut => Some(Handles {
-                out_x: 0.42,
-                out_y: 0.0,
-                in_x: 0.58,
-                in_y: 1.0,
-            }),
-            Self::Hold => None,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, Deserialize, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct Handles {
-    out_x: f32,
-    out_y: f32,
-    in_x: f32,
-    in_y: f32,
-}
-
-#[derive(Debug, Clone, Copy, Deserialize, PartialEq)]
 #[serde(untagged)]
 pub enum Ease {
-    Named(Preset),
-    Custom(Handles),
+    Named(EasePreset),
+    Custom(EaseHandles),
 }
 
 impl Ease {
@@ -116,7 +65,7 @@ fn segment_starts(len: usize, indices: &[usize]) -> Vec<usize> {
         .collect()
 }
 
-fn with_curve(keys: &[Keyframe], starts: &[usize], handles: Handles) -> Vec<Keyframe> {
+fn with_curve(keys: &[Keyframe], starts: &[usize], handles: EaseHandles) -> Vec<Keyframe> {
     keys.iter()
         .enumerate()
         .map(|(index, key)| {

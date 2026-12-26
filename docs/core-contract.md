@@ -5,6 +5,7 @@ All times are `i64` microseconds. JSON is camelCase. The model is `core/src/mode
 ## Project model (format 3)
 
 - `Project { formatVersion, id, name, media, bins, activeSequenceId, sequences, nextId }`. Media and bins are project-scoped.
+- Format 5 adds `Clip.speedKeys`, an optional list of `Keyframe` speed values in clip-local time. It is omitted when empty, so format 5 files without it load unchanged. No migration and no version bump are needed. Fixture: `core/tests/fixtures/commands.json` (`setSpeedKey`, `removeSpeedKey`).
 - `sequences` is the only place timelines live. Each `Sequence { id, name, fpsNum, fpsDen, width, height, tracks, markers, revision }` owns its rational rate, raster, tracks and markers. `revision` increases on every successful timeline edit and on every undo or redo that restores the sequence body.
 - `activeSequenceId` names the sequence shown in the editor. It is UI selection, not content: switching it is never recorded in undo history.
 - Track, clip and marker ids are unique within a sequence. Media and sequence ids are unique project-wide.

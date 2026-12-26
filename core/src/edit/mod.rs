@@ -15,6 +15,7 @@ mod rules;
 mod sequence;
 mod slide;
 mod source_profile;
+mod speed_keys;
 mod track;
 pub mod transition;
 mod trim;

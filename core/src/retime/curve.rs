@@ -36,6 +36,12 @@ impl SpeedCurve {
                 && (left.time_us..right.time_us).contains(&timeline_us)
         })
     }
+
+    pub fn is_ramping(&self) -> bool {
+        self.keys.windows(2).any(|pair| {
+            pair[0].out_easing != Easing::Hold && (pair[1].value - pair[0].value).abs() > 0.0
+        })
+    }
 }
 
 fn check_key(key: &Keyframe) -> Result<(), RetimeError> {

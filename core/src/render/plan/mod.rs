@@ -6,7 +6,7 @@ pub mod mask;
 use crate::model::{
     ChromaKey, Clip, ColorGrade, SourceProfile, Transform, Transition, TransitionKind, Us,
 };
-use crate::reference::timeline::source::playback_speed;
+use crate::retime::blend_for_clip;
 use grain::GrainPlan;
 use mask::MaskPlan;
 use serde::{Deserialize, Serialize};
@@ -21,7 +21,6 @@ pub struct VisualRequest {
     output_height: i64,
     adjustment: bool,
     effects: bool,
-    exporting: bool,
     #[serde(default)]
     opaque: bool,
 }
@@ -81,10 +80,7 @@ impl TransitionPlan {
 pub fn visual_plan(request: VisualRequest) -> VisualPlan {
     let clip = &request.clip;
     let clip_layer = request.effects && !request.adjustment;
-    let retime = request.exporting
-        && !request.adjustment
-        && clip.smooth_retime
-        && playback_speed(clip) < 1.0;
+    let retime = !request.adjustment && blend_for_clip(clip);
     let (transition, transition_out) = transition_plans(clip, clip_layer);
     VisualPlan {
         aspect: request.output_width as f32 / request.output_height.max(1) as f32,

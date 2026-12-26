@@ -58,7 +58,7 @@ impl SpeedCurve {
         weighted * span as f64 / (3.0 * SAMPLES as f64)
     }
 
-    fn slowest(&self) -> f32 {
+    pub(super) fn slowest(&self) -> f32 {
         self.keys
             .iter()
             .map(|key| key.value)

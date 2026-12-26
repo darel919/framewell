@@ -1,5 +1,7 @@
 use super::history::Scope;
-use crate::model::{Bin, Clip, ConformMode, Marker, Media, SourceProfile, Track, TrackKind, Us};
+use crate::model::{
+    Bin, Clip, ConformMode, EasePreset, Marker, Media, SourceProfile, Track, TrackKind, Us,
+};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
@@ -185,6 +187,16 @@ pub enum TimelineEdit {
     SetSpeed {
         clip_id: String,
         speed: f32,
+    },
+    SetSpeedKey {
+        clip_id: String,
+        timeline_us: Us,
+        speed: f32,
+        preset: EasePreset,
+    },
+    RemoveSpeedKey {
+        clip_id: String,
+        timeline_us: Us,
     },
     SetClipConform {
         clip_id: String,

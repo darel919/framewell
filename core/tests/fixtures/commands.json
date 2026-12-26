@@ -535,6 +535,22 @@
   {
     "scope": "timeline",
     "sequenceId": "sequence-main",
+    "op": "setSpeedKey",
+    "clipId": "clip-1",
+    "timelineUs": 1000000,
+    "speed": 0.5,
+    "preset": "EaseInOut"
+  },
+  {
+    "scope": "timeline",
+    "sequenceId": "sequence-main",
+    "op": "removeSpeedKey",
+    "clipId": "clip-1",
+    "timelineUs": 1000000
+  },
+  {
+    "scope": "timeline",
+    "sequenceId": "sequence-main",
     "op": "setClipConform",
     "clipId": "clip-1",
     "mode": "interpretAtSequenceRate"

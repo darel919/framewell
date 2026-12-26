@@ -10,7 +10,6 @@ import androidx.media3.common.audio.SpeedProvider
 import androidx.media3.transformer.Effects
 import androidx.media3.transformer.EditedMediaItem
 import app.framewell.engine.askCore
-import app.framewell.model.Clip
 import app.framewell.model.MediaKind
 import app.framewell.render.RenderContext
 import kotlinx.serialization.json.jsonPrimitive
@@ -68,7 +67,7 @@ internal class MediaItemFactory(private val context: RenderContext) {
             .build()
         val mediaItem = MediaItem.Builder().setUri(uri).setClippingConfiguration(clipping).build()
         val builder = EditedMediaItem.Builder(mediaItem).setDurationUs(segment.media.durationUs)
-        return withSpeed(builder, segment.clip)
+        return withSpeed(builder, segment)
     }
 
     private fun imageBuilder(
@@ -88,7 +87,10 @@ internal class MediaItemFactory(private val context: RenderContext) {
             .setFrameRate(context.output.nominalRate)
     }
 
-    private fun withSpeed(builder: EditedMediaItem.Builder, clip: Clip): EditedMediaItem.Builder {
+    private fun withSpeed(builder: EditedMediaItem.Builder, segment: ClipSegment): EditedMediaItem.Builder {
+        val clip = segment.clip
+        val steps = SpeedSteps.of(clip, segment.startUs, segment.endUs)
+        if (steps.isNotEmpty()) return builder.setSpeed(SpeedParameters(StepSpeed(steps), clip.preservePitch))
         if (clip.speed == 1f) return builder
         val parameters = SpeedParameters(ConstantSpeed(SourceSelection.playbackSpeed(clip)), clip.preservePitch)
         return builder.setSpeed(parameters)
@@ -102,4 +104,20 @@ private class ConstantSpeed(private val speed: Float) : SpeedProvider {
     override fun getSpeed(timeUs: Long): Float = speed
 
     override fun getNextSpeedChangeTimeUs(timeUs: Long): Long = androidx.media3.common.C.TIME_UNSET
+}
+
+private class StepSpeed(private val steps: List<SpeedStep>) : SpeedProvider {
+    private val offsets = LongArray(steps.size) { steps[it].sourceOffsetUs }
+
+    override fun getSpeed(timeUs: Long): Float = steps.getOrNull(stepIndexAt(timeUs))?.speed ?: 1f
+
+    override fun getNextSpeedChangeTimeUs(timeUs: Long): Long {
+        val next = stepIndexAt(timeUs) + 1
+        return if (next < offsets.size) offsets[next] else androidx.media3.common.C.TIME_UNSET
+    }
+
+    private fun stepIndexAt(timeUs: Long): Int {
+        val found = offsets.binarySearch(timeUs)
+        return if (found >= 0) found else -found - 2
+    }
 }

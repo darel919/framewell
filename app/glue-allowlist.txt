@@ -46,4 +46,5 @@ app/src/main/java/app/framewell/portable/ProjectArchiveExporter.kt
 app/src/main/java/app/framewell/portable/ProjectArchiveImporter.kt
 app/src/main/java/app/framewell/render/generator/GeneratorNative.kt
 app/src/main/java/app/framewell/render/scopes/ScopeNative.kt
+app/src/main/java/app/framewell/render/timeline/SpeedSteps.kt
 app/src/main/java/app/framewell/render/visual/GrainFrameNative.kt

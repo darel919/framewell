@@ -347,7 +347,7 @@ fn audio_shaping_applies_track_gain_and_the_pan_law() {
 }
 
 #[test]
-fn visual_plan_uses_effects_when_enabled_and_retimes_only_while_exporting() {
+fn visual_plan_uses_effects_when_enabled_and_retimes_in_preview_and_export() {
     let clip = json!({
         "startUs": 0,
         "durationUs": 1_000_000,
@@ -358,7 +358,7 @@ fn visual_plan_uses_effects_when_enabled_and_retimes_only_while_exporting() {
         "filmGrain": { "amount": 0.5, "size": 1.0, "chroma": 0.5 },
         "transitionIn": { "kind": "fadeFromBlack", "durationUs": 500_000 },
     });
-    let request = |effects: bool, exporting: bool| {
+    let request = |effects: bool| {
         render(json!({
             "op": "clipVisual",
             "clip": clip,
@@ -366,19 +366,18 @@ fn visual_plan_uses_effects_when_enabled_and_retimes_only_while_exporting() {
             "outputHeight": 1080,
             "adjustment": false,
             "effects": effects,
-            "exporting": exporting,
         }))
     };
 
-    let enabled = request(true, false);
+    let enabled = request(true);
     assert!(!enabled["chromaKey"].is_null());
     assert_close(&enabled["grain"]["pixelsPerTexel"], 1.0);
     assert_close(&enabled["grain"]["strength"], 0.06);
     assert_eq!(enabled["transition"]["mode"], json!(1.0));
     assert_eq!(enabled["transition"]["durationUs"], json!(500_000));
-    assert_eq!(enabled["retime"], json!(false));
+    assert_eq!(enabled["retime"], json!(true));
 
-    let disabled = request(false, true);
+    let disabled = request(false);
     assert!(disabled["chromaKey"].is_null());
     assert!(disabled["mask"].is_null());
     assert!(disabled["grain"].is_null());

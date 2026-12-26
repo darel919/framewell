@@ -1,6 +1,7 @@
 mod audio;
 mod clip;
 mod colour;
+mod ease;
 mod integrity;
 mod legacy_fades;
 mod mask;
@@ -13,6 +14,7 @@ mod track;
 pub use audio::*;
 pub use clip::*;
 pub use colour::*;
+pub use ease::*;
 pub use integrity::validate;
 pub use mask::*;
 pub use media::*;

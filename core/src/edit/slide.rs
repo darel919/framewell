@@ -1,8 +1,7 @@
 use super::EditError;
-use super::rules::{
-    ensure_clear, ensure_unlocked, fit_fades, locate_clip, source_span, validate_clip,
-};
+use super::rules::{ensure_clear, ensure_unlocked, fit_fades, locate_clip, validate_clip};
 use crate::model::{Clip, Media, Project, Sequence, Track, Us};
+use crate::retime::source_span;
 
 pub fn slide(
     project: &Project,
@@ -52,7 +51,8 @@ fn slide_one(
         let next = &mut track.clips[right];
         next.start_us += delta_us;
         next.duration_us -= delta_us;
-        next.source_in_us += source_span(delta_us, next.speed);
+        let span = source_span(next, delta_us);
+        next.source_in_us += span;
     }
     track.clips[index].start_us += delta_us;
     for changed in [Some(index), left, right].into_iter().flatten() {

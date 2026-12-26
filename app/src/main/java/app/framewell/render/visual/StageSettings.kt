@@ -61,7 +61,6 @@ internal class StageSettings(
         outputHeight = context.output.height,
         effects = effects,
         adjustment = adjustment,
-        exporting = context.options.exportFrameRate != null,
         opaque = opaque,
     )
 

@@ -2,10 +2,11 @@ use super::EditError;
 use super::command::ClipMove;
 use super::rules::{
     clip_taken, ensure_clear, ensure_speed, ensure_unlocked, fit_fades, fresh_id, locate_clip,
-    position_of, resolve_id, shift_clips_from, source_span, validate_clip,
+    position_of, resolve_id, shift_clips_from, validate_clip,
 };
 use crate::model::{Clip, ConformMode, Keyframe, Project, Sequence, Stabilisation, Track, Us};
 use crate::render::split_keys;
+use crate::retime::source_span;
 use std::collections::BTreeMap;
 
 type Keyframes = BTreeMap<String, Vec<Keyframe>>;
@@ -78,7 +79,8 @@ pub fn slip(
     delta_us: Us,
 ) -> Result<(), EditError> {
     revise(project, sequence, clip_id, |clip| {
-        clip.source_in_us += source_span(delta_us, clip.speed)
+        let span = source_span(clip, delta_us);
+        clip.source_in_us += span;
     })
 }
 
@@ -107,6 +109,7 @@ pub fn retime(
     speed_before_conform: Option<f32>,
 ) -> Result<(), EditError> {
     ensure_speed(speed)?;
+    ensure_constant_speed(sequence, clip_id)?;
     revise(project, sequence, clip_id, |clip| {
         clip.duration_us = scaled_duration(clip.duration_us, clip.speed, speed);
         clip.speed = speed;
@@ -114,6 +117,16 @@ pub fn retime(
         clip.speed_before_conform = speed_before_conform;
         fit_fades(clip);
     })
+}
+
+fn ensure_constant_speed(sequence: &Sequence, clip_id: &str) -> Result<(), EditError> {
+    let (track, index) = locate_clip(sequence, clip_id)?;
+    if sequence.tracks[track].clips[index].speed_keys.is_empty() {
+        return Ok(());
+    }
+    Err(EditError::Invalid(
+        "remove the speed keys before setting a constant speed",
+    ))
 }
 
 fn scaled_duration(duration_us: Us, from_speed: f32, to_speed: f32) -> Us {
@@ -159,7 +172,7 @@ fn revise(
     insert(&mut sequence.tracks[track_index], clip)
 }
 
-fn insert(track: &mut Track, clip: Clip) -> Result<(), EditError> {
+pub(super) fn insert(track: &mut Track, clip: Clip) -> Result<(), EditError> {
     track.clips.push(clip);
     let index = track.clips.len() - 1;
     ensure_clear(track, index)?;
@@ -169,12 +182,15 @@ fn insert(track: &mut Track, clip: Clip) -> Result<(), EditError> {
 
 fn divide(clip: Clip, offset: Us, right_id: String) -> (Clip, Clip) {
     let (early_keys, late_keys) = split_keyframes(&clip.keyframes, offset);
+    let (early_speed, late_speed) = split_keys(&clip.speed_keys, offset);
     let (early_record, late_record) = split_record(clip.stabilisation.as_ref(), offset);
+    let source_before_split = source_span(&clip, offset);
     let mut left = Clip {
         duration_us: offset,
         fade_out_us: 0,
         transition_out: None,
         keyframes: early_keys,
+        speed_keys: early_speed,
         stabilisation: early_record,
         ..clip.clone()
     };
@@ -182,7 +198,7 @@ fn divide(clip: Clip, offset: Us, right_id: String) -> (Clip, Clip) {
         id: right_id,
         start_us: clip.start_us + offset,
         duration_us: clip.duration_us - offset,
-        source_in_us: clip.source_in_us + source_span(offset, clip.speed),
+        source_in_us: clip.source_in_us + source_before_split,
         fade_in_us: 0,
         transition_in: None,
         link_id: clip
@@ -190,6 +206,7 @@ fn divide(clip: Clip, offset: Us, right_id: String) -> (Clip, Clip) {
             .as_ref()
             .map(|link| format!("{link}@{}", clip.start_us + offset)),
         keyframes: late_keys,
+        speed_keys: late_speed,
         stabilisation: late_record,
         ..clip
     };
