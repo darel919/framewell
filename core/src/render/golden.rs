@@ -112,7 +112,13 @@ pub fn compare(name: &str, capture: &[u8]) -> Result<(), String> {
             capture.len()
         ));
     }
-    for (index, (actual, expected)) in capture.chunks_exact(4).zip(reference.pixels).enumerate() {
+    for (index, (actual, expected)) in capture
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(reference.pixels)
+        .enumerate()
+    {
         if actual
             .iter()
             .zip(expected)
