@@ -10,11 +10,12 @@ mod upload;
 mod window;
 
 use super::gles::FramePlan;
-use super::gles::android::assets::Assets;
+use super::gles::android::assets::{Assets, Image};
 use super::gles::android::composition::{Backend, Stack};
 use super::gles::android::uniforms::Params;
 use super::gles::shaders::{ALL, Shader};
 use super::gpu_timing;
+use super::probe::checks::{Checks, Failed, Status};
 use super::vulkan_features::{API_VERSION, FEATURES};
 use batch::Batch;
 use device::{Adapter, Device};
@@ -26,6 +27,24 @@ pub use window::Window;
 
 pub fn fingerprint() -> Result<[u32; 4], String> {
     Adapter::discover().map(|adapter| adapter.identity)
+}
+
+const ZERO_COPY: &str = "zeroCopy";
+
+fn record_zero_copy(checks: &mut Checks, result: Result<(), external::ZeroCopyError>) {
+    let (status, reason) = match result {
+        Ok(()) => (
+            Status::Pass,
+            "AHardwareBuffer import with an external YCbCr sampler works".to_string(),
+        ),
+        Err(external::ZeroCopyError::Absent(reason)) => (Status::Unsupported, reason.to_string()),
+        Err(external::ZeroCopyError::Failed(reason)) => (Status::Fail, reason),
+    };
+    checks.record(
+        ZERO_COPY,
+        status,
+        Some(format!("{reason}; the compositor uploads CPU pixels")),
+    );
 }
 
 fn frame_buffers(device: &Device, size: (usize, usize)) -> Result<(Buffer, Vec<Buffer>), String> {
@@ -58,16 +77,20 @@ impl Renderer {
         Self::create(Device::open()?, size, strict)
     }
 
-    pub fn probe(
-        size: (usize, usize),
-        hardware_import: &mut bool,
-        step: &mut &'static str,
-    ) -> Result<Self, String> {
-        *step = "device";
-        let device = Device::open()?;
-        *hardware_import = external::probe(&device.adapter).is_ok();
-        *step = "pipeline";
-        Self::create(device, size, true)
+    pub fn probe(size: (usize, usize), checks: &mut Checks) -> Result<Self, Failed> {
+        let device = checks.run("device", Device::open())?;
+        record_zero_copy(checks, external::probe(&device.adapter));
+        checks.run("pipelines", Self::create(device, size, true))
+    }
+
+    pub fn round_trip(&mut self, pixels: &[i32]) -> Result<Vec<i32>, String> {
+        let source = Pixels::source(self.size, pixels)?;
+        let bytes = self.size.0 as u64 * self.size.1 as u64 * 4;
+        let mut readback = Buffer::new(&self.device, bytes, 2, true)?;
+        self.batch.begin(&self.device, 1, &readback, &self.timing)?;
+        self.batch.read_back(&self.device, &source, &readback)?;
+        self.batch.submit(self.device.queue)?;
+        Ok(readback.words().iter().map(|&word| word as i32).collect())
     }
 
     fn create(device: Device, size: (usize, usize), strict: bool) -> Result<Self, String> {

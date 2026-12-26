@@ -137,6 +137,19 @@ impl Batch {
         Ok(upload.image.view)
     }
 
+    pub fn read_back(
+        &mut self,
+        device: &Device,
+        pixels: &Pixels,
+        out: &Buffer,
+    ) -> Result<(), String> {
+        let index = self.upload_index;
+        self.upload(device, pixels)?;
+        let upload = self.uploads.get(index).ok_or("Missing Vulkan upload")?;
+        upload.copy_out(self.cmd, out);
+        Ok(())
+    }
+
     fn descriptors(
         &mut self,
         programs: &Pipelines,

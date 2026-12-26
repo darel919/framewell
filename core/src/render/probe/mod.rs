@@ -1,7 +1,9 @@
+pub(crate) mod checks;
 #[cfg(target_os = "android")]
 mod exercise;
 
 use crate::model::Renderer;
+use checks::Check;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::fs;
@@ -31,7 +33,7 @@ pub struct Report {
     failure: Option<String>,
     detail: Option<String>,
     elapsed_us: Option<u64>,
-    hardware_import: bool,
+    checks: Vec<Check>,
     fill_rate_mpx_per_sec: Option<f32>,
 }
 
@@ -47,9 +49,9 @@ impl Report {
         Some(match self.failure.as_deref()? {
             "crashed" => "probeCrash",
             "device" => "probeDevice",
-            "pipeline" => "probePipeline",
-            "decode" => "probeDecode",
-            "mismatch" => "probeMismatch",
+            "pipelines" => "probePipeline",
+            "decode" | "decodeImage" => "probeDecode",
+            "compare" => "probeMismatch",
             _ => "probeFailed",
         })
     }

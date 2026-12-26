@@ -148,7 +148,7 @@ pub fn image_info(extent: Extent3D, format: u32) -> ImageCreateInfo {
         mip_levels: 1,
         array_layers: 1,
         samples: 1,
-        usage: 6,
+        usage: 7,
         ..unsafe { zeroed() }
     }
 }

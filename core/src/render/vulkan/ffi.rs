@@ -242,6 +242,14 @@ unsafe extern "C" {
         region_count: u32,
         p_regions: *const BufferImageCopy,
     );
+    pub fn vkCmdCopyImageToBuffer(
+        command_buffer: Handle,
+        src_image: Handle,
+        src_image_layout: u32,
+        dst_buffer: Handle,
+        region_count: u32,
+        p_regions: *const BufferImageCopy,
+    );
     pub fn vkCmdFillBuffer(
         command_buffer: Handle,
         dst_buffer: Handle,

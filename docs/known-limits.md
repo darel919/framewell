@@ -171,3 +171,19 @@ A timeline whose video clips all use HLG, or all use PQ, puts the window in HDR 
 - With the Auto renderer on a device where the Vulkan probe passes, `renderer::preview` marks a uniform HDR timeline `unsupportedComposition`. The viewer then shows a renderer failure instead of the Media3 preview. Not checked on a device.
 - HDR media uses its original file, not a proxy, unless it is offline (`reference/timeline/source.rs`). An offline HDR clip with a proxy is decoded with its source's HDR transfer (`render/software/plan.rs`, `need`). Whether a proxy made from HDR media is SDR or HDR-coded was not checked.
 - The source monitor does not switch the window mode on its own.
+
+## Renderer probe (GPU-6)
+
+Auto runs the probe in an isolated process before it picks a GPU renderer. Each step is recorded as pass, fail or unsupported in the probe record (`renderer-probe.json`) and in the `RendererProbe` log line. The UI shows only the reason for a failed renderer.
+
+| Limit | Evidence |
+|---|---|
+| The probe has not run on a device. The Android build compiles the Android-only probe code (Gradle `preBuild` runs `cargo build --release --lib --target aarch64-linux-android`), but clippy and `cargo test` run only for the host, so that code gets no lint or unit test. This change was not compiled for Android here. | GPU-6; `app/build.gradle.kts` (`buildRust`); `.github/workflows/ci.yml` (Rust core job) |
+| `zeroCopy` imports an allocated AHardwareBuffer with an external YCbCr sampler, and checks the import only. The compositor still uploads CPU pixels, and no decode writes to a hardware buffer. | `core/src/render/vulkan/external.rs`; `core/src/render/vulkan/mod.rs` (`record_zero_copy`); section 5, "There is no zero-copy hardware-buffer path into the GPU" |
+| `decode` decodes the bundled clip on the CPU. `decodeImage` uploads that frame to a Vulkan image and reads it back, and the readback must match exactly. The render step uploads the frame again, so the read-back image is not the one that is rendered. | `core/src/render/probe/exercise.rs`; `core/src/render/vulkan/batch.rs` (`read_back`); `core/src/render/vulkan/upload.rs` (`copy_out`) |
+| The test clip is one 8-bit frame of 64 by 64 pixels, `app/src/main/res/raw/renderer_probe.mp4`. It does not test 10-bit, HDR, log or other sizes. | `core/src/render/probe/exercise.rs` (`SIZE`) |
+| The render step covers the five blend modes in `BlendMode`, and compares each with the Software renderer within one code value. A new blend mode needs an entry in `MODES`. | `core/src/render/probe/exercise.rs`; `core/src/model/clip.rs` |
+| The OpenGL ES probe runs `lut`, `pipelines`, `decode`, `render` and `compare`. It has no device, zero-copy or readback step. | `core/src/render/probe/exercise.rs` |
+| A failed `zeroCopy` check does not fail the renderer. Either way the compositor uploads CPU pixels. | GPU-6; `core/src/render/vulkan/mod.rs` |
+| The Vulkan struct layouts and constants were checked against the NDK 29.0.14206865 headers by a host-compiled comparison. The FFI declarations were checked for parameter count and parameter class only. This does not replace a run on arm64. | NDK headers under `android-sdk/ndk/29.0.14206865`; the comparison is not in the repository |
+| `rendererProbeUs` in the device profile holds the elapsed time of each renderer's probe, Vulkan and OpenGL ES. Individual checks are not timed. | `app/src/main/java/app/framewell/device/benchmark/DeviceProfileStore.kt`; `core/src/render/probe/mod.rs` (`timings`) |

@@ -1,4 +1,6 @@
-use super::{Report, Step};
+use super::Report;
+use super::Step;
+use super::checks::{Checks, Failed};
 use crate::compositor::Frame;
 use crate::media::ndk::video::Decoder;
 use crate::model::{BlendMode, Media, Project, Us};
@@ -13,6 +15,13 @@ const SIZE: (usize, usize) = (64, 64);
 const GOLDEN_TOLERANCE: u8 = 1;
 const LOOK: &str =
     "LUT_3D_SIZE 2\n0 0 0\n0.8 0 0\n0 0.9 0\n0.8 0.9 0\n0 0 1\n0.8 0 1\n0 0.9 1\n0.8 0.9 1\n";
+const MODES: [BlendMode; 5] = [
+    BlendMode::Normal,
+    BlendMode::Add,
+    BlendMode::Multiply,
+    BlendMode::Screen,
+    BlendMode::Overlay,
+];
 
 #[derive(Deserialize)]
 pub struct Run {
@@ -25,16 +34,19 @@ pub struct Run {
 pub fn run(input: Run) -> serde_json::Value {
     let gles = input.step == Step::OpenGlEs;
     let start = Instant::now();
+    let mut checks = Checks::default();
     let mut report = Report::default();
-    let mut step = "device";
-    let result = match input.step {
-        Step::Identify => vulkan::fingerprint().map(|gpu| report.gpu = Some(gpu)),
-        _ => exercise(input, &mut step, &mut report),
+    let outcome = match input.step {
+        Step::Identify => checks
+            .run("device", vulkan::fingerprint())
+            .map(|gpu| report.gpu = Some(gpu)),
+        _ => exercise(&input, &mut checks),
     };
-    if let Err(message) = result {
-        report.failure = Some(step.into());
-        report.detail = Some(message);
+    if let Err(failed) = outcome {
+        report.failure = Some(failed.step.into());
+        report.detail = Some(failed.message);
     }
+    report.checks = checks.into_entries();
     report.elapsed_us = Some(start.elapsed().as_micros() as u64);
     json!({
         "measureFillRate": gles && report.failure.is_none(),
@@ -42,40 +54,83 @@ pub fn run(input: Run) -> serde_json::Value {
     })
 }
 
-fn exercise(input: Run, step: &mut &'static str, report: &mut Report) -> Result<(), String> {
-    *step = "pipeline";
-    let lut = parse_cube(LOOK).map_err(|e| e.to_string())?;
+fn exercise(input: &Run, checks: &mut Checks) -> Result<(), Failed> {
+    let lut = checks.run("fixture", parse_cube(LOOK).map_err(|e| e.to_string()))?;
     let mut gpu = match input.step {
-        Step::Vulkan => {
-            let mut renderer = vulkan::Renderer::probe(SIZE, &mut report.hardware_import, step)?;
-            renderer.preload(&lut)?;
-            Gpu::Vulkan(Box::new(renderer))
+        Step::Vulkan => Gpu::Vulkan(Box::new(open_vulkan(&lut, checks)?)),
+        Step::OpenGlEs => Gpu::Gles(Box::new(
+            checks.run("pipelines", gles::android::Renderer::probe(SIZE, &lut))?,
+        )),
+        Step::Identify => {
+            return Err(Failed {
+                step: "device",
+                message: "No renderer selected".into(),
+            });
         }
-        Step::OpenGlEs => Gpu::Gles(Box::new(gles::android::Renderer::probe(SIZE, &lut)?)),
-        Step::Identify => return Err("No renderer selected".into()),
     };
-    *step = "decode";
+    let (pixels, frame) = checks.run("decode", decode_clip(input))?;
+    if let Gpu::Vulkan(renderer) = &mut gpu {
+        checks.run(
+            "decodeImage",
+            renderer
+                .round_trip(&pixels)
+                .and_then(|uploaded| compare(&uploaded, &pixels, 0)),
+        )?;
+    }
+    let source = Fixture { frame, lut };
+    let inputs = pixels.repeat(2);
+    let renders = checks.run("render", render_modes(&mut gpu, &source, &inputs))?;
+    checks.run("compare", compare_modes(&renders))
+}
+
+fn open_vulkan(lut: &Lut3d, checks: &mut Checks) -> Result<vulkan::Renderer, Failed> {
+    let mut renderer = vulkan::Renderer::probe(SIZE, checks)?;
+    checks.run("lut", renderer.preload(lut))?;
+    Ok(renderer)
+}
+
+fn decode_clip(input: &Run) -> Result<(Vec<i32>, Frame), String> {
     let mut decoder = Decoder::open((input.fd, input.offset, input.length), 0, false)?;
     let pixels = argb_from_frame(&decoder.picture(0, Some(SIZE))?);
     let frame = frame_from_argb(SIZE.0, SIZE.1, &pixels).ok_or("Missing decoded probe image")?;
-    let source = Fixture { frame, lut };
-    let inputs = pixels.repeat(2);
-    for mode in [
-        BlendMode::Normal,
-        BlendMode::Add,
-        BlendMode::Multiply,
-        BlendMode::Screen,
-        BlendMode::Overlay,
-    ] {
-        *step = "render";
-        let project = composition(mode)?;
-        let plan = frame_plan(&project, 0, SIZE, false, true)?;
-        let actual = gpu.argb(&plan, &inputs)?;
-        let expected = argb_from_frame(&render_frame(&project, 0, &source)?);
-        *step = "mismatch";
-        compare(&actual, &expected).map_err(|error| format!("{mode:?}: {error}"))?;
-    }
-    Ok(())
+    Ok((pixels, frame))
+}
+
+struct Rendered {
+    mode: BlendMode,
+    actual: Vec<i32>,
+    expected: Vec<i32>,
+}
+
+fn render_modes(gpu: &mut Gpu, source: &Fixture, inputs: &[i32]) -> Result<Vec<Rendered>, String> {
+    MODES
+        .into_iter()
+        .map(|mode| render_mode(gpu, source, inputs, mode))
+        .collect()
+}
+
+fn render_mode(
+    gpu: &mut Gpu,
+    source: &Fixture,
+    inputs: &[i32],
+    mode: BlendMode,
+) -> Result<Rendered, String> {
+    let project = composition(mode)?;
+    let plan = frame_plan(&project, 0, SIZE, false, true)?;
+    let actual = gpu.argb(&plan, inputs)?;
+    let expected = argb_from_frame(&render_frame(&project, 0, source)?);
+    Ok(Rendered {
+        mode,
+        actual,
+        expected,
+    })
+}
+
+fn compare_modes(renders: &[Rendered]) -> Result<(), String> {
+    renders.iter().try_for_each(|render| {
+        compare(&render.actual, &render.expected, GOLDEN_TOLERANCE)
+            .map_err(|error| format!("{:?}: {error}", render.mode))
+    })
 }
 
 enum Gpu {
@@ -111,7 +166,7 @@ fn composition(mode: BlendMode) -> Result<Project, String> {
     .map_err(|e| e.to_string())
 }
 
-fn compare(actual: &[i32], expected: &[i32]) -> Result<(), String> {
+fn compare(actual: &[i32], expected: &[i32], tolerance: u8) -> Result<(), String> {
     if actual.len() != expected.len() || expected.is_empty() {
         return Err("Incorrect readback size".into());
     }
@@ -119,7 +174,7 @@ fn compare(actual: &[i32], expected: &[i32]) -> Result<(), String> {
         if a.to_ne_bytes()
             .iter()
             .zip(b.to_ne_bytes())
-            .any(|(&x, y)| x.abs_diff(y) > GOLDEN_TOLERANCE)
+            .any(|(&x, y)| x.abs_diff(y) > tolerance)
         {
             return Err(format!("Pixel {i}: received {a:08x}, expected {b:08x}"));
         }

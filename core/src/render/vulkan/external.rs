@@ -6,6 +6,7 @@ use std::mem::zeroed;
 use std::ptr::{from_mut, from_ref, null, null_mut};
 
 const EXTENSION: &CStr = c"VK_ANDROID_external_memory_android_hardware_buffer";
+const FOREIGN: &CStr = c"VK_EXT_queue_family_foreign";
 
 #[repr(C)]
 struct Description {
@@ -32,7 +33,12 @@ struct Trial {
     sampler: Handle,
 }
 
-pub fn probe(adapter: &Adapter) -> Result<(), String> {
+pub enum ZeroCopyError {
+    Absent(&'static str),
+    Failed(String),
+}
+
+pub fn probe(adapter: &Adapter) -> Result<(), ZeroCopyError> {
     let device = optional_device(adapter)?;
     let mut trial = Trial {
         device,
@@ -53,35 +59,51 @@ pub fn probe(adapter: &Adapter) -> Result<(), String> {
     check(
         unsafe { AHardwareBuffer_allocate(&desc, &mut trial.buffer) },
         "YUV allocation",
-    )?;
+    )
+    .map_err(ZeroCopyError::Failed)?;
     let (properties, format) = trial.properties()?;
     let external = ExternalFormatANDROID {
         s_type: 1000129005,
         p_next: null_mut(),
         external_format: format.external_format,
     };
-    let mut image = trial.import(properties, &external)?;
-    trial.sample(&mut image, format, &external)
+    let mut image = trial
+        .import(properties, &external)
+        .map_err(ZeroCopyError::Failed)?;
+    trial
+        .sample(&mut image, format, &external)
+        .map_err(ZeroCopyError::Failed)
 }
 
-fn optional_device(adapter: &Adapter) -> Result<Handle, String> {
-    let gpu = adapter.physical;
+fn device_extensions(gpu: Handle) -> Result<Vec<Extension>, ZeroCopyError> {
     let mut count = 0;
     unsafe {
         check(
             vkEnumerateDeviceExtensionProperties(gpu, null(), &mut count, null_mut()),
             "extensions",
-        )?;
+        )
+        .map_err(ZeroCopyError::Failed)?;
         let mut extensions = vec![zeroed(); count as usize];
         check(
             vkEnumerateDeviceExtensionProperties(gpu, null(), &mut count, extensions.as_mut_ptr()),
             "extensions",
-        )?;
-        if !extensions
-            .iter()
-            .any(|e| CStr::from_ptr(e.name.as_ptr().cast()) == EXTENSION)
-        {
-            return Err("Hardware buffer extension absent".into());
+        )
+        .map_err(ZeroCopyError::Failed)?;
+        Ok(extensions)
+    }
+}
+
+fn optional_device(adapter: &Adapter) -> Result<Handle, ZeroCopyError> {
+    let gpu = adapter.physical;
+    let extensions = device_extensions(gpu)?;
+    unsafe {
+        let advertised = |name: &CStr| {
+            extensions
+                .iter()
+                .any(|e| CStr::from_ptr(e.name.as_ptr().cast()) == name)
+        };
+        if !advertised(EXTENSION) {
+            return Err(ZeroCopyError::Absent("hardware buffer extension absent"));
         }
         let mut yuv = PhysicalDeviceSamplerYcbcrConversionFeatures {
             s_type: 1000156004,
@@ -94,9 +116,15 @@ fn optional_device(adapter: &Adapter) -> Result<Handle, String> {
         };
         vkGetPhysicalDeviceFeatures2(gpu, &mut features);
         if yuv.sampler_ycbcr_conversion == 0 {
-            return Err("YCbCr sampler absent".into());
+            return Err(ZeroCopyError::Absent("YCbCr sampler conversion absent"));
         }
-        adapter.create(&[EXTENSION.as_ptr().cast()], from_ref(&yuv).cast())
+        let mut names: Vec<*const i8> = vec![EXTENSION.as_ptr().cast()];
+        if advertised(FOREIGN) {
+            names.push(FOREIGN.as_ptr().cast());
+        }
+        adapter
+            .create(&names, from_ref(&yuv).cast())
+            .map_err(ZeroCopyError::Failed)
     }
 }
 
@@ -111,13 +139,13 @@ impl Trial {
             AndroidHardwareBufferPropertiesANDROID,
             AndroidHardwareBufferFormatPropertiesANDROID,
         ),
-        String,
+        ZeroCopyError,
     > {
         unsafe {
             let name = c"vkGetAndroidHardwareBufferPropertiesANDROID";
             let address = vkGetDeviceProcAddr(self.device, name.as_ptr().cast());
             if address.is_null() {
-                return Err("Missing Android hardware buffer query".into());
+                return Err(ZeroCopyError::Absent("hardware buffer query absent"));
             }
             let query = std::mem::transmute::<*const c_void, PropertiesFn>(address);
             let mut format = AndroidHardwareBufferFormatPropertiesANDROID {
@@ -132,9 +160,12 @@ impl Trial {
             check(
                 query(self.device, self.buffer, &mut props),
                 "hardware buffer properties",
-            )?;
+            )
+            .map_err(ZeroCopyError::Failed)?;
             if format.external_format == 0 || props.memory_type_bits == 0 {
-                return Err("Unsupported external image".into());
+                return Err(ZeroCopyError::Absent(
+                    "no external YCbCr format for the buffer",
+                ));
             }
             props.p_next = null_mut();
             Ok((props, format))

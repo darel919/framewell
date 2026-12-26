@@ -134,4 +134,32 @@ impl Upload {
             vkCmdPipelineBarrier(cmd, 0x1000, 0x800, 0, 0, null(), 0, null(), 1, &barrier);
         }
     }
+
+    pub fn copy_out(&self, cmd: Handle, buffer: &Buffer) {
+        unsafe {
+            let barrier = ImageMemoryBarrier {
+                s_type: 45,
+                image: self.image.raw,
+                subresource_range: colour(),
+                src_access_mask: 0x20,
+                dst_access_mask: 0x800,
+                old_layout: 5,
+                new_layout: 6,
+                src_queue_family_index: u32::MAX,
+                dst_queue_family_index: u32::MAX,
+                ..zeroed()
+            };
+            vkCmdPipelineBarrier(cmd, 0x800, 0x1000, 0, 0, null(), 0, null(), 1, &barrier);
+            let copy = BufferImageCopy {
+                image_subresource: ImageSubresourceLayers {
+                    aspect_mask: 1,
+                    layer_count: 1,
+                    ..zeroed()
+                },
+                image_extent: self.extent,
+                ..zeroed()
+            };
+            vkCmdCopyImageToBuffer(cmd, self.image.raw, 6, buffer.raw, 1, &copy);
+        }
+    }
 }
