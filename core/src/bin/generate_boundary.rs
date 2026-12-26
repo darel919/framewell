@@ -5,6 +5,8 @@ mod command;
 mod coverage;
 #[path = "../boundary/defaults.rs"]
 mod defaults;
+#[path = "../boundary/effect_declarations.rs"]
+mod effect_declarations;
 #[path = "../boundary/items.rs"]
 mod items;
 #[path = "../boundary/kotlin.rs"]
@@ -16,7 +18,7 @@ mod source;
 #[path = "../boundary/types.rs"]
 mod types;
 
-use framewell_core::{edit::Command, model::Project};
+use framewell_core::{edit::Command, model::Project, render::effects::builtin_effects};
 use std::{
     env, fs,
     path::{Path, PathBuf},
@@ -47,6 +49,11 @@ fn write_kotlin(output: &Path) {
         &kotlin,
         "app/framewell/model/Model.kt",
         model::generate(&files, &items),
+    );
+    write(
+        &kotlin,
+        "app/framewell/model/EffectDeclarations.kt",
+        effect_declarations::generate(&builtin_effects()),
     );
 }
 

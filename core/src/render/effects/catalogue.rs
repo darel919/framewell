@@ -1,3 +1,9 @@
+use super::usage::{
+    has_chroma_key, has_curve, has_fade, has_geometry, has_grade, has_grain, has_lut, has_mask,
+    has_opacity, has_transition,
+};
+use crate::model::Clip;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Slot {
     Geometry,
@@ -23,12 +29,13 @@ pub struct Parameter {
     pub keyframeable: bool,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub struct Effect {
     pub id: &'static str,
     pub version: u32,
     pub slot: Slot,
     pub parameters: Vec<Parameter>,
+    pub in_use: fn(&Clip) -> bool,
 }
 
 const fn control(
@@ -62,25 +69,31 @@ const fn animatable(
     }
 }
 
-fn effect(id: &'static str, slot: Slot, parameters: Vec<Parameter>) -> Effect {
+fn effect(
+    id: &'static str,
+    slot: Slot,
+    in_use: fn(&Clip) -> bool,
+    parameters: Vec<Parameter>,
+) -> Effect {
     Effect {
         id,
         version: 1,
         slot,
         parameters,
+        in_use,
     }
 }
 
 pub fn builtin_effects() -> Vec<Effect> {
     vec![
-        geometry(),
-        opacity(),
-        chroma_key(),
         grade(),
         curve(),
         lut(),
+        chroma_key(),
         mask(),
         grain(),
+        geometry(),
+        opacity(),
         fade(),
         transition(),
     ]
@@ -90,6 +103,7 @@ fn geometry() -> Effect {
     effect(
         "geometry",
         Slot::Geometry,
+        has_geometry,
         vec![
             animatable("x", "Position X", (-1.0, 1.0), 0.01, 0.0),
             animatable("y", "Position Y", (-1.0, 1.0), 0.01, 0.0),
@@ -107,6 +121,7 @@ fn opacity() -> Effect {
     effect(
         "opacity",
         Slot::Opacity,
+        has_opacity,
         vec![animatable("opacity", "Opacity", (0.0, 1.0), 0.01, 1.0)],
     )
 }
@@ -115,6 +130,7 @@ fn chroma_key() -> Effect {
     effect(
         "chromaKey",
         Slot::ChromaKey,
+        has_chroma_key,
         vec![
             control("similarity", "Similarity", (0.0, 1.0), 0.01, 0.4),
             control("smoothness", "Smoothness", (0.0, 1.0), 0.01, 0.1),
@@ -127,6 +143,7 @@ fn grade() -> Effect {
     effect(
         "grade",
         Slot::Grade,
+        has_grade,
         vec![
             control("saturation", "Saturation", (0.0, 2.0), 0.01, 1.0),
             control("hueDegrees", "Hue (°)", (-180.0, 180.0), 1.0, 0.0),
@@ -136,13 +153,14 @@ fn grade() -> Effect {
 }
 
 fn curve() -> Effect {
-    effect("curve", Slot::Curve, Vec::new())
+    effect("curve", Slot::Curve, has_curve, Vec::new())
 }
 
 fn lut() -> Effect {
     effect(
         "lut",
         Slot::Lut,
+        has_lut,
         vec![control(
             "lutIntensity",
             "LUT intensity",
@@ -157,6 +175,7 @@ fn mask() -> Effect {
     effect(
         "mask",
         Slot::Mask,
+        has_mask,
         vec![
             control("centerX", "Centre X", (0.0, 1.0), 0.01, 0.5),
             control("centerY", "Centre Y", (0.0, 1.0), 0.01, 0.5),
@@ -172,6 +191,7 @@ fn grain() -> Effect {
     effect(
         "grain",
         Slot::Grain,
+        has_grain,
         vec![
             control("amount", "Grain amount", (0.0, 1.0), 0.01, 0.5),
             control("size", "Grain size", (0.5, 3.0), 0.01, 1.0),
@@ -181,9 +201,9 @@ fn grain() -> Effect {
 }
 
 fn fade() -> Effect {
-    effect("fade", Slot::Fade, Vec::new())
+    effect("fade", Slot::Fade, has_fade, Vec::new())
 }
 
 fn transition() -> Effect {
-    effect("transition", Slot::Transition, Vec::new())
+    effect("transition", Slot::Transition, has_transition, Vec::new())
 }

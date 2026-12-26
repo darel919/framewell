@@ -6,6 +6,7 @@ import androidx.compose.ui.res.stringResource
 import app.framewell.R
 import app.framewell.model.ChromaKey
 import app.framewell.model.Clip
+import app.framewell.model.EffectDeclarations
 import app.framewell.ui.controls.ChoiceChips
 import app.framewell.ui.controls.SwitchRow
 import app.framewell.ui.controls.ValueSlider
@@ -29,13 +30,13 @@ private fun ChromaKeyControls(key: ChromaKey, edit: ClipEdit) {
         labelOf = { stringResource(it.labelRes) },
         onSelect = { color -> edit { c -> c.copy(chromaKey = c.chromaKey?.copy(color = color.rgb)) } },
     )
-    ValueSlider(stringResource(R.string.chroma_similarity), key.similarity, 0f..1f) { v ->
+    ValueSlider(stringResource(R.string.chroma_similarity), key.similarity, EffectDeclarations.ChromaKey.similarity.range) { v ->
         edit { c -> c.copy(chromaKey = c.chromaKey?.copy(similarity = v)) }
     }
-    ValueSlider(stringResource(R.string.chroma_smoothness), key.smoothness, 0f..1f) { v ->
+    ValueSlider(stringResource(R.string.chroma_smoothness), key.smoothness, EffectDeclarations.ChromaKey.smoothness.range) { v ->
         edit { c -> c.copy(chromaKey = c.chromaKey?.copy(smoothness = v)) }
     }
-    ValueSlider(stringResource(R.string.chroma_spill), key.spill, 0f..1f) { v ->
+    ValueSlider(stringResource(R.string.chroma_spill), key.spill, EffectDeclarations.ChromaKey.spill.range) { v ->
         edit { c -> c.copy(chromaKey = c.chromaKey?.copy(spill = v)) }
     }
 }

@@ -63,6 +63,7 @@ fn contract_reports_blank_duplicate_and_out_of_range_parameters() {
         id: "geometry",
         version: 1,
         slot: Slot::Geometry,
+        in_use: |_| false,
         parameters: vec![
             Parameter {
                 id: " ",

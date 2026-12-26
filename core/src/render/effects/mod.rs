@@ -1,5 +1,6 @@
 mod catalogue;
 mod contract;
+mod usage;
 
 pub use catalogue::{Effect, Parameter, Slot, builtin_effects};
 pub use contract::contract_violations;

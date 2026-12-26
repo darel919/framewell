@@ -20,6 +20,7 @@ import app.framewell.R
 import app.framewell.editor.EditorViewModel
 import app.framewell.engine.Command
 import app.framewell.model.Clip
+import app.framewell.model.EffectDeclarations
 import app.framewell.model.LutKind
 import app.framewell.ui.controls.ChoiceChips
 import app.framewell.ui.controls.ValueSlider
@@ -67,7 +68,7 @@ fun LutSection(clip: Clip, directory: File?, editor: EditorViewModel) {
             onSelect = { kind -> editor.apply(Command.SetLutKind(clip.id, kind)) },
         )
         if (clip.lutPath != null && clip.lutKind == LutKind.look) {
-            ValueSlider(stringResource(R.string.lut_intensity), clip.lutIntensity, 0f..1f) { value ->
+            ValueSlider(stringResource(R.string.lut_intensity), clip.lutIntensity, EffectDeclarations.Lut.lutIntensity.range) { value ->
                 editor.editClip(clip.id) { it.copy(lutIntensity = value) }
             }
         }

@@ -19,6 +19,7 @@ import app.framewell.R
 import app.framewell.editor.EditorViewModel
 import app.framewell.model.Clip
 import app.framewell.model.ColorGrade
+import app.framewell.model.EffectDeclarations
 import app.framewell.model.Media
 import app.framewell.ui.inspector.AutoColorSection
 import app.framewell.ui.inspector.LutSection
@@ -29,10 +30,6 @@ import app.framewell.ui.viewer.covers
 import app.framewell.ui.viewer.formatDecimal
 import app.framewell.ui.viewer.sourceTimeAt
 import java.io.File
-
-private const val MAX_SATURATION = 2f
-private const val MAX_LIGHTNESS = 0.5f
-private const val MAX_HUE = 180f
 
 @Composable
 fun ColorPanel(editor: EditorViewModel, preview: PreviewViewModel, modifier: Modifier = Modifier) {
@@ -94,21 +91,21 @@ private fun ToneControls(grade: ColorGrade, onEdit: ((ColorGrade) -> ColorGrade)
     ParamSlider(
         label = stringResource(R.string.grade_saturation),
         value = grade.saturation,
-        range = 0f..MAX_SATURATION,
+        range = EffectDeclarations.Grade.saturation.range,
         format = ::formatDecimal,
         onCommit = { value -> onEdit { it.copy(saturation = value) } },
     )
     ParamSlider(
         label = stringResource(R.string.grade_hue),
         value = grade.hueDegrees,
-        range = -MAX_HUE..MAX_HUE,
+        range = EffectDeclarations.Grade.hueDegrees.range,
         format = { value -> "%.0f".format(value) },
         onCommit = { value -> onEdit { it.copy(hueDegrees = value) } },
     )
     ParamSlider(
         label = stringResource(R.string.grade_lightness),
         value = grade.lightness,
-        range = -MAX_LIGHTNESS..MAX_LIGHTNESS,
+        range = EffectDeclarations.Grade.lightness.range,
         format = ::formatDecimal,
         onCommit = { value -> onEdit { it.copy(lightness = value) } },
     )

@@ -11,6 +11,7 @@ import app.framewell.editor.EditorViewModel
 import app.framewell.editor.insertOverlay
 import app.framewell.model.Clip
 import app.framewell.model.ClipKind
+import app.framewell.model.EffectDeclarations
 import app.framewell.ui.controls.ValueSlider
 import app.framewell.ui.inspector.InspectorSection
 import app.framewell.ui.inspector.editClip
@@ -31,7 +32,7 @@ fun AddAdjustmentButton(anchor: Clip?, editor: EditorViewModel) {
 @Composable
 fun LayerOpacity(clip: Clip, editor: EditorViewModel) {
     InspectorSection(R.string.effects_layer) {
-        ValueSlider(stringResource(R.string.transform_opacity), clip.transform.opacity, 0f..1f) { value ->
+        ValueSlider(stringResource(R.string.transform_opacity), clip.transform.opacity, EffectDeclarations.Opacity.opacity.range) { value ->
             editor.editClip(clip.id) { it.copy(transform = it.transform.copy(opacity = value)) }
         }
     }

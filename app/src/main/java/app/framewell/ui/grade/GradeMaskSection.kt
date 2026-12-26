@@ -9,6 +9,7 @@ import androidx.compose.ui.res.stringResource
 import app.framewell.R
 import app.framewell.editor.EditorViewModel
 import app.framewell.model.Clip
+import app.framewell.model.EffectDeclarations
 import app.framewell.model.GradeMask
 import app.framewell.model.MaskShape
 import app.framewell.ui.controls.ChoiceChips
@@ -16,9 +17,6 @@ import app.framewell.ui.controls.SwitchRow
 import app.framewell.ui.inspector.editClip
 import app.framewell.ui.viewer.ParamSlider
 import app.framewell.ui.viewer.formatDecimal
-
-private const val MIN_MASK_SIZE = 0.01f
-private const val MAX_MASK_ROTATION = 180f
 
 private typealias MaskEdit = ((GradeMask) -> GradeMask) -> Unit
 
@@ -58,28 +56,28 @@ private fun MaskPositionSliders(mask: GradeMask, edit: MaskEdit) {
     ParamSlider(
         label = stringResource(R.string.mask_center_x),
         value = mask.centerX,
-        range = 0f..1f,
+        range = EffectDeclarations.Mask.centerX.range,
         format = ::formatDecimal,
         onCommit = { value -> edit { it.copy(centerX = value) } },
     )
     ParamSlider(
         label = stringResource(R.string.mask_center_y),
         value = mask.centerY,
-        range = 0f..1f,
+        range = EffectDeclarations.Mask.centerY.range,
         format = ::formatDecimal,
         onCommit = { value -> edit { it.copy(centerY = value) } },
     )
     ParamSlider(
         label = stringResource(R.string.mask_width),
         value = mask.width,
-        range = MIN_MASK_SIZE..1f,
+        range = EffectDeclarations.Mask.width.range,
         format = ::formatDecimal,
         onCommit = { value -> edit { it.copy(width = value) } },
     )
     ParamSlider(
         label = stringResource(R.string.mask_height),
         value = mask.height,
-        range = MIN_MASK_SIZE..1f,
+        range = EffectDeclarations.Mask.height.range,
         format = ::formatDecimal,
         onCommit = { value -> edit { it.copy(height = value) } },
     )
@@ -90,14 +88,14 @@ private fun MaskShapeSliders(mask: GradeMask, edit: MaskEdit) {
     ParamSlider(
         label = stringResource(R.string.mask_rotation),
         value = mask.rotation,
-        range = -MAX_MASK_ROTATION..MAX_MASK_ROTATION,
+        range = EffectDeclarations.Mask.rotation.range,
         format = { value -> "%.0f".format(value) },
         onCommit = { value -> edit { it.copy(rotation = value) } },
     )
     ParamSlider(
         label = stringResource(R.string.mask_feather),
         value = mask.feather,
-        range = 0f..1f,
+        range = EffectDeclarations.Mask.feather.range,
         format = ::formatDecimal,
         onCommit = { value -> edit { it.copy(feather = value) } },
     )
