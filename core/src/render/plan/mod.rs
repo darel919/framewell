@@ -1,3 +1,4 @@
+pub mod colour;
 pub mod grade;
 pub mod grain;
 pub mod load;
@@ -7,6 +8,7 @@ use crate::model::{
     ChromaKey, Clip, ColorGrade, SourceProfile, Transform, Transition, TransitionKind, Us,
 };
 use crate::retime::blend_for_clip;
+use colour::{InputStage, input_stage};
 use grain::GrainPlan;
 use mask::MaskPlan;
 use serde::{Deserialize, Serialize};
@@ -35,6 +37,7 @@ pub struct VisualPlan {
     pub transition: TransitionPlan,
     pub transition_out: TransitionPlan,
     pub grade: bool,
+    pub input: InputStage,
     pub retime: bool,
     pub effect_pass: bool,
 }
@@ -98,6 +101,7 @@ pub fn visual_plan(request: VisualRequest) -> VisualPlan {
         transition,
         transition_out,
         grade: request.effects,
+        input: input_stage(clip),
         retime,
         effect_pass: effect_pass(&request, retime),
     }

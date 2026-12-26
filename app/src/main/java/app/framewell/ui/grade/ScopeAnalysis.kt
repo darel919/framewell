@@ -38,6 +38,7 @@ internal class ScopeAnalysis(private val thumbnails: ThumbnailCache, private val
         GradeSettings.from(
             color = look.color,
             lut = assets.lut(look.lutPath),
+            lutKind = look.lutKind,
             lutIntensity = look.lutIntensity,
             curve = assets.curve(look.color.curve),
         )

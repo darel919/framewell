@@ -54,6 +54,7 @@ uniform float uActive;
 uniform float uOpaque;
 uniform float uStraightInput;
 uniform float uLogEnabled;
+uniform float uInputLut;
 uniform vec4 uLogCurve;
 uniform vec3 uLogToe;
 uniform vec3 uLogRed;
@@ -193,6 +194,7 @@ void main() {
     vec3 unpremultiplied = texel.a > 0.0 ? texel.rgb / texel.a : vec3(0.0);
     vec3 source = mix(unpremultiplied, texel.rgb, uStraightInput);
     if (uLogEnabled > 0.5) source = logToRec709(source);
+    if (uInputLut > 0.5) source = applyLut(clamp(source, 0.0, 1.0));
     vec3 rgb = source;
     float alpha = texel.a * inside.x * inside.y;
 

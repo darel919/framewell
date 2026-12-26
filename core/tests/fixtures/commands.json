@@ -565,6 +565,13 @@
   {
     "scope": "timeline",
     "sequenceId": "sequence-main",
+    "op": "setLutKind",
+    "clipId": "clip-1",
+    "kind": "conversion"
+  },
+  {
+    "scope": "timeline",
+    "sequenceId": "sequence-main",
     "op": "addMarker",
     "marker": {
       "id": "marker-intro",

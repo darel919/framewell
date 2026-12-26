@@ -6,6 +6,7 @@ mod history;
 mod insert;
 mod library;
 mod linked;
+mod lut_kind;
 mod marker;
 mod ops;
 mod overwrite;

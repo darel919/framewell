@@ -1,6 +1,6 @@
 use super::history::Scope;
 use crate::model::{
-    Bin, Clip, ConformMode, EasePreset, Marker, Media, SourceProfile, Track, TrackKind, Us,
+    Bin, Clip, ConformMode, EasePreset, LutKind, Marker, Media, SourceProfile, Track, TrackKind, Us,
 };
 use serde::{Deserialize, Serialize};
 
@@ -205,6 +205,10 @@ pub enum TimelineEdit {
     SetSourceProfile {
         clip_id: String,
         profile: SourceProfile,
+    },
+    SetLutKind {
+        clip_id: String,
+        kind: LutKind,
     },
     AddMarker {
         marker: Marker,

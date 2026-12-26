@@ -3,6 +3,7 @@ package app.framewell.render.visual
 import app.framewell.engine.CoreJson
 import app.framewell.engine.askCore
 import app.framewell.model.ColorGrade
+import app.framewell.model.LutKind
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.put
 
@@ -41,15 +42,18 @@ internal class GradeSettings(
         fun from(
             color: ColorGrade,
             lut: CubeLut?,
+            lutKind: LutKind,
             lutIntensity: Float,
             curve: CurveTable?,
-        ): GradeSettings = GradeSettings(gradePlan(color, lutIntensity), lut, curve)
+        ): GradeSettings = GradeSettings(gradePlan(color, lutKind, lutIntensity), lut, curve)
 
-        fun identity(): GradeSettings = from(ColorGrade(), lut = null, lutIntensity = 1f, curve = null)
+        fun identity(): GradeSettings =
+            from(ColorGrade(), lut = null, lutKind = LutKind.look, lutIntensity = 1f, curve = null)
 
-        private fun gradePlan(color: ColorGrade, lutIntensity: Float): GradePlan {
+        private fun gradePlan(color: ColorGrade, lutKind: LutKind, lutIntensity: Float): GradePlan {
             val reply = askCore("render", "gradePlan") {
                 put("color", CoreJson.format.encodeToJsonElement(ColorGrade.serializer(), color))
+                put("lutKind", CoreJson.format.encodeToJsonElement(LutKind.serializer(), lutKind))
                 put("lutIntensity", lutIntensity)
             }
             return CoreJson.format.decodeFromJsonElement(GradePlan.serializer(), reply)

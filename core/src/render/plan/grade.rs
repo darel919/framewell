@@ -1,4 +1,5 @@
-use crate::model::{AutoCorrection, ColorGrade};
+use super::colour::look_intensity;
+use crate::model::{AutoCorrection, ColorGrade, LutKind};
 use serde::{Deserialize, Serialize};
 
 #[derive(Deserialize)]
@@ -6,6 +7,8 @@ use serde::{Deserialize, Serialize};
 pub struct GradeRequest {
     color: Box<ColorGrade>,
     lut_intensity: f32,
+    #[serde(default)]
+    lut_kind: LutKind,
 }
 
 #[derive(Debug, PartialEq, Serialize)]
@@ -31,6 +34,6 @@ pub fn grade_plan(request: GradeRequest) -> GradePlan {
         saturation: color.saturation,
         hue_radians: f64::from(color.hue_degrees).to_radians() as f32,
         lightness: color.lightness,
-        lut_intensity: request.lut_intensity.clamp(0.0, 1.0),
+        lut_intensity: look_intensity(request.lut_kind, request.lut_intensity),
     }
 }

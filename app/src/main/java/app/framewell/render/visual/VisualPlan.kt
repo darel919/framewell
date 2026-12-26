@@ -8,6 +8,9 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.put
 
 @Serializable
+internal enum class InputStage { none, builtIn, conversionLut }
+
+@Serializable
 internal data class VisualPlan(
     val aspect: Float,
     val chromaKey: ChromaKeyPlan? = null,
@@ -16,6 +19,7 @@ internal data class VisualPlan(
     val transition: TransitionPlan = TransitionPlan(),
     val transitionOut: TransitionPlan = TransitionPlan(),
     val grade: Boolean,
+    val input: InputStage = InputStage.none,
     val retime: Boolean = false,
     val effectPass: Boolean = true,
 )

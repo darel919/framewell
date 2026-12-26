@@ -3,6 +3,7 @@ package app.framewell.engine
 import app.framewell.model.Bin
 import app.framewell.model.Clip
 import app.framewell.model.ConformMode
+import app.framewell.model.LutKind
 import app.framewell.model.Marker
 import app.framewell.model.Media
 import app.framewell.model.SourceProfile
@@ -76,6 +77,7 @@ sealed interface Command {
     @Serializable @SerialName("removeSpeedKey") data class RemoveSpeedKey(val clipId: String, val timelineUs: Long) : Command
     @Serializable @SerialName("setClipConform") data class SetClipConform(val clipId: String, val mode: ConformMode) : Command
     @Serializable @SerialName("setSourceProfile") data class SetSourceProfile(val clipId: String, val profile: SourceProfile) : Command
+    @Serializable @SerialName("setLutKind") data class SetLutKind(val clipId: String, val kind: LutKind) : Command
     @Serializable @SerialName("addMarker") data class AddMarker(val marker: Marker) : Command
     @Serializable @SerialName("addMarkers") data class AddMarkers(val markers: List<Marker>) : Command
     @Serializable @SerialName("updateMarker") data class UpdateMarker(val marker: Marker) : Command

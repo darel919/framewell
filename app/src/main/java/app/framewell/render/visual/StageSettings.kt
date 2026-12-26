@@ -75,6 +75,7 @@ internal class StageSettings(
     private fun grade(clip: Clip): GradeSettings = GradeSettings.from(
         color = clip.color,
         lut = assets.lut(clip.lutPath),
+        lutKind = clip.lutKind,
         lutIntensity = clip.lutIntensity,
         curve = assets.curve(clip.color.curve),
     )

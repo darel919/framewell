@@ -18,12 +18,17 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.framewell.R
 import app.framewell.editor.EditorViewModel
+import app.framewell.engine.Command
 import app.framewell.model.Clip
+import app.framewell.model.LutKind
+import app.framewell.ui.controls.ChoiceChips
 import app.framewell.ui.controls.ValueSlider
 import app.framewell.ui.feedback.launchReporting
 import java.io.File
 
 private data class LutTarget(val sequenceId: String, val clipId: String)
+
+private val KINDS = listOf(LutKind.look, LutKind.conversion)
 
 @Composable
 fun LutSection(clip: Clip, directory: File?, editor: EditorViewModel) {
@@ -55,10 +60,21 @@ fun LutSection(clip: Clip, directory: File?, editor: EditorViewModel) {
                 }
             }
         }
-        if (clip.lutPath != null) {
+        ChoiceChips(
+            options = KINDS,
+            selected = clip.lutKind,
+            labelOf = { kind -> stringResource(kindLabel(kind)) },
+            onSelect = { kind -> editor.apply(Command.SetLutKind(clip.id, kind)) },
+        )
+        if (clip.lutPath != null && clip.lutKind == LutKind.look) {
             ValueSlider(stringResource(R.string.lut_intensity), clip.lutIntensity, 0f..1f) { value ->
                 editor.editClip(clip.id) { it.copy(lutIntensity = value) }
             }
         }
     }
+}
+
+private fun kindLabel(kind: LutKind): Int = when (kind) {
+    LutKind.look -> R.string.lut_kind_look
+    LutKind.conversion -> R.string.lut_kind_conversion
 }

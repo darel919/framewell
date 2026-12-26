@@ -46,6 +46,8 @@ pub struct Clip {
     pub color: ColorGrade,
     pub lut_path: Option<String>,
     pub lut_intensity: f32,
+    #[serde(skip_serializing_if = "LutKind::is_look")]
+    pub lut_kind: LutKind,
     #[serde(skip_serializing_if = "SourceProfile::is_auto")]
     pub source_profile: SourceProfile,
     pub film_grain: Option<FilmGrain>,
@@ -114,6 +116,7 @@ impl Default for Clip {
             color: ColorGrade::default(),
             lut_path: None,
             lut_intensity: 1.0,
+            lut_kind: LutKind::Look,
             source_profile: SourceProfile::Auto,
             film_grain: None,
             chroma_key: None,

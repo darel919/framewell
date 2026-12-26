@@ -28,6 +28,11 @@ internal data class InputTransform(
     }
 }
 
+internal fun GlProgram.bindConversionLut(input: InputStage, lut: CubeLut?) {
+    val converting = input == InputStage.conversionLut && lut != null
+    setFloatUniform("uInputLut", if (converting) ENABLED else DISABLED)
+}
+
 internal fun GlProgram.bindInputTransform(transform: InputTransform?) {
     setFloatUniform("uLogEnabled", if (transform == null) 0f else 1f)
     val curve = transform?.run { floatArrayOf(gamma, delta, beta, codeThreshold) } ?: FloatArray(4)

@@ -32,6 +32,9 @@ enum class ConformMode { realTime, interpretAtSequenceRate }
 enum class SourceProfile { auto, rec709, appleLog2, hlg, pq, unknown }
 
 @Serializable
+enum class LutKind { look, conversion }
+
+@Serializable
 enum class ColourStandard { BT709, BT2020, OTHER }
 
 @Serializable
@@ -164,6 +167,7 @@ data class Clip(
     val color: ColorGrade = ColorGrade(),
     val lutPath: String? = null,
     val lutIntensity: Float = 1f,
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val lutKind: LutKind = LutKind.look,
     @OptIn(ExperimentalSerializationApi::class)
     @EncodeDefault(EncodeDefault.Mode.NEVER)
     val sourceProfile: SourceProfile = SourceProfile.auto,

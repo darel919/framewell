@@ -10,6 +10,7 @@ use crate::render::Lut3d;
 use crate::render::grade::grade_pixel;
 use crate::render::grain::GrainAtlas;
 use crate::render::key::key_pixel;
+use crate::render::plan::colour::{InputStage, input_stage, look_intensity};
 use crate::render::plan::grain::{GrainPlan, grain_plan};
 use crate::render::plan::mask::coverage;
 use crate::render::transform::{Canvas, output_to_source};
@@ -25,6 +26,8 @@ pub struct Prepared<'a> {
     canvas: Canvas,
     transform: Transform,
     profile: SourceProfile,
+    input: InputStage,
+    look: f32,
     grain: Option<GrainPlan>,
     outgoing: Option<ActiveTransition>,
 }
@@ -37,6 +40,8 @@ impl<'a> Prepared<'a> {
         };
         let transform = sampled_transform(layer.clip, output.time_us - layer.clip.start_us);
         let profile = resolve(layer.clip.source_profile, layer.source.colour());
+        let input = input_stage(layer.clip);
+        let look = look_intensity(layer.clip.lut_kind, layer.clip.lut_intensity);
         let grain = grain_plan(layer.clip.film_grain.as_ref(), output.height as Us);
         let outgoing = outgoing_transition(layer.clip, output.time_us);
         Self {
@@ -44,6 +49,8 @@ impl<'a> Prepared<'a> {
             canvas,
             transform,
             profile,
+            input,
+            look,
             grain,
             outgoing,
         }
@@ -73,13 +80,13 @@ pub fn pixel(prepared: &Prepared<'_>, shading: &Shading<'_>, x: usize, y: usize)
     let Some(uv) = output_to_source(point, &prepared.transform, prepared.canvas) else {
         return [0.0; 4];
     };
-    let texel = to_rec709(prepared.profile, sample(prepared.layer.source, uv));
+    let texel = input_texel(prepared, sample(prepared.layer.source, uv));
     let keyed = clip
         .chroma_key
         .as_ref()
         .map_or(texel, |key| key_pixel(texel, key));
     let ungraded = clamp_unit([keyed[0], keyed[1], keyed[2]]);
-    let graded = grade_stage(ungraded, clip, prepared.layer.lut);
+    let graded = grade_stage(ungraded, clip, prepared.layer.lut, prepared.look);
     let covered = clip.mask.as_ref().map_or(1.0, |mask| {
         coverage(mask, uv[0], uv[1], prepared.canvas.input_aspect)
     });
@@ -100,15 +107,24 @@ pub fn pixel(prepared: &Prepared<'_>, shading: &Shading<'_>, x: usize, y: usize)
     [color[0], color[1], color[2], alpha]
 }
 
-fn grade_stage(rgb: [f32; 3], clip: &Clip, lut: Option<&Lut3d>) -> [f32; 3] {
+fn input_texel(prepared: &Prepared<'_>, texel: [f32; 4]) -> [f32; 4] {
+    match (prepared.input, prepared.layer.lut) {
+        (InputStage::BuiltIn, _) => to_rec709(prepared.profile, texel),
+        (InputStage::ConversionLut, Some(lut)) => convert_with_lut(texel, lut),
+        _ => texel,
+    }
+}
+
+fn convert_with_lut([red, green, blue, alpha]: [f32; 4], lut: &Lut3d) -> [f32; 4] {
+    let [red, green, blue] = lut.apply([red, green, blue]);
+    [red, green, blue, alpha]
+}
+
+fn grade_stage(rgb: [f32; 3], clip: &Clip, lut: Option<&Lut3d>, look: f32) -> [f32; 3] {
     let graded = grade_pixel(rgb, &clip.color);
     match lut {
-        Some(lut) => mix(
-            graded,
-            lut.apply(graded),
-            clip.lut_intensity.clamp(0.0, 1.0),
-        ),
-        None => graded,
+        Some(lut) if look > 0.0 => mix(graded, lut.apply(graded), look),
+        _ => graded,
     }
 }
 

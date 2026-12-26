@@ -3,7 +3,8 @@ use super::command::{ClipMove, Command, ProjectEdit, TimelineEdit};
 use super::library::{add_bin, add_media, remove_bin, remove_media, update_bin, update_media};
 use super::sequence::{self, SequenceFormat};
 use super::{
-    clip, conform, insert, marker, overwrite, rate, slide, source_profile, speed_keys, track, trim,
+    clip, conform, insert, lut_kind, marker, overwrite, rate, slide, source_profile, speed_keys,
+    track, trim,
 };
 use crate::model::{Project, Sequence};
 
@@ -143,6 +144,9 @@ fn timeline_edit(
         }
         TimelineEdit::SetSourceProfile { clip_id, profile } => {
             source_profile::set(project, sequence, &clip_id, profile)
+        }
+        TimelineEdit::SetLutKind { clip_id, kind } => {
+            lut_kind::set(project, sequence, &clip_id, kind)
         }
         TimelineEdit::AddMarker { marker: added } => marker::add(project, sequence, added),
         TimelineEdit::AddMarkers { markers } => markers

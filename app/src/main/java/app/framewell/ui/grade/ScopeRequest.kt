@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import app.framewell.R
 import app.framewell.model.Clip
 import app.framewell.model.ColorGrade
+import app.framewell.model.LutKind
 import app.framewell.model.Media
 
 internal enum class ScopeOrigin(@StringRes val labelRes: Int, @StringRes val noteRes: Int) {
@@ -11,9 +12,14 @@ internal enum class ScopeOrigin(@StringRes val labelRes: Int, @StringRes val not
     Graded(R.string.grade_scope_graded, R.string.grade_scope_graded_note),
 }
 
-internal data class GradeLook(val color: ColorGrade, val lutPath: String?, val lutIntensity: Float) {
+internal data class GradeLook(
+    val color: ColorGrade,
+    val lutPath: String?,
+    val lutKind: LutKind,
+    val lutIntensity: Float,
+) {
     companion object {
-        fun of(clip: Clip): GradeLook = GradeLook(clip.color, clip.lutPath, clip.lutIntensity)
+        fun of(clip: Clip): GradeLook = GradeLook(clip.color, clip.lutPath, clip.lutKind, clip.lutIntensity)
     }
 }
 

@@ -20,7 +20,11 @@ internal class ClipVisualShaderProgram(private val settings: VisualSettings) : B
     private val faults by lazy { EffectFaults(settings.clip) }
     private val geometryOnly by lazy { settings.geometryOnly() }
     private val inputTransform by lazy {
-        if (settings.adjustment) null else InputTransform.of(settings.clip.sourceProfile)
+        if (settings.adjustment || settings.plan.input != InputStage.builtIn) {
+            null
+        } else {
+            InputTransform.of(settings.clip.sourceProfile)
+        }
     }
 
     override fun configure(inputWidth: Int, inputHeight: Int): Size {
@@ -63,6 +67,7 @@ internal class ClipVisualShaderProgram(private val settings: VisualSettings) : B
         program.setSamplerTexIdUniform("uLut", lutTexture, 2)
         program.setSamplerTexIdUniform("uGrain", grainTexture, 3)
         program.bindInputTransform(inputTransform)
+        program.bindConversionLut(settings.plan.input, settings.grade.lut)
         program.bindGeometry(motion, inputWidth, inputHeight, settings.plan.aspect)
         program.bindChromaKey(settings.plan.chromaKey)
         program.bindGrade(settings.grade)
