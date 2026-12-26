@@ -127,6 +127,6 @@ mod tests {
             crate::render::gles::frame_plan(&project, 0, size, false, true).expect("GPU plan");
         assert_eq!(gpu.output.domain, Domain::Mastered(Master::Sdr));
         assert_eq!(preview, delivery);
-        assert!((preview.pixel(0, 0)[0] - 0.9816).abs() < 0.001);
+        assert!((preview.pixel(0, 0)[0] - 0.9710).abs() < 0.001);
     }
 }

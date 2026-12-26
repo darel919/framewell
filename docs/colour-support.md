@@ -64,7 +64,7 @@ Working values reported for each sequence (`core/src/interpretation/sequence.rs`
 | Minimum output depth | 10-bit for PQ and HLG; 8-bit for SDR |
 | SDR reference gamma | 2.4; reference black 0 cd/m² |
 | HLG | System gamma 1.2, reference display peak 1,000 cd/m², surround 5 cd/m² |
-| Tone and gamut mapping | `framewellExponentialShoulder` revision 2; `framewellLuminancePivot` revision 1 |
+| Tone and gamut mapping | `framewellExponentialShoulder` revision 2 (the id predates the curve, which is now a reciprocal square-root shoulder); `framewellLuminancePivot` revision 1 |
 | `workingScaleNits` | Reports the active composite reference white: 100 cd/m² for SDR and 203 cd/m² for PQ or HLG. |
 
 PRD §3.1 asks for a BT.1886 SDR reference and an optional sRGB simulation. The sequence record has a 2.4 gamma field and no sRGB option. No BT.1886 transfer was found on disk.
