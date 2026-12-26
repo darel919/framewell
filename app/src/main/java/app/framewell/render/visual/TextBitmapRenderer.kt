@@ -7,10 +7,24 @@ import android.graphics.Typeface
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
+import androidx.annotation.Keep
+import app.framewell.engine.CoreJson
 import app.framewell.model.TextStyle
 
 internal object TextBitmapRenderer {
     private const val BACKDROP_PADDING_RATIO = 0.25f
+
+    @Keep
+    @JvmStatic
+    fun pixels(styleJson: String, width: Int, height: Int, scale: Float): IntArray {
+        val style = CoreJson.format.decodeFromString(TextStyle.serializer(), styleJson)
+        val bitmap = render(style, width, height, scale)
+        return try {
+            IntArray(width * height).also { bitmap.getPixels(it, 0, width, 0, 0, width, height) }
+        } finally {
+            bitmap.recycle()
+        }
+    }
 
     fun render(style: TextStyle, width: Int, height: Int, scale: Float): Bitmap {
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)

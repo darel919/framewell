@@ -97,9 +97,9 @@ internal class ExportPipeline(
     private fun rangeOf(project: Project): ExportRange = ExportRange(job.startUs, job.endUs ?: project.durationUs)
 
     private suspend fun render(plan: Plan): ExportState {
+        if (plan.route.unavailable) return pause(plan, R.string.export_renderer_unavailable)
         sweepAbandonedGalleryRows()
         val checkpoints = withContext(Dispatchers.IO) { prepareWorkspace(plan) }
-        if (plan.route.unavailable) return pause(plan, R.string.export_renderer_unavailable)
         val progress = try {
             renderSources(plan, checkpoints)
         } catch (failure: Exception) {
@@ -128,7 +128,7 @@ internal class ExportPipeline(
         val title = context.getString(R.string.export_renderer_title, context.getString(rendererLabel(renderer)))
         val detail = if (cause is OutputRejected) cause.message.orEmpty() else context.getString(stage)
         val failure = ExportFailure(renderer, title, detail, rendererFailureOffersSwitch(renderer))
-        withContext(Dispatchers.IO) { PendingExportStore(context).save(job.copy(failure = failure)) }
+        withContext(Dispatchers.IO) { PendingExportStore(context).save(job.copy(failure = failure, retryRenderer = renderer)) }
         return ExportState.Paused(title, failure)
     }
 

@@ -411,11 +411,12 @@ fn audio_project(speed: f64) -> Value {
 }
 
 #[test]
-fn the_engine_mixes_unchanged_speed_audio_and_leaves_retimed_audio_to_media3() {
+fn the_engine_mixes_unchanged_speed_audio_and_retimed_audio() {
     let mixes =
         |speed| playback(json!({ "op": "engineMixesAudio", "project": audio_project(speed) }));
     assert_eq!(mixes(1.0), json!(true));
-    assert_eq!(mixes(2.0), json!(false));
+    assert_eq!(mixes(2.0), json!(true));
+    assert_eq!(mixes(0.0), json!(false));
 }
 
 #[test]

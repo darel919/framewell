@@ -5,7 +5,8 @@ import android.content.Context
 import android.content.pm.PackageManager
 import app.framewell.device.GraphicsCapabilities
 import app.framewell.device.Reading
-import app.framewell.device.RenderPath
+import app.framewell.model.Renderer
+import app.framewell.playback.effectiveRenderer
 
 internal class GraphicsProbe(context: Context) {
     private val packages = context.packageManager
@@ -17,7 +18,7 @@ internal class GraphicsProbe(context: Context) {
             vulkanVersion = vulkanVersionReading(vulkanFeatureVersion()),
             vulkanExtensions = Reading.Unavailable(EXTENSIONS_NEED_NATIVE_PROBE),
             glesVersion = gles,
-            renderPath = selectRenderPath(gles),
+            renderPath = effectiveRenderer(Renderer.auto).renderer,
         )
     }
 
@@ -38,11 +39,6 @@ internal fun vulkanVersionReading(encoded: Int?): Reading<String> = when {
 internal fun glesVersionReading(encoded: Int): Reading<String> = when (encoded) {
     0 -> Reading.Unavailable("no OpenGL ES version reported")
     else -> Reading.Available(formatGlesVersion(encoded))
-}
-
-internal fun selectRenderPath(gles: Reading<String>): RenderPath = when (gles) {
-    is Reading.Available -> RenderPath.Gles
-    is Reading.Unavailable -> RenderPath.Fallback
 }
 
 private fun formatVulkanVersion(encoded: Int): String =

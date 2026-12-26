@@ -1,3 +1,4 @@
+use super::ducking::{DuckPlan, plan};
 use super::reader::Reader;
 use super::tracks::audio_tracks;
 use super::{Files, frame};
@@ -13,16 +14,24 @@ pub(super) struct Segment {
     pub(super) start: i64,
     pub(super) end: i64,
     pub(super) offset: Us,
+    pub(super) duck: Option<usize>,
     reader: Option<Reader>,
+}
+
+pub(super) struct Plan {
+    pub(super) segments: Vec<Segment>,
+    pub(super) ducks: Vec<DuckPlan>,
 }
 
 pub(super) fn segments(
     project: &Project,
     range: (Us, Us),
     locate: &dyn Fn(&Media) -> String,
-) -> Result<Vec<Segment>, String> {
+) -> Result<Plan, String> {
     let mut segments = Vec::new();
+    let mut ducks = Vec::new();
     for track in audio_tracks(project)? {
+        let mut duck = None;
         for clip in &track.clips {
             let media = media_of(project, clip);
             let from = clip.start_us.max(range.0);
@@ -31,6 +40,13 @@ pub(super) fn segments(
                 let media = media.ok_or("Missing audio source")?;
                 let mut effects = clip.audio_effects.clone();
                 effects.extend_from_slice(&track.effects);
+                if duck.is_none()
+                    && let Some(ducking) = &track.ducking
+                    && let Some(found) = plan(project, ducking, locate)?
+                {
+                    ducks.push(found);
+                    duck = Some(ducks.len() - 1);
+                }
                 segments.push(Segment {
                     clip: clip.clone(),
                     uri: locate(media),
@@ -40,12 +56,13 @@ pub(super) fn segments(
                     start: frame(from - range.0),
                     end: frame(to - range.0),
                     offset: from - clip.start_us,
+                    duck,
                     reader: None,
                 });
             }
         }
     }
-    Ok(segments)
+    Ok(Plan { segments, ducks })
 }
 
 impl Segment {
@@ -55,6 +72,7 @@ impl Segment {
         start: i64,
         end: i64,
         mix: &mut [f32],
+        curves: &[Vec<f32>],
     ) -> Result<(), String> {
         let from = self.start.max(start);
         let to = self.end.min(end);
@@ -66,7 +84,8 @@ impl Segment {
         }
         let reader = self.reader.as_mut().ok_or("Missing audio reader")?;
         let samples = &mut mix[((from - start) * 2) as usize..((to - start) * 2) as usize];
-        reader.add(&self.clip, samples)?;
+        let curve = self.duck.and_then(|index| curves.get(index));
+        reader.add(&self.clip, curve.map(Vec::as_slice), samples)?;
         if to == self.end {
             self.reader = None;
         }

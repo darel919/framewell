@@ -2,6 +2,7 @@ package app.framewell.export
 
 import android.content.Context
 import app.framewell.engine.CoreJson
+import app.framewell.model.Renderer
 import app.framewell.media.writeAtomically
 import java.io.File
 import java.util.UUID
@@ -25,6 +26,7 @@ internal data class PendingExport(
     val endUs: Long? = null,
     val software: Boolean = false,
     val failure: ExportFailure? = null,
+    val retryRenderer: Renderer? = null,
 )
 
 @Serializable

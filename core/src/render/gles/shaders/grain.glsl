@@ -6,7 +6,7 @@ float field(float density, int dye) {
     ivec2 size = textureSize(asset, 0);
     int steps = size.y / size.x - 1;
     vec3 shift = offsets[dye];
-    vec2 point = gl_FragCoord.xy / params.y * (1.0 - 2.0 * shift.z) + shift.xy;
+    vec2 point = coordinate().xy / params.y * (1.0 - 2.0 * shift.z) + shift.xy;
     ivec2 p = min(ivec2(mod(point, float(size.x))), ivec2(size.x - 1));
     float pos = clamp(density, 0.0, 1.0) * float(steps);
     int low = min(int(pos), steps - 1);

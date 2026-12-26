@@ -1,20 +1,18 @@
 use super::boundary::{guarded, read_string};
-use super::origin::open_file;
+use super::origin::FileOrigin;
 use crate::export::native::{Host, render};
 use crate::media::ndk::mux;
 use jni::JNIEnv;
 use jni::objects::{JObject, JString, JValue};
-use std::cell::RefCell;
 
-struct Callbacks<'a, 'env, 'object> {
-    env: RefCell<&'a mut JNIEnv<'env>>,
-    target: JObject<'object>,
-}
-
-impl Host for Callbacks<'_, '_, '_> {
-    fn open(&self, uri: &str) -> Result<(i32, i64, i64), String> {
-        let mut env = self.env.borrow_mut();
-        open_file(&mut env, &self.target, uri)
+impl Host for FileOrigin<'_, '_, '_> {
+    fn text(
+        &self,
+        style: &crate::model::TextStyle,
+        size: (usize, usize),
+        scale: f32,
+    ) -> Result<Vec<i32>, String> {
+        FileOrigin::text(self, style, size, scale)
     }
 
     fn progress(&self, fraction: f32) -> Result<(), String> {
@@ -55,10 +53,7 @@ pub extern "system" fn Java_app_framewell_export_ExportCore_renderPart(
     guarded(&mut env, (), |env| {
         let json = read_string(env, &request)?;
         let request = serde_json::from_str(&json).map_err(|e| e.to_string())?;
-        let host = Callbacks {
-            env: RefCell::new(env),
-            target,
-        };
+        let host = FileOrigin::new(env, target);
         render(request, &host)
     });
 }

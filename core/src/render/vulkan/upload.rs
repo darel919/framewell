@@ -15,6 +15,9 @@ pub struct Pixels {
 
 impl Texture for Pixels {
     fn source(size: (usize, usize), pixels: &[i32]) -> Result<Self, String> {
+        if size.0.checked_mul(size.1) != Some(pixels.len()) {
+            return Err("Invalid Vulkan image input size".into());
+        }
         Ok(Self {
             size,
             format: 37,
@@ -65,18 +68,19 @@ impl Texture for Pixels {
 pub struct Upload {
     pub image: Image,
     staging: Buffer,
+    extent: Extent3D,
+    format: u32,
 }
 
 impl Upload {
-    pub fn new(device: &Device, command: Handle, pixels: &Pixels) -> Result<Self, String> {
+    pub fn new(device: &Device, pixels: &Pixels) -> Result<Self, String> {
         let (width, height) = pixels.size;
         let extent = Extent3D {
             width: width as u32,
             height: height as u32,
             depth: 1,
         };
-        let mut staging = Buffer::new(device, 4 * pixels.words.len() as u64, 1, true)?;
-        staging.words().copy_from_slice(&pixels.words);
+        let staging = Buffer::new(device, 4 * pixels.words.len() as u64, 1, true)?;
         let info = image_info(extent, pixels.format);
         let mut image = Image::create(device.raw, &info)?;
         unsafe {
@@ -85,12 +89,22 @@ impl Upload {
             image.memory = device.allocate(req, 1)?;
         }
         image.bind(pixels.format, null())?;
-        let upload = Self { image, staging };
-        upload.copy(command, extent);
-        Ok(upload)
+        Ok(Self {
+            image,
+            staging,
+            extent,
+            format: pixels.format,
+        })
     }
 
-    fn copy(&self, cmd: Handle, extent: Extent3D) {
+    pub fn fits(&self, pixels: &Pixels) -> bool {
+        self.format == pixels.format
+            && self.extent.width as usize == pixels.size.0
+            && self.extent.height as usize == pixels.size.1
+    }
+
+    pub fn copy(&mut self, cmd: Handle, pixels: &Pixels) {
+        self.staging.words().copy_from_slice(&pixels.words);
         unsafe {
             let mut barrier = ImageMemoryBarrier {
                 s_type: 45,
@@ -109,7 +123,7 @@ impl Upload {
                     layer_count: 1,
                     ..zeroed()
                 },
-                image_extent: extent,
+                image_extent: self.extent,
                 ..zeroed()
             };
             vkCmdCopyBufferToImage(cmd, self.staging.raw, self.image.raw, 7, 1, &copy);

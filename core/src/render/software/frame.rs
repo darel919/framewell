@@ -1,4 +1,4 @@
-use super::cover::{Cover, covers_at};
+use super::cover::{Cover, covers_at, text_at};
 use super::source::FrameSource;
 use crate::compositor::{ActiveTransition, Frame, Layer, Output, compose_onto, progress_at};
 use crate::model::{Clip, Project, Us};
@@ -34,8 +34,20 @@ pub fn render_frame_at(
     };
     let mut frame = Frame::from_fn(width, height, |_, _| [0.0; 4]);
     for index in track_list(project, TrackList::VisibleVideo) {
-        for cover in covers_at(project, &sequence.tracks[index], output.time_us)? {
+        let track = &sequence.tracks[index];
+        for cover in covers_at(project, track, output.time_us)? {
             frame = draw_cover(cover, output, source, &frame)?;
+        }
+        let scale = height as f32 / sequence.height.max(1) as f32;
+        for clip in text_at(track, time_us) {
+            let Some(style) = clip.text.as_ref() else {
+                continue;
+            };
+            if let Some(text) = source.text(style, (width, height), scale)? {
+                let lut = clip_lut(clip, source)?;
+                let layer = layer_for(&text, clip, lut.as_ref(), time_us);
+                frame = compose_onto(&frame, &[layer], output, GrainAtlas::shared());
+            }
         }
     }
     Ok(frame.flattened_onto_black())

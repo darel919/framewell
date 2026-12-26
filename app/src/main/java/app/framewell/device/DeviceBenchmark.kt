@@ -11,9 +11,8 @@ import app.framewell.device.benchmark.BenchmarkRules
 import app.framewell.device.benchmark.BuildIdentity
 import app.framewell.device.benchmark.CodecProbe
 import app.framewell.device.benchmark.DeviceProfileStore
-import app.framewell.device.benchmark.GlFillRate
 import app.framewell.engine.askCore
-import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.floatOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import app.framewell.device.benchmark.GraphicsProbe
 import app.framewell.device.benchmark.H264Throughput
@@ -30,7 +29,6 @@ import kotlinx.coroutines.withContext
 class DeviceBenchmark(context: Context) {
     private val appContext = context.applicationContext
     private val store = DeviceProfileStore(File(appContext.filesDir, PROFILE_FILE_NAME))
-    private val gate = Mutex()
 
     fun profile(): DeviceProfile? = store.load()?.takeIf { BuildIdentity.of(appContext).matches(it) }
 
@@ -60,9 +58,7 @@ class DeviceBenchmark(context: Context) {
             BenchmarkMeasurements(
                 codec = CodecProbe.probe(),
                 h264 = unavailableAsNull { H264Throughput.measure() },
-                fillRateMpxPerSec = if (askCore("render", "measureGl") {}.jsonPrimitive.boolean) {
-                    unavailableAsNull { GlFillRate.measure() }
-                } else null,
+                fillRateMpxPerSec = askCore("render", "probeFillRate") {}.jsonPrimitive.floatOrNull,
                 storageMbPerSec = StorageReadProbe(appContext.cacheDir).measure(),
                 recordingLatencyUs = AudioLatencyProbe(appContext).measure(),
                 audioMixCostPerTrack = unavailableAsNull { AudioMixProbe().costPerTrack() },
@@ -74,6 +70,7 @@ class DeviceBenchmark(context: Context) {
     }
 
     private companion object {
+        val gate = Mutex()
         const val TAG = "DeviceBenchmark"
         const val PROFILE_FILE_NAME = "device-profile.json"
         const val SOURCE_SAMPLE_BYTES = 64L * 1024 * 1024

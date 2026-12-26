@@ -16,6 +16,7 @@ pub const SURFACE: i32 = 0x7f000789;
 pub struct Request {
     project: Box<Project>,
     software: bool,
+    retry_renderer: Option<Renderer>,
     hdr: bool,
     audio_only: bool,
     encoders: Vec<Encoder>,
@@ -53,7 +54,7 @@ pub fn route(request: Request) -> Result<Route, String> {
     let renderer = if request.software {
         Renderer::Software
     } else {
-        effective(project.renderer).renderer
+        effective(request.retry_renderer.unwrap_or(project.renderer)).renderer
     };
     let unavailable = !request.audio_only && unavailable_reason(renderer).is_some();
     let mut route = Route {
@@ -81,7 +82,7 @@ pub fn route(request: Request) -> Result<Route, String> {
             route.native_audio = engine_mixes_all(project);
         }
         Err(reason) => {
-            route.unavailable = renderer == Renderer::Vulkan;
+            route.unavailable = renderer != Renderer::OpenGlEs;
             route.compatibility = (!route.unavailable).then_some(reason);
         }
     }
@@ -129,14 +130,18 @@ fn video_plan<'a>(
 
 fn clip_transfer(project: &Project, clip: &Clip) -> Result<Option<i32>, &'static str> {
     match clip.kind {
-        ClipKind::Title | ClipKind::Caption => return Err("text overlay"),
+        ClipKind::Title | ClipKind::Caption if clip.text.is_some() => return Ok(Some(3)),
+        ClipKind::Title | ClipKind::Caption => return Err("missing text style"),
         ClipKind::Adjustment => return Ok(None),
         ClipKind::Generator => return Ok(Some(3)),
         ClipKind::Media => {}
     }
     let media = media_of(project, clip).ok_or("unresolved media")?;
+    if media.kind == MediaKind::Image {
+        return Ok(Some(3));
+    }
     if media.kind != MediaKind::Video || blend_for_clip(clip) {
-        return Err("still picture or smooth retiming");
+        return Err("non-video media or smooth retiming");
     }
     Ok(Some(match media.colour.map(|tags| tags.transfer) {
         Some(ColourTransfer::Hlg) => 7,

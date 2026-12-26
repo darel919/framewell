@@ -39,7 +39,7 @@ pub fn source(shader: Shader) -> String {
     let coordinate = match shader {
         Shader::Geometry | Shader::Mask => include_str!("geometry.glsl"),
         Shader::Fit => {
-            "uniform vec2 extent;\nvec2 sourceUv() { return (gl_FragCoord.xy / resolution - 0.5) / extent + 0.5; }\n"
+            "uniform vec2 extent;\nvec2 sourceUv() { return (coordinate().xy / resolution - 0.5) / extent + 0.5; }\n"
         }
         _ => "",
     };

@@ -15,6 +15,7 @@ layout(binding=4) uniform sampler2D asset;
 
 vec2 coordinate() { return vec2(gl_GlobalInvocationID.xy) + 0.5; }
 int indexOf(ivec2 p) { return p.y * int(resolution.x) + p.x; }
+vec4 previousAt(ivec2 p) { return pixels[indexOf(p)]; }
 const int previous = 0;
 const int referenceImage = 1;
 vec4 readPixel(int source) {

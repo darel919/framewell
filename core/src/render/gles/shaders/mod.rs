@@ -18,6 +18,8 @@ uniform usampler2D previous;
 uniform usampler2D referenceImage;
 uniform sampler2D asset;
 uniform vec2 resolution;
+vec2 coordinate() { return gl_FragCoord.xy; }
+vec4 previousAt(ivec2 p) { return uintBitsToFloat(texelFetch(previous, p, 0)); }
 vec4 readPixel(usampler2D imageData) {
     return uintBitsToFloat(texelFetch(imageData, ivec2(gl_FragCoord.xy), 0));
 }

@@ -38,7 +38,22 @@ pub struct Renderer {
 
 impl Renderer {
     pub fn open(size: (usize, usize), strict: bool) -> Result<Self, String> {
+        Self::create(Device::open()?, size, strict)
+    }
+
+    pub fn probe(
+        size: (usize, usize),
+        hardware_import: &mut bool,
+        step: &mut &'static str,
+    ) -> Result<Self, String> {
+        *step = "device";
         let device = Device::open()?;
+        *hardware_import = external::probe(&device.adapter).is_ok();
+        *step = "pipeline";
+        Self::create(device, size, true)
+    }
+
+    fn create(device: Device, size: (usize, usize), strict: bool) -> Result<Self, String> {
         let pipelines = Pipelines::create(device.raw)?;
         let count = size
             .0
@@ -64,10 +79,6 @@ impl Renderer {
 
     pub fn preload(&mut self, lut: &crate::render::Lut3d) -> Result<(), String> {
         self.assets.preload(lut)
-    }
-
-    pub fn hardware_import(&self) -> bool {
-        external::probe(&self.device.adapter).is_ok()
     }
 
     pub fn draw(&mut self, plan: &FramePlan, pixels: &[i32]) -> Result<(&[u32], bool), String> {

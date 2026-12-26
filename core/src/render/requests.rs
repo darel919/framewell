@@ -10,7 +10,7 @@ enum Request {
     RendererChoices,
     AdvanceProbe(super::probe::Advance),
     ProbeTimings,
-    MeasureGl,
+    ProbeFillRate,
     #[cfg(target_os = "android")]
     RunProbe(super::probe::Run),
     OpenGlPreview(super::gles::PreviewRequest),
@@ -38,12 +38,10 @@ pub fn call(request: Value) -> Result<Value, String> {
     let request: Request = serde_json::from_value(request).map_err(|e| e.to_string())?;
     Ok(match request {
         Request::AdvanceProbe(input) => super::probe::advance(input)?,
-        Request::MeasureGl => {
-            json!(renderer::unavailable_reason(crate::model::Renderer::OpenGlEs).is_none())
-        }
+        Request::ProbeFillRate => json!(super::probe::fill_rate()),
         Request::ProbeTimings => super::probe::timings(),
         #[cfg(target_os = "android")]
-        Request::RunProbe(input) => json!(super::probe::run(input)),
+        Request::RunProbe(input) => super::probe::run(input),
         Request::OpenGlPreview(request) => json!(request.supported()),
         Request::RendererChoices => json!(renderer::choices()),
         Request::RendererEffective(request) => json!(renderer::preview(request)),

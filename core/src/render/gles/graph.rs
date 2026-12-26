@@ -1,8 +1,8 @@
 use crate::compositor::Output;
-use crate::model::{Clip, ClipKind, Generator, MediaKind, Project, Renderer, Us};
+use crate::model::{Clip, ClipKind, Generator, MediaKind, Project, Renderer, TextStyle, Us};
 use crate::reference::timeline::selection::{TrackList, media_of, track_list};
 use crate::render::output::active_sequence;
-use crate::render::software::cover::{Cover, covers_at};
+use crate::render::software::cover::{Cover, covers_at, text_at};
 use crate::render::software::plan::{SourceNeed, need};
 use crate::retime::blend_for_clip;
 use serde::Deserialize;
@@ -31,16 +31,19 @@ impl PreviewRequest {
 
 fn supported_clip(project: &Project, clip: &Clip) -> bool {
     match clip.kind {
-        ClipKind::Media => media_of(project, clip)
-            .is_some_and(|media| media.kind == MediaKind::Video && !blend_for_clip(clip)),
+        ClipKind::Media => media_of(project, clip).is_some_and(|media| {
+            media.kind == MediaKind::Image
+                || (media.kind == MediaKind::Video && !blend_for_clip(clip))
+        }),
         ClipKind::Generator | ClipKind::Adjustment => true,
-        ClipKind::Title | ClipKind::Caption => false,
+        ClipKind::Title | ClipKind::Caption => clip.text.is_some(),
     }
 }
 
 pub enum Input {
     Picture(SourceNeed),
     Generator(Generator),
+    Text { scale: f32, pixels: Vec<i32> },
     Backdrop,
 }
 
@@ -56,6 +59,23 @@ pub struct FramePlan<'a> {
 }
 
 impl FramePlan<'_> {
+    pub fn rasterize_text(
+        &mut self,
+        mut render: impl FnMut(&TextStyle, (usize, usize), f32) -> Result<Vec<i32>, String>,
+    ) -> Result<(), String> {
+        let size = (self.output.width, self.output.height);
+        for layer in &mut self.layers {
+            if let Input::Text { scale, pixels } = &mut layer.input {
+                let style = layer.clip.text.as_ref().ok_or("Missing text style")?;
+                *pixels = render(style, size, *scale)?;
+                if pixels.len() != size.0 * size.1 {
+                    return Err("The text raster has the wrong dimensions".into());
+                }
+            }
+        }
+        Ok(())
+    }
+
     pub fn sources(&self) -> impl Iterator<Item = &SourceNeed> {
         self.layers.iter().filter_map(|layer| match &layer.input {
             Input::Picture(need) => Some(need),
@@ -78,7 +98,8 @@ pub fn frame_plan(
     }
     let mut layers = Vec::new();
     for index in track_list(project, TrackList::VisibleVideo) {
-        for cover in covers_at(project, &sequence.tracks[index], time_us)? {
+        let track = &sequence.tracks[index];
+        for cover in covers_at(project, track, time_us)? {
             let (clip, input) = match cover {
                 Cover::Adjustment(_) if !effects => continue,
                 Cover::Adjustment(clip) => (clip, Input::Backdrop),
@@ -88,6 +109,14 @@ pub fn frame_plan(
                     media,
                     source_us,
                 } => (clip, Input::Picture(need(media, source_us, size, proxies))),
+            };
+            layers.push(Layer { clip, input });
+        }
+        let scale = height as f32 / sequence.height.max(1) as f32;
+        for clip in text_at(track, time_us) {
+            let input = Input::Text {
+                scale,
+                pixels: Vec::new(),
             };
             layers.push(Layer { clip, input });
         }

@@ -79,13 +79,7 @@ fn kernel(shader: Shader) -> (String, Vec<String>) {
     assert!(names.len() <= 16);
     let source = include_str!("src/render/vulkan/kernel.comp")
         .replace("UNIFORMS", &uniforms)
-        .replace(
-            "BODY",
-            &body.replace("gl_FragCoord", "coordinate()").replace(
-                "uintBitsToFloat(texelFetch(previous, p, 0))",
-                "pixels[indexOf(p)]",
-            ),
-        )
+        .replace("BODY", &body)
         .replace(
             "OUTPUT",
             if shader == Shader::Present {

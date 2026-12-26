@@ -3,7 +3,7 @@ uniform bool adjustment;
 uniform vec2 sourceSize;
 vec4 sampleAt(ivec2 p) {
     p = clamp(p, ivec2(0), ivec2(sourceSize) - 1);
-    vec4 c = adjustment ? uintBitsToFloat(texelFetch(previous, p, 0))
+    vec4 c = adjustment ? previousAt(p)
                         : texelFetch(asset, p, 0).bgra;
     return vec4(c.rgb * c.a, c.a);
 }

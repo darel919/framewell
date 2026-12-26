@@ -1,14 +1,24 @@
+use crate::model::TextStyle;
 use crate::render::sources::Origin;
 use jni::JNIEnv;
 use jni::objects::{JIntArray, JLongArray, JObject, JValue};
 use std::cell::RefCell;
 
 pub struct FileOrigin<'a, 'env, 'object> {
-    env: RefCell<&'a mut JNIEnv<'env>>,
-    target: JObject<'object>,
+    pub(super) env: RefCell<&'a mut JNIEnv<'env>>,
+    pub(super) target: JObject<'object>,
 }
 
 impl<'a, 'env, 'object> FileOrigin<'a, 'env, 'object> {
+    pub fn text(
+        &self,
+        style: &TextStyle,
+        size: (usize, usize),
+        scale: f32,
+    ) -> Result<Vec<i32>, String> {
+        text_pixels(&mut self.env.borrow_mut(), style, size, scale)
+    }
+
     pub fn new(env: &'a mut JNIEnv<'env>, target: JObject<'object>) -> Self {
         Self {
             env: RefCell::new(env),
@@ -81,4 +91,34 @@ pub fn open_file(env: &mut JNIEnv, target: &JObject, uri: &str) -> Result<(i32, 
             length
         },
     ))
+}
+
+pub fn text_pixels(
+    env: &mut JNIEnv,
+    style: &TextStyle,
+    size: (usize, usize),
+    scale: f32,
+) -> Result<Vec<i32>, String> {
+    let json = serde_json::to_string(style).map_err(|e| e.to_string())?;
+    env.with_local_frame(6, |env| -> jni::errors::Result<_> {
+        let style = env.new_string(json)?;
+        let result = env
+            .call_static_method(
+                "app/framewell/render/visual/TextBitmapRenderer",
+                "pixels",
+                "(Ljava/lang/String;IIF)[I",
+                &[
+                    JValue::Object(&style),
+                    JValue::Int(size.0 as i32),
+                    JValue::Int(size.1 as i32),
+                    JValue::Float(scale),
+                ],
+            )?
+            .l()?;
+        let array = JIntArray::from(result);
+        let mut pixels = vec![0; env.get_array_length(&array)? as usize];
+        env.get_int_array_region(&array, 0, &mut pixels)?;
+        Ok(pixels)
+    })
+    .map_err(|e| e.to_string())
 }

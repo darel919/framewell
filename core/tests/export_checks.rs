@@ -349,7 +349,7 @@ fn playhead_follows_the_fraction_of_a_chunk() {
 }
 
 #[test]
-fn software_main10_uses_p010_and_keeps_captioned_projects_on_media3() {
+fn software_main10_uses_p010_and_does_not_switch_to_media3_for_unsupported_overlays() {
     let mut request = json!({
         "op": "renderRoute",
         "project": {
@@ -372,7 +372,8 @@ fn software_main10_uses_p010_and_keeps_captioned_projects_on_media3() {
         .push(json!({"kind": "caption"}));
     let with_text = call(request).unwrap();
     assert!(with_text["video"].is_null());
-    assert_eq!(with_text["compatibility"], "text overlay");
+    assert_eq!(with_text["unavailable"], true);
+    assert!(with_text["compatibility"].is_null());
 }
 
 #[test]

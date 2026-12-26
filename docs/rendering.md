@@ -131,7 +131,7 @@ Sound and the clock for these previews come from `playback/transport/`, not from
 - The stream ends at the project end. `play` at the end restarts from zero. A `seek` within 40 ms of the running position is ignored, so the option change at play and pause does not restart sound.
 - Play, pause and seek never wait for decoders. `open` resolves one file descriptor per audible source on the JNI thread. Decoders open on the worker thread.
 - Audio focus is a Java-only API, so `playback/AudioFocus.kt` requests and abandons it. The loss rule is `pauses_on_focus_change`, a Rust op.
-- Rust decides the route per project (`engineMixesAudio`, `audio::mixdown::engine_mixes_all`). Speed changes, speed keyframes and ducking have no Rust time-stretcher or ducking source yet, so a project with any of them keeps the Media3 audio-only player as before. No project plays without sound. A mix or decode failure raises the renderer failure dialog.
+- Rust decides the route per project (`engineMixesAudio`, `audio::mixdown::engine_mixes_all`). Speed changes, speed keyframes and ducking are mixed by the engine. A clip with a speed that is not finite and positive keeps the Media3 audio-only player. No project plays without sound. A mix or decode failure raises the renderer failure dialog.
 - Not run on a device. Sync of a flash and a tone at 5 s, the 10-run play and pause log, and the audio-focus cases are still open.
 
 ## Work still required (outside `render/`)

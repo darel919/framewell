@@ -17,6 +17,7 @@ pub struct Batch {
     used: u32,
     uniforms: Option<Buffer>,
     uploads: Vec<Upload>,
+    upload_index: usize,
 }
 
 impl Batch {
@@ -31,6 +32,7 @@ impl Batch {
             used: 0,
             uniforms: None,
             uploads: Vec::new(),
+            upload_index: 0,
         };
         unsafe {
             let pool = CommandPoolCreateInfo {
@@ -91,7 +93,7 @@ impl Batch {
     pub fn begin(&mut self, device: &Device, count: u32, first: &Buffer) -> Result<(), String> {
         self.reserve(device, count)?;
         self.used = 0;
-        self.uploads.clear();
+        self.upload_index = 0;
         unsafe {
             check(
                 vkResetCommandPool(self.device, self.pool, 0),
@@ -111,10 +113,16 @@ impl Batch {
     }
 
     pub fn upload(&mut self, device: &Device, pixels: &Pixels) -> Result<Handle, String> {
-        let upload = Upload::new(device, self.cmd, pixels)?;
-        let view = upload.image.view;
-        self.uploads.push(upload);
-        Ok(view)
+        let index = self.upload_index;
+        if index == self.uploads.len() {
+            self.uploads.push(Upload::new(device, pixels)?);
+        } else if !self.uploads[index].fits(pixels) {
+            self.uploads[index] = Upload::new(device, pixels)?;
+        }
+        let upload = &mut self.uploads[index];
+        upload.copy(self.cmd, pixels);
+        self.upload_index += 1;
+        Ok(upload.image.view)
     }
 
     fn descriptors(
@@ -199,7 +207,8 @@ impl Batch {
         }
     }
 
-    pub fn submit(&self, queue: Handle) -> Result<(), String> {
+    pub fn submit(&mut self, queue: Handle) -> Result<(), String> {
+        self.uploads.truncate(self.upload_index);
         self.barrier(0x800, 0x40, 0x4000, 0x2000);
         unsafe {
             check(vkEndCommandBuffer(self.cmd), "finish recording")?;

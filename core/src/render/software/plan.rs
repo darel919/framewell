@@ -1,6 +1,6 @@
-use super::cover::{Cover, covers_at};
+use super::cover::{Cover, covers_at, text_at};
 use crate::compositor::fade_gain;
-use crate::model::{ClipKind, Media, MediaKind, Project, Sequence, TextStyle, Us};
+use crate::model::{Media, MediaKind, Project, Sequence, TextStyle, Us};
 use crate::reference::timeline::selection::{TrackList, track_list};
 use crate::reference::timeline::source::source_choice;
 use crate::render::output::active_sequence;
@@ -46,11 +46,9 @@ pub struct TitleNeed<'a> {
 
 fn titles(project: &Project, time_us: Us) -> Result<Vec<TitleNeed<'_>>, String> {
     let sequence = active_sequence(project)?;
-    Ok(track_list(project, TrackList::TextTracks)
+    Ok(track_list(project, TrackList::VisibleVideo)
         .into_iter()
-        .flat_map(|index| &sequence.tracks[index].clips)
-        .filter(|clip| clip.kind == ClipKind::Title)
-        .filter(|clip| (clip.start_us..clip.end_us()).contains(&time_us))
+        .flat_map(|index| text_at(&sequence.tracks[index], time_us))
         .filter_map(|clip| {
             let style = clip.text.as_ref()?;
             Some(TitleNeed {

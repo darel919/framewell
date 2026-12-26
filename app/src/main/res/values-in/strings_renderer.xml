@@ -19,7 +19,7 @@
     <string name="renderer_failed_detail">%1$s\n\nProyek tersimpan dan tidak berubah. Penanda posisi tetap di tempatnya.</string>
     <string name="renderer_retry">Coba lagi</string>
     <string name="renderer_switch_software">Beralih ke perender perangkat lunak</string>
-    <string name="renderer_software_notice">Pratinjau perangkat lunak: lebih lambat dan memakai lebih banyak CPU. Suara tidak diputar. Judul, teks, dan generator tidak ditampilkan.</string>
+    <string name="renderer_software_notice">Pratinjau perangkat lunak lebih lambat dan memakai lebih banyak CPU.</string>
     <string name="renderer_use_project">Gunakan perender proyek</string>
     <string name="viewer_software_picture">Gambar pratinjau perangkat lunak</string>
     <string name="export_renderer_title">Ekspor %1$s dijeda</string>

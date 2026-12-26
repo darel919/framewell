@@ -1,17 +1,16 @@
 package app.framewell.export
 
 import android.content.Context
-import android.net.Uri
 import android.os.SystemClock
 import android.util.Log
 import androidx.annotation.Keep
 import app.framewell.engine.CoreJson
 import app.framewell.engine.askCore
-import app.framewell.media.MediaFile
 import app.framewell.media.publishFrom
 import app.framewell.media.tempSibling
 import app.framewell.model.Project
 import app.framewell.model.Renderer
+import app.framewell.playback.PreviewFiles
 import java.io.Closeable
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -45,6 +44,7 @@ internal fun renderRoute(project: Project, preset: ExportPreset, job: PendingExp
         putProject(project)
         put("hdr", preset.hdr)
         put("software", job.software)
+        job.retryRenderer?.let { put("retryRenderer", CoreJson.format.encodeToJsonElement(Renderer.serializer(), it)) }
         put("audioOnly", job.audioOnly)
         putJsonArray("encoders") {
             size?.let { output ->
@@ -66,21 +66,16 @@ internal fun renderRoute(project: Project, preset: ExportPreset, job: PendingExp
 
 @Keep
 internal class ExportCallbacks(
-    private val context: Context,
+    context: Context,
     private val job: Job,
     private val report: (Float) -> Unit,
 ) : Closeable {
-    private var source: MediaFile? = null
+    private val files = PreviewFiles(context)
     private var lastUpdate = 0L
 
-    fun open(uri: String): LongArray = runCatching {
-        close()
-        val file = MediaFile.open(context, Uri.parse(uri)).also { source = it }
-        longArrayOf(file.fd.toLong(), file.offset, file.length)
-    }.getOrElse { failure ->
-        Log.w(TAG, "Cannot open an export source", failure)
-        longArrayOf(-1L, 0L, 0L)
-    }
+    fun open(uri: String): LongArray = files.open(uri)
+
+    fun still(uri: String, width: Int, height: Int): IntArray = files.still(uri, width, height)
 
     fun progress(fraction: Float): Boolean {
         val now = SystemClock.elapsedRealtime()
@@ -95,10 +90,7 @@ internal class ExportCallbacks(
         Log.i(TAG, "NDK encoder=$name")
     }
 
-    override fun close() {
-        source?.close()
-        source = null
-    }
+    override fun close() = files.close()
 }
 
 internal class NativeExport(

@@ -15,6 +15,12 @@ pub enum Cover<'a> {
     },
 }
 
+pub fn text_at(track: &Track, time_us: Us) -> impl Iterator<Item = &Clip> {
+    track.clips.iter().filter(move |clip| {
+        matches!(clip.kind, ClipKind::Title | ClipKind::Caption) && spans(clip, time_us)
+    })
+}
+
 pub fn covers_at<'a>(
     project: &'a Project,
     track: &'a Track,

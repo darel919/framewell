@@ -127,6 +127,7 @@ fn upload<'a, T: Image>(
     let size = (output.width, output.height);
     let (source, texture) = match &layer.input {
         Input::Backdrop => (size, None),
+        Input::Text { pixels, .. } => (size, Some(T::source(size, pixels)?)),
         Input::Picture(need) => {
             let count = need
                 .width

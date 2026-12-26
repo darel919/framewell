@@ -22,7 +22,8 @@ pub struct Run {
     length: i64,
 }
 
-pub fn run(input: Run) -> Report {
+pub fn run(input: Run) -> serde_json::Value {
+    let gles = input.step == Step::OpenGlEs;
     let start = Instant::now();
     let mut report = Report::default();
     let mut step = "device";
@@ -35,7 +36,10 @@ pub fn run(input: Run) -> Report {
         report.detail = Some(message);
     }
     report.elapsed_us = Some(start.elapsed().as_micros() as u64);
-    report
+    json!({
+        "measureFillRate": gles && report.failure.is_none(),
+        "report": report
+    })
 }
 
 fn exercise(input: Run, step: &mut &'static str, report: &mut Report) -> Result<(), String> {
@@ -43,8 +47,7 @@ fn exercise(input: Run, step: &mut &'static str, report: &mut Report) -> Result<
     let lut = parse_cube(LOOK).map_err(|e| e.to_string())?;
     let mut gpu = match input.step {
         Step::Vulkan => {
-            let mut renderer = vulkan::Renderer::open(SIZE, true)?;
-            report.hardware_import = renderer.hardware_import();
+            let mut renderer = vulkan::Renderer::probe(SIZE, &mut report.hardware_import, step)?;
             renderer.preload(&lut)?;
             Gpu::Vulkan(Box::new(renderer))
         }
@@ -92,7 +95,7 @@ impl Gpu {
 fn composition(mode: BlendMode) -> Result<Project, String> {
     serde_json::from_value(json!({
         "activeSequenceId": "probe",
-        "media": [{"id":"clip","kind":"video","uri":"probe.mp4","width":64,"height":64}],
+        "media": [{"id":"clip","kind":"video","uri":"probe.mp4","durationUs":1000000,"width":64,"height":64}],
         "sequences": [{"id":"probe","width":64,"height":64,"tracks":[
             {"id":"base","kind":"video","clips":[{
                 "id":"base","mediaId":"clip","durationUs":1000000
@@ -100,6 +103,7 @@ fn composition(mode: BlendMode) -> Result<Project, String> {
             {"id":"over","kind":"video","clips":[{
                 "id":"over","mediaId":"clip","durationUs":1000000,"blendMode":mode,
                 "sourceProfile":"appleLog2","lutPath":"","lutIntensity":0.8,
+                "color":{"saturation":0.9},
                 "transform":{"scale":0.75,"opacity":0.7}
             }]}
         ]}]

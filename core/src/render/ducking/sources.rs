@@ -24,16 +24,20 @@ pub struct Source {
 }
 
 pub fn sources(request: SourcesRequest) -> Result<Vec<Source>, String> {
-    let sequence = active_sequence(&request.project)?;
+    track_sources(&request.project, &request.source_track_id)
+}
+
+pub fn track_sources(project: &Project, source_track_id: &str) -> Result<Vec<Source>, String> {
+    let sequence = active_sequence(project)?;
     let found = sequence
         .tracks
         .iter()
-        .find(|track| track.id == request.source_track_id);
+        .find(|track| track.id == source_track_id);
     Ok(found.map_or_else(Vec::new, |track| {
         track
             .clips
             .iter()
-            .filter_map(|clip| source_of(&request.project, clip))
+            .filter_map(|clip| source_of(project, clip))
             .collect()
     }))
 }

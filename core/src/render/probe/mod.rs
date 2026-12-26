@@ -32,6 +32,7 @@ pub struct Report {
     detail: Option<String>,
     elapsed_us: Option<u64>,
     hardware_import: bool,
+    fill_rate_mpx_per_sec: Option<f32>,
 }
 
 impl Report {
@@ -87,12 +88,16 @@ impl Cache {
     fn finish(&mut self, step: Step, result: Report) {
         match step {
             Step::Identify => {
+                self.discovery_crashed = result.failure.as_deref() == Some("crashed");
+                if self.discovery_crashed {
+                    self.vulkan = Some(result);
+                    return;
+                }
                 if self.gpu != result.gpu {
                     self.gpu = result.gpu;
                     self.vulkan = None;
                     self.gles = None;
                 }
-                self.discovery_crashed = result.failure.as_deref() == Some("crashed");
                 if result.gpu.is_none() {
                     self.vulkan = Some(result);
                 }
@@ -168,6 +173,13 @@ pub fn advance(input: Advance) -> Result<Value, String> {
         let _ = RESULTS.set(cache);
     }
     Ok(json!(next))
+}
+
+pub fn fill_rate() -> Option<f32> {
+    let report = RESULTS.get()?.gles.as_ref()?;
+    report
+        .fill_rate_mpx_per_sec
+        .filter(|n| n.is_finite() && *n > 0.0)
 }
 
 pub fn timings() -> Value {

@@ -21,7 +21,9 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
@@ -47,13 +49,21 @@ class RendererProbeService : Service() {
     ).binder
 
     private fun runStep(step: String): JsonElement =
-        resources.openRawResourceFd(R.raw.renderer_probe).use { clip ->
-            askCore("render", "runProbe") {
+        requireNotNull(resources.openRawResourceFd(R.raw.renderer_probe)).use { clip ->
+            val result = askCore("render", "runProbe") {
                 put("step", step)
                 put("fd", clip.parcelFileDescriptor.fd)
                 put("offset", clip.startOffset)
                 put("length", clip.length)
-            }
+            }.jsonObject
+            val report = result.getValue("report").jsonObject
+            if (result.getValue("measureFillRate").jsonPrimitive.boolean) {
+                val speed = runCatching { GlFillRate.measure() }.getOrNull()
+                buildJsonObject {
+                    report.forEach { (key, value) -> put(key, value) }
+                    put("fillRateMpxPerSec", speed)
+                }
+            } else report
         }
 
     override fun onDestroy() {
@@ -115,6 +125,7 @@ private class ProbeConnection(private val step: String) : ServiceConnection {
     }
 
     override fun onServiceConnected(name: ComponentName, service: IBinder) {
+        if (answer.isCompleted) return
         val request = Message.obtain().apply {
             data = Bundle().apply { putString(STEP, step) }
             replyTo = reply

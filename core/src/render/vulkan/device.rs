@@ -111,7 +111,9 @@ fn compute_family(physical: Handle) -> Option<u32> {
 
 impl Drop for Adapter {
     fn drop(&mut self) {
-        unsafe { vkDestroyInstance(self.instance, null()) };
+        if self.instance != 0 {
+            unsafe { vkDestroyInstance(self.instance, null()) };
+        }
     }
 }
 

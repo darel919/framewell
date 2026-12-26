@@ -3,7 +3,7 @@ use std::ffi::c_void;
 use std::ptr::{null, null_mut};
 
 type Handle = *mut c_void;
-pub enum NativeWindow {}
+pub type NativeWindow = c_void;
 
 const NONE: i32 = 0x3038;
 const SURFACE_TYPE: i32 = 0x3033;

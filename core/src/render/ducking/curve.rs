@@ -1,3 +1,4 @@
+use super::sources::Source;
 use super::window::{SILENCE_DB, Window, window};
 use crate::model::{Ducking, Keyframe, Us};
 use crate::retime::SpeedCurve;
@@ -29,10 +30,34 @@ pub fn curve(request: CurveRequest) -> Vec<f32> {
     crate::audio::ducking_gain(&source_db, window.window_ms, &request.ducking)
 }
 
+impl Span {
+    pub fn of(source: &Source, source_in_us: Us) -> Self {
+        Self {
+            start_us: source.start_us,
+            end_us: source.end_us,
+            source_in_us,
+            speed: source.speed,
+            speed_keys: source.speed_keys.clone(),
+        }
+    }
+}
+
 pub fn source_db(request: &CurveRequest) -> Vec<f32> {
+    let measured = request
+        .sources
+        .iter()
+        .zip(&request.envelopes)
+        .map(|(span, envelope)| (span, envelope.as_slice()));
+    source_db_of(request.duration_us, measured)
+}
+
+pub fn source_db_of<'a>(
+    duration_us: Us,
+    measured: impl Iterator<Item = (&'a Span, &'a [Option<f32>])>,
+) -> Vec<f32> {
     let window = window();
-    let mut decibels = vec![SILENCE_DB; windows_covering(request.duration_us, window)];
-    for (span, envelope) in request.sources.iter().zip(&request.envelopes) {
+    let mut decibels = vec![SILENCE_DB; windows_covering(duration_us, window)];
+    for (span, envelope) in measured {
         fill(&mut decibels, span, envelope, window);
     }
     decibels

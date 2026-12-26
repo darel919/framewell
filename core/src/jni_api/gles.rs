@@ -5,7 +5,7 @@ use crate::model::Renderer;
 use crate::model::{Project, Us};
 use crate::render::gles::frame_plan;
 use crate::render::renderer::effective;
-use crate::render::sources::{Origin, Sources};
+use crate::render::sources::Sources;
 use crate::render::{gles, vulkan};
 use crate::trace;
 use jni::JNIEnv;
@@ -51,15 +51,16 @@ impl Preview {
         &mut self,
         time_us: Us,
         sources: &mut Sources,
-        origin: &dyn Origin,
+        origin: &FileOrigin<'_, '_, '_>,
     ) -> Result<bool, String> {
-        let plan = frame_plan(
+        let mut plan = frame_plan(
             &self.project,
             time_us,
             self.size,
             self.proxies,
             self.effects,
         )?;
+        plan.rasterize_text(|style, size, scale| origin.text(style, size, scale))?;
         let pixels = sources.pixels(origin, plan.sources())?;
         trace::cpu_copy("gpu-upload", "preview", pixels.len() * 4);
         match &mut self.renderer {

@@ -47,6 +47,9 @@ impl Window {
     }
 
     pub fn present(&self, (w, h): (usize, usize), pixels: &[u32]) -> Result<(), String> {
+        if w == 0 || h == 0 || w.checked_mul(h) != Some(pixels.len()) {
+            return Err("Invalid Vulkan presentation size".into());
+        }
         unsafe {
             let mut buffer = std::mem::zeroed();
             if ANativeWindow_lock(self.0, &mut buffer, null_mut()) != 0 {
