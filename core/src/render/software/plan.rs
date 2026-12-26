@@ -1,5 +1,6 @@
-use super::cover::{Cover, cover_at};
-use crate::model::{Media, Project, Sequence, Us};
+use super::cover::{Cover, covers_at};
+use crate::compositor::fade_gain;
+use crate::model::{ClipKind, Media, Project, Sequence, TextStyle, Us};
 use crate::reference::timeline::selection::{TrackList, track_list};
 use crate::reference::timeline::source::source_choice;
 use crate::render::output::active_sequence;
@@ -33,7 +34,32 @@ pub fn plan_json(request: PlanRequest) -> Result<Value, String> {
         "width": size.0,
         "height": size.1,
         "sources": sources,
+        "titles": titles(&request.project, request.time_us)?,
+        "titleScale": size.1 as f32 / sequence.height.max(1) as f32,
     }))
+}
+
+#[derive(Serialize)]
+pub struct TitleNeed<'a> {
+    style: &'a TextStyle,
+    alpha: f32,
+}
+
+fn titles(project: &Project, time_us: Us) -> Result<Vec<TitleNeed<'_>>, String> {
+    let sequence = active_sequence(project)?;
+    Ok(track_list(project, TrackList::TextTracks)
+        .into_iter()
+        .flat_map(|index| &sequence.tracks[index].clips)
+        .filter(|clip| clip.kind == ClipKind::Title)
+        .filter(|clip| (clip.start_us..clip.end_us()).contains(&time_us))
+        .filter_map(|clip| {
+            let style = clip.text.as_ref()?;
+            Some(TitleNeed {
+                style,
+                alpha: fade_gain(clip, time_us),
+            })
+        })
+        .collect())
 }
 
 pub fn preview_size(sequence: &Sequence) -> (usize, usize) {
@@ -53,22 +79,28 @@ pub fn needs(
     let sequence = active_sequence(project)?;
     let mut found = Vec::new();
     for index in track_list(project, TrackList::VisibleVideo) {
-        let track = &sequence.tracks[index];
-        if let Some(Cover::Picture {
-            media, source_us, ..
-        }) = cover_at(project, track, time_us)?
-        {
-            found.push(need(media, source_us, size));
+        for cover in covers_at(project, &sequence.tracks[index], time_us)? {
+            if let Cover::Picture {
+                media, source_us, ..
+            } = cover
+            {
+                found.push(need(media, source_us, size, false));
+            }
         }
     }
     Ok(found)
 }
 
-fn need(media: &Media, source_us: Us, size: (usize, usize)) -> SourceNeed {
+pub(crate) fn need(
+    media: &Media,
+    source_us: Us,
+    size: (usize, usize),
+    use_proxies: bool,
+) -> SourceNeed {
     let (width, height) = fit(media, size);
     SourceNeed {
         media_id: media.id.clone(),
-        location: source_choice(media, false).location().to_owned(),
+        location: source_choice(media, use_proxies).location().to_owned(),
         source_us,
         width,
         height,

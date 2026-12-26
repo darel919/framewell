@@ -90,8 +90,14 @@ fn codec_label(mime: &str) -> &str {
     }
 }
 
+pub fn bit_depth(mime: &str, profile: Option<i32>) -> Option<u8> {
+    layout(mime, profile).bit_depth
+}
+
 fn layout(mime: &str, profile: Option<i32>) -> Layout {
     let (bit_depth, chroma) = match (mime, profile) {
+        ("video/av01", Some(1)) => (Some(8), YUV420),
+        ("video/av01", Some(2 | 0x1000 | 0x2000)) => (Some(10), YUV420),
         ("video/hevc", Some(HEVC_MAIN | HEVC_MAIN_STILL)) => (Some(8), YUV420),
         ("video/hevc", Some(HEVC_MAIN10 | HEVC_MAIN10_HDR10 | HEVC_MAIN10_HDR10_PLUS)) => {
             (Some(10), YUV420)

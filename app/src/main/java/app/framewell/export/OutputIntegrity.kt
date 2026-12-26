@@ -14,6 +14,7 @@ internal data class OutputExpectation(
     val hasAudio: Boolean,
     val raster: OutputSize?,
     val hdr: Boolean,
+    val mime: String? = null,
 )
 
 internal class OutputTimeline(
@@ -23,6 +24,8 @@ internal class OutputTimeline(
     val audioChannels: Int,
     val raster: OutputSize,
     val colour: ColourTags,
+    val mime: String? = null,
+    val bitDepth: Int? = null,
 )
 
 @Serializable
@@ -31,6 +34,8 @@ private class TimelineFacts(
     val audioChannels: Int,
     val raster: OutputSize,
     val colour: ColourTags,
+    val mime: String? = null,
+    val bitDepth: Int? = null,
 )
 
 @Serializable
@@ -63,6 +68,14 @@ internal sealed interface IntegrityIssue {
     data class Colour(val issue: ColourIssue) : IntegrityIssue
 
     @Serializable
+    @SerialName("encoding")
+    data class Encoding(val expected: Int, val found: Int?) : IntegrityIssue
+
+    @Serializable
+    @SerialName("codec")
+    data object Codec : IntegrityIssue
+
+    @Serializable
     @SerialName("audioMissing")
     data object AudioMissing : IntegrityIssue
 
@@ -89,7 +102,9 @@ internal sealed interface IntegrityIssue {
 
 internal object OutputIntegrity {
     fun firstIssue(expectation: OutputExpectation, timeline: OutputTimeline): IntegrityIssue? {
-        val facts = TimelineFacts(timeline.audioSampleRate, timeline.audioChannels, timeline.raster, timeline.colour)
+        val facts = TimelineFacts(
+            timeline.audioSampleRate, timeline.audioChannels, timeline.raster, timeline.colour, timeline.mime, timeline.bitDepth,
+        )
         val request = IntegrityRequest(expectation, facts)
         val json = CoreJson.format.encodeToString(IntegrityRequest.serializer(), request)
         val response = ExportCore.firstOutputIssue(json, timeline.videoUs, timeline.audioUs)

@@ -1,5 +1,5 @@
 use crate::model::{Clip, ClipKind, Project, Track, TrackKind, Us};
-use crate::playback::effect_health::{is_faulted, unavailable_effects};
+use crate::playback::effect_health::{faulted_stages, unavailable_effects};
 use crate::playback::fallback::{Cover, bounds, covers};
 use crate::playback::tracks::active_tracks;
 use crate::reference::timeline::segment::Segment;
@@ -10,13 +10,16 @@ use serde::Serialize;
 pub struct UnavailableSpan {
     pub start_us: Us,
     pub end_us: Us,
-    pub effects: Vec<&'static str>,
+    pub effects: Vec<String>,
 }
 
 pub fn unavailable_spans(
     project: &Project,
     fallback_active: bool,
 ) -> Result<Vec<UnavailableSpan>, String> {
+    if !fallback_active {
+        return Ok(fault_spans(active_tracks(project)));
+    }
     let end_us = project
         .sequence(&project.active_sequence_id)
         .map_or(0, |sequence| sequence.duration_us());
@@ -37,8 +40,10 @@ fn unavailable_span(
     let clip = covered_clip(tracks, track_index, cover.segment)?;
     let [start_us, end_us] = bounds(cover.segment);
     let above = adjustments_above(tracks, track_index, start_us, end_us);
-    let drawn_without_effects = fallback_active || is_faulted(clip) || above.iter().any(is_faulted);
-    let effects = unavailable_effects(clip, drawn_without_effects, &above);
+    let effects: Vec<_> = unavailable_effects(clip, fallback_active, &above)
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
     (!effects.is_empty()).then_some(UnavailableSpan {
         start_us,
         end_us,
@@ -65,5 +70,35 @@ fn adjustments_above(tracks: &[Track], track_index: usize, start_us: Us, end_us:
             clip.kind == ClipKind::Adjustment && clip.start_us < end_us && clip.end_us() > start_us
         })
         .cloned()
+        .collect()
+}
+
+fn fault_spans(tracks: &[Track]) -> Vec<UnavailableSpan> {
+    tracks
+        .iter()
+        .filter(|track| track.kind == TrackKind::Video && !track.mute)
+        .flat_map(|track| &track.clips)
+        .filter_map(|clip| {
+            let mut effects = faulted_stages(clip);
+            if effects.is_empty() {
+                return None;
+            }
+            if effects.iter().any(|stage| {
+                matches!(
+                    stage.as_str(),
+                    "program" | "clipVisual" | "adjustmentVisual"
+                )
+            }) {
+                effects = unavailable_effects(clip, true, &[])
+                    .into_iter()
+                    .map(str::to_owned)
+                    .collect();
+            }
+            (!effects.is_empty()).then_some(UnavailableSpan {
+                start_us: clip.start_us,
+                end_us: clip.end_us(),
+                effects,
+            })
+        })
         .collect()
 }

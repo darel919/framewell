@@ -57,3 +57,28 @@ impl Drop for Extractor {
         unsafe { ffi::extractor_delete(self.raw) };
     }
 }
+
+impl Extractor {
+    pub fn select(&self, prefix: &str) -> Result<MediaFormat, String> {
+        for index in 0..self.track_count() {
+            let format = self.track_format(index)?;
+            if format
+                .get_string(super::format::Key::Mime)
+                .is_some_and(|mime| mime.starts_with(prefix))
+            {
+                self.select_track(index)?;
+                return Ok(format);
+            }
+        }
+        Err(format!("No {prefix} track in the source"))
+    }
+
+    pub fn sample_flags(&self) -> u32 {
+        unsafe { ffi::AMediaExtractor_getSampleFlags(self.raw) }
+    }
+
+    pub fn sample_size(&self) -> Result<usize, String> {
+        usize::try_from(unsafe { ffi::AMediaExtractor_getSampleSize(self.raw) })
+            .map_err(|_| "Missing encoded sample".into())
+    }
+}

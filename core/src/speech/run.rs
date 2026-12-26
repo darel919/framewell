@@ -5,6 +5,7 @@ use super::segment::{ClipMap, timeline_spans, window_spans};
 use super::tokens::language_code;
 use super::vocab::Vocab;
 use super::windows::{Audio, WINDOW_US, is_silent};
+use crate::model::Keyframe;
 use crate::subtitle::Cue;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -17,6 +18,8 @@ pub struct ClipSpec {
     pub source_in_us: i64,
     pub duration_us: i64,
     pub speed: f64,
+    #[serde(default)]
+    pub speed_keys: Vec<Keyframe>,
 }
 
 #[derive(Debug, Serialize)]
@@ -24,6 +27,7 @@ pub struct ClipSpec {
 pub struct Progress {
     pub processed_us: i64,
     pub complete: bool,
+    pub fraction: f64,
 }
 
 #[derive(Debug, Serialize)]
@@ -69,16 +73,17 @@ impl Run {
             return Err("the clip needs a positive duration and speed".to_owned());
         }
         let vocab = load_vocab(&directory.join(VOCAB_NAME))?;
-        let source_end = clip.source_in_us + (clip.duration_us as f64 * clip.speed).round() as i64;
+        let map = ClipMap {
+            start_us: clip.start_us,
+            source_in_us: clip.source_in_us,
+            duration_us: clip.duration_us,
+            speed: clip.speed,
+            speed_keys: clip.speed_keys,
+        };
         Ok(Self {
             vocab,
-            map: ClipMap {
-                start_us: clip.start_us,
-                source_in_us: clip.source_in_us,
-                duration_us: clip.duration_us,
-                speed: clip.speed,
-            },
-            audio: Audio::new(clip.source_in_us, source_end),
+            audio: Audio::new(map.source_in_us, map.source_end_us()),
+            map,
             windows: 0,
             silent_windows: 0,
             pending: None,
@@ -93,7 +98,10 @@ impl Run {
 
     pub fn push(&mut self, interleaved: &[f32]) -> Result<Progress, String> {
         self.audio.push_stereo(interleaved)?;
+        let span = (self.map.source_end_us() - self.map.source_in_us).max(1);
+        let done = self.audio.processed_us() - self.map.source_in_us;
         Ok(Progress {
+            fraction: (done as f64 / span as f64).clamp(0.0, 1.0),
             processed_us: self.audio.processed_us(),
             complete: self.audio.is_complete(),
         })

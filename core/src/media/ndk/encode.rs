@@ -1,0 +1,191 @@
+use super::codec::{Codec, Output};
+use super::ffi::{AMediaCodecBufferInfo, BUFFER_FLAG_END_OF_STREAM};
+use super::format::{Key, MediaFormat};
+use super::mux::Mux;
+use super::yuv::Layout;
+use crate::compositor::Frame;
+use crate::export::route::{P010, SURFACE, Video};
+use crate::render::gles::android::Renderer;
+
+const CODEC_CONFIG: u32 = 2;
+const TIMEOUT_US: i64 = 10_000;
+const MAX_POLLS: usize = 500;
+
+pub struct Encoder {
+    codec: Codec,
+    mux: Mux,
+    track: Option<usize>,
+    layout: Option<Layout>,
+    origin: Option<i64>,
+}
+
+pub struct Settings<'a> {
+    pub mime: &'a str,
+    pub bitrate: i32,
+    pub size: (usize, usize),
+    pub fps: f32,
+    pub delivery: bool,
+    pub video: &'a Video,
+}
+
+impl Settings<'_> {
+    fn format(&self) -> Result<MediaFormat, String> {
+        let mut format = MediaFormat::new(self.mime)?;
+        format.set_i32(Key::Width, self.size.0 as i32);
+        format.set_i32(Key::Height, self.size.1 as i32);
+        format.set_float(c"frame-rate", self.fps);
+        format.set(c"i-frame-interval", 1);
+        format.set(c"max-bframes", 0);
+        format.set(c"bitrate", self.bitrate);
+        format.set(c"color-format", self.video.format);
+        format.set_i32(Key::ColorRange, 2);
+        format.set_i32(Key::ColorTransfer, self.video.transfer);
+        let hdr = self.video.format == P010;
+        format.set_i32(Key::ColorStandard, if hdr { 6 } else { 1 });
+        if hdr {
+            format.set_i32(Key::Profile, 2);
+        } else if self.delivery {
+            format.set_i32(Key::Profile, 8);
+        }
+        Ok(format)
+    }
+}
+
+impl Encoder {
+    pub fn video(settings: Settings, path: &str) -> Result<(Self, Option<Renderer>), String> {
+        let format = settings.format()?;
+        let codec = Codec::encoder(Some(&settings.video.name), &format)?;
+        let mut encoder = Self::open(codec, path)?;
+        let surface = settings.video.format == SURFACE;
+        let renderer = if surface {
+            Some(Renderer::encoder(encoder.codec.surface()?.cast())?)
+        } else {
+            None
+        };
+        encoder.codec.start()?;
+        if !surface {
+            let mut input = encoder.codec.input_format()?;
+            input.set_i32(
+                Key::ColorStandard,
+                if settings.video.format == P010 { 6 } else { 1 },
+            );
+            input.set_i32(Key::ColorRange, 2);
+            encoder.layout = Some(Layout::read(&input, 0, settings.video.format)?);
+        }
+        Ok((encoder, renderer))
+    }
+
+    pub fn audio(rate: i32, path: &str) -> Result<Self, String> {
+        let mut format = MediaFormat::new("audio/mp4a-latm")?;
+        format.set_i32(Key::SampleRate, rate);
+        format.set_i32(Key::ChannelCount, 2);
+        format.set(c"bitrate", 128_000);
+        format.set(c"aac-profile", 2);
+        let mut encoder = Self::open(Codec::encoder(None, &format)?, path)?;
+        encoder.codec.start()?;
+        Ok(encoder)
+    }
+
+    fn open(codec: Codec, path: &str) -> Result<Self, String> {
+        let mux = Mux::create(path)?;
+        Ok(Self {
+            codec,
+            mux,
+            track: None,
+            layout: None,
+            origin: None,
+        })
+    }
+
+    pub fn name(&self) -> Result<String, String> {
+        self.codec.name()
+    }
+
+    pub fn picture(&mut self, frame: &Frame, pts: i64, convert: bool) -> Result<(), String> {
+        let layout = self.layout.ok_or("Missing encoder input layout")?;
+        self.input(pts, 0, |data| layout.encode(frame, data, convert))
+    }
+
+    pub fn samples(&mut self, pcm: &[f32], pts: i64) -> Result<(), String> {
+        self.input(pts, 0, |data| {
+            let bytes = data
+                .get_mut(..pcm.len() * 2)
+                .ok_or("Short AAC input buffer")?;
+            for (sample, word) in pcm.iter().zip(bytes.chunks_exact_mut(2)) {
+                let value = (sample.clamp(-1.0, 1.0) * 32767.0) as i16;
+                word.copy_from_slice(&value.to_le_bytes());
+            }
+            Ok(bytes.len())
+        })
+    }
+
+    fn input(
+        &mut self,
+        pts: i64,
+        flags: u32,
+        fill: impl FnOnce(&mut [u8]) -> Result<usize, String>,
+    ) -> Result<(), String> {
+        for _ in 0..MAX_POLLS {
+            self.drain(false)?;
+            if let Some(index) = self.codec.dequeue_input(TIMEOUT_US) {
+                let size = self.codec.with_input(index, fill)??;
+                return self.codec.queue_input(index, size, pts as u64, flags);
+            }
+        }
+        Err("Encoder input stalled".into())
+    }
+
+    pub fn finish(mut self, surface: bool, end_us: i64) -> Result<(), String> {
+        if surface {
+            self.codec.end_surface()?;
+        } else {
+            self.input(end_us, BUFFER_FLAG_END_OF_STREAM, |_| Ok(0))?;
+        }
+        self.drain(true)?;
+        if self.origin.is_none() {
+            return Err("No samples were encoded".into());
+        }
+        self.mux.finish()
+    }
+
+    pub fn drain(&mut self, finishing: bool) -> Result<(), String> {
+        let mut pending = 0;
+        loop {
+            match self
+                .codec
+                .dequeue_output(if finishing { TIMEOUT_US } else { 0 })
+            {
+                Output::Pending if !finishing => return Ok(()),
+                Output::Pending if pending >= MAX_POLLS => return Err("Encoder stalled".into()),
+                Output::Pending => pending += 1,
+                Output::FormatChanged => {
+                    self.track = Some(self.mux.track(&self.codec.output_format()?)?);
+                    self.mux.start()?;
+                }
+                Output::Buffer { index, info } => {
+                    pending = 0;
+                    let result = self.write(index, &info);
+                    self.codec.release_output(index)?;
+                    result?;
+                    if info.flags & BUFFER_FLAG_END_OF_STREAM != 0 {
+                        return Ok(());
+                    }
+                }
+            }
+        }
+    }
+
+    fn write(&mut self, index: usize, info: &AMediaCodecBufferInfo) -> Result<(), String> {
+        if info.size == 0 || info.flags & CODEC_CONFIG != 0 {
+            return Ok(());
+        }
+        let track = self
+            .track
+            .ok_or("Encoder produced data before its format")?;
+        let pts = info.presentation_time_us - *self.origin.get_or_insert(info.presentation_time_us);
+        self.codec
+            .with_output(index, info.offset, info.size, |data| {
+                self.mux.write(track, data, pts, info.flags)
+            })?
+    }
+}

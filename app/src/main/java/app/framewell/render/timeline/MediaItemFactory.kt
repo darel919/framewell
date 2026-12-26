@@ -31,6 +31,9 @@ internal class MediaItemFactory(private val context: RenderContext) {
             .setEffects(Effects(processors, emptyList<Effect>()))
             .build()
 
+    fun heldItem(segment: ClipSegment, frame: Uri, effects: List<Effect>): EditedMediaItem =
+        stillItem(frame, segment.durationUs, effects)
+
     fun transparentItem(durationUs: Long, effects: List<Effect>): EditedMediaItem =
         stillItem(context.gapFiles.transparent(context.output.width, context.output.height), durationUs, effects)
 

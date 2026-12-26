@@ -6,6 +6,19 @@ const MIN_GAMMA: f32 = 0.01;
 const CURVE_STEPS: f32 = 255.0;
 
 pub fn grade_pixel(rgb: [f32; 3], grade: &ColorGrade) -> [f32; 3] {
+    let curve = prepared_curve(grade);
+    grade_with_curve(rgb, grade, curve.as_ref())
+}
+
+pub(crate) fn prepared_curve(grade: &ColorGrade) -> Option<[f32; 256]> {
+    (grade.curve.len() >= 2).then(|| curve_lut(&grade.curve))
+}
+
+pub(crate) fn grade_with_curve(
+    rgb: [f32; 3],
+    grade: &ColorGrade,
+    curve: Option<&[f32; 256]>,
+) -> [f32; 3] {
     let ungraded = clamp_unit(rgb);
     let corrected = match grade.auto {
         Some(auto) => lift_gamma_gain(ungraded, auto.lift, auto.gamma, auto.gain),
@@ -17,7 +30,7 @@ pub fn grade_pixel(rgb: [f32; 3], grade: &ColorGrade) -> [f32; 3] {
         grade.hue_degrees.to_radians(),
     );
     let graded = clamp_unit(shaped.map(|channel| channel + grade.lightness));
-    apply_curve(graded, &grade.curve)
+    curve.map_or(graded, |table| apply_curve(graded, table))
 }
 
 fn clamp_unit(rgb: [f32; 3]) -> [f32; 3] {
@@ -55,10 +68,11 @@ fn hue_rotate(rgb: [f32; 3], radians: f32) -> [f32; 3] {
     ]
 }
 
-fn apply_curve(rgb: [f32; 3], points: &[[f32; 2]]) -> [f32; 3] {
-    if points.len() < 2 {
-        return rgb;
-    }
-    let table = curve_lut(points);
-    rgb.map(|channel| table[(channel * CURVE_STEPS + 0.5) as usize])
+fn apply_curve(rgb: [f32; 3], table: &[f32; 256]) -> [f32; 3] {
+    rgb.map(|channel| {
+        let position = channel * CURVE_STEPS;
+        let lower = position as usize;
+        let upper = (lower + 1).min(table.len() - 1);
+        table[lower] + position.fract() * (table[upper] - table[lower])
+    })
 }

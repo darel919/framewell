@@ -1,5 +1,6 @@
 mod composite;
-mod effect_health;
+mod dissolve;
+pub mod effect_health;
 mod effect_spans;
 mod engine;
 mod fallback;

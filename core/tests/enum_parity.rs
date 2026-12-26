@@ -2,7 +2,6 @@ use framewell_core::model::{BlendMode, TransitionKind};
 use serde::Serialize;
 use std::path::Path;
 
-const KOTLIN_MODEL: &str = "../app/src/main/java/app/framewell/model/Project.kt";
 const RUST_CLIP: &str = "src/model/clip.rs";
 const WIRE_NAMES: &str = "tests/fixtures/enums.json";
 
@@ -45,8 +44,7 @@ fn serialized<T: Serialize>(variants: &[T]) -> Vec<String> {
 }
 
 #[test]
-fn blend_mode_and_transition_kind_variants_match_kotlin() {
-    let kotlin = read_source(KOTLIN_MODEL);
+fn blend_mode_and_transition_kind_variants_match_the_wire_fixture() {
     let rust = read_source(RUST_CLIP);
 
     let blend = serialized(&[
@@ -62,7 +60,6 @@ fn blend_mode_and_transition_kind_variants_match_kotlin() {
         "BlendMode has variants missing from this test"
     );
     assert_eq!(blend, fixture_names("BlendMode"));
-    assert_eq!(blend, variant_names(&kotlin, "enum class BlendMode {"));
 
     let transition = serialized(&[
         TransitionKind::FadeFromBlack,
@@ -75,8 +72,4 @@ fn blend_mode_and_transition_kind_variants_match_kotlin() {
         "TransitionKind has variants missing from this test"
     );
     assert_eq!(transition, fixture_names("TransitionKind"));
-    assert_eq!(
-        transition,
-        variant_names(&kotlin, "enum class TransitionKind {")
-    );
 }

@@ -347,3 +347,48 @@ fn playhead_follows_the_fraction_of_a_chunk() {
         json!(7_000_000)
     );
 }
+
+#[test]
+fn software_main10_uses_p010_and_keeps_captioned_projects_on_media3() {
+    let mut request = json!({
+        "op": "renderRoute",
+        "project": {
+            "renderer": "software",
+            "activeSequenceId": "main",
+            "sequences": [{"id": "main", "tracks": [{"clips": [{"mediaId": "camera"}]}]}],
+            "media": [{"id": "camera", "colour": {"standard": "BT2020", "transfer": "HLG"}}]
+        },
+        "hdr": true,
+        "audioOnly": false,
+        "software": false,
+        "encoders": [{"name": "hardware", "formats": [21, 54]}]
+    });
+    let plan = call(request.clone()).unwrap();
+    assert_eq!(plan["video"]["format"], 54);
+    assert_eq!(plan["video"]["transfer"], 7);
+    request["project"]["sequences"][0]["tracks"][0]["clips"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"kind": "caption"}));
+    let with_text = call(request).unwrap();
+    assert!(with_text["video"].is_null());
+    assert_eq!(with_text["compatibility"], "text overlay");
+}
+
+#[test]
+fn hdr_tags_cannot_pass_an_eight_bit_output_as_main10() {
+    let mut expected = expectation(10);
+    expected["hdr"] = json!(true);
+    expected["mime"] = json!("video/hevc");
+    let mut found = timeline();
+    found["mime"] = json!("video/hevc");
+    found["colour"] = json!({"standard": "BT2020", "transfer": "PQ"});
+    found["bitDepth"] = call(json!({
+        "op": "videoDepth", "mime": "video/hevc", "profile": 1, "config": []
+    }))
+    .unwrap();
+    assert_eq!(
+        run(expected, found, ten_frames(), Vec::new()),
+        json!({"type": "encoding", "expected": 10, "found": 8})
+    );
+}

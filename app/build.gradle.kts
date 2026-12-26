@@ -51,7 +51,17 @@ android {
 
     buildFeatures { compose = true }
     sourceSets["main"].jniLibs.directories.add("build/rustJniLibs")
+    sourceSets["main"].java.srcDir(layout.buildDirectory.dir("generated/boundary/kotlin"))
 }
+
+val generateBoundary = tasks.register<Exec>("generateBoundary") {
+    val cargo = System.getenv("CARGO") ?: "${System.getProperty("user.home")}/.cargo/bin/cargo"
+    workingDir = rootProject.file("core")
+    commandLine(cargo, "run", "--quiet", "--bin", "generate_boundary", "--", layout.buildDirectory.dir("generated/boundary").get().asFile.absolutePath)
+}
+
+tasks.named("preBuild") { dependsOn(generateBoundary) }
+tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompilationTask<*>>().configureEach { dependsOn(generateBoundary) }
 
 val buildRust = tasks.register("buildRust")
 

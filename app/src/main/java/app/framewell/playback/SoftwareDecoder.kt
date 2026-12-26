@@ -18,6 +18,17 @@ internal data class SoftwareSource(
 internal class SoftwareDecoder(private val context: Context) {
     private val retrievers = mutableMapOf<String, MediaMetadataRetriever>()
 
+    fun sourcePixels(sources: List<SoftwareSource>): IntArray {
+        val pixels = IntArray(sources.sumOf { it.width * it.height })
+        var offset = 0
+        for (source in sources) {
+            val decoded = decode(source)
+            decoded.copyInto(pixels, offset)
+            offset += decoded.size
+        }
+        return pixels
+    }
+
     @Synchronized
     fun decode(source: SoftwareSource): IntArray {
         val frame = retriever(source.location).getScaledFrameAtTime(

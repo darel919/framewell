@@ -1,4 +1,5 @@
 use crate::model::Project;
+use crate::playback::dissolve::has_tail;
 use crate::reference::timeline::selection::{TrackList, track_list};
 use serde::{Deserialize, Serialize};
 
@@ -40,5 +41,5 @@ pub fn step(situation: Situation) -> Step {
 }
 
 pub fn needs_layering(project: &Project) -> bool {
-    track_list(project, TrackList::PictureTracks).len() > 1
+    track_list(project, TrackList::PictureTracks).len() > 1 || has_tail(project)
 }

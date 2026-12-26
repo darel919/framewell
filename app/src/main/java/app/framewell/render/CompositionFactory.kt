@@ -13,7 +13,11 @@ import app.framewell.model.Track
 import app.framewell.render.audio.AudioSequenceBuilder
 import app.framewell.render.audio.ducking.DuckingCurves
 import app.framewell.render.timeline.GapImageFiles
+import app.framewell.render.timeline.HeldFrameFiles
 import app.framewell.render.timeline.MediaItemFactory
+import app.framewell.render.timeline.TailPiece
+import app.framewell.render.timeline.TailSegmenter
+import app.framewell.render.timeline.TailSequenceBuilder
 import app.framewell.render.timeline.TrackSegmenter
 import app.framewell.render.timeline.TrackSelection
 import app.framewell.render.timeline.VideoSequenceBuilder
@@ -23,6 +27,7 @@ class CompositionFactory(context: Context) {
     private val appContext = context.applicationContext
     private val gapFiles = GapImageFiles(appContext)
     private val ducking = DuckingCurves(appContext)
+    private val heldFrames = HeldFrameFiles(appContext)
 
     fun build(project: Project, options: RenderOptions, previewTail: Boolean = false): Composition {
         val context = RenderContext.of(project, options, gapFiles)
@@ -31,9 +36,10 @@ class CompositionFactory(context: Context) {
         val audioTracks = if (options.includeAudio) audioSources(project, options) else emptyList()
         val clocked = options.includeVideo && (videoTracks.isEmpty() || options.exportFrameRate != null)
         val clock = if (clocked) listOf(blankSequence(context, black = videoTracks.isEmpty())) else emptyList()
-        val composited = videoTracks.size + clock.size > 1
+        val tails = TailSegmenter(context, previewTail).plan(videoTracks)
+        val composited = videoTracks.size + clock.size + tails.size > 1
         val visuals = VisualEffectsFactory(context, videoTracks + textTracks, opaque = !composited)
-        val sequences = clock + sequencesFor(context, videoTracks, audioTracks, visuals, previewTail)
+        val sequences = clock + sequencesFor(context, videoTracks, audioTracks, visuals, tails, previewTail)
         val builder = Composition.Builder(sequences.ifEmpty { listOf(blankSequence(context, black = false)) })
         if (composited) builder.setVideoCompositorSettings(OutputSizeSettings(context.output))
         val sizing = if (composited || !options.includeVideo) emptyList() else listOf(sizeEffect(context.output))
@@ -55,13 +61,18 @@ class CompositionFactory(context: Context) {
         videoTracks: List<Track>,
         audioTracks: List<Track>,
         visuals: VisualEffectsFactory,
+        tails: Map<String, List<TailPiece>>,
         withTail: Boolean,
     ): List<EditedMediaItemSequence> {
         val segmenter = TrackSegmenter(context, withTail)
         val items = MediaItemFactory(context)
         val audio = AudioSequenceBuilder(segmenter, items, ducking, context)
         val video = VideoSequenceBuilder(segmenter, items, visuals, audio.takeIf { context.options.includeAudio }, context)
-        return videoTracks.asReversed().map(video::build) + audioTracks.map(audio::build)
+        val tail = TailSequenceBuilder(items, visuals, heldFrames, context)
+        val picture = videoTracks.asReversed().flatMap { track ->
+            listOfNotNull(video.build(track), tails[track.id]?.let { tail.build(track, it) })
+        }
+        return picture + audioTracks.map(audio::build)
     }
 
     private fun blankSequence(context: RenderContext, black: Boolean): EditedMediaItemSequence {

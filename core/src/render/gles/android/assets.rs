@@ -1,0 +1,104 @@
+use super::uniforms::Uniforms;
+use crate::model::Clip;
+use crate::render::curve_lut;
+use crate::render::grain::GrainAtlas;
+use crate::render::parse_cube;
+use crate::render::plan::colour::{InputStage, input_stage, look_intensity};
+use std::fs;
+use std::time::SystemTime;
+
+struct Cube<T> {
+    path: String,
+    modified: Option<SystemTime>,
+    domain: crate::render::LutDomain,
+    texture: T,
+}
+
+pub struct Assets<T> {
+    pub curve: Option<T>,
+    cube: Option<Cube<T>>,
+    pub grain: Option<T>,
+}
+
+impl<T> Default for Assets<T> {
+    fn default() -> Self {
+        Self {
+            curve: None,
+            cube: None,
+            grain: None,
+        }
+    }
+}
+
+pub trait Image: Sized {
+    fn source(size: (usize, usize), pixels: &[i32]) -> Result<Self, String>;
+    fn curve(table: &[f32; 256]) -> Result<Self, String>;
+    fn grain(atlas: &GrainAtlas) -> Result<Self, String>;
+    fn lut(lut: &crate::render::Lut3d) -> Result<Self, String>;
+    fn bind(&self, unit: u32);
+}
+
+impl<T: Image> Assets<T> {
+    pub fn preload(&mut self, lut: &crate::render::Lut3d) -> Result<(), String> {
+        self.cube = Some(Cube {
+            path: String::new(),
+            modified: None,
+            domain: lut.domain,
+            texture: T::lut(lut)?,
+        });
+        Ok(())
+    }
+
+    pub fn cube(&self) -> Option<&T> {
+        self.cube.as_ref().map(|cube| &cube.texture)
+    }
+
+    pub fn curve(&mut self, clip: &Clip) -> Result<(), String> {
+        let texture = T::curve(&curve_lut(&clip.color.curve))?;
+        self.curve = Some(texture);
+        Ok(())
+    }
+
+    pub fn grain(&mut self) -> Result<(), String> {
+        if let Some(texture) = &self.grain {
+            texture.bind(2);
+        } else {
+            self.grain = Some(T::grain(GrainAtlas::shared())?);
+        }
+        Ok(())
+    }
+
+    pub fn lut(&mut self, program: &impl Uniforms, clip: &Clip) -> Result<(), String> {
+        let path = clip.lut_path.as_deref().ok_or("Missing LUT path")?;
+        let modified = if path.is_empty() {
+            None
+        } else {
+            fs::metadata(path)
+                .map_err(|e| e.to_string())?
+                .modified()
+                .ok()
+        };
+        let cube = match &self.cube {
+            Some(cube) if cube.path == path && cube.modified == modified => cube,
+            _ => {
+                let text = fs::read_to_string(path).map_err(|e| e.to_string())?;
+                let lut = parse_cube(&text).map_err(|e| e.to_string())?;
+                self.cube.insert(Cube {
+                    path: path.to_owned(),
+                    modified,
+                    domain: lut.domain,
+                    texture: T::lut(&lut)?,
+                })
+            }
+        };
+        let intensity = match input_stage(clip) {
+            InputStage::ConversionLut => 1.0,
+            _ => look_intensity(clip.lut_kind, clip.lut_intensity),
+        };
+        cube.texture.bind(2);
+        program.triple(c"domainMin", cube.domain.min);
+        program.triple(c"domainMax", cube.domain.max);
+        program.scalar(c"intensity", intensity);
+        Ok(())
+    }
+}

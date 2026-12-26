@@ -4,6 +4,7 @@ mod curve;
 pub mod ducking;
 pub mod effects;
 pub mod gap;
+pub mod gles;
 pub mod grade;
 pub mod grain;
 pub mod key;
@@ -23,3 +24,8 @@ pub use curve::curve_lut;
 pub use keyframe::keyframe_value;
 pub use lut::{Lut3d, LutDomain, LutError, parse_cube, parse_cube_with_domain};
 pub use split::split_keys;
+pub(crate) mod probe;
+#[cfg(target_os = "android")]
+pub(crate) mod vulkan;
+#[cfg(any(target_os = "android", test))]
+mod vulkan_features;

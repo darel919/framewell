@@ -1,0 +1,59 @@
+use crate::model::BlendMode;
+
+pub const VERTEX: &str = r#"#version 300 es
+out highp vec2 uv;
+void main() {
+    uv = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
+    gl_Position = vec4(uv * 2.0 - 1.0, 0.0, 1.0);
+}
+"#;
+
+const HEADER: &str = r#"#version 300 es
+precision highp float;
+precision highp int;
+precision highp usampler2D;
+precision highp sampler2D;
+in vec2 uv;
+uniform usampler2D previous;
+uniform usampler2D referenceImage;
+uniform sampler2D asset;
+uniform vec2 resolution;
+vec4 readPixel(usampler2D imageData) {
+    return uintBitsToFloat(texelFetch(imageData, ivec2(gl_FragCoord.xy), 0));
+}
+"#;
+
+const STORE: &str = r#"
+layout(location = 0) out highp uvec4 result;
+void main() {
+    result = floatBitsToUint(renderPixel());
+}
+"#;
+
+const PRESENT: &str = r#"
+layout(location = 0) out vec4 result;
+void main() {
+    vec4 pixel = uintBitsToFloat(texture(previous, uv));
+    result = vec4(pixel.rgb * pixel.a, 1.0);
+}
+"#;
+
+mod stages;
+pub use stages::{ALL, Shader};
+
+pub fn blend_index(mode: BlendMode) -> i32 {
+    match mode {
+        BlendMode::Normal => 0,
+        BlendMode::Add => 1,
+        BlendMode::Multiply => 2,
+        BlendMode::Screen => 3,
+        BlendMode::Overlay => 4,
+    }
+}
+
+pub fn fragment(shader: Shader) -> String {
+    if shader == Shader::Present {
+        return [HEADER, PRESENT].concat();
+    }
+    [HEADER, &stages::source(shader), STORE].concat()
+}

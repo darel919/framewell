@@ -32,7 +32,7 @@ This is the list CT-RC-10 asks for. Copy the sections into the release notes, an
 | Limit | Evidence |
 |---|---|
 | Blend modes have no effect. The setting is saved in projects but not rendered. | Appendix B §4 item 3, CG-5; `core/src/model/clip.rs:220`; audit ledger item 2 |
-| At `HEAD`, only fade transitions reach the UI. The shader has modes 1 to 3. Outgoing dissolve is missing. Working tree: `ui/inspector/TransitionInControls.kt` (untracked) adds cross-dissolve and wipe controls; not read in full. | Appendix B §4 item 4, TL-5; `ui/effects/TransitionsSection.kt` |
+| At `HEAD`, only fade transitions reach the UI. The shader has modes 1 to 3. Outgoing dissolve is drawn from a tail sequence on the Media3 paths and by the Rust renderers in the working tree (`docs/rendering.md`); not run on a device. Working tree: `ui/inspector/TransitionInControls.kt` (untracked) adds cross-dissolve and wipe controls; not read in full. | Appendix B §4 item 4, TL-5; `ui/effects/TransitionsSection.kt` |
 | Fade transitions on a clip with sound also fade its audio. | Appendix B §4 item 9; README, Known gaps |
 | A clip whose audio is longer than its video holds the last frame for the difference. | Appendix B §4 item 8; README, Known gaps |
 | At `HEAD`, keyframes have no hold easing in the Kotlin model or the UI. The core has it. Working tree: keyframe UI files mention Hold; not verified. | Appendix B §4 item 5, TL-4; README |

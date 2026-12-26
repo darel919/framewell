@@ -44,7 +44,7 @@ fun ExportStatusPanel(
     when (state) {
         ExportState.Idle -> Unit
         is ExportState.Running -> RunningStatus(state, onCancel, modifier)
-        is ExportState.Paused -> PausedStatus(state.reason, onCancel, modifier)
+        is ExportState.Paused -> PausedStatus(state, onCancel, modifier)
         is ExportState.Blocked -> BlockedStatus(state.missing, onCancel, modifier)
         is ExportState.Failed -> FailedStatus(state.message, modifier)
         is ExportState.Done -> DoneStatus(state.uri, onOpen, onShare, modifier)
@@ -64,11 +64,23 @@ private fun RunningStatus(state: ExportState.Running, onCancel: () -> Unit, modi
 }
 
 @Composable
-private fun PausedStatus(reason: String, onCancel: () -> Unit, modifier: Modifier) {
+private fun PausedStatus(state: ExportState.Paused, onCancel: () -> Unit, modifier: Modifier) {
     StatusSurface(modifier) {
         StatusTitle(stringResource(R.string.export_paused_title))
-        Text(reason)
-        ResumeAction()
+        Text(state.reason)
+        val failure = state.failure
+        if (failure == null) {
+            ResumeAction()
+        } else {
+            val context = LocalContext.current
+            Text(failure.detail)
+            Button(onClick = { ExportService.retry(context) }) { Text(stringResource(R.string.renderer_retry)) }
+            if (failure.offersSwitch) {
+                OutlinedButton(onClick = { ExportService.retry(context, software = true) }) {
+                    Text(stringResource(R.string.renderer_switch_software))
+                }
+            }
+        }
         CancelAction(onCancel)
     }
 }

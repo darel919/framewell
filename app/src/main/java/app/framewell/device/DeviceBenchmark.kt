@@ -3,6 +3,7 @@ package app.framewell.device
 import android.content.Context
 import android.net.Uri
 import android.util.Log
+import app.framewell.device.benchmark.RendererProbes
 import app.framewell.device.benchmark.AudioLatencyProbe
 import app.framewell.device.benchmark.AudioMixProbe
 import app.framewell.device.benchmark.BenchmarkMeasurements
@@ -11,6 +12,9 @@ import app.framewell.device.benchmark.BuildIdentity
 import app.framewell.device.benchmark.CodecProbe
 import app.framewell.device.benchmark.DeviceProfileStore
 import app.framewell.device.benchmark.GlFillRate
+import app.framewell.engine.askCore
+import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.jsonPrimitive
 import app.framewell.device.benchmark.GraphicsProbe
 import app.framewell.device.benchmark.H264Throughput
 import app.framewell.device.benchmark.StorageReadProbe
@@ -31,10 +35,13 @@ class DeviceBenchmark(context: Context) {
     fun profile(): DeviceProfile? = store.load()?.takeIf { BuildIdentity.of(appContext).matches(it) }
 
     suspend fun run(force: Boolean = false): DeviceProfile = withContext(Dispatchers.IO) {
+        RendererProbes.await()
         gate.withLock {
             val identity = BuildIdentity.of(appContext)
             val cached = if (force) null else store.load()?.takeIf { identity.matches(it) }
-            cached ?: measure(identity).also(store::save)
+            val profile = store.recordProbes(cached ?: measure(identity))
+            if (profile != cached) store.save(profile)
+            profile
         }
     }
 
@@ -53,7 +60,9 @@ class DeviceBenchmark(context: Context) {
             BenchmarkMeasurements(
                 codec = CodecProbe.probe(),
                 h264 = unavailableAsNull { H264Throughput.measure() },
-                fillRateMpxPerSec = unavailableAsNull { GlFillRate.measure() },
+                fillRateMpxPerSec = if (askCore("render", "measureGl") {}.jsonPrimitive.boolean) {
+                    unavailableAsNull { GlFillRate.measure() }
+                } else null,
                 storageMbPerSec = StorageReadProbe(appContext.cacheDir).measure(),
                 recordingLatencyUs = AudioLatencyProbe(appContext).measure(),
                 audioMixCostPerTrack = unavailableAsNull { AudioMixProbe().costPerTrack() },

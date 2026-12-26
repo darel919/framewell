@@ -71,6 +71,8 @@ pub struct Clip {
 #[serde(default, rename_all = "camelCase")]
 pub struct Stabilisation {
     pub previous: BTreeMap<String, Vec<Keyframe>>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub applied: BTreeMap<String, Vec<Keyframe>>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]

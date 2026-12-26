@@ -158,7 +158,7 @@ fn transition_plans(clip: &Clip, clip_layer: bool) -> (TransitionPlan, Transitio
     (incoming, outgoing)
 }
 
-fn kind_mode(kind: TransitionKind) -> f32 {
+pub(crate) fn kind_mode(kind: TransitionKind) -> f32 {
     match kind {
         TransitionKind::FadeFromBlack => 1.0,
         TransitionKind::CrossDissolve => 2.0,

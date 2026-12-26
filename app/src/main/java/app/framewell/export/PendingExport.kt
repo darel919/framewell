@@ -23,6 +23,8 @@ internal data class PendingExport(
     val waiting: List<PendingSource> = emptyList(),
     val startUs: Long = 0L,
     val endUs: Long? = null,
+    val software: Boolean = false,
+    val failure: ExportFailure? = null,
 )
 
 @Serializable

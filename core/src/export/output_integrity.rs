@@ -31,6 +31,7 @@ fn first_issue(expected: &Expectation, timeline: &Timeline) -> Option<Issue> {
     video.sort_unstable();
     frame_count_issue(expected, &video)
         .or_else(|| raster_issue(expected, timeline.facts.raster))
+        .or_else(|| encoding_issue(expected, &timeline.facts))
         .or_else(|| colour_issue(expected, timeline))
         .or_else(|| timing_issue(expected.rate, &video))
         .or_else(|| duration_issue(expected, &video))
@@ -50,6 +51,18 @@ fn raster_issue(expected: &Expectation, found: Size) -> Option<Issue> {
     (found != expected_size).then_some(Issue::Raster {
         found,
         expected: expected_size,
+    })
+}
+
+fn encoding_issue(expected: &Expectation, facts: &Facts) -> Option<Issue> {
+    let mime = expected.mime.as_ref()?;
+    if facts.mime.as_ref() != Some(mime) {
+        return Some(Issue::Codec);
+    }
+    let depth = if expected.hdr { 10 } else { 8 };
+    (facts.bit_depth != Some(depth)).then_some(Issue::Encoding {
+        expected: depth,
+        found: facts.bit_depth,
     })
 }
 

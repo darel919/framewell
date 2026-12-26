@@ -32,6 +32,11 @@ pub enum Issue {
     Colour {
         issue: ColourIssue,
     },
+    Encoding {
+        expected: u8,
+        found: Option<u8>,
+    },
+    Codec,
     AudioMissing,
     AudioChannels {
         found: i64,

@@ -4,11 +4,14 @@ import android.content.Context
 import android.net.Uri
 import android.util.Log
 import androidx.media3.transformer.ExportException
+import app.framewell.device.benchmark.RendererProbes
 import app.framewell.R
 import app.framewell.device.Pressure
 import app.framewell.media.SourceMonitor
 import app.framewell.model.Project
+import app.framewell.playback.rendererFailureOffersSwitch
 import app.framewell.render.visual.GradeAssets
+import app.framewell.ui.viewer.rendererLabel
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -55,10 +58,12 @@ internal class ExportPipeline(
         admissionProblem(presetAvailable = preset != null, timeline = timeline, audioOnly = job.audioOnly, range = range)
             ?.let { problem -> return ExportState.Failed(messageOf(problem)) }
         val ready = checkNotNull(preset) { "Admission passed without a preset." }
-        GradeAssets.preload(GradeAssets.uncached(project))
         val spans = if (job.audioOnly) emptyList() else planChunks(range, ready.frameRate)
         val raster = if (job.audioOnly) null else checkNotNull(ready.outputFor(project)) { "The preset does not fit the sequence." }
-        val plan = Plan(project, ready, snapshot.workspace, range, spans, timeline.hasAudio, raster)
+        RendererProbes.await()
+        val route = withContext(Dispatchers.IO) { renderRoute(project, ready, job, raster) }
+        if (route.compatibility != null) GradeAssets.preload(GradeAssets.uncached(project))
+        val plan = Plan(project, ready, snapshot.workspace, range, spans, timeline.hasAudio, raster, route)
         return render(plan)
     }
 
@@ -94,9 +99,20 @@ internal class ExportPipeline(
     private suspend fun render(plan: Plan): ExportState {
         sweepAbandonedGalleryRows()
         val checkpoints = withContext(Dispatchers.IO) { prepareWorkspace(plan) }
-        val progress = renderSources(plan, checkpoints)
-        val finished = assemble(plan)
-        if (!job.audioOnly) verifyVideo(plan, finished)
+        if (plan.route.unavailable) return pause(plan, R.string.export_renderer_unavailable)
+        val progress = try {
+            renderSources(plan, checkpoints)
+        } catch (failure: Exception) {
+            if (failure is CancellationException || job.audioOnly) throw failure
+            if (failure is ExportException && failure.errorCode in SOURCE_READ_CODES) throw failure
+            return pause(plan, failedStage, failure)
+        }
+        val finished = try {
+            assemble(plan).also { if (!job.audioOnly) verifyVideo(plan, it) }
+        } catch (failure: Exception) {
+            if (failure is CancellationException) throw failure
+            return pause(plan, R.string.export_renderer_mux, failure)
+        }
         progress.completeUnit()
         report(progress.snapshot("Saving to destination"))
         val published = publish(plan, finished)
@@ -104,8 +120,21 @@ internal class ExportPipeline(
         return ExportState.Done(published)
     }
 
+    private var failedStage = R.string.export_renderer_video
+
+    private suspend fun pause(plan: Plan, stage: Int, cause: Exception? = null): ExportState.Paused {
+        val renderer = plan.route.renderer
+        Log.w("ExportPipeline", "Export paused on $renderer during ${context.getString(stage)}", cause)
+        val title = context.getString(R.string.export_renderer_title, context.getString(rendererLabel(renderer)))
+        val detail = if (cause is OutputRejected) cause.message.orEmpty() else context.getString(stage)
+        val failure = ExportFailure(renderer, title, detail, rendererFailureOffersSwitch(renderer))
+        withContext(Dispatchers.IO) { PendingExportStore(context).save(job.copy(failure = failure)) }
+        return ExportState.Paused(title, failure)
+    }
+
     private suspend fun assemble(plan: Plan): File =
         if (job.audioOnly) plan.workspace.audio
+        else if (plan.route.video != null) assembleNative(plan.workspace, plan.spans, plan.audioFile(), plan.range.startUs)
         else FinalMuxer.assemble(plan.workspace, plan.spans, plan.audioFile(), plan.range.startUs)
 
     private suspend fun sweepAbandonedGalleryRows() {
@@ -152,7 +181,8 @@ internal class ExportPipeline(
 
     private fun prepareWorkspace(plan: Plan): CheckpointStore {
         persistJob()
-        return CheckpointStore(plan.workspace, sourceFingerprint(context, plan.project))
+        val sources = sourceFingerprint(context, plan.project)
+        return CheckpointStore(plan.workspace, "$sources|${plan.route.checkpoint}")
     }
 
     private fun persistJob(copyStarted: Boolean = job.copyStarted, mediaUri: String? = job.mediaUri) {
@@ -170,8 +200,8 @@ internal class ExportPipeline(
     private suspend fun attemptRender(plan: Plan, checkpoints: CheckpointStore, progress: ExportProgress): List<PendingSource>? =
         try {
             sourceGate.runUnlessLost(plan.sources) { renderParts(plan, checkpoints, progress) }
-        } catch (readFailure: ExportException) {
-            if (readFailure.errorCode !in SOURCE_READ_CODES) throw readFailure
+        } catch (readFailure: Exception) {
+            if (readFailure is CancellationException) throw readFailure
             offlineSourcesOf(plan).ifEmpty { throw readFailure }
         }
 
@@ -182,9 +212,12 @@ internal class ExportPipeline(
 
     private suspend fun renderParts(plan: Plan, checkpoints: CheckpointStore, progress: ExportProgress) {
         val stage = RenderStage(
-            context, plan.project, plan.preset, plan.workspace, checkpoints, pressureGate(progress), progress, report, plan.range,
+            context, plan.project, plan.preset, plan.workspace, checkpoints, pressureGate(progress), progress, report,
+            plan.range, plan.route, plan.raster,
         )
+        failedStage = R.string.export_renderer_video
         stage.renderVideo(plan.spans)
+        failedStage = R.string.export_renderer_audio
         if (plan.audioNeeded) stage.renderAudio()
     }
 
@@ -249,6 +282,7 @@ internal class ExportPipeline(
         val spans: List<ChunkSpan>,
         val audioNeeded: Boolean,
         val raster: OutputSize?,
+        val route: RenderRoute,
     ) {
         val sources: List<PendingSource> = sourcesNeededBy(project)
         val frames: Long get() = spans.sumOf { expectedFrames(it.endUs - it.startUs, preset.frameRate) }
@@ -263,6 +297,7 @@ internal class ExportPipeline(
             hasAudio = audioNeeded,
             raster = raster,
             hdr = preset.hdr,
+            mime = preset.videoMime,
         )
     }
 }

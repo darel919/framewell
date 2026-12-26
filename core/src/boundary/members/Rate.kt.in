@@ -1,10 +1,3 @@
-package app.framewell.model
-
-import java.util.Locale
-import kotlinx.serialization.Serializable
-
-@Serializable
-data class Rate(val num: Int = 0, val den: Int = 1) {
     fun sameAs(other: Rate): Boolean = num.toLong() * other.den == other.num.toLong() * den
 
     fun perSecond(): Double = num.toDouble() / den
@@ -13,7 +6,7 @@ data class Rate(val num: Int = 0, val den: Int = 1) {
 
     val nominal: Int get() = (num + den / 2) / den
 
-    val label: String get() = if (isWhole) nominal.toString() else "%.2f".format(Locale.ROOT, perSecond())
+    val label: String get() = if (isWhole) nominal.toString() else "%.2f".format(java.util.Locale.ROOT, perSecond())
 
     fun timeUs(index: Long): Long = index * MICROS_PER_SECOND * den / num
 
@@ -27,4 +20,3 @@ data class Rate(val num: Int = 0, val den: Int = 1) {
 
         fun whole(framesPerSecond: Int): Rate = Rate(framesPerSecond, 1)
     }
-}

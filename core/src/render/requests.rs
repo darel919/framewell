@@ -8,6 +8,12 @@ use serde_json::{Value, json};
 #[serde(tag = "op", rename_all = "camelCase")]
 enum Request {
     RendererChoices,
+    AdvanceProbe(super::probe::Advance),
+    ProbeTimings,
+    MeasureGl,
+    #[cfg(target_os = "android")]
+    RunProbe(super::probe::Run),
+    OpenGlPreview(super::gles::PreviewRequest),
     RendererEffective(RendererRequest),
     RendererFailure(RendererRequest),
     SoftwarePlan(PlanRequest),
@@ -31,8 +37,16 @@ enum Request {
 pub fn call(request: Value) -> Result<Value, String> {
     let request: Request = serde_json::from_value(request).map_err(|e| e.to_string())?;
     Ok(match request {
+        Request::AdvanceProbe(input) => super::probe::advance(input)?,
+        Request::MeasureGl => {
+            json!(renderer::unavailable_reason(crate::model::Renderer::OpenGlEs).is_none())
+        }
+        Request::ProbeTimings => super::probe::timings(),
+        #[cfg(target_os = "android")]
+        Request::RunProbe(input) => json!(super::probe::run(input)),
+        Request::OpenGlPreview(request) => json!(request.supported()),
         Request::RendererChoices => json!(renderer::choices()),
-        Request::RendererEffective(request) => json!(renderer::effective(request.renderer)),
+        Request::RendererEffective(request) => json!(renderer::preview(request)),
         Request::RendererFailure(request) => json!(renderer::failure(request.renderer)),
         Request::SoftwarePlan(request) => software_plan::plan_json(request)?,
         Request::RenderWindow(request) => json!(output::render_window(request)?),

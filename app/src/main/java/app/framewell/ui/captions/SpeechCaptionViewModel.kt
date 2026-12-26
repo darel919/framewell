@@ -102,6 +102,6 @@ internal fun speechSourceOf(state: EditorState): SpeechSource? {
     if (clip.kind != ClipKind.media) return null
     val media = state.view.mediaById(clip.mediaId) ?: return null
     if (!media.hasAudio && media.kind != MediaKind.audio) return null
-    val speechClip = SpeechClip(clip.startUs, clip.sourceInUs, clip.durationUs, clip.speed.toDouble())
+    val speechClip = SpeechClip(clip.startUs, clip.sourceInUs, clip.durationUs, clip.speed.toDouble(), clip.speedKeys)
     return SpeechSource(state.view.sequenceId, Uri.parse(media.uri), speechClip)
 }

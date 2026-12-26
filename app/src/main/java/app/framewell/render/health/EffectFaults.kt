@@ -31,13 +31,17 @@ internal class EffectFaults(private val clip: Clip) {
         disabled += stage
         val reason = recordFault(clip, stage, failure) ?: return
         Log.w(TAG, "Effect stage $stage is off for clip ${clip.id}: $reason", failure)
-        reports.update { it + 1 }
+        notifyFault()
     }
 
     companion object {
         private const val TAG = "EffectFaults"
         private val reports = MutableStateFlow(0)
         val reportCount: StateFlow<Int> = reports.asStateFlow()
+
+        fun notifyFault() {
+            reports.update { it + 1 }
+        }
     }
 }
 

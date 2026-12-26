@@ -2,11 +2,14 @@ package app.framewell.playback
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.os.SystemClock
+import android.graphics.Canvas
+import android.graphics.Paint
 import app.framewell.engine.CoreJson
 import app.framewell.engine.NativeCore
 import app.framewell.engine.askCore
 import app.framewell.model.Project
+import app.framewell.model.TextStyle
+import app.framewell.render.visual.TextBitmapRenderer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -25,7 +28,16 @@ import kotlinx.serialization.json.put
 class SoftwareFrame(val bitmap: Bitmap, val timeUs: Long)
 
 @Serializable
-private data class SoftwarePlan(val width: Int, val height: Int, val sources: List<SoftwareSource> = emptyList())
+private data class SoftwareTitle(val style: TextStyle, val alpha: Float)
+
+@Serializable
+private data class SoftwarePlan(
+    val width: Int,
+    val height: Int,
+    val sources: List<SoftwareSource> = emptyList(),
+    val titles: List<SoftwareTitle> = emptyList(),
+    val titleScale: Float = 1f,
+)
 
 internal class SoftwarePlayback(
     context: Context,
@@ -50,11 +62,11 @@ internal class SoftwarePlayback(
         job = scope.launch { draw(next, timeUs) }
     }
 
-    fun play(next: Project, fromUs: Long, onEnd: () -> Unit) {
+    fun play(next: Project, clock: () -> Long, ended: () -> Boolean, onEnd: () -> Unit) {
         stop()
         project = next
-        requestedUs = fromUs
-        job = scope.launch { playFrom(fromUs, onEnd) }
+        requestedUs = clock()
+        job = scope.launch { follow(clock, ended, onEnd) }
     }
 
     fun stop() {
@@ -78,21 +90,21 @@ internal class SoftwarePlayback(
         Thread { decoder.release() }.start()
     }
 
-    private suspend fun playFrom(fromUs: Long, onEnd: () -> Unit) {
-        val startedAt = SystemClock.elapsedRealtime()
+    private suspend fun follow(clock: () -> Long, ended: () -> Boolean, onEnd: () -> Unit) {
+        var drawnUs: Long? = null
         while (true) {
             val current = project ?: return
-            val timeUs = fromUs + (SystemClock.elapsedRealtime() - startedAt) * MICROS_PER_MILLI
-            if (timeUs >= current.durationUs) {
+            val timeUs = clock()
+            if (ended() || timeUs >= current.durationUs) {
                 requestedUs = current.durationUs
                 frameState.value = null
                 onEnd()
                 return
             }
             requestedUs = timeUs
-            if (!draw(current, timeUs)) return
-            val deadline = startedAt + (timeUs - fromUs) / MICROS_PER_MILLI + framePeriodMs(current)
-            delay((deadline - SystemClock.elapsedRealtime()).coerceAtLeast(0L))
+            if (timeUs != drawnUs && !draw(current, timeUs)) return
+            drawnUs = timeUs
+            delay(framePeriodMs(current))
         }
     }
 
@@ -118,28 +130,28 @@ internal class SoftwarePlayback(
                 put("timeUs", timeUs)
             },
         )
-        val argb = NativeCore.softwareFrame(projectJson.toString(), timeUs, sourcePixels(plan.sources))
+        val argb = NativeCore.softwareFrame(projectJson.toString(), timeUs, decoder.sourcePixels(plan.sources))
         val bitmap = Bitmap.createBitmap(plan.width, plan.height, Bitmap.Config.ARGB_8888)
         bitmap.setPixels(argb, 0, plan.width, 0, 0, plan.width, plan.height)
+        drawTitles(bitmap, plan)
         return SoftwareFrame(bitmap, timeUs)
     }
 
-    private fun sourcePixels(sources: List<SoftwareSource>): IntArray {
-        val pixels = IntArray(sources.sumOf { it.width * it.height })
-        var offset = 0
-        for (source in sources) {
-            val decoded = decoder.decode(source)
-            decoded.copyInto(pixels, offset)
-            offset += decoded.size
+    private fun drawTitles(target: Bitmap, plan: SoftwarePlan) {
+        val canvas = Canvas(target)
+        for (title in plan.titles) {
+            val text = TextBitmapRenderer.render(title.style, plan.width, plan.height, plan.titleScale)
+            val paint = Paint().apply { alpha = (title.alpha * OPAQUE).toInt() }
+            canvas.drawBitmap(text, 0f, 0f, paint)
+            text.recycle()
         }
-        return pixels
     }
 
     private fun framePeriodMs(current: Project): Long =
         (MILLIS_PER_SECOND / current.frameRate.coerceAtLeast(1f)).toLong()
 
     private companion object {
-        const val MICROS_PER_MILLI = 1_000L
         const val MILLIS_PER_SECOND = 1_000f
+        const val OPAQUE = 255f
     }
 }

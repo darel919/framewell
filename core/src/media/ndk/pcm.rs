@@ -58,12 +58,17 @@ impl Source for PcmSource {
     }
 
     fn next_event(&mut self) -> Result<Event, String> {
+        let mut pending = 0;
         while !self.output_done {
             let Some(codec) = self.codec.as_ref() else {
                 break;
             };
             if !self.input_done {
                 feed(codec, &self.extractor, &mut self.input_done)?;
+            }
+            pending += 1;
+            if pending > 500 {
+                return Err("Audio decoder stalled".into());
             }
             if let Some(event) = drain(codec, &mut self.output_done)? {
                 return Ok(event);
@@ -94,17 +99,24 @@ fn audio_track(extractor: &Extractor) -> Result<Option<usize>, String> {
     Ok(None)
 }
 
-fn feed(codec: &Codec, extractor: &Extractor, input_done: &mut bool) -> Result<(), String> {
+pub(super) fn feed(
+    codec: &Codec,
+    extractor: &Extractor,
+    input_done: &mut bool,
+) -> Result<(), String> {
     let Some(index) = codec.dequeue_input(TIMEOUT_US) else {
         return Ok(());
     };
-    let size = codec.with_input(index, |buffer| extractor.read_sample(buffer))?;
-    if size < 0 {
+    let time_us = extractor.sample_time();
+    if time_us < 0 {
         codec.queue_input(index, 0, 0, BUFFER_FLAG_END_OF_STREAM)?;
         *input_done = true;
         return Ok(());
     }
-    let time_us = extractor.sample_time();
+    let size = codec.with_input(index, |buffer| extractor.read_sample(buffer))?;
+    if size < 0 {
+        return Err(format!("Cannot read compressed sample at {time_us} us"));
+    }
     codec.queue_input(index, size as usize, time_us as u64, 0)?;
     extractor.advance();
     Ok(())

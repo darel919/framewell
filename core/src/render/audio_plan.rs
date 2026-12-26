@@ -23,15 +23,23 @@ pub struct ShapingPlan {
 }
 
 pub fn shaping_plan(request: ShapingRequest) -> ShapingPlan {
-    let clip = &request.clip;
-    let pan = (clip.pan + request.track_pan).clamp(-1.0, 1.0);
+    gains(
+        &request.clip,
+        request.track_gain_db,
+        request.track_pan,
+        request.segment_start_us,
+    )
+}
+
+pub fn gains(clip: &Clip, gain_db: f32, pan: f32, start: Us) -> ShapingPlan {
+    let pan = (clip.pan + pan).clamp(-1.0, 1.0);
     ShapingPlan {
-        gain: decibels_to_linear(clip.gain_db + request.track_gain_db),
+        gain: decibels_to_linear(clip.gain_db + gain_db),
         left_gain: (1.0 - pan).min(1.0),
         right_gain: (1.0 + pan).min(1.0),
         fade_in_us: clip.fade_in_us,
         fade_out_us: clip.fade_out_us,
-        clip_offset_us: request.segment_start_us - clip.start_us,
+        clip_offset_us: start - clip.start_us,
         clip_duration_us: clip.duration_us,
     }
 }

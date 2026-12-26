@@ -136,3 +136,53 @@ unsafe extern "C" {
     #[link_name = "AMEDIAFORMAT_KEY_ROTATION"]
     pub static KEY_ROTATION: *const c_char;
 }
+
+pub enum AMediaMuxer {}
+
+#[link(name = "mediandk")]
+unsafe extern "C" {
+    pub fn AMediaFormat_new() -> *mut AMediaFormat;
+    pub fn AMediaFormat_setString(f: *mut AMediaFormat, key: *const c_char, value: *const c_char);
+    pub fn AMediaFormat_setFloat(f: *mut AMediaFormat, key: *const c_char, value: f32);
+    pub fn AMediaExtractor_getSampleFlags(e: *mut AMediaExtractor) -> u32;
+    pub fn AMediaExtractor_getSampleSize(e: *mut AMediaExtractor) -> isize;
+    pub fn AMediaCodec_createCodecByName(name: *const c_char) -> *mut AMediaCodec;
+    pub fn AMediaCodec_createEncoderByType(mime: *const c_char) -> *mut AMediaCodec;
+    pub fn AMediaCodec_getName(codec: *mut AMediaCodec, name: *mut *mut c_char) -> i32;
+    pub fn AMediaCodec_releaseName(codec: *mut AMediaCodec, name: *mut c_char);
+    pub fn AMediaCodec_getInputFormat(codec: *mut AMediaCodec) -> *mut AMediaFormat;
+    pub fn AMediaCodec_createInputSurface(
+        codec: *mut AMediaCodec,
+        window: *mut *mut ANativeWindow,
+    ) -> i32;
+    pub fn AMediaCodec_signalEndOfInputStream(codec: *mut AMediaCodec) -> i32;
+    pub fn AMediaMuxer_new(fd: i32, format: i32) -> *mut AMediaMuxer;
+    pub fn AMediaMuxer_delete(muxer: *mut AMediaMuxer) -> i32;
+    pub fn AMediaMuxer_addTrack(muxer: *mut AMediaMuxer, format: *const AMediaFormat) -> isize;
+    pub fn AMediaMuxer_start(muxer: *mut AMediaMuxer) -> i32;
+    pub fn AMediaMuxer_stop(muxer: *mut AMediaMuxer) -> i32;
+    pub fn AMediaMuxer_writeSampleData(
+        muxer: *mut AMediaMuxer,
+        track: usize,
+        data: *const u8,
+        info: *const AMediaCodecBufferInfo,
+    ) -> i32;
+}
+
+#[link(name = "mediandk")]
+unsafe extern "C" {
+    pub fn AMediaFormat_getBuffer(
+        format: *mut AMediaFormat,
+        key: *const c_char,
+        data: *mut *mut u8,
+        size: *mut usize,
+    ) -> bool;
+    pub fn AMediaFormat_getRect(
+        format: *mut AMediaFormat,
+        key: *const c_char,
+        left: *mut i32,
+        top: *mut i32,
+        right: *mut i32,
+        bottom: *mut i32,
+    ) -> bool;
+}

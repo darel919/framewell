@@ -1,0 +1,144 @@
+mod batch;
+mod device;
+mod external;
+mod ffi;
+mod memory;
+mod pipelines;
+mod types;
+mod upload;
+mod window;
+
+use super::gles::FramePlan;
+use super::gles::android::assets::Assets;
+use super::gles::android::composition::{Backend, Stack};
+use super::gles::android::uniforms::Params;
+use super::gles::shaders::{ALL, Shader};
+use super::vulkan_features::{API_VERSION, FEATURES};
+use batch::Batch;
+use device::{Adapter, Device};
+use memory::Buffer;
+use pipelines::{Pipelines, Values};
+use upload::Pixels;
+pub use window::Window;
+
+pub fn fingerprint() -> Result<[u32; 4], String> {
+    Adapter::discover().map(|adapter| adapter.identity)
+}
+
+pub struct Renderer {
+    batch: Batch,
+    pipelines: Pipelines,
+    targets: Vec<Buffer>,
+    output: Buffer,
+    assets: Assets<Pixels>,
+    size: (usize, usize),
+    strict: bool,
+    device: Device,
+}
+
+impl Renderer {
+    pub fn open(size: (usize, usize), strict: bool) -> Result<Self, String> {
+        let device = Device::open()?;
+        let pipelines = Pipelines::create(device.raw)?;
+        let count = size
+            .0
+            .checked_mul(size.1)
+            .filter(|&n| n > 0 && n <= (1 << 23))
+            .ok_or("Vulkan frame exceeds core buffer limits")?;
+        let output = Buffer::new(&device, count as u64 * 4, 32, true)?;
+        let batch = Batch::new(&device)?;
+        let targets = (0..4)
+            .map(|_| Buffer::new(&device, count as u64 * 16, 34, false))
+            .collect::<Result<_, _>>()?;
+        Ok(Self {
+            batch,
+            pipelines,
+            targets,
+            output,
+            assets: Assets::default(),
+            size,
+            strict,
+            device,
+        })
+    }
+
+    pub fn preload(&mut self, lut: &crate::render::Lut3d) -> Result<(), String> {
+        self.assets.preload(lut)
+    }
+
+    pub fn hardware_import(&self) -> bool {
+        external::probe(&self.device.adapter).is_ok()
+    }
+
+    pub fn draw(&mut self, plan: &FramePlan, pixels: &[i32]) -> Result<(&[u32], bool), String> {
+        if self.size != (plan.output.width, plan.output.height) {
+            return Err("Vulkan frame dimensions changed".into());
+        }
+        let count = 1 + plan.layers.len() * ALL.len();
+        self.batch
+            .begin(&self.device, count as u32, &self.targets[0])?;
+        let (index, fault) = self.compose(plan, pixels)?;
+        let source = &self.targets[index];
+        self.batch.dispatch(
+            &self.pipelines,
+            Shader::Present,
+            self.size,
+            [source, source, &self.output],
+            Values::new(Shader::Present, self.size),
+            None,
+        )?;
+        self.batch.submit(self.device.queue)?;
+        Ok((self.output.words(), fault))
+    }
+
+    pub fn argb(&mut self, plan: &FramePlan, pixels: &[i32]) -> Result<Vec<i32>, String> {
+        let (rgba, _) = self.draw(plan, pixels)?;
+        Ok(rgba
+            .iter()
+            .map(|pixel| {
+                let [r, g, b, a] = pixel.to_le_bytes();
+                i32::from_le_bytes([b, g, r, a])
+            })
+            .collect())
+    }
+}
+
+impl Backend for Renderer {
+    type Texture = Pixels;
+
+    fn exporting(&self) -> bool {
+        self.strict
+    }
+
+    fn pass(
+        &mut self,
+        shader: Shader,
+        params: &Params,
+        source: Option<&Pixels>,
+        stack: &Stack,
+    ) -> Result<usize, String> {
+        let values = Values::new(shader, self.size);
+        params.set(&values, shader, &mut self.assets)?;
+        let asset = match shader {
+            Shader::Curve => self.assets.curve.as_ref(),
+            Shader::Look | Shader::Conversion => self.assets.cube(),
+            Shader::Grain => self.assets.grain.as_ref(),
+            _ => source,
+        };
+        let view = asset
+            .map(|p| self.batch.upload(&self.device, p))
+            .transpose()?;
+        let next = (0..4)
+            .find(|i| ![stack.current, stack.backdrop, stack.ungraded].contains(i))
+            .ok_or("No free Vulkan target")?;
+        let reference = if shader == Shader::Composite {
+            stack.backdrop
+        } else {
+            stack.ungraded
+        };
+        let buffers = [stack.current, reference, next].map(|i| &self.targets[i]);
+        self.batch
+            .dispatch(&self.pipelines, shader, self.size, buffers, values, view)?;
+        Ok(next)
+    }
+}

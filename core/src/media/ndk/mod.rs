@@ -59,3 +59,12 @@ pub fn open_pcm(
 pub fn probe(_fd: i32, _offset: i64, _length: i64) -> Result<Option<Probe>, String> {
     Err(UNAVAILABLE.to_owned())
 }
+
+#[cfg(target_os = "android")]
+pub(crate) mod encode;
+#[cfg(target_os = "android")]
+pub(crate) mod mux;
+#[cfg(target_os = "android")]
+pub(crate) mod video;
+#[cfg(target_os = "android")]
+mod yuv;

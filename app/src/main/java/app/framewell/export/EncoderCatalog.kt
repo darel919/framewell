@@ -15,6 +15,9 @@ internal object EncoderCatalog {
     fun supports(preset: ExportPreset, output: OutputSize): Boolean =
         hardwareEncoders().any { encoder -> encoder.canEncode(preset, output) }
 
+    fun matching(preset: ExportPreset, output: OutputSize): List<MediaCodecInfo> =
+        hardwareEncoders().filter { it.canEncode(preset, output) }
+
     fun hardwareEncodersFor(mime: String): List<MediaCodecInfo> =
         hardwareEncoders().filter { mime in it.supportedTypes }
 

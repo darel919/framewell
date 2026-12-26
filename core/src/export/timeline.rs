@@ -12,6 +12,7 @@ pub struct Expectation {
     pub has_audio: bool,
     pub raster: Option<Size>,
     pub hdr: bool,
+    pub mime: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -21,6 +22,8 @@ pub struct Facts {
     pub audio_channels: i64,
     pub raster: Size,
     pub colour: ColourTags,
+    pub mime: Option<String>,
+    pub bit_depth: Option<u8>,
 }
 
 #[derive(Debug, Clone)]

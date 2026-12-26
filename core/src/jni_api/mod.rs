@@ -4,6 +4,10 @@ mod boundary;
 mod color;
 mod device;
 mod export;
+#[cfg(target_os = "android")]
+mod export_media;
+#[cfg(target_os = "android")]
+mod gles;
 mod grain_frame;
 mod media;
 mod recovery;

@@ -2,8 +2,15 @@ package app.framewell.export
 
 import android.media.MediaExtractor
 import android.media.MediaFormat
+import android.util.Log
+import app.framewell.engine.askCore
 import java.io.File
 import java.io.FileDescriptor
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 
 private const val VIDEO_PREFIX = "video/"
 private const val AUDIO_PREFIX = "audio/"
@@ -37,7 +44,13 @@ internal object OutputProbe {
             if (track == audio) audioTimes.add(extractor.sampleTime)
             extractor.advance()
         }
+        val format = video?.let(extractor::getTrackFormat)
+        val mime = format?.getString(MediaFormat.KEY_MIME)
+        val depth = format?.let { depthOf(it, mime.orEmpty()) }
+        Log.i("OutputProbe", "codec=$mime bitDepth=$depth")
         return OutputTimeline(
+            mime = mime,
+            bitDepth = depth,
             videoUs = videoTimes.toArray(),
             audioUs = audioTimes.toArray(),
             audioSampleRate = intOf(extractor, audio, MediaFormat.KEY_SAMPLE_RATE),
@@ -49,6 +62,16 @@ internal object OutputProbe {
             colour = colourOf(extractor, video),
         )
     }
+
+    private fun depthOf(format: MediaFormat, mime: String): Int? = askCore("export", "videoDepth") {
+        put("mime", mime)
+        put("profile", format.getInteger(MediaFormat.KEY_PROFILE, 0))
+        putJsonArray("config") {
+            format.getByteBuffer("csd-0")?.duplicate()?.let { bytes ->
+                repeat(minOf(bytes.remaining(), 4096)) { add(bytes.get().toInt() and 255) }
+            }
+        }
+    }.jsonPrimitive.intOrNull
 
     private fun colourOf(extractor: MediaExtractor, track: Int?): ColourTags =
         track?.let { MediaColourTags.of(extractor.getTrackFormat(it)) } ?: ColourTags.UNTAGGED

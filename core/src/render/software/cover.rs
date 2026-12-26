@@ -1,4 +1,5 @@
 use crate::model::{Clip, ClipKind, Media, Project, Track, Us};
+use crate::reference::timeline::dissolve::{dissolve_end_us, outgoing_of};
 use crate::reference::timeline::segment::Segment;
 use crate::reference::timeline::segmenter::track_segments;
 use crate::reference::timeline::selection::media_of;
@@ -6,6 +7,7 @@ use crate::reference::timeline::source::source_time;
 
 pub enum Cover<'a> {
     Adjustment(&'a Clip),
+    Generator(&'a Clip, crate::model::Generator),
     Picture {
         clip: &'a Clip,
         media: &'a Media,
@@ -13,7 +15,46 @@ pub enum Cover<'a> {
     },
 }
 
-pub fn cover_at<'a>(
+pub fn covers_at<'a>(
+    project: &'a Project,
+    track: &'a Track,
+    time_us: Us,
+) -> Result<Vec<Cover<'a>>, String> {
+    let Some(cover) = cover_at(project, track, time_us)? else {
+        return Ok(Vec::new());
+    };
+    let tail = match &cover {
+        Cover::Picture { clip, .. } | Cover::Generator(clip, _) => {
+            dissolve_tail(project, track, clip, time_us)
+        }
+        Cover::Adjustment(_) => None,
+    };
+    Ok(tail.into_iter().chain([cover]).collect())
+}
+
+fn dissolve_tail<'a>(
+    project: &'a Project,
+    track: &'a Track,
+    incoming: &Clip,
+    time_us: Us,
+) -> Option<Cover<'a>> {
+    if time_us >= dissolve_end_us(incoming)? {
+        return None;
+    }
+    let outgoing = &track.clips[outgoing_of(track, incoming)?];
+    if let Some(pattern) = outgoing.generator {
+        return Some(Cover::Generator(outgoing, pattern));
+    }
+    let media = media_of(project, outgoing)?;
+    let last_us = (media.duration_us - 1).max(0);
+    Some(Cover::Picture {
+        clip: outgoing,
+        media,
+        source_us: source_time(outgoing, time_us).min(last_us),
+    })
+}
+
+fn cover_at<'a>(
     project: &'a Project,
     track: &'a Track,
     time_us: Us,
@@ -42,7 +83,13 @@ fn picture_cover<'a>(
     };
     match segment {
         Segment::Clip { clip_index, .. } => Ok(picture(project, &track.clips[clip_index], time_us)),
-        Segment::Title { .. } | Segment::Generator { .. } => Ok(None),
+        Segment::Generator { clip_index, .. } => {
+            let clip = &track.clips[clip_index];
+            Ok(clip
+                .generator
+                .map(|pattern| Cover::Generator(clip, pattern)))
+        }
+        Segment::Title { .. } => Ok(None),
         Segment::Gap { .. } => Ok(None),
     }
 }

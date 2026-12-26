@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="transition_dissolve_incoming_only">Only this clip fades in. The outgoing clip does not fade yet.</string>
-    <string name="transition_dissolve_outgoing_only">Only this clip fades out. The incoming clip does not fade yet.</string>
+    <string name="transition_dissolve_incoming_only">This clip fades in over the end of the previous clip. If the previous clip has no footage left, its last frame is held.</string>
+    <string name="transition_dissolve_outgoing_only">Only this clip fades out. For a cross dissolve, set Transition in on the next clip.</string>
 </resources>

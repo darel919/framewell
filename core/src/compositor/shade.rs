@@ -2,12 +2,12 @@ use super::grain::apply_grain;
 use super::layer::{Layer, Output};
 use super::motion::sampled_transform;
 use super::sample::sample;
-use super::transition::{ActiveTransition, progress_at};
+use super::transition::{ActiveTransition, fade_gain, progress_at};
 use crate::color::input::to_rec709;
 use crate::color::source::resolve;
 use crate::model::{BlendMode, Clip, SourceProfile, Transform, Us};
 use crate::render::Lut3d;
-use crate::render::grade::grade_pixel;
+use crate::render::grade::{grade_with_curve, prepared_curve};
 use crate::render::grain::GrainAtlas;
 use crate::render::key::key_pixel;
 use crate::render::plan::colour::{InputStage, input_stage, look_intensity};
@@ -26,8 +26,10 @@ pub struct Prepared<'a> {
     canvas: Canvas,
     transform: Transform,
     profile: SourceProfile,
+    curve: Option<[f32; 256]>,
     input: InputStage,
     look: f32,
+    fade: f32,
     grain: Option<GrainPlan>,
     outgoing: Option<ActiveTransition>,
 }
@@ -49,8 +51,10 @@ impl<'a> Prepared<'a> {
             canvas,
             transform,
             profile,
+            curve: prepared_curve(&layer.clip.color),
             input,
             look,
+            fade: fade_gain(layer.clip, output.time_us),
             grain,
             outgoing,
         }
@@ -86,7 +90,7 @@ pub fn pixel(prepared: &Prepared<'_>, shading: &Shading<'_>, x: usize, y: usize)
         .as_ref()
         .map_or(texel, |key| key_pixel(texel, key));
     let ungraded = clamp_unit([keyed[0], keyed[1], keyed[2]]);
-    let graded = grade_stage(ungraded, clip, prepared.layer.lut, prepared.look);
+    let graded = grade_stage(ungraded, prepared);
     let covered = clip.mask.as_ref().map_or(1.0, |mask| {
         coverage(mask, uv[0], uv[1], prepared.canvas.input_aspect)
     });
@@ -95,7 +99,7 @@ pub fn pixel(prepared: &Prepared<'_>, shading: &Shading<'_>, x: usize, y: usize)
         let fragment = fragment_coord(x, y, shading.output.height);
         color = apply_grain(color, fragment, plan, shading.grain_layers, shading.grain);
     }
-    let alpha = keyed[3] * prepared.transform.opacity;
+    let alpha = keyed[3] * prepared.transform.opacity * prepared.fade;
     let coordinate_x = (x as f32 + 0.5) / shading.output.width as f32;
     let (color, alpha) = prepared
         .transitions()
@@ -120,10 +124,10 @@ fn convert_with_lut([red, green, blue, alpha]: [f32; 4], lut: &Lut3d) -> [f32; 4
     [red, green, blue, alpha]
 }
 
-fn grade_stage(rgb: [f32; 3], clip: &Clip, lut: Option<&Lut3d>, look: f32) -> [f32; 3] {
-    let graded = grade_pixel(rgb, &clip.color);
-    match lut {
-        Some(lut) if look > 0.0 => mix(graded, lut.apply(graded), look),
+fn grade_stage(rgb: [f32; 3], prepared: &Prepared<'_>) -> [f32; 3] {
+    let graded = grade_with_curve(rgb, &prepared.layer.clip.color, prepared.curve.as_ref());
+    match prepared.layer.lut {
+        Some(lut) if prepared.look > 0.0 => mix(graded, lut.apply(graded), prepared.look),
         _ => graded,
     }
 }

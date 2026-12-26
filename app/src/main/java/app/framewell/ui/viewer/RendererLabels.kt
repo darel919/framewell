@@ -18,3 +18,15 @@ fun rendererDetail(renderer: Renderer): Int? = when (renderer) {
     Renderer.software -> R.string.renderer_software_detail
     Renderer.vulkan, Renderer.openGlEs -> null
 }
+
+@StringRes
+fun rendererReason(reason: String): Int = when (reason) {
+    "autoSoftware" -> R.string.renderer_auto_software
+    "probeCrash" -> R.string.renderer_probe_crash
+    "probeDevice" -> R.string.renderer_probe_device
+    "probePipeline" -> R.string.renderer_probe_pipeline
+    "probeDecode" -> R.string.renderer_probe_decode
+    "probeMismatch" -> R.string.renderer_probe_mismatch
+    "unsupportedComposition" -> R.string.renderer_unsupported_composition
+    else -> R.string.renderer_probe_failed
+}

@@ -61,6 +61,7 @@ fn timestamp_pairs_become_clip_timed_cues() {
         source_in_us: 2_000_000,
         duration_us: 20_000_000,
         speed: 2.0,
+        speed_keys: Vec::new(),
     };
     let short = [stamp(0.0), 10, stamp(1.5), stamp(1.5), 10, stamp(3.0)];
     let cues = timeline_spans(window_spans(&short, &vocab, WINDOW_US), 2_000_000, &map);

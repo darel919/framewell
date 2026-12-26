@@ -223,9 +223,16 @@ fn split_record(
         return (None, None);
     };
     let (early, late) = split_keyframes(&record.previous, offset);
+    let (early_applied, late_applied) = split_keyframes(&record.applied, offset);
     (
-        Some(Stabilisation { previous: early }),
-        Some(Stabilisation { previous: late }),
+        Some(Stabilisation {
+            previous: early,
+            applied: early_applied,
+        }),
+        Some(Stabilisation {
+            previous: late,
+            applied: late_applied,
+        }),
     )
 }
 

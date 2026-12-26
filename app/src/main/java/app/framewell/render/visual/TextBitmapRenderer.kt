@@ -8,17 +8,16 @@ import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
 import app.framewell.model.TextStyle
-import app.framewell.render.OutputFormat
 
 internal object TextBitmapRenderer {
     private const val BACKDROP_PADDING_RATIO = 0.25f
 
-    fun render(style: TextStyle, output: OutputFormat, scale: Float): Bitmap {
-        val bitmap = Bitmap.createBitmap(output.width, output.height, Bitmap.Config.ARGB_8888)
+    fun render(style: TextStyle, width: Int, height: Int, scale: Float): Bitmap {
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
-        val layout = layout(style, output.width, scale)
-        val left = (style.x + 1f) / 2f * output.width - layout.width / 2f
-        val top = (1f - style.y) / 2f * output.height - layout.height / 2f
+        val layout = layout(style, width, scale)
+        val left = (style.x + 1f) / 2f * width - layout.width / 2f
+        val top = (1f - style.y) / 2f * height - layout.height / 2f
         canvas.translate(left, top)
         drawBackdrop(canvas, layout, style, scale)
         layout.draw(canvas)

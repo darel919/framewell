@@ -2,7 +2,7 @@ use serde_json::{Value, json};
 
 use crate::model::{Project, Rate, Sequence, TrackKind};
 
-use super::timeline::{ClipView, Timeline, TrackView};
+use super::timeline::{ClipView, Timeline, TrackView, mean_speed};
 
 pub fn to_otio(project: &Project, sequence: &Sequence) -> String {
     let timeline = Timeline::new(project, sequence);
@@ -72,7 +72,7 @@ fn clip_item(rate: Rate, view: ClipView<'_>) -> Value {
         "name": view.name(),
         "metadata": {},
         "source_range": time_range(rate, rate.frames(clip.source_in_us), duration),
-        "effects": effects(clip.speed),
+        "effects": effects(mean_speed(clip)),
         "markers": [],
         "media_reference": media_reference(view),
     })

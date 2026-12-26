@@ -4,6 +4,7 @@ mod frames;
 mod motion;
 mod path;
 mod plan;
+mod restore;
 
 use crate::model::Clip;
 use analysis::Analysis;

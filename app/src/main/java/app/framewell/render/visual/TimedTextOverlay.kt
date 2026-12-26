@@ -37,5 +37,5 @@ internal class TimedTextOverlay(
         return titles.firstOrNull { timeUs >= it.startUs && timeUs < it.endUs }
     }
 
-    private fun render(style: TextStyle): Bitmap = TextBitmapRenderer.render(style, context.output, context.output.overlayScale)
+    private fun render(style: TextStyle): Bitmap = TextBitmapRenderer.render(style, context.output.width, context.output.height, context.output.overlayScale)
 }

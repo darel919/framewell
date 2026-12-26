@@ -2,6 +2,41 @@ use super::source::FrameSource;
 use crate::compositor::Frame;
 use crate::model::{Media, Us};
 use crate::render::{Lut3d, parse_cube};
+use std::cell::RefCell;
+use std::time::SystemTime;
+
+struct CachedLut {
+    path: String,
+    modified: Option<SystemTime>,
+    lut: Lut3d,
+}
+
+thread_local! {
+    static LAST_LUT: RefCell<Option<CachedLut>> = const { RefCell::new(None) };
+}
+
+fn load_lut(path: &str) -> Result<Lut3d, String> {
+    let modified = std::fs::metadata(path)
+        .and_then(|data| data.modified())
+        .ok();
+    LAST_LUT.with_borrow_mut(|slot| {
+        if let Some(cached) = slot
+            && cached.path == path
+            && cached.modified == modified
+        {
+            return Ok(cached.lut.clone());
+        }
+        let text = std::fs::read_to_string(path)
+            .map_err(|error| format!("cannot read the LUT {path}: {error}"))?;
+        let lut = parse_cube(&text).map_err(|error| error.to_string())?;
+        *slot = Some(CachedLut {
+            path: path.to_owned(),
+            modified,
+            lut: lut.clone(),
+        });
+        Ok(lut)
+    })
+}
 
 pub struct Decoded {
     frames: Vec<(String, Us, Frame)>,
@@ -23,8 +58,6 @@ impl FrameSource for Decoded {
     }
 
     fn lut(&self, path: &str) -> Result<Lut3d, String> {
-        let text = std::fs::read_to_string(path)
-            .map_err(|error| format!("cannot read the LUT {path}: {error}"))?;
-        parse_cube(&text).map_err(|error| error.to_string())
+        load_lut(path)
     }
 }

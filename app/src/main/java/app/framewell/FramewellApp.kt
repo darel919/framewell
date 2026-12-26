@@ -1,6 +1,7 @@
 package app.framewell
 
 import android.app.Application
+import app.framewell.device.benchmark.RendererProbes
 import app.framewell.device.LaunchBenchmark
 import app.framewell.device.response.cache.CacheRelease
 import app.framewell.diagnostics.Diagnostics
@@ -23,13 +24,17 @@ class FramewellApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        if (Application.getProcessName() != packageName) return
         diagnostics.start(ExportService.state.map { it.phase() })
-        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { LaunchBenchmark(this@FramewellApp).runIfAllowed() }
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            RendererProbes.start(this@FramewellApp)
+            LaunchBenchmark(this@FramewellApp).runIfAllowed()
+        }
     }
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        CacheRelease.memoryTrimmed(level)
+        if (Application.getProcessName() == packageName) CacheRelease.memoryTrimmed(level)
     }
 
     private fun onForegroundChanged(foreground: Boolean) {

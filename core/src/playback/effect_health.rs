@@ -159,3 +159,52 @@ fn animates_geometry(clip: &Clip) -> bool {
         .iter()
         .any(|(key, frames)| key != OPACITY_KEY && !frames.is_empty())
 }
+
+pub enum Outcome<T> {
+    Applied(T),
+    Disabled,
+    Failed,
+}
+
+pub fn isolate<T>(clip: &Clip, id: &str, draw: impl FnOnce() -> Result<T, String>) -> Outcome<T> {
+    use std::panic::{AssertUnwindSafe, catch_unwind};
+
+    if live(&mut lock_faults(), clip).is_some_and(|fault| fault.stages.contains_key(id)) {
+        return Outcome::Disabled;
+    }
+    let reason = match catch_unwind(AssertUnwindSafe(draw)) {
+        Ok(Ok(result)) => return Outcome::Applied(result),
+        Ok(Err(message)) => message,
+        Err(_) => format!("Effect {id} panicked"),
+    };
+    record_fault(clip, id, Some(&reason), "OpenGL ES effect");
+    Outcome::Failed
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_panicking_pass_disables_only_that_pass_on_that_clip() {
+        let mut clip = Clip {
+            id: "panic-first".into(),
+            ..Clip::default()
+        };
+        let failed = isolate::<()>(&clip, "grade", || panic!("broken grade"));
+        assert!(matches!(failed, Outcome::Failed));
+        assert!(matches!(
+            isolate(&clip, "grade", || Ok(1)),
+            Outcome::Disabled
+        ));
+        assert!(matches!(
+            isolate(&clip, "curve", || Ok(2)),
+            Outcome::Applied(2)
+        ));
+        clip.id = "panic-second".into();
+        assert!(matches!(
+            isolate(&clip, "grade", || Ok(3)),
+            Outcome::Applied(3)
+        ));
+    }
+}

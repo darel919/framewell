@@ -24,7 +24,7 @@ internal fun exportKey(
     return sha256Of(CoreJson.string(identity))
 }
 
-private fun JsonObjectBuilder.putPreset(preset: ExportPreset) {
+internal fun JsonObjectBuilder.putPreset(preset: ExportPreset) {
     putJsonObject("preset") {
         put("id", preset.id)
         put("videoMime", preset.videoMime)

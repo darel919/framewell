@@ -42,6 +42,8 @@ internal fun ExportPreviewPane(running: ExportState.Running?, aspectRatio: Float
                     style = MaterialTheme.typography.bodyMedium,
                     textAlign = TextAlign.Center,
                 )
+            } else if (!running.previewAvailable) {
+                Text(running.note.orEmpty(), textAlign = TextAlign.Center)
             } else {
                 FrameSurface(Modifier.aspectRatio(aspectRatio))
             }

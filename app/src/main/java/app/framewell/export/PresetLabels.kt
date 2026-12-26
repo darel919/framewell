@@ -10,18 +10,18 @@ internal object PresetLabels {
     fun of(preset: ExportPreset): String = when (preset.kind) {
         PresetKind.Generic -> generic(preset)
         PresetKind.Delivery -> delivery(preset)
-        PresetKind.Custom -> "Custom ${codecName(preset.codec)} ${preset.shortEdge} px ${preset.frameRate.label} fps"
+        PresetKind.Custom -> "Custom ${codecName(preset.codec)} 8-bit ${preset.shortEdge} px ${preset.frameRate.label} fps"
     }
 
     private fun generic(preset: ExportPreset): String {
         val codec = codecName(preset.codec)
-        val name = if (preset.hdr) "$codec 10-bit HDR" else codec
+        val name = if (preset.hdr) "$codec 10-bit HDR" else "$codec 8-bit"
         return "$name ${resolutionName(preset.shortEdge)} ${preset.frameRate.label} fps"
     }
 
     private fun delivery(preset: ExportPreset): String {
         val target = preset.delivery.orEmpty()
-        return "${deliveryNames[target] ?: target} ${preset.shortEdge}p ${preset.frameRate.label} fps"
+        return "${deliveryNames[target] ?: target} 8-bit ${preset.shortEdge}p ${preset.frameRate.label} fps"
     }
 
     private fun codecName(codec: String): String = when (codec) {

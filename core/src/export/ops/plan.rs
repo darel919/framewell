@@ -1,4 +1,4 @@
-use crate::export::{identity, naming, plan, range, sources};
+use crate::export::{identity, naming, plan, range, route, sources};
 use crate::model::Project;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -6,6 +6,12 @@ use serde_json::{Value, json};
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Request {
+    RenderRoute(route::Request),
+    VideoDepth {
+        mime: String,
+        profile: Option<i32>,
+        config: Vec<u8>,
+    },
     ExportIdentity {
         snapshot_sha256: String,
         preset: identity::Preset,
@@ -39,6 +45,14 @@ pub enum Request {
 
 pub fn call(request: Request) -> Result<Value, String> {
     Ok(match request {
+        Request::VideoDepth {
+            mime,
+            profile,
+            config,
+        } => {
+            json!(crate::media::source::depth::probe(&mime, profile, &config))
+        }
+        Request::RenderRoute(request) => json!(route::route(request)?),
         Request::ExportIdentity {
             snapshot_sha256,
             preset,

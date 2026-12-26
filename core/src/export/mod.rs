@@ -7,6 +7,8 @@ mod geometry;
 mod identity;
 mod issue;
 mod naming;
+#[cfg(target_os = "android")]
+pub(crate) mod native;
 mod ops;
 mod outcome;
 pub mod output_integrity;
@@ -14,6 +16,7 @@ mod plan;
 mod presets;
 mod progress;
 mod range;
+pub(crate) mod route;
 mod sources;
 mod timeline;
 mod timing;

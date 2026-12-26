@@ -3,6 +3,7 @@ package app.framewell.ml.speech
 import app.framewell.engine.CoreJson
 import app.framewell.engine.SubtitleCue
 import app.framewell.engine.askCore
+import app.framewell.model.Keyframe
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.Base64
@@ -10,12 +11,15 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.put
-import kotlin.math.roundToLong
 
 @Serializable
-internal data class SpeechClip(val startUs: Long, val sourceInUs: Long, val durationUs: Long, val speed: Double) {
-    val sourceSpanUs: Long get() = (durationUs * speed).roundToLong()
-}
+internal data class SpeechClip(
+    val startUs: Long,
+    val sourceInUs: Long,
+    val durationUs: Long,
+    val speed: Double,
+    val speedKeys: List<Keyframe> = emptyList(),
+)
 
 @Serializable
 internal data class SpeechFile(val name: String, val url: String, val bytes: Long, val ready: Boolean)
@@ -27,7 +31,7 @@ internal data class SpeechModelStatus(val model: String, val files: List<SpeechF
 internal data class SpeechHandle(val handle: Long)
 
 @Serializable
-internal data class SpeechPush(val processedUs: Long, val complete: Boolean)
+internal data class SpeechPush(val processedUs: Long, val complete: Boolean, val fraction: Float)
 
 @Serializable
 internal data class SpeechWindow(val ready: Boolean, val mel: String? = null)

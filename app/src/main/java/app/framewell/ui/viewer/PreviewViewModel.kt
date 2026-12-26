@@ -5,6 +5,7 @@ import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.Player
+import app.framewell.device.benchmark.RendererProbes
 import app.framewell.FramewellApp
 import app.framewell.R
 import app.framewell.device.DeviceBenchmark
@@ -53,6 +54,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     private var boundEditor: EditorViewModel? = null
     private var binding: Job? = null
 
+    internal val openGl = controller.openGl
     val activePlayer: StateFlow<Player> = controller.activePlayer
     val playing: StateFlow<Boolean> = controller.playing
     val positionUs: StateFlow<Long> = controller.positionUs
@@ -102,6 +104,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         boundEditor = editor
         binding?.cancel()
         binding = viewModelScope.launch {
+            RendererProbes.await()
             val projects = editor.state.map { it.view }.distinctUntilChanged()
             launch { bindPreviewRate(projects) }
             launch { bindUnavailableSpans(projects) }

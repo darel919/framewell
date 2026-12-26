@@ -89,7 +89,6 @@ app/src/main/java/app/framewell/editor/InteractionCalls.kt
 app/src/main/java/app/framewell/editor/OverlayPlacement.kt
 app/src/main/java/app/framewell/editor/SourceOverlay.kt
 app/src/main/java/app/framewell/editor/TimelineItems.kt
-app/src/main/java/app/framewell/engine/Command.kt
 app/src/main/java/app/framewell/engine/CommandWire.kt
 app/src/main/java/app/framewell/engine/CoreCall.kt
 app/src/main/java/app/framewell/engine/CoreJson.kt
@@ -169,11 +168,6 @@ app/src/main/java/app/framewell/ml/RouteLoader.kt
 app/src/main/java/app/framewell/ml/RouteSelection.kt
 app/src/main/java/app/framewell/ml/RouteSelector.kt
 app/src/main/java/app/framewell/ml/VendorRuntimeLoader.kt
-app/src/main/java/app/framewell/model/AudioEffect.kt
-app/src/main/java/app/framewell/model/Generator.kt
-app/src/main/java/app/framewell/model/GradeMask.kt
-app/src/main/java/app/framewell/model/Project.kt
-app/src/main/java/app/framewell/model/Rate.kt
 app/src/main/java/app/framewell/model/UnifiedTransitions.kt
 app/src/main/java/app/framewell/playback/AudioTrackPlaylist.kt
 app/src/main/java/app/framewell/playback/CompositionPreviewEngine.kt
@@ -182,9 +176,12 @@ app/src/main/java/app/framewell/playback/FallbackAudioTrack.kt
 app/src/main/java/app/framewell/playback/FallbackPlaylist.kt
 app/src/main/java/app/framewell/playback/FallbackPreviewEngine.kt
 app/src/main/java/app/framewell/playback/FallbackTimeline.kt
+app/src/main/java/app/framewell/playback/OpenGlPlayback.kt
 app/src/main/java/app/framewell/playback/PlaybackMetrics.kt
+app/src/main/java/app/framewell/playback/PlaybackMonitor.kt
 app/src/main/java/app/framewell/playback/PlaybackTimeline.kt
 app/src/main/java/app/framewell/playback/PlaylistGeneration.kt
+app/src/main/java/app/framewell/playback/PreviewContent.kt
 app/src/main/java/app/framewell/playback/PreviewController.kt
 app/src/main/java/app/framewell/playback/PreviewEngine.kt
 app/src/main/java/app/framewell/playback/PreviewRules.kt
@@ -227,6 +224,8 @@ app/src/main/java/app/framewell/render/timeline/MediaItemFactory.kt
 app/src/main/java/app/framewell/render/timeline/SegmentClassifier.kt
 app/src/main/java/app/framewell/render/timeline/Segments.kt
 app/src/main/java/app/framewell/render/timeline/SourceSelection.kt
+app/src/main/java/app/framewell/render/timeline/TailPieces.kt
+app/src/main/java/app/framewell/render/timeline/TailSequenceBuilder.kt
 app/src/main/java/app/framewell/render/timeline/TimelineCall.kt
 app/src/main/java/app/framewell/render/timeline/TrackSegmenter.kt
 app/src/main/java/app/framewell/render/timeline/TrackSelection.kt

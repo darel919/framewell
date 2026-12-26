@@ -83,14 +83,14 @@ fn a_renderer_that_cannot_run_is_refused_and_the_project_keeps_its_value() {
 }
 
 #[test]
-fn auto_resolves_to_opengl_es_and_vulkan_reports_why() {
+fn auto_requires_a_passing_probe_and_explicit_vulkan_reports_why() {
     let auto: Value = serde_json::to_value(effective(Renderer::Auto)).expect("encodes");
-    assert_eq!(auto, json!({"renderer": "openGlEs", "reason": null}));
+    assert_eq!(auto, json!({"renderer": "software", "reason": null}));
 
     let vulkan: Value = serde_json::to_value(effective(Renderer::Vulkan)).expect("encodes");
     assert_eq!(
         vulkan,
-        json!({"renderer": "vulkan", "reason": "vulkanNotBuilt"})
+        json!({"renderer": "vulkan", "reason": "probeFailed"})
     );
 }
 
@@ -126,4 +126,36 @@ fn software_preview_refuses_a_pixel_count_that_does_not_match_the_plan() {
     let error = preview_frame(&project, SECOND / 2, &[GREY_ARGB; 16])
         .expect_err("one layer of pixels is not two");
     assert!(error.contains("expected 32"));
+}
+
+#[test]
+fn explicit_gl_keeps_layer_order_and_source_times_until_the_end_boundary() {
+    use framewell_core::model::{ClipKind, Generator};
+    use framewell_core::render::gles::{Input, PreviewRequest, frame_plan};
+
+    let mut request = PreviewRequest {
+        project: Box::new(layered_project()),
+    };
+    assert!(!request.supported());
+    request.project.renderer = Renderer::OpenGlEs;
+    let tracks = &mut request.project.sequences[0].tracks;
+    let mut third = tracks[1].clone();
+    third.id = "v3".into();
+    third.clips[0].id = "bars".into();
+    third.clips[0].kind = ClipKind::Generator;
+    third.clips[0].media_id = None;
+    third.clips[0].generator = Some(Generator::default());
+    tracks.push(third);
+    assert!(request.supported());
+
+    let plan = |time| frame_plan(&request.project, time, (4, 4), false, true).unwrap();
+    let middle = plan(SECOND / 2);
+    assert_eq!(middle.layers.len(), 3);
+    assert!(matches!(middle.layers[2].input, Input::Generator(_)));
+    let sources: Vec<_> = middle
+        .sources()
+        .map(|need| (need.media_id.as_str(), need.source_us))
+        .collect();
+    assert_eq!(sources, [("a", 500_000), ("b", 750_000)]);
+    assert!(plan(SECOND).layers.is_empty());
 }

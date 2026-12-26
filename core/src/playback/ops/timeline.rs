@@ -1,5 +1,5 @@
 use crate::model::{Project, Us};
-use crate::playback::{composite, fallback, timeline};
+use crate::playback::{composite, dissolve, fallback, timeline};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -20,6 +20,16 @@ pub enum Request {
         window_end_us: Us,
         #[serde(default)]
         with_tail: bool,
+    },
+    DissolveTail {
+        project: Box<Project>,
+        track_id: String,
+        window_start_us: Us,
+        window_end_us: Us,
+        #[serde(default)]
+        with_tail: bool,
+        #[serde(default)]
+        use_proxies: bool,
     },
     TimelineIndex {
         timeline: timeline::Timeline,
@@ -65,6 +75,20 @@ pub fn call(request: Request) -> Result<Value, String> {
             window_start_us,
             window_end_us,
             with_tail,
+        )?),
+        Request::DissolveTail {
+            project,
+            track_id,
+            window_start_us,
+            window_end_us,
+            with_tail,
+            use_proxies,
+        } => json!(dissolve::tail_pieces(
+            &project,
+            &track_id,
+            (window_start_us, window_end_us),
+            with_tail,
+            use_proxies,
         )?),
         Request::TimelineIndex { timeline, time_us } => json!(timeline.index_at(time_us)),
         Request::TimelineOffsetMs {

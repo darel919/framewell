@@ -1,11 +1,12 @@
 use super::analysis::{Analysis, Correction};
+use super::restore::restored;
 use crate::compositor::motion::sampled_transform;
 use crate::edit::TimelineEdit;
 use crate::model::{Clip, Easing, Keyframe, Stabilisation, Transform, Us};
 use crate::render::transform::{Canvas, source_to_output};
 use std::collections::{BTreeMap, BTreeSet};
 
-const STABILISED: [&str; 3] = ["x", "y", "scale"];
+pub(super) const STABILISED: [&str; 3] = ["x", "y", "scale"];
 const TIMED: [&str; 4] = ["x", "y", "scale", "rotation"];
 const LINEAR_OUT: f32 = 1.0 / 3.0;
 const LINEAR_IN: f32 = 2.0 / 3.0;
@@ -18,7 +19,7 @@ pub fn apply(clip: &Clip, analysis: &Analysis, output_aspect: f32) -> Vec<Timeli
         output_aspect,
     };
     let placed = placed_keys(&base, analysis, canvas);
-    let previous = previous_keys(&base);
+    let previous = stabilised_keys(&base);
     let mut edited = base;
     edited
         .keyframes
@@ -29,7 +30,8 @@ pub fn apply(clip: &Clip, analysis: &Analysis, output_aspect: f32) -> Vec<Timeli
     edited
         .keyframes
         .insert("scale".into(), keyframes(&placed, |t| t.scale));
-    edited.stabilisation = Some(Stabilisation { previous });
+    let applied = stabilised_keys(&edited);
+    edited.stabilisation = Some(Stabilisation { previous, applied });
     vec![TimelineEdit::UpdateClip { clip: edited }]
 }
 
@@ -47,25 +49,6 @@ pub fn remove(clip: &Clip) -> Vec<TimelineEdit> {
     vec![TimelineEdit::UpdateClip {
         clip: restored(clip),
     }]
-}
-
-fn restored(clip: &Clip) -> Clip {
-    let Some(record) = &clip.stabilisation else {
-        return clip.clone();
-    };
-    let mut restored = clip.clone();
-    for key in STABILISED {
-        match record.previous.get(key) {
-            Some(keys) => {
-                restored.keyframes.insert(key.to_owned(), keys.clone());
-            }
-            None => {
-                restored.keyframes.remove(key);
-            }
-        }
-    }
-    restored.stabilisation = None;
-    restored
 }
 
 fn placed_transform(base: &Clip, analysis: &Analysis, canvas: Canvas, time_us: Us) -> Transform {
@@ -150,7 +133,7 @@ fn keyframes(placed: &[(Us, Transform)], value_of: impl Fn(&Transform) -> f32) -
         .collect()
 }
 
-fn previous_keys(base: &Clip) -> BTreeMap<String, Vec<Keyframe>> {
+fn stabilised_keys(base: &Clip) -> BTreeMap<String, Vec<Keyframe>> {
     STABILISED
         .iter()
         .filter_map(|key| {

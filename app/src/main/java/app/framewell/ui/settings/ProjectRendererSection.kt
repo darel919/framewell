@@ -1,6 +1,5 @@
 package app.framewell.ui.settings
 
-import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
@@ -19,6 +18,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.framewell.device.benchmark.RendererProbes
 import app.framewell.R
 import app.framewell.editor.EditorViewModel
 import app.framewell.engine.ProjectCommand
@@ -27,6 +27,7 @@ import app.framewell.playback.RendererChoice
 import app.framewell.playback.rendererChoices
 import app.framewell.ui.viewer.rendererDetail
 import app.framewell.ui.viewer.rendererLabel
+import app.framewell.ui.viewer.rendererReason
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -39,6 +40,7 @@ fun ProjectRendererSection(editor: EditorViewModel) {
 @Composable
 private fun RendererSettings(editor: EditorViewModel, selected: Renderer) {
     val choices by produceState(initialValue = emptyList<RendererChoice>()) {
+        RendererProbes.await()
         value = withContext(Dispatchers.Default) { rendererChoices() }
     }
     SettingsSection(R.string.renderer_section_title) {
@@ -75,13 +77,7 @@ private fun RendererRow(choice: RendererChoice, selected: Boolean, onSelect: () 
 @Composable
 private fun supportingText(choice: RendererChoice): String? {
     val reason = choice.reason
-    if (reason != null) return stringResource(reasonLabel(reason))
+    if (reason != null) return stringResource(rendererReason(reason))
     val detail = rendererDetail(choice.renderer) ?: return null
     return stringResource(detail)
-}
-
-@StringRes
-private fun reasonLabel(reason: String): Int = when (reason) {
-    "vulkanNotBuilt" -> R.string.renderer_reason_vulkan_not_built
-    else -> R.string.error_unexpected
 }

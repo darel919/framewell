@@ -47,7 +47,7 @@ impl Codec {
     }
 
     pub fn start(&mut self) -> Result<(), String> {
-        check(unsafe { ffi::codec_start(self.raw) }, "start the decoder")?;
+        check(unsafe { ffi::codec_start(self.raw) }, "start the codec")?;
         self.started = true;
         Ok(())
     }
@@ -79,7 +79,7 @@ impl Codec {
         flags: u32,
     ) -> Result<(), String> {
         let status = unsafe { ffi::codec_queue_input(self.raw, index, 0, size, time_us, flags) };
-        check(status, "queue input to the decoder")
+        check(status, "queue codec input")
     }
 
     pub fn dequeue_output(&self, timeout_us: i64) -> Output {
@@ -123,7 +123,7 @@ impl Codec {
 
     pub fn release_output(&self, index: usize) -> Result<(), String> {
         let status = unsafe { ffi::codec_release_output(self.raw, index, false) };
-        check(status, "release a decoded buffer")
+        check(status, "release a codec buffer")
     }
 }
 
@@ -135,5 +135,69 @@ impl Drop for Codec {
             }
             ffi::codec_delete(self.raw);
         }
+    }
+}
+
+impl Codec {
+    pub fn encoder(name: Option<&str>, format: &MediaFormat) -> Result<Self, String> {
+        let raw = if let Some(name) = name {
+            let name = CString::new(name).map_err(|e| e.to_string())?;
+            unsafe { ffi::AMediaCodec_createCodecByName(name.as_ptr()) }
+        } else {
+            unsafe { ffi::AMediaCodec_createEncoderByType(c"audio/mp4a-latm".as_ptr()) }
+        };
+        if raw.is_null() {
+            return Err("Android could not create the encoder".into());
+        }
+        let codec = Self {
+            raw,
+            started: false,
+        };
+        let status = unsafe {
+            ffi::codec_configure(
+                raw,
+                format.as_ptr(),
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                1,
+            )
+        };
+        check(status, "configure the encoder")?;
+        Ok(codec)
+    }
+
+    pub fn name(&self) -> Result<String, String> {
+        let mut name = std::ptr::null_mut();
+        check(
+            unsafe { ffi::AMediaCodec_getName(self.raw, &mut name) },
+            "identify the encoder",
+        )?;
+        if name.is_null() {
+            return Err("Missing encoder name".into());
+        }
+        let text = unsafe { std::ffi::CStr::from_ptr(name) }
+            .to_string_lossy()
+            .into_owned();
+        unsafe { ffi::AMediaCodec_releaseName(self.raw, name) };
+        Ok(text)
+    }
+
+    pub fn input_format(&self) -> Result<MediaFormat, String> {
+        let raw = unsafe { ffi::AMediaCodec_getInputFormat(self.raw) };
+        MediaFormat::from_raw(raw, "input format")
+    }
+
+    pub fn surface(&self) -> Result<*mut ffi::ANativeWindow, String> {
+        let mut window = std::ptr::null_mut();
+        let status = unsafe { ffi::AMediaCodec_createInputSurface(self.raw, &mut window) };
+        check(status, "create the encoder input surface")?;
+        Ok(window)
+    }
+
+    pub fn end_surface(&self) -> Result<(), String> {
+        check(
+            unsafe { ffi::AMediaCodec_signalEndOfInputStream(self.raw) },
+            "finish surface input",
+        )
     }
 }

@@ -19,6 +19,11 @@ pub struct GrainAtlas {
 }
 
 impl GrainAtlas {
+    pub fn shared() -> &'static Self {
+        static ATLAS: std::sync::OnceLock<GrainAtlas> = std::sync::OnceLock::new();
+        ATLAS.get_or_init(Self::generate)
+    }
+
     pub fn generate() -> Self {
         let mut bytes = vec![ZERO_BYTE; LEVELS * TILE * TILE * CHANNELS];
         for channel in 0..CHANNELS {

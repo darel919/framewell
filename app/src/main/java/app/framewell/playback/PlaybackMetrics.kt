@@ -17,7 +17,11 @@ internal class PlaybackMetrics {
 
     val frameTiming: StateFlow<FrameTiming> = timing.asStateFlow()
 
-    val frameListener = VideoFrameMetadataListener { _, _, _, _ -> renderedAtMs.add(SystemClock.elapsedRealtime()) }
+    val frameListener = VideoFrameMetadataListener { _, _, _, _ -> rendered() }
+
+    fun rendered() {
+        renderedAtMs.add(SystemClock.elapsedRealtime())
+    }
 
     fun setPreviewFrameRate(fps: Float) {
         if (fps > 0f) previewFps = fps

@@ -1,4 +1,4 @@
-use crate::model::{TransitionKind, Us};
+use crate::model::{Clip, TransitionKind, Us};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ActiveTransition {
@@ -15,6 +15,11 @@ impl ActiveTransition {
             TransitionKind::Wipe => (color, if coordinate_x <= progress { alpha } else { 0.0 }),
         }
     }
+}
+
+pub fn fade_gain(clip: &Clip, time_us: Us) -> f32 {
+    progress_at(Some(clip.fade_in_us), time_us - clip.start_us)
+        * progress_at(Some(clip.fade_out_us), clip.end_us() - time_us)
 }
 
 pub fn progress_at(duration_us: Option<Us>, clip_time_us: Us) -> f32 {

@@ -1,12 +1,11 @@
-use super::cover::{Cover, cover_at};
+use super::cover::{Cover, covers_at};
 use super::source::FrameSource;
 use crate::compositor::{ActiveTransition, Frame, Layer, Output, compose_onto, progress_at};
-use crate::model::{Clip, Project, Track, Us};
+use crate::model::{Clip, Project, Us};
 use crate::reference::timeline::selection::{TrackList, track_list};
 use crate::render::Lut3d;
 use crate::render::grain::GrainAtlas;
 use crate::render::output::active_sequence;
-use std::sync::OnceLock;
 
 pub fn render_frame(
     project: &Project,
@@ -35,41 +34,52 @@ pub fn render_frame_at(
     };
     let mut frame = Frame::from_fn(width, height, |_, _| [0.0; 4]);
     for index in track_list(project, TrackList::VisibleVideo) {
-        if let Some(next) = draw_track(project, &sequence.tracks[index], output, source, &frame)? {
-            frame = next;
+        for cover in covers_at(project, &sequence.tracks[index], output.time_us)? {
+            frame = draw_cover(cover, output, source, &frame)?;
         }
     }
     Ok(frame.flattened_onto_black())
 }
 
-fn draw_track(
-    project: &Project,
-    track: &Track,
+fn draw_cover(
+    cover: Cover<'_>,
     output: Output,
     source: &dyn FrameSource,
     backdrop: &Frame,
-) -> Result<Option<Frame>, String> {
-    let Some(cover) = cover_at(project, track, output.time_us)? else {
-        return Ok(None);
-    };
-    let composed = match cover {
-        Cover::Adjustment(clip) => {
-            let lut = clip_lut(clip, source)?;
-            let layer = layer_for(backdrop, clip, lut.as_ref(), output.time_us);
-            compose_onto(backdrop, &[layer], output, atlas())
-        }
+) -> Result<Frame, String> {
+    let (clip, picture) = match cover {
+        Cover::Adjustment(clip) => (clip, None),
+        Cover::Generator(clip, pattern) => (clip, Some(generated(pattern, output)?)),
         Cover::Picture {
             clip,
             media,
             source_us,
-        } => {
-            let picture = source.frame(media, source_us)?.with_colour(media.colour);
-            let lut = clip_lut(clip, source)?;
-            let layer = layer_for(&picture, clip, lut.as_ref(), output.time_us);
-            compose_onto(backdrop, &[layer], output, atlas())
-        }
+        } => (
+            clip,
+            Some(source.frame(media, source_us)?.with_colour(media.colour)),
+        ),
     };
-    Ok(Some(composed))
+    let lut = clip_lut(clip, source)?;
+    let layer = layer_for(
+        picture.as_ref().unwrap_or(backdrop),
+        clip,
+        lut.as_ref(),
+        output.time_us,
+    );
+    Ok(compose_onto(
+        backdrop,
+        &[layer],
+        output,
+        GrainAtlas::shared(),
+    ))
+}
+
+fn generated(pattern: crate::model::Generator, output: Output) -> Result<Frame, String> {
+    let pixels =
+        crate::reference::generator::image(&pattern, output.width as i32, output.height as i32);
+    let pixels: Vec<i32> = pixels.into_iter().map(|pixel| pixel as i32).collect();
+    super::frame_from_argb(output.width, output.height, &pixels)
+        .ok_or_else(|| "Generator produced no picture".into())
 }
 
 fn clip_lut(clip: &Clip, source: &dyn FrameSource) -> Result<Option<Lut3d>, String> {
@@ -100,9 +110,4 @@ fn incoming(clip: &Clip, time_us: Us) -> Option<ActiveTransition> {
             kind: transition.kind,
             progress: progress_at(Some(transition.duration_us), time_us - clip.start_us),
         })
-}
-
-fn atlas() -> &'static GrainAtlas {
-    static ATLAS: OnceLock<GrainAtlas> = OnceLock::new();
-    ATLAS.get_or_init(GrainAtlas::generate)
 }

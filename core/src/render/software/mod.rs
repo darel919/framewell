@@ -1,5 +1,5 @@
 mod argb;
-mod cover;
+pub(super) mod cover;
 mod decoded;
 mod frame;
 pub mod plan;

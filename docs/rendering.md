@@ -2,7 +2,7 @@
 
 Scope: how clip pixels are graded, combined and written in `app/src/main/java/app/framewell/render/`. This page records the working space, the alpha convention and the blend equations for F02 (blend modes and render parity).
 
-Status: partial. Blend modes other than Normal and the outgoing cross-dissolve fade are not rendered. The facts below were checked against the Media3 1.11.2 class files and shaders in the cached AARs. Nothing here has run on a device.
+Status: partial. Blend modes other than Normal are not rendered. The outgoing cross-dissolve tail is planned in Rust and built for the Media3 preview and export paths, but none of it has been compiled or run on a device. The facts below were checked against the Media3 1.11.2 class files and shaders in the cached AARs.
 
 ## Working space
 
@@ -79,21 +79,36 @@ Preview (`playback/CompositionPreviewEngine.kt`) and export (`export/TimelineRen
 
 ## Path status
 
-| Path | Graph | Blend modes | Outgoing dissolve fade | Notes |
+| Path | Graph | Blend modes | Outgoing dissolve tail | Notes |
 |---|---|---|---|---|
-| Export, with a video track | `MultipleInputVideoGraph` with `DefaultVideoCompositor` | Normal only | No | The clock sequence is added whenever an export frame rate is set, so the composition always has two or more inputs |
-| Preview, layered (two or more picture tracks) | `MultipleInputVideoGraph`, set in `CompositionPreviewEngine` | Normal only | No | Not used when `SurfaceDecoderQuirk` forces the fallback engine |
-| Preview, single track | `SingleInputVideoGraph`, the `CompositionPlayer` default | Nothing beneath, so Normal | No | |
+| Export, with a video track | `MultipleInputVideoGraph` with `DefaultVideoCompositor` | Normal only | Yes, a tail sequence | The clock sequence is added whenever an export frame rate is set, so the composition always has two or more inputs |
+| Preview, layered (two or more picture tracks, or any cross-dissolve tail) | `MultipleInputVideoGraph`, set in `CompositionPreviewEngine` | Normal only | Yes, a tail sequence | Not used when `SurfaceDecoderQuirk` forces the fallback engine |
+| Preview, single track, no cross-dissolve tail | `SingleInputVideoGraph`, the `CompositionPlayer` default | Nothing beneath, so Normal | Not needed | A project with a tail takes the layered row |
 | Preview fallback (ExoPlayer) | None, top layer only | Not rendered | Not rendered | Clips play without grade, effects, adjustments or transitions. Only titles are drawn, over black (`playback/FallbackPlaylist.kt`) |
 
-## Why blend modes and the dissolve are not rendered
+## Why blend modes are not rendered
 
 - `DefaultVideoCompositor` is `final`. It blends each input with the fixed GL function listed above. `OverlaySettings` offers alpha scale, anchors, scale, rotation and an HDR luminance multiplier. There is no per-input blend mode.
 - `MultipleInputVideoGraph` creates its `DefaultVideoCompositor` inside `initialize()`. Callers cannot supply a compositor.
 - Preview can supply a graph through `CompositionPlayer.Builder.setVideoGraphFactory(VideoGraph.Factory)`. The only caller is `playback/CompositionPreviewEngine.kt`.
 - Export cannot supply a graph. `VideoSampleExporter` chooses between `MultipleInputVideoGraph.Factory` and `SingleInputVideoGraph.Factory` itself, and `Composition.Builder` has no graph setter.
 - Transformer's other multi-input route is `PacketConsumerVideoSampleExporter`. It takes a `RenderingPacketConsumer` and a `HardwareBufferJniWrapper`, which needs native EGL and AHardwareBuffer calls.
-- Cross dissolve: `crossDissolve` ramps only the incoming clip's alpha (`ClipShaderSource.kt`, mode 2). Clips on one track are sequential, so the outgoing clip has already ended. An outgoing fade needs the outgoing tail drawn on a second overlapping sequence, which requires source handles past the out point. Preview would then need the multi-input graph for a single-track edit. That choice is made in `playback/` (`CompositionPreviewEngine.needsLayering`), and the default `CompositionPlayer` graph is single-input.
+
+## Outgoing cross dissolve
+
+`crossDissolve` on a clip's incoming edge ramps that clip's alpha (`ClipShaderSource.kt`, mode 2). The clips on one track are sequential, so the previous clip has ended when the ramp starts. To show it underneath, the Media3 paths add a video-only tail sequence to the track.
+
+- The rule is shared with the Rust renderers: `reference/timeline/dissolve.rs` (`dissolve_end_us`, `outgoing_of`). The incoming clip needs a `crossDissolve` `transitionIn`. The outgoing clip is the non-adjustment clip on the same track that ends where the incoming clip starts. Both must play as picture (media that carries video, or a generator). Titles and adjustment layers produce no tail.
+- The tail covers the incoming clip's start up to the transition duration, cut at the incoming clip's end. `playback/dissolve.rs` plans it and the `dissolveTail` op returns it as pieces that fill the whole render window: transparent gaps, footage of the outgoing clip, generator frames, or a held frame.
+- Footage keeps playing while the outgoing source has frames left. The boundary is found by bisecting `source_time` against the last source frame (`duration - 1`). From there the last frame is held, as `covers_at` does in the software renderer. A live piece or a hold shorter than one sequence frame is merged into its neighbour, so the switch point can move by up to one frame.
+- A still image outgoing clip never runs out, so it is one footage piece.
+- Held frames are cut from the source with `MediaMetadataRetriever` at Rust's `sourceUs` and stored as PNG files under `cache/render-held` (`render/timeline/HeldFrameFiles.kt`). The file name hashes the source location, so proxy and original frames do not share a file. If a frame cannot be read, that piece becomes a transparent gap and the outgoing picture is missing for those frames.
+- Held frames are 8-bit sRGB PNGs. HDR sources lose range in the held part only.
+- The tail sequence sits directly below its track's sequence, because `DefaultCompositorGlProgram.drawFrame` draws the list from the last frame to the first, which makes the first sequence the top layer. It has no audio, so the audio mix is unchanged.
+- Tail items take the outgoing clip's visual effects and the adjustment layers beneath them, at the same timeline times. The outgoing clip's own fade-out and `transitionOut` are evaluated past its end, so they are fully applied: the tail is invisible, or black for a fade-from-black out. The Rust renderers do the same.
+- Any tail makes the composition composited (`opaque` is false), so the incoming alpha ramp blends over the tail instead of over black.
+- `playback/engine.rs` `needs_layering` is true when any picture track has a tail, whatever the render window. A track with a tail always gets a tail sequence, filled with gaps when the window misses the dissolve, so the preview graph choice and the sequence count agree.
+- The fallback preview engine still draws no transitions.
 
 ## Work still required (outside `render/`)
 
@@ -101,7 +116,7 @@ Preview (`playback/CompositionPreviewEngine.kt`) and export (`export/TimelineRen
 2. Inject that factory into preview at `playback/CompositionPreviewEngine.kt`.
 3. For export, choose one: a Transformer hook that accepts a graph factory (none exists in 1.11.2), the hardware-buffer exporter with native helpers, or an export path in `export/` that renders frames without Transformer.
 4. Golden tests for each mode at 0%, 50% and 100% opacity over a known backdrop, checked against the equations with a declared 8-bit tolerance. Preview and export are compared on the same frames.
-5. Outgoing dissolve: an overlap sequence, a source-handle check, and a preview routing change.
+5. Device run of the outgoing dissolve: a clip with handles, a clip cut at the end of its source, a still, a generator and a speed-keyed clip, in preview and export. A preview and export pair on the same frames is also needed.
 
 ## Verification status
 

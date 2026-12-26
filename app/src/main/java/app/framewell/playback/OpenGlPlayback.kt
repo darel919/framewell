@@ -1,0 +1,155 @@
+package app.framewell.playback
+
+import android.content.Context
+import android.graphics.SurfaceTexture
+import android.view.Surface
+import app.framewell.engine.CoreJson
+import app.framewell.engine.NativeCore
+import app.framewell.engine.askCore
+import app.framewell.model.Project
+import app.framewell.render.OutputFormat
+import app.framewell.render.RenderOptions
+import app.framewell.render.health.EffectFaults
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+
+internal class OpenGlPlayback(
+    context: Context,
+    private val scope: CoroutineScope,
+    private val metrics: PlaybackMetrics,
+    private val onFailure: (Throwable) -> Unit,
+) {
+    private class Content(val project: Project, val options: RenderOptions)
+    private class Session(val content: Content, val surface: Surface) {
+        val pending = AtomicReference<Long?>()
+    }
+
+    private val worker = Executors.newSingleThreadExecutor()
+    private val decoder = SoftwareDecoder(context)
+    private val enabled = MutableStateFlow(false)
+    private var content: Content? = null
+    private var session: Session? = null
+    private var connected: Session? = null
+    private var surface: Surface? = null
+    private var positionUs = 0L
+    private var released = false
+
+    val active = enabled.asStateFlow()
+
+    fun load(project: Project, options: RenderOptions, timeUs: Long) {
+        content = Content(project, options)
+        positionUs = timeUs
+        enabled.value = true
+        connect()
+    }
+
+    fun attach(target: Surface) {
+        surface = target
+        connect()
+    }
+
+    private fun connect() {
+        val current = content ?: return
+        val target = surface ?: return
+        session?.pending?.set(null)
+        session = Session(current, target)
+        show(positionUs)
+    }
+
+    fun show(timeUs: Long) {
+        positionUs = timeUs
+        val current = session ?: return
+        if (current.pending.getAndSet(timeUs) == null) {
+            worker.execute { current.pending.getAndSet(null)?.let { render(current, it) } }
+        }
+    }
+
+    fun detach(target: Surface, texture: SurfaceTexture) {
+        if (surface === target) {
+            surface = null
+            disconnect()
+        }
+        val releaseSurface = Runnable {
+            target.release()
+            texture.release()
+        }
+        if (worker.isShutdown) releaseSurface.run() else worker.execute(releaseSurface)
+        if (released && surface == null) worker.shutdown()
+    }
+
+    private fun disconnect() {
+        session?.pending?.set(null)
+        session = null
+        if (!worker.isShutdown) worker.execute {
+            NativeCore.closeOpenGl()
+            connected = null
+        }
+    }
+
+    fun clear() {
+        if (!enabled.value) return
+        enabled.value = false
+        content = null
+        disconnect()
+        releaseDecoders()
+    }
+
+    fun releaseDecoders() {
+        if (!worker.isShutdown) worker.execute { decoder.release() }
+    }
+
+    fun release() {
+        released = true
+        clear()
+        if (surface == null) worker.shutdown()
+    }
+
+    private fun render(current: Session, timeUs: Long) {
+        try {
+            if (connected !== current) open(current)
+            val sources = CoreJson.format.decodeFromString(
+                ListSerializer(SoftwareSource.serializer()),
+                NativeCore.openGlSources(timeUs),
+            )
+            val pixels = decoder.sourcePixels(sources)
+            if (NativeCore.drawOpenGl(timeUs, pixels)) EffectFaults.notifyFault()
+            metrics.rendered()
+        } catch (failure: Exception) {
+            scope.launch {
+                if (session === current) {
+                    disconnect()
+                    onFailure(failure)
+                }
+            }
+        }
+    }
+
+    private fun open(next: Session) {
+        val project = next.content.project
+        val options = next.content.options
+        val output = OutputFormat.of(project, options)
+        NativeCore.openGlSurface(
+            next.surface,
+            CoreJson.format.encodeToString(Project.serializer(), project),
+            output.width,
+            output.height,
+            options.useProxies,
+            !options.disableEffects,
+        )
+        connected = next
+    }
+
+    companion object {
+        fun supports(project: Project): Boolean = askCore("render", "openGlPreview") {
+            put("project", CoreJson.format.encodeToJsonElement(Project.serializer(), project))
+        }.jsonPrimitive.boolean
+    }
+}

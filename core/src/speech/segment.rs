@@ -1,5 +1,7 @@
 use super::tokens::{EOT, is_timestamp, timestamp_us};
 use super::vocab::Vocab;
+use crate::model::Keyframe;
+use crate::retime::SpeedCurve;
 
 const DEFAULT_CUE_US: i64 = 2_000_000;
 const MAX_CUE_US: i64 = 6_000_000;
@@ -11,24 +13,57 @@ pub struct Span {
     pub text: String,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ClipMap {
     pub start_us: i64,
     pub source_in_us: i64,
     pub duration_us: i64,
     pub speed: f64,
+    pub speed_keys: Vec<Keyframe>,
 }
 
 impl ClipMap {
+    pub(super) fn source_end_us(&self) -> i64 {
+        let span = match self.curve() {
+            Some(curve) => curve.source_span(self.duration_us),
+            None => (self.duration_us as f64 * self.speed).round() as i64,
+        };
+        self.source_in_us + span
+    }
+
     fn timeline_us(&self, source_us: i64) -> i64 {
-        let offset = (source_us - self.source_in_us) as f64 / self.speed;
-        self.start_us + offset.round() as i64
+        let source_offset = source_us - self.source_in_us;
+        let offset = match self.curve() {
+            Some(curve) => ramped_offset(&curve, source_offset, self.duration_us),
+            None => (source_offset as f64 / self.speed).round() as i64,
+        };
+        self.start_us + offset
+    }
+
+    fn curve(&self) -> Option<SpeedCurve> {
+        if self.speed_keys.is_empty() {
+            return None;
+        }
+        SpeedCurve::new(self.speed_keys.clone(), self.speed as f32).ok()
     }
 
     fn bounded(&self, start_us: i64, end_us: i64) -> (i64, i64) {
         let clip_end = self.start_us + self.duration_us;
         (start_us.max(self.start_us), end_us.min(clip_end))
     }
+}
+
+fn ramped_offset(curve: &SpeedCurve, source_offset: i64, duration_us: i64) -> i64 {
+    let (mut low, mut high) = (0, duration_us);
+    while low < high {
+        let middle = low + (high - low) / 2;
+        if curve.source_span(middle) < source_offset {
+            low = middle + 1;
+        } else {
+            high = middle;
+        }
+    }
+    low
 }
 
 pub fn window_spans(tokens: &[u32], vocab: &Vocab, window_us: i64) -> Vec<Span> {

@@ -28,6 +28,10 @@ internal class ExportNotifier(private val context: Context) {
         manager.createNotificationChannel(NotificationChannel(CHANNEL_ID, "Exports", NotificationManager.IMPORTANCE_LOW))
     }
 
+    fun clear() {
+        manager.cancel(NOTIFICATION_ID)
+    }
+
     fun preparing(): Notification {
         lastPercent = null
         return build(text = "Preparing export", percent = null)
@@ -56,7 +60,27 @@ internal class ExportNotifier(private val context: Context) {
 
     private fun pausedNotification(state: ExportState.Paused): Notification {
         lastPercent = null
-        return build(text = state.reason, percent = null)
+        val failure = state.failure ?: return build(text = state.reason, percent = null)
+        val builder = Notification.Builder(context, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.stat_notify_error)
+            .setContentTitle(failure.title)
+            .setContentText(failure.detail)
+            .setStyle(Notification.BigTextStyle().bigText(failure.detail))
+            .setOnlyAlertOnce(true)
+            .addAction(retryAction(false, R.string.renderer_retry))
+        if (failure.offersSwitch) builder.addAction(retryAction(true, R.string.renderer_switch_software))
+        return builder.build()
+    }
+
+    private fun retryAction(software: Boolean, label: Int): Notification.Action {
+        val action = PendingIntent.getForegroundService(
+            context,
+            label,
+            ExportService.retryIntent(context, software),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val icon = Icon.createWithResource(context, android.R.drawable.ic_popup_sync)
+        return Notification.Action.Builder(icon, context.getString(label), action).build()
     }
 
     private fun build(text: String, percent: Int?): Notification {

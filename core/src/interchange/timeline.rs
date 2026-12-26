@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 
 use crate::model::{Clip, Media, Project, Rate, Sequence, Track};
+use crate::retime::{is_keyed, source_span};
 
 #[derive(Debug, Clone, Copy)]
 pub struct Source<'a> {
@@ -56,9 +57,22 @@ impl<'a> ClipView<'a> {
     }
 
     pub fn source_out_us(self) -> i64 {
-        let consumed = (self.clip.duration_us as f64 * f64::from(self.clip.speed)).round() as i64;
-        self.clip.source_in_us + consumed
+        self.clip.source_in_us + consumed_us(self.clip)
     }
+}
+
+pub fn mean_speed(clip: &Clip) -> f32 {
+    if !is_keyed(clip) || clip.duration_us <= 0 {
+        return clip.speed;
+    }
+    (consumed_us(clip) as f64 / clip.duration_us as f64) as f32
+}
+
+fn consumed_us(clip: &Clip) -> i64 {
+    if is_keyed(clip) {
+        return source_span(clip, clip.duration_us);
+    }
+    (clip.duration_us as f64 * f64::from(clip.speed)).round() as i64
 }
 
 fn track_view<'a>(track: &'a Track, sources: &HashMap<&str, Source<'a>>) -> TrackView<'a> {

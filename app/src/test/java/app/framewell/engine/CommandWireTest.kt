@@ -1,8 +1,11 @@
 package app.framewell.engine
 
 import app.framewell.coreFixture
+import app.framewell.model.Project
+import java.io.File
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
@@ -25,11 +28,37 @@ class CommandWireTest {
     }
 
     @Test
+    fun rustEncodedCommandsDecodeInKotlin() {
+        val entries = Json.parseToJsonElement(File("build/generated/boundary/commands-rust.json").readText()).jsonArray
+        assertTrue(entries.isNotEmpty())
+        entries.forEach { entry -> assertEquals(entry, roundTrip(entry.jsonObject)) }
+    }
+
+    @Test
+    fun rustEncodedProjectsDecodeInKotlin() {
+        val entries = rustProjects()
+        assertTrue(entries.size > 1)
+        entries.forEach { entry ->
+            val project = CoreJson.format.decodeFromJsonElement(Project.serializer(), entry)
+            assertEquals(entry, CoreJson.format.encodeToJsonElement(Project.serializer(), project))
+        }
+    }
+
+    @Test
+    fun kotlinDefaultProjectEncodesLikeTheRustDefault() {
+        val rustDefault = rustProjects().first()
+        assertEquals(rustDefault, CoreJson.format.encodeToJsonElement(Project.serializer(), Project()))
+    }
+
+    @Test
     fun unknownOpIsRejectedInsteadOfDefaulted() {
         assertThrows(SerializationException::class.java) {
             CoreJson.format.decodeFromString(Command.serializer(), """{"op":"noSuchOp"}""")
         }
     }
+
+    private fun rustProjects(): JsonArray =
+        Json.parseToJsonElement(File("build/generated/boundary/projects-rust.json").readText()).jsonArray
 
     private fun roundTrip(entry: JsonObject): JsonElement {
         val scope = entry.getValue("scope").jsonPrimitive.content

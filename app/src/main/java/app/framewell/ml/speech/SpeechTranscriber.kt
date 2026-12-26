@@ -87,7 +87,7 @@ internal class SpeechTranscriber(private val context: Context, private val liste
                 SpeechCore.origin(handle, job.origin)
                 job.consume { chunk ->
                     val progress = SpeechCore.push(handle, chunk)
-                    listener.onProgress(SpeechPhase.Transcribing, fraction(progress.processedUs - clip.sourceInUs, clip.sourceSpanUs))
+                    listener.onProgress(SpeechPhase.Transcribing, progress.fraction)
                     drainWindows(handle, whisper, flush = false)
                     if (progress.complete) throw ClipComplete
                 }

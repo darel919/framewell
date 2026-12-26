@@ -9,6 +9,17 @@ object NativeCore {
     external fun dispatch(session: Long, requestJson: String): String
     external fun closeSession(session: Long)
     external fun call(requestJson: String): String
+    external fun openGlSurface(
+        surface: android.view.Surface,
+        projectJson: String,
+        width: Int,
+        height: Int,
+        proxies: Boolean,
+        effects: Boolean,
+    )
+    external fun openGlSources(timeUs: Long): String
+    external fun drawOpenGl(timeUs: Long, sourcePixels: IntArray): Boolean
+    external fun closeOpenGl()
     external fun softwareFrame(projectJson: String, timeUs: Long, sourcePixels: IntArray): IntArray
     external fun listBackups(directory: String): String
     external fun restoreBackup(directory: String, id: Long): String

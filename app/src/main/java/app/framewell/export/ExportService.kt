@@ -38,7 +38,7 @@ class ExportService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_CANCEL) cancelByUser() else startRun()
+        if (intent?.action == ACTION_CANCEL) cancelByUser() else startRun(intent?.action)
         return START_NOT_STICKY
     }
 
@@ -55,21 +55,21 @@ class ExportService : Service() {
         super.onDestroy()
     }
 
-    private fun startRun() {
+    private fun startRun(action: String?) {
         promoteToForeground()
         if (run?.isActive == true) return
         timedOut = false
         ExportStatus.busy = true
         publish(ExportState.Idle)
-        run = scope.launch { execute() }
+        run = scope.launch { execute(action) }
     }
 
-    private suspend fun execute() {
+    private suspend fun execute(action: String?) {
         val sampler = PressureSampler(this).also { it.start(scope) }
         wakeLock.hold()
         var pipelineResult: ExportState? = null
         try {
-            val job = withContext(Dispatchers.IO) { pendingStore.load() }
+            val job = withContext(Dispatchers.IO) { pendingJob(action) }
             if (job != null) {
                 withContext(Dispatchers.IO) { removeStaleWorkspaces(this@ExportService, job) }
                 val outcome = ExportPipeline(this, job, sampler.pressure, wakeLock, this::publish).run()
@@ -81,8 +81,16 @@ class ExportService : Service() {
             wakeLock.release()
             ExportStatus.busy = false
             timeoutPauseOf(timedOut, pipelineResult)?.let(::publish)
-            stopForegroundAndSelf()
+            stopForegroundAndSelf(keepNotification = (pipelineResult as? ExportState.Paused)?.failure != null)
         }
+    }
+
+    private fun pendingJob(action: String?): PendingExport? {
+        val job = pendingStore.load() ?: return null
+        if (job.failure == null) return job
+        val retry = job.copy(software = job.software || action == ACTION_SOFTWARE, failure = null)
+        pendingStore.save(retry)
+        return retry
     }
 
     private fun settle(outcome: ExportState) {
@@ -135,8 +143,9 @@ class ExportService : Service() {
         }
     }
 
-    private fun stopForegroundAndSelf() {
-        stopForeground(STOP_FOREGROUND_REMOVE)
+    private fun stopForegroundAndSelf(keepNotification: Boolean = false) {
+        stopForeground(if (keepNotification) STOP_FOREGROUND_DETACH else STOP_FOREGROUND_REMOVE)
+        if (!keepNotification) notifier.clear()
         stopSelf()
     }
 
@@ -187,10 +196,15 @@ class ExportService : Service() {
         }
 
         fun resumeAfterLaunch(context: Context, crashed: Boolean) {
+            val job = PendingExportStore(context).load()
+            job?.failure?.let {
+                if (!ExportStatus.busy) ExportStatus.publish(ExportState.Paused(it.title, it))
+                return
+            }
             val step = launchStepOf(
                 crashed = crashed,
                 busy = ExportStatus.busy,
-                hasPending = PendingExportStore(context).load() != null,
+                hasPending = job != null,
             )
             when (step) {
                 LaunchStep.Resume -> startInForeground(context)
@@ -204,18 +218,27 @@ class ExportService : Service() {
             resumeAfterLaunch(context, crashed = false)
         }
 
+        fun retry(context: Context, software: Boolean = false) {
+            startInForeground(context, retryIntent(context, software))
+        }
+
+        internal fun retryIntent(context: Context, software: Boolean): Intent =
+            Intent(context, ExportService::class.java).setAction(if (software) ACTION_SOFTWARE else ACTION_RETRY)
+
         internal fun cancelIntent(context: Context): Intent =
             Intent(context, ExportService::class.java).setAction(ACTION_CANCEL)
 
-        private fun startInForeground(context: Context) {
+        private fun startInForeground(context: Context, intent: Intent = Intent(context, ExportService::class.java)) {
             try {
-                context.startForegroundService(Intent(context, ExportService::class.java))
+                context.startForegroundService(intent)
             } catch (refused: ForegroundServiceStartNotAllowedException) {
                 ExportStatus.publish(ExportState.Paused("Open Framewell to resume the export."))
             }
         }
 
         private const val TAG = "ExportService"
+        private const val ACTION_RETRY = "app.framewell.export.RETRY"
+        private const val ACTION_SOFTWARE = "app.framewell.export.SOFTWARE"
         private const val ACTION_CANCEL = "app.framewell.export.CANCEL"
     }
 }

@@ -1,0 +1,169 @@
+use super::ffi::*;
+use super::{API_VERSION, FEATURES};
+use std::ffi::c_void;
+use std::mem::zeroed;
+use std::ptr::{null, null_mut};
+
+pub fn check(code: i32, operation: &str) -> Result<(), String> {
+    if code == 0 {
+        Ok(())
+    } else {
+        Err(format!("Vulkan {operation} failed ({code})"))
+    }
+}
+
+pub struct Adapter {
+    instance: Handle,
+    pub physical: Handle,
+    pub identity: [u32; 4],
+    pub family: u32,
+}
+
+impl Adapter {
+    pub fn discover() -> Result<Self, String> {
+        let mut adapter = Self {
+            instance: 0,
+            physical: 0,
+            identity: [0; 4],
+            family: 0,
+        };
+        unsafe {
+            let app = ApplicationInfo {
+                s_type: 0,
+                api_version: API_VERSION,
+                ..zeroed()
+            };
+            let info = InstanceCreateInfo {
+                s_type: 1,
+                p_application_info: &app,
+                ..zeroed()
+            };
+            check(
+                vkCreateInstance(&info, null(), &mut adapter.instance),
+                "instance",
+            )?;
+            let mut count = 0;
+            check(
+                vkEnumeratePhysicalDevices(adapter.instance, &mut count, null_mut()),
+                "enumerate",
+            )?;
+            let mut devices = vec![0; count as usize];
+            check(
+                vkEnumeratePhysicalDevices(adapter.instance, &mut count, devices.as_mut_ptr()),
+                "enumerate",
+            )?;
+            for physical in devices.into_iter().take(count as usize) {
+                let mut p = zeroed();
+                vkGetPhysicalDeviceProperties(physical, &mut p);
+                if let Some(family) = compute_family(physical).filter(|_| p.api >= API_VERSION) {
+                    adapter.physical = physical;
+                    adapter.family = family;
+                    adapter.identity = [p.vendor, p.device, p.driver, p.api];
+                    return Ok(adapter);
+                }
+            }
+        }
+        Err("No Vulkan 1.1 compute device".into())
+    }
+
+    pub fn create(&self, extensions: &[*const i8], chain: *const c_void) -> Result<Handle, String> {
+        let priority = 1.0;
+        let mut device = 0;
+        unsafe {
+            let queue = DeviceQueueCreateInfo {
+                s_type: 2,
+                queue_family_index: self.family,
+                queue_count: 1,
+                p_queue_priorities: &priority,
+                ..zeroed()
+            };
+            let info = DeviceCreateInfo {
+                s_type: 3,
+                p_next: chain,
+                queue_create_info_count: 1,
+                p_queue_create_infos: &queue,
+                enabled_extension_count: extensions.len() as u32,
+                pp_enabled_extension_names: extensions.as_ptr(),
+                p_enabled_features: &FEATURES,
+                ..zeroed()
+            };
+            check(
+                vkCreateDevice(self.physical, &info, null(), &mut device),
+                "device",
+            )?;
+        }
+        Ok(device)
+    }
+}
+
+fn compute_family(physical: Handle) -> Option<u32> {
+    let mut count = 0;
+    unsafe {
+        vkGetPhysicalDeviceQueueFamilyProperties(physical, &mut count, null_mut());
+        let mut families = vec![zeroed(); count as usize];
+        vkGetPhysicalDeviceQueueFamilyProperties(physical, &mut count, families.as_mut_ptr());
+        families
+            .iter()
+            .position(|q| q.queue_flags & 2 != 0 && q.queue_count > 0)
+            .map(|i| i as u32)
+    }
+}
+
+impl Drop for Adapter {
+    fn drop(&mut self) {
+        unsafe { vkDestroyInstance(self.instance, null()) };
+    }
+}
+
+pub struct Device {
+    pub raw: Handle,
+    pub adapter: Adapter,
+    pub queue: Handle,
+    memory: PhysicalDeviceMemoryProperties,
+}
+
+impl Device {
+    pub fn open() -> Result<Self, String> {
+        let adapter = Adapter::discover()?;
+        let raw = adapter.create(&[], null())?;
+        let mut queue = 0;
+        unsafe {
+            let mut memory = zeroed();
+            vkGetPhysicalDeviceMemoryProperties(adapter.physical, &mut memory);
+            vkGetDeviceQueue(raw, adapter.family, 0, &mut queue);
+            Ok(Self {
+                raw,
+                adapter,
+                queue,
+                memory,
+            })
+        }
+    }
+
+    pub fn allocate(&self, req: MemoryRequirements, flags: u32) -> Result<Handle, String> {
+        let index = (0..self.memory.memory_type_count)
+            .find(|&i| {
+                req.memory_type_bits & (1 << i) != 0
+                    && self.memory.memory_types[i as usize].property_flags & flags == flags
+            })
+            .ok_or("No compatible Vulkan memory type")?;
+        let info = MemoryAllocateInfo {
+            s_type: 5,
+            p_next: null(),
+            allocation_size: req.size,
+            memory_type_index: index,
+        };
+        let mut memory = 0;
+        check(
+            unsafe { vkAllocateMemory(self.raw, &info, null(), &mut memory) },
+            "allocate",
+        )?;
+        Ok(memory)
+    }
+}
+
+impl Drop for Device {
+    fn drop(&mut self) {
+        unsafe { vkDestroyDevice(self.raw, null()) };
+    }
+}

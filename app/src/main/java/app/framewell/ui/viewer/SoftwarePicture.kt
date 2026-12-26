@@ -33,5 +33,10 @@ internal fun PreviewPicture(preview: PreviewViewModel, modifier: Modifier = Modi
     val software by preview.softwareActive.collectAsStateWithLifecycle()
     val frame by preview.softwareFrame.collectAsStateWithLifecycle()
     val player by preview.activePlayer.collectAsStateWithLifecycle()
-    if (software) SoftwarePicture(frame, modifier) else PlayerSurface(player, modifier)
+    val openGl by preview.openGl.active.collectAsStateWithLifecycle()
+    when {
+        software -> SoftwarePicture(frame, modifier)
+        openGl -> OpenGlPicture(preview, modifier)
+        else -> PlayerSurface(player, modifier)
+    }
 }

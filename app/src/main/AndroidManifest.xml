@@ -53,6 +53,11 @@
         </activity>
 
         <service
+            android:name=".device.benchmark.RendererProbeService"
+            android:exported="false"
+            android:isolatedProcess="true"
+            android:process=":rendererProbe" />
+        <service
             android:name=".media.ProxyService"
             android:exported="false"
             android:foregroundServiceType="mediaProcessing" />
