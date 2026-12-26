@@ -23,6 +23,7 @@ fun CaptionOptionsMenu(
     onSearch: () -> Unit,
     onSelect: () -> Unit,
     onShiftAll: () -> Unit,
+    onGenerate: (() -> Unit)?,
 ) {
     var expanded by remember { mutableStateOf(false) }
     val close = { expanded = false }
@@ -36,6 +37,7 @@ fun CaptionOptionsMenu(
             OptionsItem(R.string.captions_search_action, enabled = hasCaptions) { close(); onSearch() }
             OptionsItem(R.string.captions_select_action, enabled = hasCaptions) { close(); onSelect() }
             OptionsItem(R.string.captions_shift_all_menu, enabled = hasCaptions) { close(); onShiftAll() }
+            OptionsItem(R.string.captions_speech_menu, enabled = onGenerate != null) { close(); onGenerate?.invoke() }
             OptionsItem(R.string.captions_import_menu) { close(); transfer.startImport() }
             OptionsItem(R.string.captions_export_srt_menu) { close(); transfer.exportSrt() }
             OptionsItem(R.string.captions_export_vtt_menu) { close(); transfer.exportVtt() }

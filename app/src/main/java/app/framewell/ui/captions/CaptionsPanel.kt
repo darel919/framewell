@@ -40,7 +40,9 @@ fun CaptionsPanel(editor: EditorViewModel, preview: PreviewViewModel, modifier: 
     val listState = rememberCaptionListState()
     val edits = remember(editor, preview) { CaptionEdits(editor, preview) }
     val transfer: CaptionTransferViewModel = viewModel()
+    val speech: SpeechCaptionViewModel = viewModel()
     val transferActions = rememberCaptionTransfer(editor, preview, transfer)
+    val speechSource = remember(state) { speechSourceOf(state) }
     val captions = remember(state) { captionEntries(state) }
     val captionIds = remember(captions) { captions.map { it.clip.id }.toSet() }
     val selectedIds = remember(captionIds, listState.selected) { listState.selected.intersect(captionIds) }
@@ -53,6 +55,7 @@ fun CaptionsPanel(editor: EditorViewModel, preview: PreviewViewModel, modifier: 
             listState = listState,
             hasCaptions = captions.isNotEmpty(),
             onShiftAll = { listState.shiftTargets = captionIds },
+            onGenerate = speechSource?.let { source -> { speech.start(editor, source) } },
         )
         CaptionBars(listState, selectedIds)
         CaptionList(
@@ -66,7 +69,7 @@ fun CaptionsPanel(editor: EditorViewModel, preview: PreviewViewModel, modifier: 
             onDelete = { edits.delete(it.clip.id) },
         )
     }
-    CaptionDialogs(editor, edits, transfer, listState, state.view)
+    CaptionDialogs(editor, edits, transfer, speech, listState, state.view)
 }
 
 @Composable
@@ -76,6 +79,7 @@ private fun CaptionsHeader(
     listState: CaptionListState,
     hasCaptions: Boolean,
     onShiftAll: () -> Unit,
+    onGenerate: (() -> Unit)?,
 ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
@@ -89,6 +93,7 @@ private fun CaptionsHeader(
             onSearch = listState::openSearch,
             onSelect = listState::startSelecting,
             onShiftAll = onShiftAll,
+            onGenerate = onGenerate,
         )
         Button(onClick = onAdd) {
             Icon(Icons.Filled.Add, contentDescription = null)
@@ -114,10 +119,13 @@ private fun CaptionDialogs(
     editor: EditorViewModel,
     edits: CaptionEdits,
     transfer: CaptionTransferViewModel,
+    speech: SpeechCaptionViewModel,
     listState: CaptionListState,
     view: Project,
 ) {
     val review by transfer.review.collectAsStateWithLifecycle()
+    val speechState by speech.state.collectAsStateWithLifecycle()
+    SpeechCaptionDialog(speechState, onRetry = { speech.retry(editor) }, onDismiss = speech::dismiss)
     listState.editing?.let { current ->
         CaptionEditorDialog(
             initial = current,

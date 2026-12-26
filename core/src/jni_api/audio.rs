@@ -1,6 +1,6 @@
 use super::boundary::{guarded, new_floats, new_longs, read_floats, read_string};
-use super::registry::Registry;
 use crate::audio::{EffectChain, detect_beats, envelope_db, integrated_lufs, waveform_peaks};
+use crate::registry::Registry;
 use jni::JNIEnv;
 use jni::objects::{JFloatArray, JObject, JString};
 use jni::sys::{jfloat, jfloatArray, jint, jlong, jlongArray};

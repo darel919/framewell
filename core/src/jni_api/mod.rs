@@ -7,18 +7,17 @@ mod export;
 mod grain_frame;
 mod recovery;
 mod reference;
-mod registry;
 mod scope;
 pub mod session;
 mod software;
 mod stateless;
 mod subtitle;
 
+use crate::registry::Registry;
 use boundary::{envelope, guarded, read_string};
 use jni::JNIEnv;
 use jni::objects::{JObject, JString};
 use jni::sys::{jlong, jstring};
-use registry::Registry;
 use session::Session;
 use std::path::PathBuf;
 

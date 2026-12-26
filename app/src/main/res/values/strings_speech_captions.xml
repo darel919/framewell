@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="captions_speech_menu">Captions from speech</string>
+    <string name="captions_speech_title">Captions from speech</string>
+    <string name="captions_speech_downloading">Downloading the speech model. This happens once.</string>
+    <string name="captions_speech_progress">Transcribing the selected clip, %1$d%%</string>
+    <string name="captions_speech_done">Added %1$d captions. Edit them in the list.</string>
+    <string name="captions_speech_none">No speech was found in the selected clip.</string>
+    <string name="captions_speech_language">Detected language: %1$s</string>
+    <string name="captions_speech_route">Ran on %1$s</string>
+    <string name="captions_speech_skipped">Skipped %1$s: %2$s</string>
+    <string name="captions_speech_failed">Automatic captions failed. %1$s</string>
+    <string name="captions_speech_retry">Retry</string>
+    <string name="captions_speech_close">Close</string>
+</resources>

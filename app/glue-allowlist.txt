@@ -42,6 +42,10 @@ app/src/main/java/app/framewell/media/source/ImageProbe.kt
 app/src/main/java/app/framewell/media/source/RemovableVolume.kt
 app/src/main/java/app/framewell/media/source/SourceInfo.kt
 app/src/main/java/app/framewell/media/source/SourceReachability.kt
+app/src/main/java/app/framewell/ml/speech/SpeechCore.kt
+app/src/main/java/app/framewell/ml/speech/SpeechModelDownload.kt
+app/src/main/java/app/framewell/ml/speech/SpeechTranscriber.kt
+app/src/main/java/app/framewell/ml/speech/WhisperSession.kt
 app/src/main/java/app/framewell/playback/SoftwareDecoder.kt
 app/src/main/java/app/framewell/playback/SoftwarePlayback.kt
 app/src/main/java/app/framewell/portable/ProjectArchiveExporter.kt

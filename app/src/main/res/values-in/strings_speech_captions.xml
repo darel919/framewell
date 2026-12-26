@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="captions_speech_menu">Keterangan dari ucapan</string>
+    <string name="captions_speech_title">Keterangan dari ucapan</string>
+    <string name="captions_speech_downloading">Mengunduh model ucapan. Hanya sekali.</string>
+    <string name="captions_speech_progress">Mentranskripsi klip yang dipilih, %1$d%%</string>
+    <string name="captions_speech_done">Menambahkan %1$d keterangan. Edit di daftar.</string>
+    <string name="captions_speech_none">Tidak ada ucapan di klip yang dipilih.</string>
+    <string name="captions_speech_language">Bahasa terdeteksi: %1$s</string>
+    <string name="captions_speech_route">Dijalankan di %1$s</string>
+    <string name="captions_speech_skipped">Dilewati %1$s: %2$s</string>
+    <string name="captions_speech_failed">Keterangan otomatis gagal. %1$s</string>
+    <string name="captions_speech_retry">Coba lagi</string>
+    <string name="captions_speech_close">Tutup</string>
+</resources>

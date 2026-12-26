@@ -14,7 +14,7 @@ internal class LiteRtEngine(context: Context) : MlEngine<CompiledModel>, AutoClo
         if (route.accelerator() in environment.value.getAvailableAccelerators()) {
             Reading.Available(Unit)
         } else {
-            Reading.Unavailable("LiteRT offers no ${route.tag} accelerator on this device")
+            Reading.Unavailable(unavailableReason(route))
         }
 
     override fun compile(route: InferenceRoute, modelPath: String): CompiledModel {
@@ -30,6 +30,11 @@ internal class LiteRtEngine(context: Context) : MlEngine<CompiledModel>, AutoClo
     override fun close() {
         if (environment.isInitialized()) environment.value.close()
     }
+}
+
+private fun unavailableReason(route: InferenceRoute): String = when (route) {
+    InferenceRoute.Npu -> "LiteRT offers no NPU accelerator on this device. The Huawei NPU route needs Huawei's SDK, which is not integrated"
+    else -> "LiteRT offers no ${route.tag} accelerator on this device"
 }
 
 private fun InferenceRoute.accelerator(): Accelerator = when (this) {
