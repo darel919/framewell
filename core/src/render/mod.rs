@@ -5,6 +5,7 @@ pub mod ducking;
 pub mod effects;
 pub mod gap;
 pub mod gles;
+pub mod golden;
 pub mod gpu_timing;
 pub mod grade;
 pub mod grain;

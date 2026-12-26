@@ -36,32 +36,7 @@ pub fn check_stored(case: &Case, regenerate: bool) -> Result<(), String> {
 }
 
 pub fn check_capture(case: &Case, path: &Path) -> Result<(), String> {
-    let reference = std::fs::read_to_string(reference_path(case.name))
-        .map_err(|error| format!("{}: cannot read reference: {error}", case.name))?;
-    let stored = decode(case.name, &reference)?;
-    let bytes = std::fs::read(path)
-        .map_err(|error| format!("{}: cannot read {}: {error}", case.name, path.display()))?;
-    let expected_len = stored.pixels.len() * 4;
-    if bytes.len() != expected_len {
-        return Err(format!(
-            "{}: {} has {} bytes, expected {expected_len}",
-            case.name,
-            path.display(),
-            bytes.len()
-        ));
-    }
-    for (index, (pixel, expected)) in bytes.chunks_exact(4).zip(&stored.pixels).enumerate() {
-        let actual = [pixel[0], pixel[1], pixel[2], pixel[3]];
-        if differs(actual, *expected) {
-            let (x, y) = (index % stored.width, index / stored.width);
-            return Err(format!(
-                "{}: {} pixel ({x}, {y}): captured {actual:?}, stored {expected:?}, tolerance {TOLERANCE} per channel",
-                case.name,
-                path.display()
-            ));
-        }
-    }
-    Ok(())
+    framewell_core::render::golden::compare_file(case.name, path)
 }
 
 fn reference_path(name: &str) -> PathBuf {

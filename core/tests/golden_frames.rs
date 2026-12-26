@@ -49,3 +49,28 @@ fn captured_frames_match_every_reference() {
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+#[test]
+fn engine_capture_comparator_covers_the_fixture_catalogue() {
+    let cases = golden::cases();
+    let names: HashSet<_> = framewell_core::render::golden::names().collect();
+    assert_eq!(names, cases.iter().map(|case| case.name).collect());
+    for case in cases {
+        let mut pixels = Vec::new();
+        for y in 0..case.frame.height() {
+            for x in 0..case.frame.width() {
+                pixels.extend(
+                    case.frame
+                        .pixel(x, y)
+                        .map(|value| (value.clamp(0.0, 1.0) * 255.0).round() as u8),
+                );
+            }
+        }
+        assert!(
+            framewell_core::render::golden::compare(case.name, &pixels).is_ok(),
+            "{}",
+            case.name
+        );
+        assert!(framewell_core::render::golden::compare(case.name, &pixels[1..]).is_err());
+    }
+}
