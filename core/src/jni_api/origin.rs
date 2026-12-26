@@ -1,3 +1,4 @@
+#[cfg(target_os = "android")]
 use crate::model::TextStyle;
 use crate::render::sources::Origin;
 use jni::JNIEnv;
@@ -10,6 +11,7 @@ pub struct FileOrigin<'a, 'env, 'object> {
 }
 
 impl<'a, 'env, 'object> FileOrigin<'a, 'env, 'object> {
+    #[cfg(target_os = "android")]
     pub fn text(
         &self,
         style: &TextStyle,
@@ -93,6 +95,7 @@ pub fn open_file(env: &mut JNIEnv, target: &JObject, uri: &str) -> Result<(i32, 
     ))
 }
 
+#[cfg(target_os = "android")]
 pub fn text_pixels(
     env: &mut JNIEnv,
     style: &TextStyle,

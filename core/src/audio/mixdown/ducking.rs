@@ -12,6 +12,8 @@ pub(super) const HORIZON_US: Us = 30_000_000;
 const WARMUP_FACTOR: Us = 8;
 const LONGEST_MS: f32 = 10_000.0;
 
+type Measured = (Span, Vec<Option<f32>>);
+
 pub(super) struct DuckPlan {
     ducking: Ducking,
     sources: Vec<Located>,
@@ -93,7 +95,7 @@ fn measure(
     files: &dyn Files,
     located: &Located,
     range: (Us, Us),
-) -> Result<Option<(Span, Vec<Option<f32>>)>, String> {
+) -> Result<Option<Measured>, String> {
     let source = &located.source;
     let (from, to) = (range.0.max(source.start_us), range.1.min(source.end_us));
     let Ok(curve) = SpeedCurve::new(source.speed_keys.clone(), source.speed) else {

@@ -84,10 +84,7 @@ impl Reader {
         self.fill(&mut samples[..frames * 2])?;
         for stereo in samples.as_chunks_mut::<2>().0 {
             let at = clip.start_us + self.plan.clip_offset_us + time(self.position);
-            let ducked = self
-                .ducking
-                .as_ref()
-                .map_or(1.0, |curve| gain_at(curve, at));
+            let ducked = ducking.map_or(1.0, |curve| gain_at(curve, at));
             let gain = self.plan.gain * fade_gain(clip, at) * ducked;
             stereo[0] *= gain * self.plan.left_gain;
             stereo[1] *= gain * self.plan.right_gain;
