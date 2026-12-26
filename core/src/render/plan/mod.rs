@@ -3,7 +3,9 @@ pub mod grain;
 pub mod load;
 pub mod mask;
 
-use crate::model::{ChromaKey, Clip, ColorGrade, Transform, Transition, TransitionKind, Us};
+use crate::model::{
+    ChromaKey, Clip, ColorGrade, SourceProfile, Transform, Transition, TransitionKind, Us,
+};
 use crate::reference::timeline::source::playback_speed;
 use grain::GrainPlan;
 use mask::MaskPlan;
@@ -116,6 +118,7 @@ fn has_visible_effect(clip: &Clip) -> bool {
     clip.transform != Transform::default()
         || clip.color != ColorGrade::default()
         || clip.lut_path.is_some()
+        || clip.source_profile == SourceProfile::AppleLog2
         || clip.chroma_key.is_some()
         || clip.mask.is_some()
         || clip.film_grain.is_some()

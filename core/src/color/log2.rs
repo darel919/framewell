@@ -8,6 +8,24 @@ const GAMMA: f64 = 0.08550479;
 const DELTA: f64 = 0.69336945;
 const CODE_THRESHOLD: f64 = SIGMA * (R_THRESHOLD - R0) * (R_THRESHOLD - R0);
 
+pub struct Curve {
+    pub r0: f64,
+    pub sigma: f64,
+    pub beta: f64,
+    pub gamma: f64,
+    pub delta: f64,
+    pub code_threshold: f64,
+}
+
+pub const CURVE: Curve = Curve {
+    r0: R0,
+    sigma: SIGMA,
+    beta: BETA,
+    gamma: GAMMA,
+    delta: DELTA,
+    code_threshold: CODE_THRESHOLD,
+};
+
 pub fn encode(linear: f64) -> f64 {
     if linear >= R_THRESHOLD {
         GAMMA * (linear + BETA).log2() + DELTA

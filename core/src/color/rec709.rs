@@ -1,6 +1,6 @@
 use super::gamut::{Rgb, ap0_to_rec709, apply};
 
-const SHOULDER_START: f64 = 0.8;
+pub const SHOULDER_START: f64 = 0.8;
 const LINEAR_SEGMENT_END: f64 = 0.018;
 const LINEAR_SLOPE: f64 = 4.5;
 const POWER: f64 = 0.45;

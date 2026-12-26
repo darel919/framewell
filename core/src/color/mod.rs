@@ -5,7 +5,7 @@ pub mod log2;
 pub mod rec709;
 pub mod source;
 
-use crate::model::AutoCorrection;
+use crate::model::{AutoCorrection, SourceProfile};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -16,6 +16,9 @@ enum Request {
         correction: AutoCorrection,
         strength: f32,
     },
+    InputTransform {
+        profile: SourceProfile,
+    },
 }
 
 pub fn call(request: Value) -> Result<Value, String> {
@@ -25,5 +28,6 @@ pub fn call(request: Value) -> Result<Value, String> {
             correction,
             strength,
         } => json!(autocorrect::scaled(correction, strength)),
+        Request::InputTransform { profile } => json!(input::shader_transform(profile)),
     })
 }

@@ -44,3 +44,16 @@ fn extreme_highlights_never_clip_to_white() {
         assert!(display_value(linear) < 1.0);
     }
 }
+
+#[test]
+fn the_shader_transform_exists_only_for_apple_log_2() {
+    let ask = |profile: &str| {
+        framewell_core::color::call(serde_json::json!({
+            "op": "inputTransform",
+            "profile": profile,
+        }))
+        .expect("colour request succeeds")
+    };
+    assert!(ask("rec709").is_null());
+    assert_eq!(ask("appleLog2")["rows"].as_array().map(Vec::len), Some(3));
+}

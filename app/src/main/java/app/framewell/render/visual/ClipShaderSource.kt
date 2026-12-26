@@ -53,7 +53,37 @@ uniform float uTransitionOutProgress;
 uniform float uActive;
 uniform float uOpaque;
 uniform float uStraightInput;
+uniform float uLogEnabled;
+uniform vec4 uLogCurve;
+uniform vec3 uLogToe;
+uniform vec3 uLogRed;
+uniform vec3 uLogGreen;
+uniform vec3 uLogBlue;
 varying vec2 vTexSamplingCoord;
+
+vec3 decodeLog(vec3 code) {
+    vec3 curved = exp2((code - uLogCurve.y) / uLogCurve.x) - uLogCurve.z;
+    vec3 toe = sqrt(max(code, vec3(0.0)) / uLogToe.x) + uLogToe.y;
+    return mix(toe, curved, step(uLogCurve.w, code));
+}
+
+vec3 rollOff(vec3 linear) {
+    float start = uLogToe.z;
+    vec3 excess = max(linear - start, vec3(0.0)) / (1.0 - start);
+    vec3 shoulder = start + (1.0 - start) * excess / (1.0 + excess);
+    return mix(linear, shoulder, step(start, linear));
+}
+
+vec3 rec709Oetf(vec3 linear) {
+    vec3 power = 1.099 * pow(linear, vec3(0.45)) - 0.099;
+    return mix(4.5 * linear, power, step(0.018, linear));
+}
+
+vec3 logToRec709(vec3 code) {
+    vec3 camera = decodeLog(code);
+    vec3 linear = vec3(dot(uLogRed, camera), dot(uLogGreen, camera), dot(uLogBlue, camera));
+    return rec709Oetf(rollOff(max(linear, vec3(0.0))));
+}
 
 vec2 chromaOf(vec3 c) {
     return vec2(-0.169 * c.r - 0.331 * c.g + 0.5 * c.b, 0.5 * c.r - 0.419 * c.g - 0.081 * c.b);
@@ -162,6 +192,7 @@ void main() {
     vec4 texel = texture2D(uTexSampler, clamp(uv, 0.0, 1.0));
     vec3 unpremultiplied = texel.a > 0.0 ? texel.rgb / texel.a : vec3(0.0);
     vec3 source = mix(unpremultiplied, texel.rgb, uStraightInput);
+    if (uLogEnabled > 0.5) source = logToRec709(source);
     vec3 rgb = source;
     float alpha = texel.a * inside.x * inside.y;
 

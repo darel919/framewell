@@ -19,6 +19,9 @@ internal class ClipVisualShaderProgram(private val settings: VisualSettings) : B
     private val passLog = EffectPassLog(settings.clip.id, settings.stageId)
     private val faults by lazy { EffectFaults(settings.clip) }
     private val geometryOnly by lazy { settings.geometryOnly() }
+    private val inputTransform by lazy {
+        if (settings.adjustment) null else InputTransform.of(settings.clip.sourceProfile)
+    }
 
     override fun configure(inputWidth: Int, inputHeight: Int): Size {
         this.inputWidth = inputWidth
@@ -59,6 +62,7 @@ internal class ClipVisualShaderProgram(private val settings: VisualSettings) : B
         program.setSamplerTexIdUniform("uCurve", curveTexture, 1)
         program.setSamplerTexIdUniform("uLut", lutTexture, 2)
         program.setSamplerTexIdUniform("uGrain", grainTexture, 3)
+        program.bindInputTransform(inputTransform)
         program.bindGeometry(motion, inputWidth, inputHeight, settings.plan.aspect)
         program.bindChromaKey(settings.plan.chromaKey)
         program.bindGrade(settings.grade)

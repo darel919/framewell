@@ -1,6 +1,43 @@
 package app.framewell.render.visual
 
 import androidx.media3.common.util.GlProgram
+import app.framewell.engine.CoreJson
+import app.framewell.engine.askCore
+import app.framewell.model.SourceProfile
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.nullable
+
+@Serializable
+internal data class InputTransform(
+    val r0: Float,
+    val sigma: Float,
+    val beta: Float,
+    val gamma: Float,
+    val delta: Float,
+    val codeThreshold: Float,
+    val shoulderStart: Float,
+    val rows: List<List<Float>>,
+) {
+    companion object {
+        fun of(profile: SourceProfile): InputTransform? {
+            val reply = askCore("color", "inputTransform") {
+                put("profile", CoreJson.format.encodeToJsonElement(SourceProfile.serializer(), profile))
+            }
+            return CoreJson.format.decodeFromJsonElement(serializer().nullable, reply)
+        }
+    }
+}
+
+internal fun GlProgram.bindInputTransform(transform: InputTransform?) {
+    setFloatUniform("uLogEnabled", if (transform == null) 0f else 1f)
+    val curve = transform?.run { floatArrayOf(gamma, delta, beta, codeThreshold) } ?: FloatArray(4)
+    setFloatsUniform("uLogCurve", curve)
+    val toe = transform?.run { floatArrayOf(sigma, r0, shoulderStart) } ?: FloatArray(3)
+    setFloatsUniform("uLogToe", toe)
+    listOf("uLogRed", "uLogGreen", "uLogBlue").forEachIndexed { index, name ->
+        setFloatsUniform(name, transform?.rows?.get(index)?.toFloatArray() ?: FloatArray(3))
+    }
+}
 
 private const val MIN_SCALE = 1e-4f
 private const val DISABLED = 0f
