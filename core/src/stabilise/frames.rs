@@ -28,8 +28,10 @@ pub fn decode(frame: &FrameInput) -> Result<Luma, String> {
         ));
     }
     let pixels = bytes
-        .chunks_exact(4)
-        .map(|pixel| luma(u32::from_le_bytes([pixel[0], pixel[1], pixel[2], pixel[3]])))
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|pixel| luma(u32::from_le_bytes(*pixel)))
         .collect();
     Ok(Luma {
         width: frame.width,
