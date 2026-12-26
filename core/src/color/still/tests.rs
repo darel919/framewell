@@ -165,7 +165,7 @@ fn a_png_with_alpha_and_srgb_chunk_is_read_as_srgb_with_alpha() {
 }
 
 #[test]
-fn a_compressed_png_profile_is_a_named_unsupported_base_layer() {
+fn a_damaged_compressed_png_profile_is_a_named_unsupported_base_layer() {
     let head = png(&[
         (b"IHDR", ihdr(2)),
         (b"iCCP", b"P3\0\0x".to_vec()),
@@ -179,6 +179,30 @@ fn a_compressed_png_profile_is_a_named_unsupported_base_layer() {
             .iter()
             .any(|note| note.contains("compressed"))
     );
+}
+
+fn stored_zlib(data: &[u8]) -> Vec<u8> {
+    let length = u16::try_from(data.len()).expect("small test profile");
+    let (a, b) = data.iter().fold((1_u32, 0_u32), |(a, b), &byte| {
+        let a = (a + u32::from(byte)) % 65521;
+        (a, (b + a) % 65521)
+    });
+    let mut stream = vec![0x78, 0x01, 0x01];
+    stream.extend_from_slice(&length.to_le_bytes());
+    stream.extend_from_slice(&(!length).to_le_bytes());
+    stream.extend_from_slice(data);
+    stream.extend_from_slice(&((b << 16) | a).to_be_bytes());
+    stream
+}
+
+#[test]
+fn a_compressed_png_display_p3_profile_is_inflated_and_recognised() {
+    let mut chunk = b"P3\0\0".to_vec();
+    chunk.extend(stored_zlib(&profile(P3)));
+    let head = png(&[(b"IHDR", ihdr(2)), (b"iCCP", chunk), (b"IEND", vec![])]);
+    let report = inspect(&head);
+    assert_eq!(report.icc, IccKind::DisplayP3);
+    assert!(!interpret(&report).base_layer);
 }
 
 #[test]

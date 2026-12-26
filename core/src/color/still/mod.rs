@@ -1,5 +1,6 @@
 mod container;
 mod icc;
+mod inflate;
 mod orientation;
 
 #[cfg(test)]

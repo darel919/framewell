@@ -1,4 +1,5 @@
 use super::icc::{IccKind, identify};
+use super::inflate;
 
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Scan {
@@ -28,6 +29,7 @@ const APP2: u8 = 0xE2;
 const SOS: u8 = 0xDA;
 const EOI: u8 = 0xD9;
 const ORIENTATION_TAG: u16 = 0x0112;
+const MAX_PROFILE_BYTES: usize = 4 * 1024 * 1024;
 
 pub fn scan(head: &[u8]) -> Scan {
     if head.starts_with(&JPEG_SOI) {
@@ -173,7 +175,7 @@ fn scan_png(head: &[u8]) -> Scan {
             b"IHDR" => colour_type = data.get(9).copied(),
             b"tRNS" => scan.alpha |= matches!(colour_type, Some(0 | 2 | 3)),
             b"sRGB" => scan.icc = Some(IccKind::Srgb),
-            b"iCCP" => scan.icc = Some(compressed_profile()),
+            b"iCCP" => scan.icc = Some(png_profile(data)),
             b"IDAT" | b"IEND" => break,
             _ => {}
         }
@@ -183,8 +185,17 @@ fn scan_png(head: &[u8]) -> Scan {
     scan
 }
 
-fn compressed_profile() -> IccKind {
-    IccKind::Unsupported("the PNG ICC profile is compressed and not decoded")
+fn png_profile(data: &[u8]) -> IccKind {
+    inflate_profile(data).map_or(
+        IccKind::Unsupported("the compressed PNG ICC profile is damaged or too large"),
+        |profile| identify(&profile),
+    )
+}
+
+fn inflate_profile(data: &[u8]) -> Option<Vec<u8>> {
+    let name_end = data.iter().position(|&byte| byte == 0)?;
+    let stream = data.get(name_end + 1..)?.strip_prefix(&[0])?;
+    inflate::zlib(stream, MAX_PROFILE_BYTES)
 }
 
 fn png_chunk(head: &[u8], at: usize) -> Option<(&[u8], &[u8], usize)> {
