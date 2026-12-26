@@ -155,5 +155,6 @@ fn job(media_id: &str) -> queue::Job {
         duration_us: 25_000_000,
         source_height: 2160,
         attempts: 0,
+        frame_rate: None,
     }
 }
