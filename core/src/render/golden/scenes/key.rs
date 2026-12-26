@@ -1,8 +1,8 @@
-use crate::golden::case::{Case, Probe, Rgba};
-use crate::golden::compose::{layer, render};
-use crate::golden::oracle::composite;
-use crate::golden::pattern::{self, SIZE};
-use framewell_core::model::{BlendMode, ChromaKey, Clip};
+use crate::model::{BlendMode, ChromaKey, Clip};
+use crate::render::golden::scenes::case::{Case, Probe, Rgba};
+use crate::render::golden::scenes::compose::{layer, render};
+use crate::render::golden::scenes::oracle::composite;
+use crate::render::golden::scenes::pattern::{self, SIZE};
 
 const GREY: Rgba = [0.5, 0.5, 0.5, 1.0];
 const GREEN: Rgba = [0.0, 1.0, 0.0, 1.0];

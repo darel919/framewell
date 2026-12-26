@@ -34,6 +34,10 @@ impl Renderer {
         Self::with_window(Window::open(env, surface)?, false)
     }
 
+    pub fn offscreen(size: (usize, usize)) -> Result<Self, String> {
+        Self::with_window(Window::offscreen(size)?, true)
+    }
+
     pub fn probe(size: (usize, usize), lut: &crate::render::Lut3d) -> Result<Self, String> {
         let mut renderer = Self::with_window(Window::offscreen(size)?, true)?;
         for shader in super::shaders::ALL {
@@ -68,6 +72,10 @@ impl Renderer {
                 i32::from_le_bytes([b, g, r, a])
             })
             .collect())
+    }
+
+    pub fn preload(&mut self, lut: &crate::render::Lut3d) -> Result<(), String> {
+        self.assets.preload(lut)
     }
 
     pub fn encoder(window: *mut std::ffi::c_void) -> Result<Self, String> {

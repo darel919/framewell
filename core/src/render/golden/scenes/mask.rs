@@ -1,8 +1,8 @@
-use crate::golden::case::{Case, Probe};
-use crate::golden::compose::{layer, render};
-use crate::golden::oracle::luma;
-use crate::golden::pattern::{self, SIZE};
-use framewell_core::model::{Clip, ColorGrade, GradeMask};
+use crate::model::{Clip, ColorGrade, GradeMask};
+use crate::render::golden::scenes::case::{Case, Probe};
+use crate::render::golden::scenes::compose::{layer, render};
+use crate::render::golden::scenes::oracle::luma;
+use crate::render::golden::scenes::pattern::{self, SIZE};
 
 pub fn cases() -> Vec<Case> {
     vec![

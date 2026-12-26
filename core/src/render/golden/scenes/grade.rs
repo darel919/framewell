@@ -1,8 +1,8 @@
-use crate::golden::case::{Case, Probe, Rgba};
-use crate::golden::compose::{layer, render};
-use crate::golden::oracle::{opaque, saturate};
-use crate::golden::pattern::{self, SIZE};
-use framewell_core::model::{AutoCorrection, Clip, ColorGrade};
+use crate::model::{AutoCorrection, Clip, ColorGrade};
+use crate::render::golden::scenes::case::{Case, Probe, Rgba};
+use crate::render::golden::scenes::compose::{layer, render};
+use crate::render::golden::scenes::oracle::{opaque, saturate};
+use crate::render::golden::scenes::pattern::{self, SIZE};
 
 pub fn cases() -> Vec<Case> {
     vec![

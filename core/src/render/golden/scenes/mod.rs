@@ -1,12 +1,16 @@
 mod blend;
+mod case;
+mod compose;
 mod grade;
 mod key;
 mod layers;
 mod lut;
 mod mask;
+mod oracle;
+mod pattern;
 mod transition;
 
-use super::case::Case;
+pub use case::{Case, Probe};
 
 pub fn all() -> Vec<Case> {
     let groups: [fn() -> Vec<Case>; 7] = [

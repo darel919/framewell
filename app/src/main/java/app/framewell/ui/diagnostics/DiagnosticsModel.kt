@@ -9,12 +9,14 @@ import app.framewell.FramewellApp
 import app.framewell.R
 import app.framewell.diagnostics.Diagnostics
 import app.framewell.diagnostics.LastExit
+import app.framewell.engine.askCore
 import app.framewell.editor.EditorViewModel
 import app.framewell.editor.UserMessage
 import app.framewell.ui.feedback.launchReporting
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.jsonPrimitive
 
 internal class DiagnosticsModel(
     private val appContext: Context,
@@ -24,6 +26,25 @@ internal class DiagnosticsModel(
     private val diagnostics: Diagnostics = (appContext as FramewellApp).diagnostics
     var lastExit: LastExit? by mutableStateOf(null)
         private set
+
+    var goldenReport: String? by mutableStateOf(null)
+        private set
+    var goldenRunning by mutableStateOf(false)
+        private set
+
+    fun runGolden() {
+        if (goldenRunning) return
+        goldenRunning = true
+        scope.launchReporting(appContext, editor, R.string.diagnostics_golden_failed) {
+            try {
+                goldenReport = withContext(Dispatchers.IO) {
+                    askCore("render", "goldenReport") {}.jsonPrimitive.content
+                }
+            } finally {
+                goldenRunning = false
+            }
+        }
+    }
 
     fun load() {
         scope.launchReporting(appContext, editor, R.string.diagnostics_load_failed) {

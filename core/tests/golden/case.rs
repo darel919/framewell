@@ -17,22 +17,6 @@ pub struct Probe {
     pub expected: Rgba,
 }
 
-impl Probe {
-    pub fn grid(width: usize, height: usize, expected: impl Fn(usize, usize) -> Rgba) -> Vec<Self> {
-        let mut probes = Vec::with_capacity(width * height);
-        for y in 0..height {
-            for x in 0..width {
-                probes.push(Self {
-                    x,
-                    y,
-                    expected: expected(x, y),
-                });
-            }
-        }
-        probes
-    }
-}
-
 pub fn check_probes(case: &Case) -> Result<(), String> {
     for &Probe { x, y, expected } in &case.probes {
         if x >= case.frame.width() || y >= case.frame.height() {

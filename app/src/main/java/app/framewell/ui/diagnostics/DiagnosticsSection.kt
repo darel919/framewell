@@ -41,6 +41,10 @@ fun DiagnosticsSection(editor: EditorViewModel) {
         )
         LastExitSummary(model.lastExit)
         ReopenRecoverable(editor)
+        OutlinedButton(onClick = model::runGolden, enabled = !model.goldenRunning) {
+            Text(stringResource(if (model.goldenRunning) R.string.diagnostics_golden_running else R.string.diagnostics_golden_run))
+        }
+        model.goldenReport?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
         OutlinedButton(onClick = { saveArchive.launch(SaveRequest(ARCHIVE_NAME, MIME_ZIP)) }) {
             Text(stringResource(R.string.diagnostics_export))
         }

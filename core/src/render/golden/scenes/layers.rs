@@ -1,8 +1,8 @@
-use crate::golden::case::{Case, Probe};
-use crate::golden::compose::{layer, render, with_opacity};
-use crate::golden::oracle::{composite, scaled_alpha};
-use crate::golden::pattern::{self, SIZE};
-use framewell_core::model::BlendMode;
+use crate::model::BlendMode;
+use crate::render::golden::scenes::case::{Case, Probe};
+use crate::render::golden::scenes::compose::{layer, render, with_opacity};
+use crate::render::golden::scenes::oracle::{composite, scaled_alpha};
+use crate::render::golden::scenes::pattern::{self, SIZE};
 
 pub fn cases() -> Vec<Case> {
     vec![stack()]

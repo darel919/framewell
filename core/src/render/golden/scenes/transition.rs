@@ -1,8 +1,8 @@
-use crate::golden::case::{Case, Probe, Rgba};
-use crate::golden::compose::{layer, render};
-use crate::golden::pattern::{self, SIZE};
-use framewell_core::compositor::{ActiveTransition, Layer};
-use framewell_core::model::{Clip, Transition, TransitionKind};
+use crate::compositor::{ActiveTransition, Layer};
+use crate::model::{Clip, Transition, TransitionKind};
+use crate::render::golden::scenes::case::{Case, Probe, Rgba};
+use crate::render::golden::scenes::compose::{layer, render};
+use crate::render::golden::scenes::pattern::{self, SIZE};
 
 const DURATION_US: i64 = 1_000_000;
 const MIDPOINT: f32 = 0.5;

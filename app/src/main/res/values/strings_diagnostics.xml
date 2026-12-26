@@ -33,4 +33,7 @@
     <string name="launch_exit_title">Framewell stopped during the last session</string>
     <string name="launch_exit_reopened">Your last project was reopened.</string>
     <string name="launch_exit_ok">OK</string>
+    <string name="diagnostics_golden_run">Run renderer comparison</string>
+    <string name="diagnostics_golden_running">Comparing renderers…</string>
+    <string name="diagnostics_golden_failed">Renderer comparison could not run</string>
 </resources>

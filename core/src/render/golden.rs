@@ -1,3 +1,9 @@
+#[cfg(target_os = "android")]
+mod report;
+pub mod scenes;
+#[cfg(target_os = "android")]
+pub use report::run;
+
 use std::path::Path;
 
 const REFERENCES: &[(&str, &str)] = &[

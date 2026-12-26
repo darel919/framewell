@@ -1,10 +1,10 @@
-use crate::golden::case::{Case, Probe};
-use crate::golden::compose::{layer, render};
-use crate::golden::oracle::{mix, opaque};
-use crate::golden::pattern::{self, SIZE};
-use framewell_core::compositor::Layer;
-use framewell_core::model::Clip;
-use framewell_core::render::{Lut3d, LutDomain};
+use crate::compositor::Layer;
+use crate::model::Clip;
+use crate::render::golden::scenes::case::{Case, Probe};
+use crate::render::golden::scenes::compose::{layer, render};
+use crate::render::golden::scenes::oracle::{mix, opaque};
+use crate::render::golden::scenes::pattern::{self, SIZE};
+use crate::render::{Lut3d, LutDomain};
 
 const INPUT: [f32; 3] = [0.25, 0.5, 0.75];
 

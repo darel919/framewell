@@ -33,4 +33,7 @@
     <string name="launch_exit_title">Framewell berhenti pada sesi terakhir</string>
     <string name="launch_exit_reopened">Proyek terakhir Anda telah dibuka kembali.</string>
     <string name="launch_exit_ok">OK</string>
+    <string name="diagnostics_golden_run">Jalankan perbandingan renderer</string>
+    <string name="diagnostics_golden_running">Membandingkan renderer…</string>
+    <string name="diagnostics_golden_failed">Perbandingan renderer tidak dapat dijalankan</string>
 </resources>
