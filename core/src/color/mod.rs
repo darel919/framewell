@@ -9,7 +9,7 @@ pub mod rec709;
 pub mod reference;
 pub mod source;
 pub mod still;
-mod transfer_constants;
+pub(crate) mod transfer_constants;
 
 use crate::model::{AutoCorrection, ColourTags, SourceProfile};
 use serde::Deserialize;

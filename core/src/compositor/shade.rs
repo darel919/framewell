@@ -180,7 +180,7 @@ pub(super) fn diagnostic_pixel(
         if alpha <= 0.0 || adjustment {
             return;
         }
-        let rgb = |[red, green, blue, _]| [red, green, blue];
+        let rgb = |[red, green, blue, _]: [f32; 4]| [red, green, blue];
         warnings.composite(
             inspect(
                 prepared.domain,

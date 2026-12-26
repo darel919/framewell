@@ -1,11 +1,12 @@
 use crate::compositor::Frame;
 use crate::model::{Media, Project, TextStyle, Us};
+#[cfg(target_os = "android")]
 use crate::render::fault::{Intent, Session};
 use crate::render::output::active_sequence;
 use crate::render::software::plan::{SourceNeed, preview_size};
-use crate::render::software::{
-    FrameSource, frame_from_argb, render_delivery_observed, render_frame_at,
-};
+#[cfg(target_os = "android")]
+use crate::render::software::render_delivery_observed;
+use crate::render::software::{FrameSource, frame_from_argb, render_frame_at};
 use crate::render::sources::{Origin, Sources};
 use crate::render::{Lut3d, parse_cube};
 
