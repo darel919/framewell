@@ -28,7 +28,7 @@ fn media(id: &str, transfer: ColourTransfer) -> Media {
     }
 }
 
-fn project(media: Vec<Media>) -> Project {
+fn project_with(media: Vec<Media>) -> Project {
     let mut project = Project {
         media,
         ..Project::default()
@@ -81,7 +81,7 @@ fn add_clip(
 
 #[test]
 fn m01_sdr_master_stays_locked_and_hdr_highlights_remain_separated_before_mapping() {
-    let mut project = project(vec![
+    let mut project = project_with(vec![
         media("sdr-a", ColourTransfer::Sdr),
         media("pq", ColourTransfer::Pq),
         media("hlg", ColourTransfer::Hlg),
@@ -145,7 +145,7 @@ fn m02_and_m03_pq_and_hlg_masters_survive_sdr_majority_reversal() {
 
 #[test]
 fn m04_explicit_hdr_master_survives_removing_hdr_clips_and_reopening_project_data() {
-    let mut project = project(vec![
+    let mut project = project_with(vec![
         media("pq-a", ColourTransfer::Pq),
         media("pq-b", ColourTransfer::Pq),
         media("sdr-a", ColourTransfer::Sdr),
@@ -221,7 +221,7 @@ fn m05_titles_do_not_lock_automatic_and_unknown_first_video_prompts_once() {
         })),
         ..media("pq", ColourTransfer::Pq)
     };
-    let mut project = project(vec![unknown, pq]);
+    let mut project = project_with(vec![unknown, pq]);
     add_clip(&mut project, "title", None, 0, ClipKind::Title);
     assert_eq!(
         project.sequences[0].colour_policy,
@@ -283,7 +283,7 @@ fn m05_titles_do_not_lock_automatic_and_unknown_first_video_prompts_once() {
         })),
         ..Media::default()
     };
-    let mut out_of_probe_order = project(vec![pq, hlg]);
+    let mut out_of_probe_order = project_with(vec![pq, hlg]);
     set_master(&mut out_of_probe_order, ColourIntent::Rec709);
     add_clip(
         &mut out_of_probe_order,
@@ -308,7 +308,7 @@ fn m05_titles_do_not_lock_automatic_and_unknown_first_video_prompts_once() {
 
 #[test]
 fn m09_duplicate_and_queued_snapshot_keep_independent_sequence_masters() {
-    let mut project = project(vec![media("pq", ColourTransfer::Pq)]);
+    let mut project = project_with(vec![media("pq", ColourTransfer::Pq)]);
     set_master(&mut project, ColourIntent::Pq);
     let queued_snapshot = project.clone();
     apply(
