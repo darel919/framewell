@@ -51,7 +51,7 @@ android {
 
     buildFeatures { compose = true }
     sourceSets["main"].jniLibs.directories.add("build/rustJniLibs")
-    sourceSets["main"].java.srcDir(layout.buildDirectory.dir("generated/boundary/kotlin"))
+    sourceSets["main"].kotlin.directories.add("build/generated/boundary/kotlin")
 }
 
 val generateBoundary = tasks.register<Exec>("generateBoundary") {
