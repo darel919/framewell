@@ -95,6 +95,7 @@ pub fn probe(
     })
 }
 
+#[cfg(any(target_os = "android", test))]
 pub fn colour_matrix(path: &Path, start: u64, length: Option<u64>, mime: &str) -> Option<u16> {
     let description = probe(path, start, length, None, mime)?;
     let mut matrices = description

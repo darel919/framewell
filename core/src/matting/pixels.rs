@@ -37,7 +37,9 @@ pub(super) fn smooth(mask: &[f32], previous: &[u8]) -> Result<Vec<u8>, String> {
         .map(|index| {
             let start = (index / MASK_SIDE * MODEL_SIDE + index % MASK_SIDE) * step;
             let sum: f32 = mask
-                .chunks_exact(MODEL_SIDE)
+                .as_chunks::<MODEL_SIDE>()
+                .0
+                .iter()
                 .skip(start / MODEL_SIDE)
                 .take(step)
                 .flat_map(|row| row.iter().skip(start % MODEL_SIDE).take(step))
