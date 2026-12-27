@@ -8,6 +8,12 @@
 - Existing Kotlin that holds functionality predates this rule. Do not extend it. When a change touches it, move that logic to Rust first.
 - Do not duplicate a Rust type or rule in Kotlin beyond what the UI needs to display it.
 
+## No legacy
+
+- The newest version is the only version. Support nothing older: no legacy modes, no migrations, no upgrade previews, no compatibility shims or fallbacks for old project files, formats, caches, proxies or colour behaviour.
+- When a format or rule changes, replace it and delete the old code and its tests.
+- Data in an older shape is refused with a clear error. Never convert it, and never overwrite or delete the file.
+
 ## Product bar
 
 Framewell must do accurate colour correction, never crash, use the hardware as fully as it can, and be trustworthy. Treat these as acceptance criteria for every change.
