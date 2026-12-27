@@ -3,7 +3,7 @@ use crate::color::master::{DIFFUSE_WHITE_NITS, PEAK_NITS, SDR_WHITE_NITS};
 use crate::color::transfer_constants::WORKING_WHITE_NITS;
 use crate::model::{
     Clip, ClipKind, ColourIntent, ColourSignal, GRAPHICS_WHITE_PRESETS_NITS, Media, MediaKind,
-    Project, Sequence, SequenceColourPolicy, TrackKind,
+    Project, Sequence, SequenceColourPolicy, Track, TrackKind,
 };
 use serde::Serialize;
 
@@ -111,12 +111,7 @@ pub(crate) fn consider_original(policy: &mut SequenceColourPolicy, clip: &Clip, 
     }
 }
 
-pub(crate) fn consider_timeline(project: &Project, sequence: &mut Sequence) {
-    let Sequence {
-        tracks,
-        colour_policy,
-        ..
-    } = sequence;
+fn video_media_clips(tracks: &[Track]) -> Vec<&Clip> {
     let mut clips: Vec<&Clip> = tracks
         .iter()
         .filter(|track| track.kind == TrackKind::Video)
@@ -124,7 +119,16 @@ pub(crate) fn consider_timeline(project: &Project, sequence: &mut Sequence) {
         .filter(|clip| clip.kind == ClipKind::Media)
         .collect();
     clips.sort_by_key(|clip| clip.start_us);
-    for clip in clips {
+    clips
+}
+
+pub(crate) fn consider_timeline(project: &Project, sequence: &mut Sequence) {
+    let Sequence {
+        tracks,
+        colour_policy,
+        ..
+    } = sequence;
+    for clip in video_media_clips(tracks) {
         let original = project
             .media
             .iter()
@@ -133,6 +137,20 @@ pub(crate) fn consider_timeline(project: &Project, sequence: &mut Sequence) {
             consider_original(colour_policy, clip, media);
         }
     }
+}
+
+pub(crate) fn release_stale_pending(project: &Project, sequence: &mut Sequence) {
+    let Some(pending) = sequence.colour_policy.pending_media_id.as_deref() else {
+        return;
+    };
+    let still_on_timeline = video_media_clips(&sequence.tracks)
+        .iter()
+        .any(|clip| clip.media_id.as_deref() == Some(pending));
+    if still_on_timeline {
+        return;
+    }
+    sequence.colour_policy.pending_media_id = None;
+    consider_timeline(project, sequence);
 }
 
 #[cfg(test)]

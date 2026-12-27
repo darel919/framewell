@@ -22,7 +22,7 @@ pub use comparison::{
 };
 pub use diagnostics::render_diagnostics;
 pub use frame::{
-    render_delivery_observed, render_frame, render_frame_at, render_frame_observed,
+    Degraded, render_delivery_observed, render_frame, render_frame_at, render_frame_observed,
     render_preview_at,
 };
 pub use source::FrameSource;

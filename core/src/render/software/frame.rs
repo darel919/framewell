@@ -1,5 +1,5 @@
-use super::cover::{Cover, covers_at, held_hdr_refused, text_at};
-use super::observe::{held_frame_precision, record_layer};
+use super::cover::{Cover, covers_at, text_at};
+use super::observe::record_layer;
 use super::source::FrameSource;
 use crate::color::master::{encode_composite, preview_composite};
 use crate::compositor::{
@@ -39,7 +39,6 @@ pub fn render_frame_at(
         Intent::Diagnostic,
         preview_domain(project, time_us),
     )
-    .map(|(frame, _)| frame)
 }
 
 pub fn render_frame_observed(
@@ -78,7 +77,14 @@ pub fn render_preview_at(
     size: (usize, usize),
     source: &dyn FrameSource,
 ) -> Result<Frame, String> {
-    preview_with_status(project, time_us, size, source).map(|(frame, _)| frame)
+    render_checked(
+        project,
+        time_us,
+        size,
+        source,
+        Intent::Interactive,
+        preview_domain(project, time_us),
+    )
 }
 
 #[cfg(target_os = "android")]
@@ -87,11 +93,10 @@ pub(super) fn preview_composite_with_status(
     time_us: Us,
     size: (usize, usize),
     source: &dyn FrameSource,
-) -> Result<(Frame, Domain, bool), String> {
+) -> Result<(Frame, Domain, Degraded), String> {
     let domain = preview_domain(project, time_us);
-    let (composite, missing) =
-        checked_composite(project, time_us, size, source, Intent::Interactive, domain)?;
-    Ok((composite, domain, missing))
+    let (composite, degraded) = degradable_composite(project, time_us, size, source, domain)?;
+    Ok((composite, domain, degraded))
 }
 
 pub(super) fn preview_with_status(
@@ -99,9 +104,22 @@ pub(super) fn preview_with_status(
     time_us: Us,
     size: (usize, usize),
     source: &dyn FrameSource,
-) -> Result<(Frame, bool), String> {
+) -> Result<(Frame, Degraded), String> {
     let domain = preview_domain(project, time_us);
-    render_checked(project, time_us, size, source, Intent::Interactive, domain)
+    let (composite, degraded) = degradable_composite(project, time_us, size, source, domain)?;
+    Ok((encode_preview(composite, domain), degraded))
+}
+
+fn degradable_composite(
+    project: &Project,
+    time_us: Us,
+    size: (usize, usize),
+    source: &dyn FrameSource,
+    domain: Domain,
+) -> Result<(Frame, Degraded), String> {
+    let mut session = Session::new(Intent::Interactive);
+    let composite = composite_observed(project, time_us, size, source, &mut session, domain, None)?;
+    Ok((composite, Degraded::of(&session)))
 }
 
 fn render_checked(
@@ -111,10 +129,9 @@ fn render_checked(
     source: &dyn FrameSource,
     intent: Intent,
     domain: Domain,
-) -> Result<(Frame, bool), String> {
-    let (composite, missing_matte) =
-        checked_composite(project, time_us, size, source, intent, domain)?;
-    Ok((encode_preview(composite, domain), missing_matte))
+) -> Result<Frame, String> {
+    let composite = checked_composite(project, time_us, size, source, intent, domain)?;
+    Ok(encode_preview(composite, domain))
 }
 
 fn checked_composite(
@@ -124,16 +141,39 @@ fn checked_composite(
     source: &dyn FrameSource,
     intent: Intent,
     domain: Domain,
-) -> Result<(Frame, bool), String> {
+) -> Result<Frame, String> {
     let mut session = Session::new(intent);
     let composite = composite_observed(project, time_us, size, source, &mut session, domain, None)?;
     require_complete(&session)?;
-    let missing_matte = session
-        .ledger()
-        .substitutions()
-        .iter()
-        .any(|fault| fault.stage == crate::matting::STAGE);
-    Ok((composite, missing_matte))
+    Ok(composite)
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Degraded {
+    pub matte: bool,
+    pub grade: bool,
+}
+
+impl Degraded {
+    fn of(session: &Session) -> Self {
+        session
+            .ledger()
+            .substitutions()
+            .iter()
+            .fold(Self::default(), |degraded, fault| {
+                if fault.stage == crate::matting::STAGE {
+                    Self {
+                        matte: true,
+                        ..degraded
+                    }
+                } else {
+                    Self {
+                        grade: true,
+                        ..degraded
+                    }
+                }
+            })
+    }
 }
 
 pub(super) fn encode_preview(composite: Frame, domain: Domain) -> Frame {
@@ -248,15 +288,8 @@ fn draw_cover(
             media,
             source_us,
             blend,
-            held,
         } => {
             let frame = picture(media, clip, source_us, blend, source)?;
-            let transfer = crate::reference::timeline::source::clip_colour(media, clip)
-                .map(|tags| tags.transfer);
-            let depth = crate::playback::held_frame::source_depth(media);
-            if held_hdr_refused(session.intent(), held, transfer, depth) {
-                held_frame_precision(session, clip, output.time_us);
-            }
             let (frame, fault) = match &clip.background_matte {
                 Some(matte) => crate::matting::apply(frame, media, matte, source_us),
                 None => (frame, None),
@@ -420,6 +453,20 @@ mod tests {
         assert_eq!(
             require_complete(&session),
             Err("softwareStagesIncomplete: grade on clip clip: notDrawn".into())
+        );
+    }
+
+    #[test]
+    fn an_interactive_grade_gap_is_reported_as_degraded_not_as_a_failed_frame() {
+        let clip = graded_clip();
+        let mut session = Session::new(Intent::Interactive);
+        record_layer(&mut session, &clip, 0, &[]);
+        assert_eq!(
+            Degraded::of(&session),
+            Degraded {
+                matte: false,
+                grade: true,
+            }
         );
     }
 }

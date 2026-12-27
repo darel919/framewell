@@ -105,7 +105,7 @@ fn one_dimensional_tables_are_rejected_with_a_clear_message() {
 #[test]
 fn non_finite_entries_and_degenerate_domains_are_rejected() {
     let non_finite = "LUT_3D_SIZE 2\n0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\nnan 1 1\n";
-    assert_eq!(parse_cube(non_finite), Err(LutError::Malformed { line: 9 }));
+    assert_eq!(parse_cube(non_finite), Err(LutError::NonFinite { line: 9 }));
     let degenerate = "DOMAIN_MIN 1 1 1\nDOMAIN_MAX 1 1 1\nLUT_3D_SIZE 2\n";
     assert!(matches!(
         parse_cube(&format!("{degenerate}{}", "0 0 0\n".repeat(8))),

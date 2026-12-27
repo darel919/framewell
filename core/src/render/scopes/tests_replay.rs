@@ -268,3 +268,30 @@ fn route_decides_in_rust_that_an_earlier_response_is_late() {
     let value: Value = route(request).expect("route reply");
     assert_eq!(value["verdict"], "late");
 }
+
+#[test]
+fn program_scope_samples_the_frame_time_the_export_delivers() {
+    let scene = sdr_master(project(base_clip(), title_clip(WHITE)));
+    let prepared = prepare(&scene, Tap::Program, None, SECOND / 4).expect("program request");
+    let delivered =
+        crate::export::timing::time_us(crate::model::Rate::new(30, 1).expect("30 fps"), 8);
+    assert_eq!(prepared.time_us, delivered);
+    assert_eq!(prepared.evidence.frame_index, 8);
+}
+
+#[test]
+fn a_grade_or_renderer_change_makes_an_earlier_program_response_late() {
+    let program_key = |project: &Project| {
+        prepare(project, Tap::Program, None, SECOND / 4)
+            .expect("program request")
+            .identity
+            .key()
+    };
+    let current = program_key(&project(base_clip(), title_clip(WHITE)));
+    let graded_key = program_key(&project(graded(base_clip()), title_clip(WHITE)));
+    let mut software = project(base_clip(), title_clip(WHITE));
+    software.renderer = Renderer::Software;
+    let software_key = program_key(&software);
+    assert_eq!(judge(&graded_key, &current), Verdict::Late);
+    assert_eq!(judge(&software_key, &current), Verdict::Late);
+}

@@ -21,9 +21,8 @@ pub(super) fn update_media(project: &mut Project, mut media: Media) -> Result<()
         previous.modified_ms,
         &previous.edge_hash,
     ) != (media.size_bytes, media.modified_ms, &media.edge_hash);
-    let original_changed = fingerprint_changed
-        || previous.uri != media.uri
-        || previous.colour_evidence != media.colour_evidence;
+    let original_changed = fingerprint_changed || previous.uri != media.uri;
+    let source_changed = original_changed || previous.colour_evidence != media.colour_evidence;
     media.input_override = previous.input_override.clone();
     media.accepted_input = if original_changed {
         None
@@ -31,10 +30,10 @@ pub(super) fn update_media(project: &mut Project, mut media: Media) -> Result<()
         previous.accepted_input.clone()
     };
     media.source_revision = previous.source_revision;
-    if original_changed {
+    if source_changed {
         media.source_revision = Some(previous.source_revision.unwrap_or(0).saturating_add(1));
     }
-    if original_changed
+    if source_changed
         || previous.proxy_path != media.proxy_path
         || previous.offline != media.offline
     {

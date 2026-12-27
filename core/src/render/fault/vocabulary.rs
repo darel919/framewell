@@ -54,7 +54,6 @@ pub enum Reason {
     NotDrawn,
     Unobserved,
     MatteUnavailable,
-    HeldHdrFrame,
 }
 
 impl Reason {
@@ -64,7 +63,6 @@ impl Reason {
             Self::NotDrawn => "notDrawn",
             Self::Unobserved => "unobserved",
             Self::MatteUnavailable => "matteUnavailable",
-            Self::HeldHdrFrame => "heldHdrFrame",
         }
     }
 }

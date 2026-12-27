@@ -65,6 +65,17 @@ fn a_within_limit_swap_breaks_ramp_monotonicity() {
 }
 
 #[test]
+fn a_two_code_plateau_inside_the_limit_still_fails_the_identity() {
+    let reference = ramp(64, 940);
+    let plateaus: Vec<[u16; 3]> = reference
+        .iter()
+        .map(|pixel| pixel.map(|code| code & !1))
+        .collect();
+    let error = check(&reference, &plateaus, 10).expect_err("adjacent codes must stay distinct");
+    assert!(error.contains("plateau"), "{error}");
+}
+
+#[test]
 fn the_identity_check_rejects_empty_input_and_unknown_depths() {
     assert!(check(&[], &[], 8).is_err());
     let reference = ramp(0, 3);

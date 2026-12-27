@@ -126,6 +126,10 @@ fn codec_mismatches(
         let observed = format!("{rotation} degrees");
         found.push(segment.mismatch("rotation", format!("{expected_rotation} degrees"), observed));
     }
+    if video.colour_matrix != expected.colour_matrix {
+        let observed = format!("{:?}", video.colour_matrix);
+        found.push(segment.mismatch("matrix", format!("{:?}", expected.colour_matrix), observed));
+    }
     found
 }
 

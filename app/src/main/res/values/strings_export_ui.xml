@@ -84,7 +84,7 @@
     <string name="export_route_sdr_override">This HDR delivery on an SDR sequence needs an explicit PQ or HLG output transform.</string>
     <string name="export_route_unresolved_hdr">The HDR target is unresolved. Choose an explicit sequence target.</string>
     <string name="export_route_unknown_transfer">The HDR target is unresolved because %1$s has no supported source transfer. Choose an explicit sequence target.</string>
-    <string name="export_route_mixed_transfers">The HDR target is unresolved because source transfers disagree. Choose an explicit sequence target.</string>
+    <string name="export_route_mixed_transfers">The HDR target is unresolved because source transfers disagree. The first conflicting element is %1$s. Choose an explicit sequence target.</string>
     <string name="export_route_delivery_unsupported">This delivery codec and depth are not supported. Choose another delivery preset.</string>
     <string name="export_route_content_unsupported">A source in this sequence cannot be exported on this route. Replace it or change the delivery.</string>
     <string name="export_route_matte_unsupported">Background matting in this range cannot be exported on this route. Change the matte or the range.</string>

@@ -70,19 +70,6 @@ impl Decoder {
         Self::configure(extractor, format, start, ten_bit, None)
     }
 
-    pub fn open_hdr_scope(
-        file: (i32, i64, i64),
-        start: i64,
-    ) -> Result<Option<(Self, Hdr)>, String> {
-        let extractor = Extractor::open(file.0, file.1, file.2)?;
-        let format = extractor.select("video/")?;
-        let Some(hdr) = bt2020_hdr(&format) else {
-            return Ok(None);
-        };
-        let decoder = Self::configure(extractor, format, start, true, Some(hdr))?;
-        Ok(Some((decoder, hdr)))
-    }
-
     fn configure(
         extractor: Extractor,
         mut format: MediaFormat,
@@ -166,23 +153,6 @@ impl Decoder {
     pub fn picture(&mut self, time: i64, size: Option<(usize, usize)>) -> Result<Frame, String> {
         let frame = self.decoded(time, size)?;
         Ok(self.tone_mapped_frame(frame))
-    }
-
-    pub fn scope_picture(&mut self, time: i64, max_edge: usize) -> Result<Frame, String> {
-        self.advance(time)?;
-        let picture = self
-            .queue
-            .front()
-            .ok_or("The video decoder produced no picture")?;
-        let (width, height) = picture.layout.oriented_size();
-        let edge = width.max(height);
-        let size = (edge > max_edge).then(|| {
-            (
-                (width * max_edge / edge).max(1),
-                (height * max_edge / edge).max(1),
-            )
-        });
-        picture.layout.decode(&picture.bytes, size)
     }
 
     pub fn oriented_size(&mut self) -> Result<(usize, usize), String> {

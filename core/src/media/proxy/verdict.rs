@@ -68,7 +68,7 @@ fn judge_report(query: &Query, report: &FileReport) -> Verdict {
 fn judge_sdr(query: &Query, report: &FileReport) -> Verdict {
     let baked = identity::baked_for(query.source);
     match query.manifest.as_deref() {
-        None if baked == identity::SDR_PASS => migrate(query, report),
+        None if identity::known_sdr(query.source) => migrate(query, report),
         None => regenerate(Cause::BakedUnknown),
         Some(text) => judge_recorded(query, report, text, baked),
     }
@@ -115,9 +115,13 @@ fn mismatch(query: &Query, report: &FileReport, manifest: &Manifest, baked: &str
 }
 
 fn facts_match(manifest: &Manifest, report: &FileReport) -> bool {
-    let same_codec = report
-        .video()
-        .is_some_and(|video| video.mime == manifest.mime && video.profile == manifest.profile);
+    let same_codec = report.video().is_some_and(|video| {
+        video.mime == manifest.mime
+            && video.profile == manifest.profile
+            && manifest
+                .bit_depth
+                .is_none_or(|depth| video.bit_depth() == Some(depth))
+    });
     same_codec
         && report.width == manifest.width
         && report.height == manifest.height

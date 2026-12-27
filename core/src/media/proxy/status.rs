@@ -1,5 +1,5 @@
 use super::verdict::{Cause, Verdict};
-use crate::model::{Clip, Media, Project, Us};
+use crate::model::{Clip, Media, MediaKind, Project, Us};
 use crate::reference::timeline::selection::{TrackList, media_of, track_list};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -35,6 +35,37 @@ pub struct Query {
     pub project: Box<Project>,
     #[serde(default)]
     pub verdicts: BTreeMap<String, Verdict>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RequeueQuery {
+    pub media: Vec<RequeueCandidate>,
+    #[serde(default)]
+    pub verdicts: BTreeMap<String, Verdict>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RequeueCandidate {
+    pub id: String,
+    pub kind: MediaKind,
+    pub offline: bool,
+}
+
+pub fn requeue_ids(query: &RequeueQuery) -> Vec<String> {
+    query
+        .media
+        .iter()
+        .filter(|item| item.kind == MediaKind::Video && !item.offline)
+        .filter(|item| {
+            matches!(
+                query.verdicts.get(&item.id),
+                Some(Verdict::Regenerate { .. })
+            )
+        })
+        .map(|item| item.id.clone())
+        .collect()
 }
 
 #[derive(Debug, Serialize)]

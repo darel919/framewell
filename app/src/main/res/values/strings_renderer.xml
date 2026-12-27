@@ -11,12 +11,14 @@
     <string name="renderer_probe_crash">The device test stopped unexpectedly. This renderer is disabled for this device and build.</string>
     <string name="renderer_probe_device">This device does not support Vulkan 1.1 compute.</string>
     <string name="renderer_probe_pipeline">The device could not create the rendering pipelines.</string>
+    <string name="renderer_probe_lut_atlas">The device cannot hold a 65-point LUT atlas in one texture.</string>
     <string name="renderer_probe_decode">The device could not decode the test clip.</string>
     <string name="renderer_probe_mismatch">The test image differed from the Software reference.</string>
     <string name="renderer_unsupported_composition">This renderer cannot preview all clips in this sequence.</string>
     <string name="renderer_probe_failed">The renderer did not pass its device test.</string>
     <string name="renderer_failed_title">%1$s preview stopped</string>
     <string name="renderer_failed_detail">%1$s\n\nThe project is saved and unchanged. The playhead stays where it was.</string>
+    <string name="renderer_failed_internal">The renderer reported an internal error. Retry, or switch to Software rendering.</string>
     <string name="renderer_retry">Retry</string>
     <string name="renderer_switch_software">Switch to Software rendering</string>
     <string name="renderer_software_notice">Software preview is slower and uses more CPU.</string>

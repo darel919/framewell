@@ -41,8 +41,8 @@ fn match_source(request: &Request, content: &Content) -> Result<DeliveryTarget, 
     if let Some(element) = &content.unknown_transfer_element {
         return Err(RouteProblem::UnknownSourceTransfer(element.clone()));
     }
-    if content.mixed_transfers {
-        return Err(RouteProblem::MixedSourceTransfers);
+    if let Some(element) = &content.mixed_element {
+        return Err(RouteProblem::MixedSourceTransfers(element.clone()));
     }
     match content.video_transfer {
         Some(transfer @ (ColourTransfer::Pq | ColourTransfer::Hlg)) => {

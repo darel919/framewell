@@ -305,7 +305,7 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
     }
 
     private fun failComposition(cause: Throwable, resume: Boolean) {
-        failRenderer(activeRenderer, messageOf(cause), cause, resume)
+        failRenderer(activeRenderer, internalFailureText(), cause, resume)
     }
 
     private fun failSoftware(cause: Throwable) {
@@ -316,13 +316,14 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
             applyAt(next, next.project, currentPositionUs(), playingState.value)
             return
         }
-        failRenderer(Renderer.software, messageOf(cause), cause, playingState.value)
+        failRenderer(Renderer.software, internalFailureText(), cause, playingState.value)
     }
 
     private fun failRenderer(renderer: Renderer, what: String, cause: Throwable?, resume: Boolean) {
         if (failureState.value != null) return
         Log.w(TAG, "Preview on $renderer failed: $what", cause)
-        (appContext as FramewellApp).diagnostics.record(LogLevel.ERROR, "preview", "$renderer failed: $what")
+        val detail = cause?.message?.let { " ($it)" }.orEmpty()
+        (appContext as FramewellApp).diagnostics.record(LogLevel.ERROR, "preview", "$renderer failed: $what$detail")
         pausePlayback()
         failureState.value = RendererFailure(renderer, what, resume, rendererFailureOffersSwitch(renderer))
     }
@@ -405,7 +406,7 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
     private fun currentPositionUs(): Long =
         if (softwareState.value) softwarePlayback.positionUs() else clock.positionUs()
 
-    private fun messageOf(cause: Throwable): String = cause.message ?: appContext.getString(R.string.error_unexpected)
+    private fun internalFailureText(): String = appContext.getString(R.string.renderer_failed_internal)
 
     private fun replaceEngine(next: PreviewEngine) {
         if (next !is FallbackPreviewEngine) layerUnavailableState.value = emptyList()

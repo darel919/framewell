@@ -6,12 +6,13 @@ use crate::media::ndk::video::Decoder;
 use crate::model::{BlendMode, Media, Project, Us};
 use crate::render::gles::{self, FramePlan, frame_plan};
 use crate::render::software::{FrameSource, argb_from_frame, frame_from_argb, render_frame};
-use crate::render::{Lut3d, parse_cube, vulkan};
+use crate::render::{Lut3d, LutDomain, parse_cube, vulkan};
 use serde::Deserialize;
 use serde_json::json;
 use std::time::Instant;
 
 const SIZE: (usize, usize) = (64, 64);
+const ATLAS_SIZE: usize = 65;
 const GOLDEN_TOLERANCE: u8 = 1;
 const LOOK: &str =
     "LUT_3D_SIZE 2\n0 0 0\n0.8 0 0\n0 0.9 0\n0.8 0.9 0\n0 0 1\n0.8 0 1\n0 0.9 1\n0.8 0.9 1\n";
@@ -62,9 +63,7 @@ fn exercise(input: &Run, checks: &mut Checks) -> Result<(), Failed> {
     let lut = checks.run("fixture", parse_cube(LOOK).map_err(|e| e.to_string()))?;
     let mut gpu = match input.step {
         Step::Vulkan => Gpu::Vulkan(Box::new(open_vulkan(&lut, checks)?)),
-        Step::OpenGlEs => Gpu::Gles(Box::new(
-            checks.run("pipelines", gles::android::Renderer::probe(SIZE, &lut))?,
-        )),
+        Step::OpenGlEs => Gpu::Gles(Box::new(open_gles(&lut, checks)?)),
         Step::Identify => {
             return Err(Failed {
                 step: "device",
@@ -89,8 +88,32 @@ fn exercise(input: &Run, checks: &mut Checks) -> Result<(), Failed> {
 
 fn open_vulkan(lut: &Lut3d, checks: &mut Checks) -> Result<vulkan::Renderer, Failed> {
     let mut renderer = vulkan::Renderer::probe(SIZE, checks)?;
+    checks.run("lutAtlas", renderer.preload(&atlas_fixture()))?;
     checks.run("lut", renderer.preload(lut))?;
     Ok(renderer)
+}
+
+fn open_gles(lut: &Lut3d, checks: &mut Checks) -> Result<gles::android::Renderer, Failed> {
+    let mut renderer = checks.run("pipelines", gles::android::Renderer::probe(SIZE, lut))?;
+    checks.run("lutAtlas", renderer.preload(&atlas_fixture()))?;
+    checks.run("lut", renderer.preload(lut))?;
+    Ok(renderer)
+}
+
+fn atlas_fixture() -> Lut3d {
+    let edge = ATLAS_SIZE;
+    let top = (edge - 1) as f32;
+    let rgb = (0..edge * edge * edge)
+        .flat_map(|index| {
+            let (blue, green, red) = (index / (edge * edge), (index / edge) % edge, index % edge);
+            [red, green, blue].map(|channel| channel as f32 / top)
+        })
+        .collect();
+    Lut3d {
+        size: edge,
+        rgb,
+        domain: LutDomain::UNIT,
+    }
 }
 
 fn decode_clip(input: &Run) -> Result<(Vec<i32>, Frame), String> {

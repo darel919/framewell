@@ -1,8 +1,22 @@
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+use crate::model::ColourSignal;
+use serde::Serialize;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub enum SampleEncoding {
     Rgb,
     FullYcbcr,
     LimitedYcbcr,
+}
+
+impl SampleEncoding {
+    pub fn of(signal: ColourSignal) -> Self {
+        match (signal.matrix, signal.full_range) {
+            (Some(0), _) => Self::Rgb,
+            (_, Some(true)) => Self::FullYcbcr,
+            _ => Self::LimitedYcbcr,
+        }
+    }
 }
 
 pub fn normalize_samples(

@@ -204,6 +204,9 @@ pub fn hlg_inverse_ootf(display_nits: Rgb, peak_nits: f64, system_gamma: f64) ->
     }
     let scene_luminance = (display_luminance / peak_nits).powf(1.0 / system_gamma);
     let display_scale = peak_nits * scene_luminance.powf(system_gamma - 1.0);
+    if display_scale <= 0.0 {
+        return [0.0; 3];
+    }
     display_nits.map(|channel| channel / display_scale)
 }
 
@@ -284,3 +287,7 @@ fn finite_nonnegative(value: f64) -> f64 {
 fn valid_hlg_parameters(peak_nits: f64, system_gamma: f64) -> bool {
     peak_nits.is_finite() && peak_nits > 0.0 && system_gamma.is_finite() && system_gamma > 0.0
 }
+
+#[cfg(test)]
+#[path = "reference_tests.rs"]
+mod tests;

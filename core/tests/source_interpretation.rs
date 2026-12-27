@@ -115,6 +115,60 @@ fn first_interpreted_original_locks_automatic_master_in_the_same_edit() {
     );
 }
 
+fn video_clip(clip_id: &str, media_id: &str, start_us: i64) -> Command {
+    Command::timeline(
+        FIRST_SEQUENCE_ID,
+        TimelineEdit::AddClip {
+            track_id: TRACK.into(),
+            clip: Clip {
+                id: clip_id.into(),
+                kind: ClipKind::Media,
+                media_id: Some(media_id.into()),
+                start_us,
+                duration_us: 1_000_000,
+                ..Clip::default()
+            },
+        },
+    )
+}
+
+#[test]
+fn removing_the_unresolved_first_original_hands_automatic_to_the_next_video() {
+    let mut unresolved = tagged_video(pq_signal());
+    unresolved.offline = true;
+    let mut project = project_with(unresolved);
+    project.media.push(Media {
+        id: "media-b".into(),
+        ..tagged_video(pq_signal())
+    });
+    let mut history = History::new(4);
+
+    run(&mut project, &mut history, add_clip());
+    run(
+        &mut project,
+        &mut history,
+        video_clip("clip-b", "media-b", 1_000_000),
+    );
+    assert_eq!(project.sequences[0].colour_policy.master(), None);
+
+    apply(
+        &mut project,
+        Command::timeline(
+            FIRST_SEQUENCE_ID,
+            TimelineEdit::RemoveClip {
+                clip_id: CLIP.into(),
+                ripple: false,
+            },
+        ),
+    )
+    .expect("removing the unresolved first original applies");
+
+    let policy = &project.sequences[0].colour_policy;
+    assert_eq!(policy.master(), Some(ColourIntent::Pq));
+    assert_eq!(policy.origin_media_id.as_deref(), Some("media-b"));
+    assert_eq!(policy.pending_media_id, None);
+}
+
 #[test]
 fn clip_override_outranks_asset_override_and_both_survive_undo_and_redo() {
     let mut project = project_with(tagged_video(pq_signal()));
@@ -335,6 +389,44 @@ fn limited_and_full_range_ycbcr_reach_their_documented_endpoints() {
         normalize_samples(SampleEncoding::Rgb, 8, [f32::NAN, 0.0, 0.0]),
         None
     );
+}
+
+#[test]
+fn an_accepted_assumption_survives_an_evidence_refresh_but_not_a_relink() {
+    let mut media = tagged_video(pq_signal());
+    media.accepted_input = override_to(ColourIntent::Hlg);
+    let mut project = project_with(media);
+
+    let mut refreshed = project.media[0].clone();
+    refreshed.colour_evidence = Some(Box::new(SourceColorEvidence {
+        track_index: 0,
+        mime: Some("video/hevc".into()),
+        ..SourceColorEvidence::default()
+    }));
+    apply(
+        &mut project,
+        Command::Project(ProjectEdit::UpdateMedia {
+            media: Box::new(refreshed),
+        }),
+    )
+    .expect("evidence refresh applies");
+    assert_eq!(
+        project.media[0].accepted_input,
+        override_to(ColourIntent::Hlg)
+    );
+    assert_eq!(project.media[0].source_revision, Some(1));
+
+    let mut relinked = project.media[0].clone();
+    relinked.uri = "file:///moved/original.mp4".into();
+    apply(
+        &mut project,
+        Command::Project(ProjectEdit::UpdateMedia {
+            media: Box::new(relinked),
+        }),
+    )
+    .expect("relink applies");
+    assert_eq!(project.media[0].accepted_input, None);
+    assert_eq!(project.media[0].source_revision, Some(2));
 }
 
 fn scratch(name: &str) -> PathBuf {

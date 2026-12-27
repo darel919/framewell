@@ -1,7 +1,10 @@
 use super::probe::{
     AndroidColour, DecoderProbe, android_evidence, container_facts, select_video_track,
 };
-use super::{consider_timeline, effective_input, recognized_master, sequence_color, signal_for};
+use super::{
+    SampleEncoding, consider_timeline, effective_input, recognized_master, sequence_color,
+    signal_for,
+};
 use crate::export::impact_of_master_change;
 use crate::model::{Clip, ColourIntent, InputOverride, Media, Project, Sequence};
 use serde::Deserialize;
@@ -56,6 +59,7 @@ pub fn call(request: Value) -> Result<Value, String> {
                 let input = effective_input(&media, &clip);
                 json!({
                     "master": recognized_master(input.signal),
+                    "encoding": SampleEncoding::of(input.signal),
                     "clipChoice": choice(clip.input_override.as_ref()),
                     "assetChoice": choice(media.input_override.as_ref()),
                     "assumedChoice": choice(media.accepted_input.as_ref()),

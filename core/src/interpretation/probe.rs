@@ -25,11 +25,13 @@ pub(super) struct DecoderProbe {
 }
 
 pub(super) fn select_video_track(tracks: &[Option<String>], mime: &str) -> Option<u32> {
-    let (index, first) = tracks.iter().enumerate().find_map(|(index, track)| {
-        let track = track.as_deref()?;
-        track.starts_with("video/").then_some((index, track))
-    })?;
-    (first == mime).then(|| u32::try_from(index).ok()).flatten()
+    if !mime.starts_with("video/") {
+        return None;
+    }
+    let index = tracks
+        .iter()
+        .position(|track| track.as_deref() == Some(mime))?;
+    u32::try_from(index).ok()
 }
 
 pub(super) fn container_facts(
@@ -60,6 +62,7 @@ pub(super) fn android_evidence(
     let mut evidence = SourceColorEvidence {
         dynamic_hdr,
         track_index,
+        mime: Some(mime.to_owned()),
         stream_id,
         android_format: Some(format.into_observation()),
         decoder: decoder.map(DecoderProbe::into_evidence),
@@ -252,4 +255,17 @@ fn dolby_vision_without_static_metadata_is_dynamic_and_never_a_clean_hdr10_claim
         crate::export::content::dynamic_metadata_disclosure([&evidence]),
         Some(crate::export::content::DYNAMIC_METADATA_DISCLOSURE)
     );
+}
+
+#[test]
+fn a_probed_mime_selects_its_own_track_after_the_layout_changes() {
+    let tracks = [
+        Some("audio/mp4a-latm".to_owned()),
+        Some("video/avc".to_owned()),
+        Some("video/hevc".to_owned()),
+    ];
+    assert_eq!(select_video_track(&tracks, "video/hevc"), Some(2));
+    assert_eq!(select_video_track(&tracks, "video/avc"), Some(1));
+    assert_eq!(select_video_track(&tracks, "video/av01"), None);
+    assert_eq!(select_video_track(&tracks, "audio/mp4a-latm"), None);
 }

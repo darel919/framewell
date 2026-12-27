@@ -1,8 +1,9 @@
 use super::problems::lut_checkpoint;
-use super::{Request, SOFTWARE_HDR_DELIVERY, composing_renderer};
+use super::target::resolve_target;
+use super::{Request, RouteProblem, SOFTWARE_HDR_DELIVERY, composing_renderer};
 use crate::export::content::Content;
 use crate::export::delivery::DeliveryTarget;
-use crate::model::{Clip, ColourTransfer, Renderer};
+use crate::model::{Clip, ColourTransfer, Renderer, SequenceColourPolicy};
 
 #[test]
 fn managed_mixed_content_keeps_gpu_for_sdr_and_uses_software_for_main10() {
@@ -151,5 +152,33 @@ fn render_checkpoint_versions_compositing_before_native_or_media3_selection() {
         })).expect("request");
         let route = super::choose(request).expect("route");
         assert!(route.checkpoint.contains("|composite-v2"));
+    }
+
+    #[test]
+    fn mixed_legacy_sources_hold_on_the_first_element_that_disagrees() {
+        let request: Request = serde_json::from_value(serde_json::json!({
+            "project": {},
+            "software": false,
+            "preset": {
+                "id": "hdr", "videoMime": "video/hevc", "videoBitrate": 12000000,
+                "frameRate": {"num": 30, "den": 1}, "hdr": true, "shortEdge": 1080
+            },
+            "audioOnly": false,
+            "encoders": []
+        }))
+        .expect("route request");
+        let content = Content {
+            mixed_transfers: true,
+            mixed_element: Some("Interview B".into()),
+            ..Content::default()
+        };
+        let policy = SequenceColourPolicy {
+            legacy: true,
+            ..SequenceColourPolicy::default()
+        };
+        assert!(matches!(
+            resolve_target(&request, &policy, &content),
+            Err(RouteProblem::MixedSourceTransfers(element)) if element == "Interview B"
+        ));
     }
 }

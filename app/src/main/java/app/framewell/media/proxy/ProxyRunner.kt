@@ -26,6 +26,7 @@ internal class ProxyRunner(
 
     private suspend fun runJob(job: ProxyJob) {
         try {
+            withContext(Dispatchers.IO) { layout.commitFor(job.mediaId).recover() }
             val segments = encoder.encodeSegments(job)
             val candidate = layout.candidateFile(job.mediaId)
             withContext(Dispatchers.IO) {

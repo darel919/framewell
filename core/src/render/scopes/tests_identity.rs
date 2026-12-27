@@ -65,3 +65,40 @@ fn sequence_taps_carry_a_derived_key_that_separates_program_from_simulation() {
     assert!(program.is_some());
     assert_ne!(program, simulation);
 }
+
+fn proxy_project(proxy_path: &str) -> Project {
+    serde_json::from_value(json!({
+        "activeSequenceId": "seq",
+        "media": [{
+            "id": "m1", "uri": "file:///m1.mp4", "kind": "video", "width": 1920, "height": 1080,
+            "offline": true, "proxyPath": proxy_path,
+        }],
+        "sequences": [{
+            "id": "seq", "name": "Main", "fpsNum": 30, "fpsDen": 1, "width": 1920, "height": 1080,
+            "colourPolicy": {"intent": "rec709"},
+            "tracks": [{"id": "v1", "kind": "video", "clips": [{
+                "id": "c1", "mediaId": "m1", "startUs": 0, "durationUs": 1_000_000, "sourceInUs": 0,
+            }]}],
+        }],
+    }))
+    .expect("proxy scope fixture")
+}
+
+#[test]
+fn a_proxy_replaced_at_the_same_path_changes_the_scope_identity() {
+    let path =
+        std::env::temp_dir().join(format!("framewell-scope-proxy-{}.mp4", std::process::id()));
+    let path_text = path.to_str().expect("UTF-8 temporary path").to_owned();
+    let identity = |project: &Project| {
+        prepare(project, Tap::Program, None, 0)
+            .expect("scope prepares")
+            .identity
+            .key()
+    };
+    std::fs::write(&path, b"first proxy").expect("write the proxy");
+    let first = identity(&proxy_project(&path_text));
+    std::fs::write(&path, b"replacement proxy with more bytes").expect("replace the proxy");
+    let replaced = identity(&proxy_project(&path_text));
+    let _ = std::fs::remove_file(&path);
+    assert_ne!(first, replaced);
+}

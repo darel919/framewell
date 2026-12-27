@@ -13,6 +13,8 @@ import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.ProgressHolder
 import androidx.media3.transformer.Transformer
+import app.framewell.FramewellApp
+import app.framewell.diagnostics.LogLevel
 import java.io.File
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -52,7 +54,9 @@ internal class ProxyTranscoder(private val context: Context, private val targetH
             STATUS_DONE -> Route.Native
             STATUS_CANCELLED -> throw CancellationException("Proxy encoding was paused")
             else -> {
-                Log.w(TAG, "Native proxy cannot finish ${job.name}, using Media3: ${reply.reason}")
+                val message = "Native proxy cannot finish ${job.mediaId}, using Media3: ${reply.reason}"
+                Log.w(TAG, message)
+                (context.applicationContext as FramewellApp).diagnostics.record(LogLevel.WARN, "proxy", message)
                 encodeWithMedia3(job, segment, output)
                 Route.Media3
             }

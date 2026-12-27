@@ -10,7 +10,9 @@
     <string name="program_monitor_unsupported">External picture unavailable. Media3 has one video output, and the software compositor could not take over with the current media or preview settings.</string>
     <string name="program_monitor_suspended">Program output is paused while the editor is inactive.</string>
     <string name="program_monitor_unavailable">No independent presentation display is available. Check the device video output, adapter, TV input, and Android display mode.</string>
-    <string name="program_monitor_mirror_note">Turning off Program output can restore Android screen mirroring. Use Blackout to keep an open presentation black.</string>
+    <string name="program_monitor_mirror_only">Only a mirrored screen is reported. Independent Program output is unavailable on this route, and editing continues on this device. Check the device video output, adapter, TV input, and Android display mode.</string>
+    <string name="program_monitor_no_display">No external presentation display is reported. Editing continues on this device. If a TV is connected, check the device video output, adapter, TV input, and Android display mode.</string>
+    <string name="program_monitor_mirror_note">Dismissing the external presentation, or turning Program output off, can restore Android screen mirroring. Use Blackout to keep an open presentation black.</string>
     <string name="program_monitor_surface">%1$d × %2$d surface · %3$s Hz Android display mode</string>
     <string name="program_monitor_sdr">8-bit SDR preview</string>
     <string name="program_monitor_pq_simulation">PQ viewed in 8-bit SDR</string>
@@ -35,6 +37,7 @@
     <string name="program_monitor_render_p95">GPU preview call p95, 30 matched submission samples (ms) · %1$s</string>
     <string name="program_monitor_local_drops">Local preview cadence drop estimate · %1$s</string>
     <string name="program_monitor_thermal">Android thermal status code · %1$s</string>
+    <string name="program_monitor_thermal_changes">Thermal status changes since the editor opened · %1$s</string>
     <string name="program_monitor_mebibytes">%1$s MiB</string>
     <string name="program_monitor_gpu_memory">Graphics memory, reported by Android for this app · %1$s</string>
     <string name="program_monitor_audio_drift">Audio-to-picture drift in ms, from the audio playhead against the submitted frame, sampled about once per second · now %1$s · worst %2$s</string>

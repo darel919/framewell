@@ -31,7 +31,7 @@ internal class AutoColorFrames(private val context: Context) {
         val times = sampleTimesUs(clip)
         val pixels = times.mapNotNull { timeUs ->
             BackgroundWork.checkpoint(context)
-            thumbnails.thumbnail(media, timeUs, clip)?.let { bitmap ->
+            thumbnails.analysisFrame(media, timeUs)?.let { bitmap ->
                 withContext(Dispatchers.Default) { pixelsOf(bitmap) }
             }
         }

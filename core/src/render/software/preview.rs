@@ -1,6 +1,6 @@
 use super::argb::{argb_from_frame, frame_from_argb};
 use super::decoded::Decoded;
-use super::frame::render_frame_at;
+use super::frame::{Degraded, preview_with_status};
 use super::plan::{SourceNeed, needs, preview_size};
 use super::source::SourceFrame;
 #[cfg(test)]
@@ -12,12 +12,16 @@ pub fn preview_needs(project: &Project, time_us: Us) -> Result<Vec<SourceNeed>, 
     needs(project, time_us, preview_size(active_sequence(project)?))
 }
 
-pub fn preview_frame(project: &Project, time_us: Us, pixels: &[i32]) -> Result<Vec<i32>, String> {
+pub fn preview_frame(
+    project: &Project,
+    time_us: Us,
+    pixels: &[i32],
+) -> Result<(Vec<i32>, Degraded), String> {
     let size = preview_size(active_sequence(project)?);
     let sources = preview_needs(project, time_us)?;
     let decoded = decode_sources(&sources, pixels)?;
-    let frame = render_frame_at(project, time_us, size, &Decoded::new(decoded))?;
-    Ok(argb_from_frame(&frame))
+    let (frame, degraded) = preview_with_status(project, time_us, size, &Decoded::new(decoded))?;
+    Ok((argb_from_frame(&frame), degraded))
 }
 
 #[cfg(target_os = "android")]
@@ -28,14 +32,14 @@ pub(crate) fn mastered_frame(
     origin: &dyn crate::render::sources::Origin,
     text: &super::decoded::TextRaster<'_>,
     transfer: Option<crate::model::ColourTransfer>,
-) -> Result<(Vec<i32>, bool), String> {
+) -> Result<(Vec<i32>, Degraded), String> {
     let size = preview_size(active_sequence(project)?);
     let needs = needs(project, time_us, size)?;
     let source = managed_source(needs, sources, origin, text)?;
-    let (composite, domain, missing_matte) =
+    let (composite, domain, degraded) =
         super::frame::preview_composite_with_status(project, time_us, size, &source)?;
     let words = transfer
-        .filter(|_| !missing_matte)
+        .filter(|_| !(degraded.matte || degraded.grade))
         .and_then(|transfer| super::program_words::encode_words(&composite, domain, transfer));
     let mut pixels = argb_from_frame(&super::frame::encode_preview(composite, domain));
     if let Some(words) = words {
@@ -45,7 +49,7 @@ pub(crate) fn mastered_frame(
         pixels.extend([0, size.0 as i32, size.1 as i32, 0, 0]);
         pixels.extend(words);
     }
-    Ok((pixels, missing_matte))
+    Ok((pixels, degraded))
 }
 
 #[cfg(target_os = "android")]

@@ -17,6 +17,7 @@ import kotlinx.serialization.json.put
 @Serializable
 data class InputReport(
     val master: ColourIntent? = null,
+    val encoding: String? = null,
     val clipChoice: ColourIntent? = null,
     val assetChoice: ColourIntent? = null,
     val assumedChoice: ColourIntent? = null,

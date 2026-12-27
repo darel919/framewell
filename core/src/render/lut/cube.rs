@@ -152,9 +152,12 @@ fn parse_values<const N: usize>(text: &str, line_no: usize) -> Result<[f32; N], 
 }
 
 fn parse_finite(token: &str, line_no: usize) -> Result<f32, LutError> {
-    token
+    let value = token
         .parse::<f32>()
-        .ok()
-        .filter(|value| value.is_finite())
-        .ok_or(LutError::Malformed { line: line_no })
+        .map_err(|_| LutError::Malformed { line: line_no })?;
+    if value.is_finite() {
+        Ok(value)
+    } else {
+        Err(LutError::NonFinite { line: line_no })
+    }
 }

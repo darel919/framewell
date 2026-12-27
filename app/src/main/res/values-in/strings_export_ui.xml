@@ -83,7 +83,7 @@
     <string name="export_route_sdr_override">Pengiriman HDR pada sekuens SDR memerlukan transformasi keluaran PQ atau HLG yang eksplisit.</string>
     <string name="export_route_unresolved_hdr">Target HDR belum ditentukan. Pilih target sekuens yang eksplisit.</string>
     <string name="export_route_unknown_transfer">Target HDR belum ditentukan karena %1$s tidak memiliki transfer sumber yang didukung. Pilih target sekuens yang eksplisit.</string>
-    <string name="export_route_mixed_transfers">Target HDR belum ditentukan karena transfer sumber tidak sama. Pilih target sekuens yang eksplisit.</string>
+    <string name="export_route_mixed_transfers">Target HDR belum ditentukan karena transfer sumber tidak sama. Elemen pertama yang berbeda: %1$s. Pilih target sekuens yang eksplisit.</string>
     <string name="export_route_delivery_unsupported">Kodek dan kedalaman pengiriman ini tidak didukung. Pilih preset pengiriman lain.</string>
     <string name="export_route_content_unsupported">Sumber dalam sekuens ini tidak dapat diekspor lewat rute ini. Ganti sumber atau ubah pengiriman.</string>
     <string name="export_route_matte_unsupported">Matting latar di rentang ini tidak dapat diekspor lewat rute ini. Ubah matte atau rentangnya.</string>

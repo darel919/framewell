@@ -39,6 +39,8 @@ internal class ProxyLayout(cacheDir: File) {
 
     fun candidateFile(mediaId: String): File = File(checkpointDir(mediaId), names.candidate)
 
+    fun commitFor(mediaId: String): ProxyCommit = ProxyCommit(outputFile(mediaId), manifestFile(mediaId))
+
     fun readIdentity(mediaId: String): String? =
         File(checkpointDir(mediaId), names.identity).takeIf { it.isFile }?.readText()
 

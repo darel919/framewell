@@ -2,6 +2,7 @@ package app.framewell.ui.inspector
 
 import android.content.Context
 import android.net.Uri
+import androidx.annotation.StringRes
 import app.framewell.R
 import app.framewell.engine.CoreException
 import app.framewell.engine.CoreJson
@@ -78,8 +79,19 @@ internal object LutImporter {
                 put("stage", CoreJson.format.encodeToJsonElement(LutKind.serializer(), stage))
             }
         } catch (error: CoreException) {
-            throw IOException(context.getString(R.string.lut_invalid), error)
+            throw IOException(context.getString(rejectionText(error.message)), error)
         }
         return CoreJson.format.decodeFromJsonElement(LutRecord.serializer(), reply)
+    }
+
+    @StringRes
+    private fun rejectionText(code: String?): Int = when (code) {
+        "lut.malformed" -> R.string.lut_rejected_malformed
+        "lut.size" -> R.string.lut_rejected_size
+        "lut.unsupportedFormat" -> R.string.lut_rejected_format
+        "lut.domain" -> R.string.lut_rejected_domain
+        "lut.nonFinite" -> R.string.lut_rejected_non_finite
+        "lut.tooLarge" -> R.string.lut_rejected_too_large
+        else -> R.string.lut_invalid
     }
 }

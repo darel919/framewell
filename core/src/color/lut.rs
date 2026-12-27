@@ -1,12 +1,12 @@
 use crate::base64;
 use crate::model::{LutColourSpace, LutKind};
-use crate::render::{AtlasLayout, Lut3d, Tiling, lut_texels, parse_cube, plan_atlas};
+use crate::render::{AtlasLayout, Lut3d, LutError, Tiling, lut_texels, parse_cube, plan_atlas};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::path::Path;
 
 pub fn inspect(text: &str, space: LutColourSpace, stage: LutKind) -> Result<Value, String> {
-    let info = Lut3d::cube_info(text).map_err(|_| "lut.invalid")?;
+    let info = Lut3d::cube_info(text).map_err(|error| rejection_code(&error))?;
     let gamut = match space {
         LutColourSpace::Rec709 => "rec709",
         LutColourSpace::Pq | LutColourSpace::Hlg => "rec2020",
@@ -27,6 +27,21 @@ pub fn inspect(text: &str, space: LutColourSpace, stage: LutKind) -> Result<Valu
         "intensity": 1.0,
         "processingStage": stage,
     }))
+}
+
+fn rejection_code(error: &LutError) -> &'static str {
+    match error {
+        LutError::TooLarge { .. } => "lut.tooLarge",
+        LutError::MissingSize | LutError::Malformed { .. } | LutError::EntryCount { .. } => {
+            "lut.malformed"
+        }
+        LutError::SizeOutOfRange { .. } => "lut.size",
+        LutError::UnsupportedKeyword { .. } | LutError::OneDimensional { .. } => {
+            "lut.unsupportedFormat"
+        }
+        LutError::DegenerateDomain => "lut.domain",
+        LutError::NonFinite { .. } => "lut.nonFinite",
+    }
 }
 
 pub fn atlas(text: &str) -> Result<Value, String> {
@@ -176,7 +191,21 @@ mod tests {
     fn invalid_lut_contents_return_a_localizable_error_code() {
         assert_eq!(
             inspect("LUT_3D_SIZE 2", LutColourSpace::Rec709, LutKind::Look),
-            Err("lut.invalid".into())
+            Err("lut.malformed".into())
+        );
+        let non_finite =
+            "LUT_3D_SIZE 2\n0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\nnan 1 1\n";
+        assert_eq!(
+            inspect(non_finite, LutColourSpace::Rec709, LutKind::Look),
+            Err("lut.nonFinite".into())
+        );
+        assert_eq!(
+            inspect(
+                "LUT_1D_SIZE 2\n0 0 0\n1 1 1\n",
+                LutColourSpace::Rec709,
+                LutKind::Look
+            ),
+            Err("lut.unsupportedFormat".into())
         );
     }
 

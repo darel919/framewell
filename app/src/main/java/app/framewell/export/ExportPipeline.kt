@@ -151,7 +151,7 @@ internal class ExportPipeline(
         }
         var qualityWarning: String? = null
         val finished = try {
-            assemble(plan).also { qualityWarning = verifyOutput(plan, it) }
+            assemble(plan).also { qualityWarning = verifyOutput(plan, it, checkpoints) }
         } catch (failure: Exception) {
             if (failure is CancellationException) throw failure
             if (failure !is OutputRejected) withContext(Dispatchers.IO) {
@@ -218,9 +218,15 @@ internal class ExportPipeline(
         withContext(Dispatchers.IO) { GalleryPublisher(context).sweepAbandoned(job.mediaUri?.let(Uri::parse)) }
     }
 
-    private suspend fun verifyOutput(plan: Plan, finished: File): String? = withContext(Dispatchers.IO) {
+    private suspend fun verifyOutput(plan: Plan, finished: File, checkpoints: CheckpointStore): String? = withContext(Dispatchers.IO) {
         try {
-            OutputCheck.requireValid(context, finished, plan.expectation().copy(segments = plan.segmentEvidence()), plan.workspace.finalEvidence)
+            OutputCheck.requireValid(
+                context,
+                finished,
+                plan.expectation().copy(segments = plan.segmentEvidence()),
+                plan.workspace.finalEvidence,
+                faults = deliveryRefusals(checkpoints.ledger(), plan.range),
+            )
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {

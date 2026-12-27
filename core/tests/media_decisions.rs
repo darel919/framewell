@@ -371,9 +371,32 @@ fn an_offline_legacy_proxy_without_its_own_sdr_tags_is_never_read_as_sdr() {
 }
 
 #[test]
-fn an_offline_verified_sdr_proxy_is_kept_and_migrated_without_its_original() {
+fn an_offline_sdr_proxy_without_known_provenance_is_kept_but_not_migrated() {
     let verdict = judge(sdr_file(), None, None);
-    assert!(matches!(verdict, Verdict::Migrate { .. }), "{verdict:?}");
+    assert_eq!(
+        verdict,
+        Verdict::Regenerate {
+            cause: Cause::BakedUnknown
+        }
+    );
+    assert_eq!(
+        status::of_media(true, Some(&verdict)),
+        Some(ProxyStatus::NeedsRegenerate {
+            cause: Cause::BakedUnknown
+        })
+    );
+}
+
+#[test]
+fn a_manifest_bit_depth_the_file_no_longer_has_is_a_changed_file() {
+    let mut recorded_manifest = recorded(&sdr_file(), FINGERPRINT, sdr_source());
+    recorded_manifest["bitDepth"] = json!(10);
+    assert_eq!(
+        judge(sdr_file(), sdr_source(), Some(recorded_manifest)),
+        Verdict::Regenerate {
+            cause: Cause::FileChanged
+        }
+    );
 }
 
 #[test]
@@ -497,7 +520,7 @@ fn a_verdict_crosses_the_core_boundary_as_the_action_the_app_reads() {
         "probe": probe_json(Some(SDR_TRANSFER), Some(BT709), Some(LIMITED)),
         "fileBytes": FILE_BYTES,
         "fingerprint": FINGERPRINT,
-        "source": null,
+        "source": { "standard": "BT709", "transfer": "SDR" },
         "manifest": null,
     });
     let response = call(request).expect("judge answers");
@@ -506,6 +529,23 @@ fn a_verdict_crosses_the_core_boundary_as_the_action_the_app_reads() {
         response["manifest"]["sourceFingerprint"],
         json!(FINGERPRINT)
     );
+}
+
+#[test]
+fn a_media3_segment_with_another_colour_matrix_is_reported_for_rebuild() {
+    let mut bt2020 = sdr_probe();
+    bt2020["video"]["colourMatrix"] = json!(BT2020);
+    let mut bt709 = sdr_probe();
+    bt709["video"]["colourMatrix"] = json!(BT709);
+    let issues = mismatches(vec![
+        segment(0, "native", bt709),
+        segment(1, "media3", bt2020),
+    ]);
+    let fields: Vec<(usize, &str)> = issues
+        .iter()
+        .map(|issue| (issue.index, issue.field))
+        .collect();
+    assert_eq!(fields, [(1, "matrix")]);
 }
 
 fn segment(index: usize, route: &str, probe: Value) -> Segment {
@@ -683,4 +723,24 @@ fn cache_identity_follows_the_source_and_its_baked_transform() {
     assert_eq!(key, identity::key(FINGERPRINT, sdr_source()));
     assert_ne!(key, identity::key("edge-2", sdr_source()));
     assert_ne!(key, identity::key(FINGERPRINT, hdr_source()));
+}
+
+#[test]
+fn only_an_online_video_whose_proxy_was_rejected_is_requeued() {
+    let request = json!({
+        "op": "proxyRequeue",
+        "media": [
+            { "id": "rejected", "kind": "video", "offline": false },
+            { "id": "offline", "kind": "video", "offline": true },
+            { "id": "accepted", "kind": "video", "offline": false },
+            { "id": "audio", "kind": "audio", "offline": false },
+        ],
+        "verdicts": {
+            "rejected": { "action": "regenerate", "cause": "hdrCoded" },
+            "offline": { "action": "regenerate", "cause": "hdrCoded" },
+            "accepted": { "action": "reuse" },
+            "audio": { "action": "regenerate", "cause": "untagged" },
+        },
+    });
+    assert_eq!(call(request).expect("requeue answers"), json!(["rejected"]));
 }

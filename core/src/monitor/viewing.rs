@@ -33,22 +33,6 @@ impl SdrViewing {
             (shown * (LEVELS - 1) as f64).round().clamp(0.0, 255.0) as u8
         })
     }
-
-    pub fn apply_argb(self, pixels: &mut [i32]) {
-        if self == Self::Reference {
-            return;
-        }
-        let table = self.table();
-        for pixel in pixels.iter_mut() {
-            let word = *pixel as u32;
-            let channel = |shift: u32| {
-                let code = ((word >> shift) & 0xFF) as usize;
-                table.get(code).copied().map_or(0, u32::from)
-            };
-            let colour = (channel(16) << 16) | (channel(8) << 8) | channel(0);
-            *pixel = ((word & 0xFF00_0000) | colour) as i32;
-        }
-    }
 }
 
 pub fn effective(
@@ -103,15 +87,5 @@ mod tests {
             effective(SdrViewing::Srgb, Master::Sdr, OutputPath::Unavailable, true),
             SdrViewing::Reference
         );
-    }
-
-    #[test]
-    fn applying_the_table_keeps_alpha_and_moves_only_the_colour_channels() {
-        let mut pixels = [0xFF80_8080u32 as i32, 0x0000_0000];
-        SdrViewing::Srgb.apply_argb(&mut pixels);
-        let [lifted, black] = pixels;
-        assert_eq!(lifted as u32 >> 24, 0xFF);
-        assert_ne!(lifted as u32 & 0x00FF_FFFF, 0x0080_8080);
-        assert_eq!(black, 0);
     }
 }

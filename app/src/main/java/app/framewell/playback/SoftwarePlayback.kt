@@ -30,6 +30,7 @@ class SoftwareFrame internal constructor(
     val timeUs: Long,
     internal val project: Project? = null,
     internal val matteUnavailable: Boolean = false,
+    internal val gradeUnavailable: Boolean = false,
     internal val tail: SoftwareTail? = null,
 )
 
@@ -151,20 +152,21 @@ internal class SoftwarePlayback(
                 put("timeUs", timeUs)
             },
         )
-        val matteUnavailable = BooleanArray(1)
+        val statusFlags = BooleanArray(2)
         val request = hdrRequest
-        val argb = NativeCore.softwareFrame(projectJson.toString(), timeUs, sources, files, matteUnavailable, request)
+        val argb = NativeCore.softwareFrame(projectJson.toString(), timeUs, sources, files, statusFlags, request)
         val bitmap = Bitmap.createBitmap(plan.width, plan.height, Bitmap.Config.ARGB_8888)
         bitmap.setPixels(argb, 0, plan.width, 0, 0, plan.width, plan.height)
         drawTitles(bitmap, plan)
-        val missingMatte = matteUnavailable.single()
-        val tail = if (request == 0) null else softwareTail(request, plan, argb, missingMatte)
-        return SoftwareFrame(bitmap, timeUs, next, missingMatte, tail)
+        val missingMatte = statusFlags[0]
+        val gradeUnavailable = statusFlags[1]
+        val tail = if (request == 0) null else softwareTail(request, plan, argb, missingMatte || gradeUnavailable)
+        return SoftwareFrame(bitmap, timeUs, next, missingMatte, gradeUnavailable, tail)
     }
 
-    private fun softwareTail(request: Int, plan: SoftwarePlan, argb: IntArray, missingMatte: Boolean): SoftwareTail {
+    private fun softwareTail(request: Int, plan: SoftwarePlan, argb: IntArray, degraded: Boolean): SoftwareTail {
         val offset = plan.width * plan.height
-        return if (missingMatte || argb.size <= offset) SoftwareTail(request, IntArray(0), 0)
+        return if (degraded || argb.size <= offset) SoftwareTail(request, IntArray(0), 0)
         else SoftwareTail(request, argb, offset)
     }
 

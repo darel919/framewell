@@ -51,6 +51,7 @@ impl Report {
             "crashed" => "probeCrash",
             "device" => "probeDevice",
             "pipelines" => "probePipeline",
+            "lutAtlas" => "probeLutAtlas",
             "decode" | "decodeImage" => "probeDecode",
             "compare" => "probeMismatch",
             _ => "probeFailed",

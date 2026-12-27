@@ -53,13 +53,21 @@ fn attach_external_output(monitor: &mut Monitor, scene_key: &str) {
 }
 
 fn program_readings(project: &Project, time_us: Us) -> (String, Vec<[f32; 3]>, Vec<u32>) {
-    let identity = prepare(project, Tap::Program, None, time_us)
-        .expect("program request")
-        .identity
-        .key();
-    let frame = render_frame_at(project, time_us, SIZE, &Patch).expect("program renders");
+    let prepared = prepare(project, Tap::Program, None, time_us).expect("program request");
+    let identity = prepared.identity.key();
+    let frame = render_frame_at(project, prepared.time_us, SIZE, &Patch).expect("program renders");
     let histogram = bins(&frame).histogram;
     (identity, frame_rgb(&frame), histogram)
+}
+
+fn monitor_state(monitor: &Monitor) -> (SdrViewing, bool, bool, bool) {
+    let snapshot = monitor.snapshot();
+    (
+        snapshot.requested_viewing,
+        snapshot.blackout,
+        snapshot.pattern,
+        snapshot.matching,
+    )
 }
 
 fn pq_program(mut project: Project) -> Project {
@@ -164,7 +172,9 @@ fn toggling_the_monitor_controls_leaves_program_bins_unchanged() {
         },
     ];
     for toggle in toggles {
+        let before = monitor_state(&monitor);
         monitor.apply(toggle);
+        assert_ne!(monitor_state(&monitor), before);
         assert_eq!(program_readings(&scene, time), baseline);
     }
 }

@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.FiberManualRecord
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -68,6 +68,7 @@ fun ViewerPanel(
     val diagnostic = comparison.diagnostic
     LaunchedEffect(editor) { preview.bind(editor) }
     val project = state.view
+    val softwareGrade = software && softwareFrame?.takeIf { it.project == project }?.gradeUnavailable == true
     val status = rememberViewerStatus(
         project,
         ViewerInput(
@@ -75,7 +76,7 @@ fun ViewerPanel(
             media3 = !software && !native,
             display = display,
             proxies = playing,
-            gradeUnavailable = graded.isNotEmpty() || isEffectsUnavailableAt(unavailable, playhead),
+            gradeUnavailable = graded.isNotEmpty() || softwareGrade || isEffectsUnavailableAt(unavailable, playhead),
         ),
     )
     val pictureRatio = pictureAspectRatio(project.width, project.height)
@@ -170,7 +171,7 @@ fun ViewerPanel(
                     if (isLayerUnavailableAt(layerUnavailable, playhead)) LayerUnavailableNotice()
                 }
             }
-            if (frameTiming.dropping) DroppingFramesDot(Modifier.align(Alignment.TopEnd).padding(12.dp))
+            if (frameTiming.dropping) DroppingFramesWarning(Modifier.align(Alignment.TopEnd).padding(12.dp))
         }
         ViewerTransport(
             preview = preview,
@@ -222,9 +223,9 @@ private fun SimplifiedNotice(modifier: Modifier) {
 }
 
 @Composable
-private fun DroppingFramesDot(modifier: Modifier) {
+private fun DroppingFramesWarning(modifier: Modifier) {
     Icon(
-        imageVector = Icons.Filled.FiberManualRecord,
+        imageVector = Icons.Filled.Warning,
         contentDescription = stringResource(R.string.viewer_dropping_frames),
         tint = MaterialTheme.colorScheme.error,
         modifier = modifier.size(16.dp),

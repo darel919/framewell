@@ -132,7 +132,7 @@ fn cube_rejects_wrong_entry_counts() {
 #[test]
 fn cube_rejects_non_finite_values() {
     let infinite = IDENTITY_CUBE.replacen("1 0 0\n", "inf 0 0\n", 1);
-    assert_eq!(parse_cube(&infinite), Err(LutError::Malformed { line: 6 }));
+    assert_eq!(parse_cube(&infinite), Err(LutError::NonFinite { line: 6 }));
 }
 
 #[test]

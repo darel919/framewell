@@ -17,6 +17,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.buildJsonObject
@@ -51,8 +52,9 @@ internal class ProgramMonitor(
 
     val state = mutableState.asStateFlow()
     private val power = activity.getSystemService(PowerManager::class.java)
-
-    fun thermalStatus(): Int? = power?.currentThermalStatus
+    private val mutableThermal = MutableStateFlow(power?.currentThermalStatus?.let { MonitorThermal(it, 0) })
+    private val thermalListener = PowerManager.OnThermalStatusChangedListener(::thermalChanged)
+    val thermal = mutableThermal.asStateFlow()
 
     suspend fun sampleGraphicsMemory() {
         val kib = withContext(Dispatchers.IO) { graphicsMemoryKib() }
@@ -68,6 +70,7 @@ internal class ProgramMonitor(
     init {
         displays.start()
         send("blackout") { put("enabled", blackout) }
+        power?.addThermalStatusListener(activity.mainExecutor, thermalListener)
     }
 
     fun resume(value: Boolean) {
@@ -121,6 +124,12 @@ internal class ProgramMonitor(
 
     fun matching(value: Boolean) = send("matching") { put("enabled", value) }
 
+    private fun thermalChanged(status: Int) {
+        mutableThermal.update { current ->
+            if (current?.status == status) current else MonitorThermal(status, (current?.changes ?: 0) + 1)
+        }
+    }
+
     private fun discover(connectionChanged: Int?) {
         send("discover") {
             put("host", displays.host)
@@ -165,7 +174,15 @@ internal class ProgramMonitor(
             failed(next.ticket)
             return
         }
-        val presentation = ProgramPresentation(activity, display, next.windowGeneration, next.hdrRequest, ::ready, ::lost)
+        val presentation = ProgramPresentation(
+            activity,
+            display,
+            next.windowGeneration,
+            next.hdrRequest,
+            next.mode.targetMillihz,
+            ::ready,
+            ::lost,
+        )
         window = presentation
         presentation.setOnDismissListener { lost(presentation) }
         try {
@@ -303,6 +320,7 @@ internal class ProgramMonitor(
         closed = true
         dismiss()
         displays.stop()
+        power?.removeThermalStatusListener(thermalListener)
         output.close()
         MonitorCore.close(handle)
     }
@@ -318,3 +336,5 @@ internal class ProgramMonitor(
         const val VIEWING_SRGB = 1
     }
 }
+
+internal data class MonitorThermal(val status: Int, val changes: Int)

@@ -21,6 +21,7 @@ import app.framewell.export.ExportService
 import app.framewell.export.ExportState
 import app.framewell.ui.controls.IconActionButton
 import app.framewell.ui.feedback.openExternal
+import app.framewell.ui.viewer.DisplayFacts
 import app.framewell.ui.viewer.SequenceMaster
 import app.framewell.ui.viewer.ViewerInput
 import app.framewell.ui.viewer.proxyWarningAt
@@ -34,6 +35,7 @@ fun ExportScreen(
     editor: EditorViewModel,
     starter: ExportStarter,
     onClose: () -> Unit,
+    display: DisplayFacts,
     modifier: Modifier = Modifier,
     playheadUs: Long = 0L,
 ) {
@@ -41,7 +43,8 @@ fun ExportScreen(
     val exportState by ExportService.state.collectAsStateWithLifecycle()
     val editorState by editor.state.collectAsStateWithLifecycle()
     val timeline = editorState.view
-    val status = rememberViewerStatus(timeline, ViewerInput())
+    val exportDisplay = display.copy(surfaceHdr = false)
+    val status = rememberViewerStatus(timeline, ViewerInput(display = exportDisplay))
     val settingsState = rememberExportSettings(starter, timeline)
     val proofTime = if (
         !settingsState.images && settingsState.selected?.hdr == true && settingsState.canStart && !settingsState.audioOnly &&

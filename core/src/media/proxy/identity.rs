@@ -1,5 +1,5 @@
 use crate::color::hdr::Hdr;
-use crate::model::ColourTags;
+use crate::model::{ColourTags, ColourTransfer};
 use serde::Deserialize;
 
 pub const CODEC: &str = "video/avc";
@@ -19,6 +19,10 @@ pub fn baked_for(source: Option<ColourTags>) -> &'static str {
     } else {
         SDR_PASS
     }
+}
+
+pub fn known_sdr(source: Option<ColourTags>) -> bool {
+    source.is_some_and(|tags| tags.transfer == ColourTransfer::Sdr)
 }
 
 pub fn key(fingerprint: &str, source: Option<ColourTags>) -> String {

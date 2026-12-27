@@ -150,12 +150,15 @@ private fun MonitorEvidence(controller: ProgramMonitor, state: MonitorState) {
     val render = state.renderP95Us?.let { numbers.format(it / 1_000.0) } ?: unavailable
     val timing by controller.localTiming.collectAsStateWithLifecycle()
     val localDrops = timing.realtimeFps?.let { numbers.format(timing.droppedFrames) } ?: unavailable
-    val thermal = controller.thermalStatus()?.let { numbers.format(it) } ?: unavailable
+    val reading by controller.thermal.collectAsStateWithLifecycle()
+    val thermal = reading?.let { numbers.format(it.status) } ?: unavailable
+    val thermalChanges = reading?.let { numbers.format(it.changes) } ?: unavailable
     Text(stringResource(R.string.program_monitor_submission_skew, skew))
     Text(stringResource(R.string.program_monitor_pts, pts))
     Text(stringResource(R.string.program_monitor_render_p95, render))
     Text(stringResource(R.string.program_monitor_local_drops, localDrops))
     Text(stringResource(R.string.program_monitor_thermal, thermal))
+    Text(stringResource(R.string.program_monitor_thermal_changes, thermalChanges))
     val graphics = state.graphicsKib?.let { stringResource(R.string.program_monitor_mebibytes, numbers.format(it / 1_024.0)) }
         ?: unavailable
     Text(stringResource(R.string.program_monitor_gpu_memory, graphics), style = MaterialTheme.typography.bodySmall)
@@ -238,6 +241,8 @@ private fun statusLabel(status: String): Int = when (status) {
     "failed" -> R.string.program_monitor_failed
     "unsupported" -> R.string.program_monitor_unsupported
     "suspended" -> R.string.program_monitor_suspended
+    "mirrorOnly" -> R.string.program_monitor_mirror_only
+    "noDisplay" -> R.string.program_monitor_no_display
     else -> R.string.program_monitor_unavailable
 }
 

@@ -33,6 +33,10 @@ class ThumbnailCache(private val context: Context) {
         memory.get(key) ?: loadOrExtract(media, key, timeUs)?.also { memory.put(key, it) }
     }
 
+    suspend fun analysisFrame(media: Media, timeUs: Long): Bitmap? = withContext(Dispatchers.IO) {
+        extract(media, timeUs, argb8888Params())
+    }
+
     private suspend fun loadOrExtract(media: Media, key: String, timeUs: Long): Bitmap? {
         val file = File(File(context.cacheDir, "thumbnails"), "$key.jpg")
         BackgroundWork.checkpoint(context)
@@ -45,7 +49,11 @@ class ThumbnailCache(private val context: Context) {
         }
     }
 
-    private fun extract(media: Media, timeUs: Long): Bitmap? = try {
+    private fun extract(
+        media: Media,
+        timeUs: Long,
+        params: MediaMetadataRetriever.BitmapParams = rgb565Params(),
+    ): Bitmap? = try {
         MediaMetadataRetriever().use { retriever ->
             retriever.setDataSource(context, Uri.parse(media.uri))
             retriever.getScaledFrameAtTime(
@@ -53,7 +61,7 @@ class ThumbnailCache(private val context: Context) {
                 MediaMetadataRetriever.OPTION_CLOSEST,
                 thumbnailWidth(media),
                 THUMBNAIL_HEIGHT,
-                rgb565Params(),
+                params,
             )
         }
     } catch (error: IllegalArgumentException) {
@@ -71,6 +79,9 @@ class ThumbnailCache(private val context: Context) {
 
     private fun rgb565Params(): MediaMetadataRetriever.BitmapParams =
         MediaMetadataRetriever.BitmapParams().apply { preferredConfig = Bitmap.Config.RGB_565 }
+
+    private fun argb8888Params(): MediaMetadataRetriever.BitmapParams =
+        MediaMetadataRetriever.BitmapParams().apply { preferredConfig = Bitmap.Config.ARGB_8888 }
 
     companion object {
         private const val THUMBNAIL_STAGE = "thumbnail"

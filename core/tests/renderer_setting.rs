@@ -115,9 +115,10 @@ fn software_preview_asks_for_each_layer_at_its_own_source_time() {
 fn software_preview_composes_decoded_pixels_back_to_argb() {
     let project = layered_project();
     let pixels = vec![GREY_ARGB; 16 * 2];
-    let frame = preview_frame(&project, SECOND / 2, &pixels).expect("frame renders");
+    let (frame, degraded) = preview_frame(&project, SECOND / 2, &pixels).expect("frame renders");
     assert_eq!(frame.len(), 16);
     assert!(frame.iter().all(|pixel| *pixel == GREY_ARGB));
+    assert!(!degraded.matte && !degraded.grade);
 }
 
 #[test]

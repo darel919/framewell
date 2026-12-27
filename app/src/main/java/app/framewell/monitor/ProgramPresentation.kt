@@ -23,6 +23,7 @@ internal class ProgramPresentation(
     target: Display,
     val generation: Long,
     val hdr: Int,
+    private val refreshMillihz: Int?,
     private val ready: (ProgramPresentation, Surface, Int, Int) -> Unit,
     private val lost: (ProgramPresentation) -> Unit,
 ) : Presentation(activity, target), SurfaceHolder.Callback {
@@ -44,6 +45,7 @@ internal class ProgramPresentation(
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window?.colorMode = if (hdr == 0) ActivityInfo.COLOR_MODE_DEFAULT else ActivityInfo.COLOR_MODE_HDR
+        preferRefresh(refreshMillihz)
         window?.setBackgroundDrawable(ColorDrawable(Color.BLACK))
         window?.addFlags(
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or

@@ -25,6 +25,7 @@ fun rendererReason(reason: String): Int = when (reason) {
     "probeCrash" -> R.string.renderer_probe_crash
     "probeDevice" -> R.string.renderer_probe_device
     "probePipeline" -> R.string.renderer_probe_pipeline
+    "probeLutAtlas" -> R.string.renderer_probe_lut_atlas
     "probeDecode" -> R.string.renderer_probe_decode
     "probeMismatch" -> R.string.renderer_probe_mismatch
     "unsupportedComposition" -> R.string.renderer_unsupported_composition

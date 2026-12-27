@@ -21,24 +21,26 @@ internal fun scopeLabel(route: ScopeRoute): String {
         )
         else -> stringResource(
             R.string.grade_scope_label_program,
-            stringResource(R.string.grade_scope_target_sdr),
+            stringResource(targetRes(route.signal)),
             evidence.frameIndex,
             stringResource(cadenceRes(evidence.cadence)),
         )
     }
 }
 
+@StringRes
+private fun targetRes(signal: String?): Int = when (signal) {
+    "pq" -> R.string.grade_scope_target_pq
+    "hlg" -> R.string.grade_scope_target_hlg
+    else -> R.string.grade_scope_target_sdr
+}
+
 @Composable
 private fun sourceLabel(route: ScopeRoute, signal: String, depth: Int): String {
     val time = stringResource(R.string.grade_scope_time, (route.sourceUs ?: 0L) / 1_000_000.0)
-    val range = route.range ?: return stringResource(R.string.grade_scope_label_source, signal, depth, time)
-    return stringResource(
-        R.string.grade_scope_label_source_range,
-        signal,
-        depth,
-        stringResource(rangeRes(range)),
-        time,
-    )
+    val range = route.range?.let { stringResource(rangeRes(it)) }
+        ?: stringResource(R.string.grade_scope_range_unavailable)
+    return stringResource(R.string.grade_scope_label_source_range, signal, depth, range, time)
 }
 
 internal fun visibleMarkers(markers: List<ScopeMarker>, luminance: Boolean): List<ScopeMarker> =

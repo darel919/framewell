@@ -188,11 +188,7 @@ private fun InputChoices(
     editor: EditorViewModel,
 ) {
     var encoding by remember(clip.id, effective.signal) {
-        mutableStateOf(when {
-            effective.signal?.matrix == 0 -> InputEncoding.Rgb
-            effective.signal?.fullRange == true -> InputEncoding.Full
-            else -> InputEncoding.Limited
-        })
+        mutableStateOf(encodingOf(report.encoding))
     }
     ChoiceChips(InputEncoding.entries, encoding, { stringResource(it.label) }, { encoding = it })
     ChoiceRow(R.string.source_input_clip_row, choiceOf(clip.inputOverride, report.clipChoice)) { choice ->
@@ -225,6 +221,12 @@ private enum class InputEncoding(val label: Int) {
     Limited(R.string.colour_limited),
     Full(R.string.colour_full),
     Rgb(R.string.colour_rgb),
+}
+
+private fun encodingOf(name: String?): InputEncoding = when (name) {
+    "rgb" -> InputEncoding.Rgb
+    "fullYcbcr" -> InputEncoding.Full
+    else -> InputEncoding.Limited
 }
 
 private fun choose(choice: InputChoice, encoding: InputEncoding, write: (InputOverride?) -> Unit) {

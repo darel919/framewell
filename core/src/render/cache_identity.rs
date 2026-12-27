@@ -1,5 +1,6 @@
 use crate::interpretation::effective_input;
 use crate::model::{Clip, Media, Sequence, Us};
+use crate::render::frame_evidence::file_stamp;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::fs;
@@ -33,6 +34,8 @@ struct SourceIdentity<'a> {
     interpretation: serde_json::Value,
     conversion_lut_digest: Option<String>,
     legacy_colour: &'a Option<crate::model::ColourTags>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    proxy_stamp: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -137,6 +140,7 @@ fn source_key(
         interpretation,
         conversion_lut_digest,
         legacy_colour: &media.colour,
+        proxy_stamp: (selected_source != media.uri).then(|| file_stamp(selected_source)),
     };
     digest(&identity)
 }

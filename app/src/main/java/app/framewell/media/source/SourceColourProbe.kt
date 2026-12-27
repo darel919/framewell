@@ -31,16 +31,12 @@ internal fun sourceVideoTracks(file: MediaFile): List<SourceVideoTrack> {
     }
 }
 
-internal fun probeSourceColour(
-    file: MediaFile,
-    mime: String,
-    selectedTrackIndex: Int? = null,
-): SourceColorEvidence? =
+internal fun probeSourceColour(file: MediaFile, mime: String): SourceColorEvidence? =
     runCatching {
         val extractor = MediaExtractor()
         try {
             extractor.setSource(file)
-            val index = selectedTrackIndex ?: selectVideoTrack(extractor, mime) ?: return null
+            val index = selectVideoTrack(extractor, mime) ?: return null
             if (index !in 0 until extractor.trackCount) return null
             val format = extractor.getTrackFormat(index)
             if (format.getString(MediaFormat.KEY_MIME) != mime) return null

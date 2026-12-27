@@ -15,6 +15,4 @@ internal object ScopeNative {
         sources: Long,
         files: PreviewFiles,
     ): IntArray
-
-    external fun analyzeHdrSource(fd: Int, offset: Long, length: Long, timeUs: Long): IntArray
 }

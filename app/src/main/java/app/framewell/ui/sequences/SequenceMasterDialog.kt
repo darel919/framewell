@@ -72,7 +72,7 @@ internal fun SequenceMasterDialog(project: Project, editor: EditorViewModel, pla
             ) {
                 MasterOrigin(project, policy)
                 ChoiceChips(
-                    options = ColourIntent.entries,
+                    options = ColourIntent.entries.filterNot { policy.legacy && it == ColourIntent.automatic },
                     selected = chosen,
                     labelOf = { stringResource(it.labelRes()) },
                     onSelect = { chosen = it },

@@ -31,6 +31,18 @@ fn check_channel(channel: usize, want: &[u16], got: &[u16], limit: u16) -> Resul
     if ramp(want) && !ramp(got) {
         return Err(format!("channel {channel} ramp is not monotonic"));
     }
+    check_steps(channel, want, got)
+}
+
+fn check_steps(channel: usize, want: &[u16], got: &[u16]) -> Result<(), String> {
+    for (index, (reference, sample)) in want.windows(2).zip(got.windows(2)).enumerate() {
+        if reference[0] < reference[1] && sample[0] >= sample[1] {
+            return Err(format!(
+                "channel {channel} plateau at sample {index}: {} then {}",
+                sample[0], sample[1]
+            ));
+        }
+    }
     Ok(())
 }
 

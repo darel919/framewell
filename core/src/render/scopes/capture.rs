@@ -44,7 +44,7 @@ pub fn capture(
     {
         let frame = composite(
             &prepared.project,
-            time_us,
+            prepared.time_us,
             &prepared.needs,
             sources,
             origin,

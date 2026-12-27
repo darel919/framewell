@@ -100,7 +100,6 @@ pub fn needs(
                 media,
                 source_us,
                 blend,
-                ..
             } = cover
             {
                 found.extend(picture_needs(media, clip, source_us, blend, size));

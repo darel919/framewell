@@ -192,8 +192,8 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
             post(UserMessage.Blocker(localized(R.string.editor_relink_wrong_type_title), localized(media.kind.replacementHint(), media.name)))
             return@guarded
         }
-        val evidence = media.colourEvidence?.trackIndex?.let { trackIndex ->
-            withContext(Dispatchers.IO) { reprobeColourEvidence(getApplication(), replacement, trackIndex) }
+        val evidence = media.colourEvidence?.let { previous ->
+            withContext(Dispatchers.IO) { reprobeColourEvidence(getApplication(), uri, previous.mime) }
         } ?: replacement.colourEvidence
         session?.applyProject(
             ProjectCommand.UpdateMedia(
@@ -271,6 +271,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
                 combine(opened.state, overlay.offline, ::Pair).collect { (snapshot, offline) ->
                     verifiedProxies = overlay.verifiedProxies(snapshot.project.media)
                     proxyVerdicts = overlay.proxyVerdicts(snapshot.project.media)
+                    requeueRegenerations(snapshot.project.media)
                     publish(snapshot, offline)
                     publishWarnings()
                 }
@@ -315,9 +316,15 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         val previous = verifiedProxies
         verifiedProxies = overlay.verifiedProxies(state.value.session.project.media)
         proxyVerdicts = overlay.proxyVerdicts(state.value.session.project.media)
+        requeueRegenerations(state.value.session.project.media)
         reprobeReplacedProxies(previous)
         refreshView()
         publishWarnings()
+    }
+
+    private suspend fun requeueRegenerations(media: List<Media>) {
+        val directory = state.value.directory ?: return
+        overlay.regenerations(media, proxyVerdicts).forEach { ProxyService.enqueue(getApplication(), directory, it) }
     }
 
     private suspend fun reprobeReplacedProxies(previous: Map<String, String>) {
@@ -326,8 +333,9 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         val stale = overlay.proxiesToReprobe(media, previous, verifiedProxies)
         media.filter { it.id in stale }
             .forEach { item ->
-                val evidence = withContext(Dispatchers.IO) { reprobeColourEvidence(getApplication(), item) }
-                    ?: return@forEach
+                val evidence = withContext(Dispatchers.IO) {
+                    reprobeColourEvidence(getApplication(), Uri.parse(item.uri), item.colourEvidence?.mime)
+                } ?: return@forEach
                 val probed = item.copy(
                     colourEvidence = evidence,
                     probedFingerprint = mediaFingerprint(item.edgeHash, item.modifiedMs),

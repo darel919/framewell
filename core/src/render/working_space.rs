@@ -176,20 +176,21 @@ fn working_constants() -> String {
 pub fn working_spaces(timeline: Option<Hdr>, lut_space: LutColourSpace) -> WorkingSpaces {
     let constants = working_constants();
     let lut_coordinates = include_str!("gles/shaders/lut_coordinates.glsl");
+    let clip_transforms = include_str!("gles/shaders/media3_clip.glsl");
     let balance = include_str!("gles/shaders/grade_balance.glsl");
     let media3_grade = include_str!("gles/shaders/media3_grade.glsl");
     let rec709_grade = include_str!("gles/shaders/grade_rec709.glsl");
     let sdr = format!(
-        "{constants}{lut_coordinates}{balance}{rec709_grade}{}{media3_grade}",
+        "{constants}{lut_coordinates}{clip_transforms}{balance}{rec709_grade}{}{media3_grade}",
         sdr_space(lut_space)
     );
     let hdr = match timeline {
         Some(Hdr::Hlg) => format!(
-            "{constants}{lut_coordinates}{balance}{HLG}{HDR_FUNCTIONS}{}{HDR_LUT_MAPPING}{media3_grade}",
+            "{constants}{lut_coordinates}{clip_transforms}{balance}{HLG}{HDR_FUNCTIONS}{}{HDR_LUT_MAPPING}{media3_grade}",
             hdr_lut_functions(lut_space)
         ),
         Some(Hdr::Pq) => format!(
-            "{constants}{lut_coordinates}{balance}{PQ}{HDR_FUNCTIONS}{}{HDR_LUT_MAPPING}{media3_grade}",
+            "{constants}{lut_coordinates}{clip_transforms}{balance}{PQ}{HDR_FUNCTIONS}{}{HDR_LUT_MAPPING}{media3_grade}",
             hdr_lut_functions(lut_space)
         ),
         None => sdr.clone(),

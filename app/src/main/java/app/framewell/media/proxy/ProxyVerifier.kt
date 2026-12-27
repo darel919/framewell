@@ -6,9 +6,12 @@ import app.framewell.engine.CoreJson
 import app.framewell.engine.askCore
 import app.framewell.media.NativeMedia
 import app.framewell.media.publishFrom
+import app.framewell.media.tempSibling
 import app.framewell.media.writeAtomically
 import java.io.File
 import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -67,8 +70,7 @@ internal class ProxyVerifier(private val layout: ProxyLayout) {
 
     fun publish(job: ProxyJob, candidate: File) {
         val manifest = build(candidate, probe(candidate), job.sourceFingerprint, job.sourceColour, job.durationUs)
-        layout.outputFile(job.mediaId).publishFrom(candidate)
-        writeManifest(job.mediaId, manifest.toString())
+        layout.commitFor(job.mediaId).publish(candidate, manifest.toString())
     }
 
     fun parity(job: ProxyJob, segments: List<Segment>, routes: Map<Int, Route>): List<ParityMismatch> {
@@ -142,5 +144,41 @@ internal class ProxyVerifier(private val layout: ProxyLayout) {
 
     private companion object {
         const val UNKNOWN_ROUTE = "unknown"
+    }
+}
+
+internal class ProxyCommit(private val output: File, private val manifest: File) {
+    private val staged = manifest.tempSibling()
+    private val previous = File("${output.path}$PREVIOUS_SUFFIX")
+
+    fun publish(candidate: File, manifestJson: String) {
+        try {
+            staged.writeText(manifestJson)
+            val replacing = output.isFile
+            if (replacing) Files.move(output.toPath(), previous.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            try {
+                output.publishFrom(candidate)
+                manifest.publishFrom(staged)
+            } catch (error: IOException) {
+                rollBack(replacing)
+                throw error
+            }
+            previous.delete()
+        } finally {
+            staged.delete()
+        }
+    }
+
+    fun recover() {
+        if (!output.isFile && previous.isFile) previous.renameTo(output)
+    }
+
+    private fun rollBack(replacing: Boolean) {
+        output.delete()
+        if (replacing) previous.renameTo(output)
+    }
+
+    private companion object {
+        const val PREVIOUS_SUFFIX = ".previous"
     }
 }

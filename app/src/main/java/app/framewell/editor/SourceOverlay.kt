@@ -17,6 +17,7 @@ import app.framewell.ui.viewer.loadProxyWarnings
 import android.content.Context
 import android.net.Uri
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -35,6 +36,7 @@ class SourceOverlay(context: Context) {
     private val monitor = SourceMonitor(context)
     private val relinker = Relinker(context)
     private val mutableOffline = MutableStateFlow(emptySet<String>())
+    private val requeued = ConcurrentHashMap.newKeySet<String>()
 
     val offline: StateFlow<Set<String>> = mutableOffline.asStateFlow()
 
@@ -63,6 +65,30 @@ class SourceOverlay(context: Context) {
 
     internal suspend fun proxyWarnings(view: Project, verdicts: Map<String, ProxyVerdict>): ProxyWarnings =
         withContext(Dispatchers.IO) { loadProxyWarnings(view, verdicts) }
+
+    internal suspend fun regenerations(media: List<Media>, verdicts: Map<String, ProxyVerdict>): List<Media> =
+        withContext(Dispatchers.IO) {
+            val ids = regenerationIds(media, verdicts)
+            media.filter { it.id in ids && requeued.add("${it.id}|${it.edgeHash}") }
+        }
+
+    private fun regenerationIds(media: List<Media>, verdicts: Map<String, ProxyVerdict>): Set<String> =
+        askCore("media", "proxyRequeue") {
+            put("media", JsonArray(media.map { requeueCandidate(it) }))
+            put("verdicts", verdictsJson(verdicts))
+        }.jsonArray.map { CoreJson.string(it) }.toSet()
+
+    private fun requeueCandidate(item: Media): JsonObject = buildJsonObject {
+        put("id", item.id)
+        put("kind", CoreJson.format.encodeToJsonElement(MediaKind.serializer(), item.kind))
+        put("offline", item.offline)
+    }
+
+    private fun verdictsJson(verdicts: Map<String, ProxyVerdict>): JsonObject = buildJsonObject {
+        verdicts.forEach { (mediaId, verdict) ->
+            put(mediaId, CoreJson.format.encodeToJsonElement(ProxyVerdict.serializer(), verdict))
+        }
+    }
 
     internal fun proxiesToReprobe(
         media: List<Media>,

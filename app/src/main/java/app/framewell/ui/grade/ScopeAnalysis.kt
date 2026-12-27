@@ -8,7 +8,6 @@ import app.framewell.engine.NativeCore
 import app.framewell.engine.askCore
 import app.framewell.model.Project
 import app.framewell.playback.PreviewFiles
-import app.framewell.playback.locationUri
 import app.framewell.render.scopes.ScopeAnalyzer
 import app.framewell.render.scopes.Scopes
 import kotlinx.coroutines.CancellationException
@@ -57,7 +56,7 @@ internal class ScopeAnalysis(private val context: Context) {
         val projectJson = CoreJson.format.encodeToJsonElement(Project.serializer(), request.project)
         val route = routeFor(request, projectJson, responseIdentity = null)
         if (!route.analyzable) return ScopeOutcome.Unavailable(route)
-        val scopes = scopesFor(request, route, projectJson.toString()) ?: return ScopeOutcome.Failed
+        val scopes = scopesFor(request, projectJson.toString()) ?: return ScopeOutcome.Failed
         return ScopeOutcome.Ready(route, scopes, ScopeImages.render(scopes))
     }
 
@@ -74,14 +73,8 @@ internal class ScopeAnalysis(private val context: Context) {
             },
         )
 
-    private fun scopesFor(request: ScopeRequest, route: ScopeRoute, projectJson: String): Scopes? {
-        val location = route.location
-        if (location != null) {
-            return ScopeAnalyzer.analyzeHdrSource(context, locationUri(location), route.sourceUs ?: 0L)
-        }
-        return synchronized(sourceLock) {
-            ScopeAnalyzer.analyzeTap(projectJson, request.timeUs, request.tap.wire, request.clipId, sources, files)
-        }
+    private fun scopesFor(request: ScopeRequest, projectJson: String): Scopes? = synchronized(sourceLock) {
+        ScopeAnalyzer.analyzeTap(projectJson, request.timeUs, request.tap.wire, request.clipId, sources, files)
     }
 
     private companion object {

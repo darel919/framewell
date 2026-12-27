@@ -89,6 +89,12 @@
     <string name="lut_record_failed">Catatan LUT tidak dapat diperbarui</string>
     <string name="lut_unreadable">File LUT tidak dapat dibaca.</string>
     <string name="lut_invalid">File ini bukan LUT .cube yang valid.</string>
+    <string name="lut_rejected_malformed">Tabel LUT rusak atau jumlah entrinya tidak sesuai.</string>
+    <string name="lut_rejected_size">LUT_3D_SIZE harus antara 2 dan 65 dan ditulis sebelum tabel.</string>
+    <string name="lut_rejected_format">Hanya LUT .cube 3D yang didukung. Tabel 1D dan kata kunci yang tidak dikenal ditolak.</string>
+    <string name="lut_rejected_domain">DOMAIN_MAX harus lebih besar daripada DOMAIN_MIN pada setiap kanal.</string>
+    <string name="lut_rejected_non_finite">Tabel LUT berisi nilai yang bukan bilangan hingga.</string>
+    <string name="lut_rejected_too_large">File LUT lebih besar dari 16 MiB.</string>
     <string name="title_text_label">Teks judul</string>
     <string name="split_clip">Pisahkan klip</string>
     <string name="split_position_readout">Potong pada %d%%</string>

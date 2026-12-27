@@ -46,6 +46,7 @@ fun EditorScreen(
     val preview: PreviewViewModel = viewModel()
     val starter = rememberExportStarter(editor, projectDir, state.view.name)
     val chrome = rememberEditorChrome()
+    val display by preview.display.collectAsStateWithLifecycle()
     HdrDisplay(state.view, preview)
     ExternalProgramMonitor(editor, preview) {
         when {
@@ -55,6 +56,7 @@ fun EditorScreen(
                     editor = editor,
                     starter = starter,
                     onClose = { chrome.exporting = false },
+                    display = display,
                     playheadUs = remember { preview.positionUs.value },
                     modifier = modifier.fillMaxSize(),
                 )

@@ -370,6 +370,21 @@ Rules, from PRD Section 10 and Section 9:
 - E01–E12 (PRD Section 13): fake display events for race tests, Android simulated secondary displays for layout and lifecycle, and real wired hardware for connection qualification. Test one SDR TV and one supported HDR chain before claiming either. Record the Android build, device model, adapter or dock, TV model, display mode, renderer and measured behaviour. The E01–E12 mapping to the repo is in `docs/colour-support.md` §11.
 - EXT-08 budgets: at least 30 trials at 1080p on a declared reference device, reporting median, p95 and worst case. Simulated-display success cannot qualify USB-C to HDMI, HDR transport or reference monitoring.
 
+#### Evidence packet (PRD Section 9)
+
+No single per-run manifest exists yet. The fields below come from separate records. A run is not qualified until the missing fields are added or recorded by hand.
+
+| Packet field | Produced today | Missing |
+|---|---|---|
+| Fixture ID and digest | Frozen fixtures in `docs/color-numerical-verification.md` | Digest of each fixture at run time |
+| Code revision and policy revision | Commit from `git rev-parse HEAD`; sequence colour policy in `core/src/model/sequence_colour.rs` | Not written into any run record |
+| Decoder, backend and surface formats | Route decision in `core/src/export/route/decision.rs`; frame and output records in `core/src/render/frame_evidence.rs` and `core/src/export/output_evidence.rs` | Decoder version and surface format per run |
+| Target, source facts and errors | Frame evidence (plan hash, source and proxy ids, signal, precision); fault ledger in `core/src/render/fault/` | Joined into one record |
+| Expected and observed tables | Output tag rows in `OutputEvidence`, checked by `app/.../export/OutputCheck.kt` | Numeric tables per patch |
+| Export probe reports | `scripts/check-export-decode.sh` (independent decoder), `OutputEvidence` | Decoder version recorded with the report |
+| Numeric summary and measurement method | Golden comparator in `core/src/render/golden/` | No device measurement |
+| Redaction | `core/src/diagnostics/redact/` and `app/.../diagnostics/Redactor.kt` | Not checked against a shared packet |
+
 ## 4. Decisions needed before the run
 
 | # | Decision | Blocks | Source |

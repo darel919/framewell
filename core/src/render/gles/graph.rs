@@ -131,7 +131,6 @@ pub fn frame_plan(
                     media,
                     source_us,
                     blend,
-                    ..
                 } => {
                     let need = blended_need(media, clip, source_us, blend, size, proxies);
                     (clip, Input::Picture(need))

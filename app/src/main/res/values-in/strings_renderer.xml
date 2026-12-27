@@ -11,12 +11,14 @@
     <string name="renderer_probe_crash">Pengujian berhenti tiba-tiba. Perender ini dinonaktifkan untuk perangkat dan versi ini.</string>
     <string name="renderer_probe_device">Perangkat ini tidak mendukung komputasi Vulkan 1.1.</string>
     <string name="renderer_probe_pipeline">Perangkat tidak dapat menyiapkan jalur perenderan.</string>
+    <string name="renderer_probe_lut_atlas">Perangkat tidak dapat menampung atlas LUT 65 titik dalam satu tekstur.</string>
     <string name="renderer_probe_decode">Perangkat tidak dapat mendekode klip uji.</string>
     <string name="renderer_probe_mismatch">Gambar uji berbeda dari acuan perender perangkat lunak.</string>
     <string name="renderer_unsupported_composition">Perender ini tidak dapat menampilkan pratinjau semua klip dalam sekuens ini.</string>
     <string name="renderer_probe_failed">Perender tidak lulus pengujian perangkat.</string>
     <string name="renderer_failed_title">Pratinjau %1$s berhenti</string>
     <string name="renderer_failed_detail">%1$s\n\nProyek tersimpan dan tidak berubah. Penanda posisi tetap di tempatnya.</string>
+    <string name="renderer_failed_internal">Perender melaporkan kesalahan internal. Coba lagi, atau beralih ke perender perangkat lunak.</string>
     <string name="renderer_retry">Coba lagi</string>
     <string name="renderer_switch_software">Beralih ke perender perangkat lunak</string>
     <string name="renderer_software_notice">Pratinjau perangkat lunak lebih lambat dan memakai lebih banyak CPU.</string>

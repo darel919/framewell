@@ -10,7 +10,9 @@
     <string name="program_monitor_unsupported">Gambar eksternal tidak tersedia. Media3 hanya memiliki satu keluaran video dan kompositor perangkat lunak tidak dapat mengambil alih dengan media atau pengaturan pratinjau saat ini.</string>
     <string name="program_monitor_suspended">Keluaran Program dijeda saat editor tidak aktif.</string>
     <string name="program_monitor_unavailable">Tidak ada layar presentasi independen. Periksa keluaran video perangkat, adaptor, input TV, dan mode layar Android.</string>
-    <string name="program_monitor_mirror_note">Menonaktifkan keluaran Program dapat memulihkan pencerminan layar Android. Gunakan Layar hitam agar presentasi tetap terbuka dengan layar hitam.</string>
+    <string name="program_monitor_mirror_only">Hanya layar yang dicerminkan yang dilaporkan. Keluaran Program independen tidak tersedia pada rute ini, dan penyuntingan tetap berjalan di perangkat ini. Periksa keluaran video perangkat, adaptor, input TV, dan mode layar Android.</string>
+    <string name="program_monitor_no_display">Tidak ada layar presentasi eksternal yang dilaporkan. Penyuntingan tetap berjalan di perangkat ini. Jika TV tersambung, periksa keluaran video perangkat, adaptor, input TV, dan mode layar Android.</string>
+    <string name="program_monitor_mirror_note">Menutup presentasi eksternal, atau menonaktifkan keluaran Program, dapat memulihkan pencerminan layar Android. Gunakan Layar hitam agar presentasi yang terbuka tetap hitam.</string>
     <string name="program_monitor_surface">Permukaan %1$d × %2$d · mode layar Android %3$s Hz</string>
     <string name="program_monitor_sdr">Pratinjau SDR 8 bit</string>
     <string name="program_monitor_pq_simulation">PQ ditampilkan dalam SDR 8 bit</string>
@@ -35,6 +37,7 @@
     <string name="program_monitor_render_p95">p95 panggilan pratinjau GPU, 30 sampel pengiriman yang cocok (ms) · %1$s</string>
     <string name="program_monitor_local_drops">Perkiraan bingkai terlewat dari irama pratinjau lokal · %1$s</string>
     <string name="program_monitor_thermal">Kode status termal Android · %1$s</string>
+    <string name="program_monitor_thermal_changes">Perubahan status termal sejak editor dibuka · %1$s</string>
     <string name="program_monitor_mebibytes">%1$s MiB</string>
     <string name="program_monitor_gpu_memory">Memori grafis, dilaporkan Android untuk aplikasi ini · %1$s</string>
     <string name="program_monitor_audio_drift">Penyimpangan audio-ke-gambar dalam ms, dari posisi audio terhadap bingkai yang dikirim, diambil sekitar sekali per detik · sekarang %1$s · terburuk %2$s</string>

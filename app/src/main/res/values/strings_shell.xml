@@ -90,6 +90,12 @@
     <string name="lut_record_failed">The LUT record could not be updated</string>
     <string name="lut_unreadable">The LUT file could not be read.</string>
     <string name="lut_invalid">The file is not a valid .cube LUT.</string>
+    <string name="lut_rejected_malformed">The LUT table is malformed or has the wrong number of entries.</string>
+    <string name="lut_rejected_size">LUT_3D_SIZE must be between 2 and 65 and come before the table.</string>
+    <string name="lut_rejected_format">Only 3D .cube LUTs are supported. 1D tables and unknown keywords are rejected.</string>
+    <string name="lut_rejected_domain">DOMAIN_MAX must be greater than DOMAIN_MIN on every channel.</string>
+    <string name="lut_rejected_non_finite">The LUT table contains a value that is not a finite number.</string>
+    <string name="lut_rejected_too_large">The LUT file is larger than 16 MiB.</string>
     <string name="title_text_label">Title text</string>
     <string name="split_clip">Split clip</string>
     <string name="split_position_readout">Split at %d%%</string>

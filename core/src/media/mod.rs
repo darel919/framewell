@@ -30,6 +30,7 @@ enum Request {
     ProxyParity(parity::Query),
     ProxyWarnings(status::Query),
     ProxyReprobe(reprobe::Query),
+    ProxyRequeue(status::RequeueQuery),
 }
 
 pub fn call(request: Value) -> Result<Value, String> {
@@ -54,5 +55,6 @@ pub fn call(request: Value) -> Result<Value, String> {
         Request::ProxyParity(query) => json!(parity::check(&query)),
         Request::ProxyWarnings(query) => json!(status::warnings(&query)),
         Request::ProxyReprobe(query) => json!(reprobe::stale_ids(&query)),
+        Request::ProxyRequeue(query) => json!(status::requeue_ids(&query)),
     })
 }

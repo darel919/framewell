@@ -2,6 +2,7 @@ use super::boundary::{guarded, new_ints, read_string};
 use super::origin::FileOrigin;
 use super::sources::SOURCES;
 use crate::model::{Project, Us};
+use crate::render::software::Degraded;
 use crate::render::software::preview::{preview_frame, preview_needs};
 use crate::render::sources::Sources;
 use crate::trace;
@@ -18,17 +19,21 @@ pub extern "system" fn Java_app_framewell_engine_NativeCore_softwareFrame(
     time_us: jlong,
     sources: jlong,
     origin: JObject,
-    matte_unavailable: JBooleanArray,
+    status_flags: JBooleanArray,
     hdr: jint,
 ) -> jintArray {
     guarded(&mut env, std::ptr::null_mut(), |env| {
         let project_json = read_string(env, &project_json)?;
-        let (frame, missing_matte) = SOURCES.with(sources, |held| {
+        let (frame, degraded) = SOURCES.with(sources, |held| {
             let origin = FileOrigin::new(&mut *env, origin);
             software_frame(&project_json, time_us, held, &origin, hdr)
         })??;
-        env.set_boolean_array_region(&matte_unavailable, 0, &[u8::from(missing_matte)])
-            .map_err(|error| error.to_string())?;
+        env.set_boolean_array_region(
+            &status_flags,
+            0,
+            &[u8::from(degraded.matte), u8::from(degraded.grade)],
+        )
+        .map_err(|error| error.to_string())?;
         new_ints(env, &frame)
     })
 }
@@ -39,11 +44,11 @@ fn software_frame(
     sources: &mut Sources,
     origin: &FileOrigin<'_, '_, '_>,
     _hdr: jint,
-) -> Result<(Vec<i32>, bool), String> {
+) -> Result<(Vec<i32>, Degraded), String> {
     let project: Project = serde_json::from_str(project_json).map_err(|e| e.to_string())?;
     #[cfg(target_os = "android")]
     if crate::render::mastering::managed(&project) || crate::matting::has_visible(&project) {
-        let (frame, matte_unavailable) = crate::render::software::preview::mastered_frame(
+        let (frame, degraded) = crate::render::software::preview::mastered_frame(
             &project,
             time_us,
             sources,
@@ -55,13 +60,13 @@ fn software_frame(
             }),
         )?;
         trace::cpu_copy("software-composite", "preview", frame.len() * 4);
-        return Ok((frame, matte_unavailable));
+        return Ok((frame, degraded));
     }
     let needs = preview_needs(&project, time_us)?;
     let pixels = sources.pixels(origin, &needs)?;
-    let frame = preview_frame(&project, time_us, &pixels)?;
+    let (frame, degraded) = preview_frame(&project, time_us, &pixels)?;
     trace::cpu_copy("software-composite", "preview", frame.len() * 4);
-    Ok((frame, false))
+    Ok((frame, degraded))
 }
 
 #[cfg(target_os = "android")]

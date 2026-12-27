@@ -37,7 +37,7 @@ mod signal;
 mod sources;
 pub(crate) mod stems;
 mod timeline;
-mod timing;
+pub(crate) mod timing;
 
 pub(crate) use presets::impact_of_master_change;
 

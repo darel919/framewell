@@ -3,7 +3,8 @@ use super::route::{Route, Subject, Target, Timeline, decide};
 use super::signal::{Depth, Signal};
 use super::tap::Tap;
 use crate::color::hdr::Hdr;
-use crate::model::{Clip, ClipKind, Project, Sequence, Us};
+use crate::export::timing::time_us as frame_time_us;
+use crate::model::{Clip, ClipKind, Project, Rate, Sequence, Us};
 use crate::reference::timeline::source::{clip_signal, clip_source_choice};
 use crate::render::cache_identity::{CacheStage, Derivation, derived_key};
 use crate::render::frame_evidence::{
@@ -35,6 +36,7 @@ pub fn prepare<'a>(
     time_us: Us,
 ) -> Result<Prepared<'a>, String> {
     let sequence = active_sequence(project)?;
+    let time_us = delivered_time(sequence, time_us);
     let scoped = match clip_id {
         Some(id) if tap.is_clip_scoped() => Cow::Owned(isolate(project, id)),
         _ => Cow::Borrowed(project),
@@ -50,8 +52,12 @@ pub fn prepare<'a>(
         ),
         Tap::Source => Target::Source(subject(&scoped, clip_id, time_us, &needs)),
     };
-    let lut_digest = lut_contents(&scoped)?;
-    let plan_hash = frame_evidence::plan_hash(&scoped, &lut_digest)?;
+    let contents = format!(
+        "{}|{}",
+        lut_contents(&scoped)?,
+        frame_evidence::proxy_contents(&scoped, &needs)
+    );
+    let plan_hash = frame_evidence::plan_hash(&scoped, &contents)?;
     let range = source_range(&scoped, clip_id, &needs, tap);
     let route = decide(target);
     let (signal, precision) = match &route {
@@ -59,7 +65,7 @@ pub fn prepare<'a>(
         Route::Unavailable(_) => (None, None),
     };
     let precision_name = format!("{precision:?}");
-    let derived = sequence_key(sequence, tap, time_us, &precision_name, &lut_digest)?;
+    let derived = sequence_key(sequence, tap, time_us, &precision_name, &contents)?;
     let mut evidence = FrameEvidence::describe(
         &scoped,
         FrameFacts {
@@ -94,6 +100,11 @@ pub fn prepare<'a>(
         range,
         size,
     })
+}
+
+fn delivered_time(sequence: &Sequence, time_us: Us) -> Us {
+    let rate = Rate::of(sequence);
+    frame_time_us(rate, rate.frames(time_us))
 }
 
 pub fn scope_size(project: &Project) -> Result<(usize, usize), String> {

@@ -71,6 +71,7 @@ private fun TheatreScreen(
     val display by preview.display.collectAsStateWithLifecycle()
     val unavailable by preview.unavailableSpans.collectAsStateWithLifecycle()
     val graded by GradeUnavailable.unavailableClipIds.collectAsStateWithLifecycle()
+    val softwareGrade = software && softwareFrame?.takeIf { it.project == project }?.gradeUnavailable == true
     val status = rememberViewerStatus(
         project,
         ViewerInput(
@@ -78,7 +79,7 @@ private fun TheatreScreen(
             media3 = !software && !native,
             display = display,
             proxies = playing,
-            gradeUnavailable = graded.isNotEmpty() || isEffectsUnavailableAt(unavailable, playhead),
+            gradeUnavailable = graded.isNotEmpty() || softwareGrade || isEffectsUnavailableAt(unavailable, playhead),
         ),
     )
     val scrubSource = remember { MutableInteractionSource() }

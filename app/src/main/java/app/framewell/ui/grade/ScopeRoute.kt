@@ -14,7 +14,6 @@ internal data class ScopeRoute(
     val gamut: String? = null,
     val depth: Int? = null,
     val sourceUs: Long? = null,
-    val location: String? = null,
     val range: String? = null,
     val verdict: String? = null,
     val markers: List<ScopeMarker> = emptyList(),

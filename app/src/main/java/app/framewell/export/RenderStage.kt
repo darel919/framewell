@@ -101,7 +101,7 @@ internal class RenderStage(
                 OutputCheck.recordFailure(reportFile, expectation, encoder)
                 throw OutputRejected(OutputCheck.nativeHoldMessage(context, held, chunkRange, route.description))
             }
-            val refusals = if (nativeRoute) JsonArray(emptyList()) else effectRefusals(checkpoints.ledger(), chunkRange)
+            val refusals = if (nativeRoute) JsonArray(emptyList()) else deliveryRefusals(checkpoints.ledger(), chunkRange)
             OutputCheck.requireValid(
                 context, file, expectation, reportFile, encoder, refusals,
                 compatibilityProject = project.takeUnless { nativeRoute },
@@ -130,11 +130,6 @@ internal class RenderStage(
         }
     }
 
-    private fun effectRefusals(ledger: JsonElement, range: ExportRange): JsonArray = askCore("export", "deliveryFaults") {
-        put("ledger", ledger)
-        put("range", CoreJson.format.encodeToJsonElement(ExportRange.serializer(), range))
-    }.jsonArray
-
     private fun disclosure(): String? = when {
         zeroCopyFellBack -> context.getString(app.framewell.R.string.renderer_zero_copy_export_fallback)
         route.zeroCopy -> context.getString(app.framewell.R.string.renderer_zero_copy_export)
@@ -149,3 +144,8 @@ internal class RenderStage(
         report(progress.snapshot(status).copy(previewAvailable = route.video == null))
     }
 }
+
+internal fun deliveryRefusals(ledger: JsonElement, range: ExportRange): JsonArray = askCore("export", "deliveryFaults") {
+    put("ledger", ledger)
+    put("range", CoreJson.format.encodeToJsonElement(ExportRange.serializer(), range))
+}.jsonArray

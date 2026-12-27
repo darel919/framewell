@@ -157,17 +157,48 @@ pub fn source_ids<'a>(needs: impl IntoIterator<Item = &'a SourceNeed>) -> Vec<St
 pub fn proxy_ids(project: &Project, needs: &[SourceNeed]) -> Vec<String> {
     needs
         .iter()
-        .filter(|need| {
-            project.media.iter().any(|media| {
-                media.id == need.media_id
-                    && media.uri != need.location
-                    && media.proxy_path.as_deref() == Some(need.location.as_str())
-            })
-        })
-        .map(|need| content_digest(need.location.as_bytes()))
+        .filter(|need| is_proxy(project, need))
+        .map(|need| content_digest(proxy_key(need).as_bytes()))
         .collect::<BTreeSet<_>>()
         .into_iter()
         .collect()
+}
+
+pub fn proxy_contents(project: &Project, needs: &[SourceNeed]) -> String {
+    needs
+        .iter()
+        .filter(|need| is_proxy(project, need))
+        .map(proxy_key)
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+fn is_proxy(project: &Project, need: &SourceNeed) -> bool {
+    project.media.iter().any(|media| {
+        media.id == need.media_id
+            && media.uri != need.location
+            && media.proxy_path.as_deref() == Some(need.location.as_str())
+    })
+}
+
+fn proxy_key(need: &SourceNeed) -> String {
+    format!("{}@{}", need.location, file_stamp(&need.location))
+}
+
+pub fn file_stamp(path: &str) -> String {
+    std::fs::metadata(path).map_or_else(
+        |_| "missing".to_owned(),
+        |meta| {
+            let modified = meta
+                .modified()
+                .ok()
+                .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+                .map_or(0, |span| span.as_nanos());
+            format!("{}:{modified}", meta.len())
+        },
+    )
 }
 
 pub fn plan_hash(project: &Project, lut_digest: &str) -> Result<u64, String> {

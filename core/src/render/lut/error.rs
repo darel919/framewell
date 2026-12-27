@@ -10,6 +10,7 @@ pub enum LutError {
     OneDimensional { line: usize },
     DegenerateDomain,
     Malformed { line: usize },
+    NonFinite { line: usize },
     EntryCount { expected: usize, found: usize },
 }
 
@@ -37,7 +38,8 @@ impl fmt::Display for LutError {
                     "DOMAIN_MAX must be greater than DOMAIN_MIN on every channel"
                 )
             }
-            Self::Malformed { line } => write!(f, "line {line}: malformed or non-finite value"),
+            Self::Malformed { line } => write!(f, "line {line}: malformed value"),
+            Self::NonFinite { line } => write!(f, "line {line}: value is not a finite number"),
             Self::EntryCount { expected, found } => {
                 write!(f, "expected {expected} LUT entries, found {found}")
             }

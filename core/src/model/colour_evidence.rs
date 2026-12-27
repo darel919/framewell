@@ -59,6 +59,8 @@ pub enum DynamicHdr {
 pub struct SourceColorEvidence {
     pub track_index: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub mime: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub dynamic_hdr: Option<DynamicHdr>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stream_id: Option<u32>,
