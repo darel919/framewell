@@ -1,3 +1,4 @@
+use super::hdr_display::local_hdr_transfer;
 use super::hdr_display::{
     SequenceMaster, ViewerRequest, ViewerStatus, sequence_master, viewer_status,
 };
@@ -92,20 +93,53 @@ pub fn effective(requested: Renderer) -> Effective {
     choose(requested, unavailable_reason)
 }
 
+pub fn for_project(requested: Renderer, project: &Project) -> Effective {
+    let hdr_window = local_hdr_transfer(project).is_some();
+    prefer_hdr_window(
+        requested,
+        effective(requested),
+        hdr_window,
+        unavailable_reason,
+    )
+}
+
+fn prefer_hdr_window(
+    requested: Renderer,
+    mut choice: Effective,
+    hdr_window: bool,
+    reason: impl Fn(Renderer) -> Option<&'static str>,
+) -> Effective {
+    if requested.is_auto()
+        && hdr_window
+        && choice.renderer == Renderer::Vulkan
+        && reason(Renderer::OpenGlEs).is_none()
+    {
+        choice.renderer = Renderer::OpenGlEs;
+        choice.reason = None;
+    }
+    choice
+}
+
 pub fn preview(request: RendererRequest) -> Preview {
-    let effective = if request.project.as_deref().is_some_and(|project| {
-        crate::matting::has_visible(project)
-            || (request.native_video == Some(false)
-                && (crate::retime::has_reverse_picture(project)
-                    || requires_mastered_video(project)))
-    }) {
+    let project = request
+        .project
+        .as_deref()
+        .or_else(|| request.viewer.as_deref().map(|viewer| &*viewer.project));
+    let effective = if request.native_video == Some(false)
+        && request.project.as_deref().is_some_and(|project| {
+            crate::matting::has_visible(project)
+                || crate::retime::has_reverse_picture(project)
+                || requires_mastered_video(project)
+        }) {
         effective(Renderer::Software)
     } else {
-        compose(
+        let choice = compose(
             request.renderer,
             request.native_video != Some(false),
             unavailable_reason,
-        )
+        );
+        let hdr_window = project.is_some_and(|project| local_hdr_transfer(project).is_some());
+        prefer_hdr_window(request.renderer, choice, hdr_window, unavailable_reason)
     };
     let viewer = request
         .viewer
@@ -181,6 +215,18 @@ fn auto_keeps_a_passing_renderer_instead_of_reporting_an_unsupported_composition
         (explicit.renderer, explicit.reason),
         (OpenGlEs, Some("probeFailed"))
     );
+}
+
+#[cfg(test)]
+#[test]
+fn auto_takes_the_renderer_that_can_show_hdr_on_the_local_screen() {
+    use Renderer::*;
+    let pick = |requested, hdr| {
+        prefer_hdr_window(requested, choose(requested, |_| None), hdr, |_| None).renderer
+    };
+    assert_eq!(pick(Auto, true), OpenGlEs);
+    assert_eq!(pick(Auto, false), Vulkan);
+    assert_eq!(pick(Vulkan, true), Vulkan);
 }
 
 #[cfg(test)]

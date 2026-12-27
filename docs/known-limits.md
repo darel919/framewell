@@ -168,7 +168,18 @@ Action: record the MatePad run (date, build, commit) in `docs/device-gates.md`, 
 
 ## HDR preview
 
-Managed Program preview uses the native Software, GLES or Vulkan compositor and presents SDR Rec.709. HDR masters are shown through a V2 SDR simulation of the selected sequence master. The viewer reports "HDR preview" only when the display facts say the preview surface itself carries HDR (`surfaceHdr`, `core/src/render/hdr_display.rs`). No in-app preview surface sets it yet: the in-app preview is an 8-bit `TextureView`, and the GLES HDR present path is only used through the external monitor sink. Local HDR preview is therefore not implemented. Media3 uses device colour processing and is labelled as an approximate preview for managed sequences. Mixed `ColorInfo` remains unsupported by the Media3 compositor. Legacy Software preview retains V1.
+Managed Program preview uses the native Software, GLES or Vulkan compositor and presents SDR Rec.709 unless the in-app viewer has an HDR surface. Otherwise HDR masters are shown through a V2 SDR simulation of the selected sequence master.
+
+The in-app viewer can take an HDR surface on the OpenGL ES route only. Rust requests it when the display reports the master's HDR type (`wantsHdrWindow`, `core/src/render/hdr_display.rs`). Kotlin then sets the activity window to HDR colour mode and uses a `SurfaceView` (`ui/viewer/OpenGlPicture.kt`, `ui/viewer/HdrDisplay.kt`). The EGL window is 10-bit RGB (RGB10_A2) with the BT.2020 PQ or HLG colourspace, opened by `open_hdr_window` in `core/src/render/gles/android/monitor.rs`. Each frame is written straight to that window with the same HDR colour math as the external monitor. The external monitor still reads the packed words back to the CPU. The viewer reports "PQ master · HDR preview" or "HLG master · HDR preview" only after `openGlHdrDrawn` confirms a presented frame, with the dataspace and depth checked on that frame. A window that fails to open or does not confirm the dataspace and depth falls back to an SDR window, and the viewer shows the labelled SDR simulation with the reason "The preview surface displays SDR". A frame that fails confirmation after the window is open is a renderer failure. The usual switch is offered, and nothing is converted silently.
+
+Limits:
+
+- Vulkan has no local HDR window, so a Vulkan preview shows the simulation. Auto selects Vulkan first when its probe passes. An HDR local preview therefore needs the OpenGL ES renderer to be the effective route.
+- Software shows the simulation.
+- Legacy sequences never request an HDR window.
+- Nothing above has run on a device. The shaders, EGL colourspace and the `SurfaceView` overlay stacking are unverified. The status says the output is HDR. It does not measure the physical display.
+
+Media3 uses device colour processing and is labelled as an approximate preview for managed sequences. Mixed `ColorInfo` remains unsupported by the Media3 compositor. Legacy Software preview retains V1.
 
 - Native HDR video decoding requires the decoder to confirm BT.2020 with the expected PQ or HLG transfer and P010 output. A decoder that cannot confirm them reports a source error.
 - Native GLES and Vulkan upload managed source RGB as RGBA32F. The GLES intermediate carries float bits in RGBA32UI and Vulkan uses float32 storage buffers. Their final SDR surfaces/readback are 8-bit. HDR delivery uses the Software/P010 encoder input path.
@@ -339,3 +350,5 @@ Found in the colour audit recorded in `docs/colour-support.md` §14. The PRD 315
 - Proxy usage is decided in Kotlin. `SourceOverlay` attaches an offline proxy only after `ProxyVerifier.verdict` reports it usable, and Rust does not verify the proxy itself. Thumbnails read the original only, so an offline clip has no thumbnail. The external monitor path was not checked for which file it reads.
 - Matroska display rotation is read from the Projection pose roll (`core/src/export/matroska/tracks.rs`), but nothing consumes it for Matroska sources. Export verifies MP4 outputs only, and the source probe does not read it. The roll's sign is not checked against a real Matroska file.
 - The GLES adjustment path was not changed for the alpha fix, and the GLSL key shader does not sanitise NaN input.
+
+- With the renderer on Auto, a managed PQ or HLG sequence previews on OpenGL ES instead of Vulkan, on every display, because only OpenGL ES has a local HDR window. The cost is not measured. Choosing Vulkan explicitly keeps the labelled SDR simulation.

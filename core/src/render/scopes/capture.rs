@@ -164,21 +164,23 @@ fn capture_composite(
     if frames.len() != needs.len() {
         return Err("the scope render plan and decoded sources differ".to_owned());
     }
-    let rendered = if crate::render::renderer::effective(prepared.project.renderer).renderer
-        == crate::model::Renderer::OpenGlEs
-    {
-        Renderer::scope_preview(prepared.size).and_then(|mut renderer| {
-            let mut session = Session::new(Intent::Diagnostic);
-            let (pixels, fault) =
-                renderer.scope_composite(&plan, Pictures::Decoded(&frames), &mut session)?;
-            if fault {
-                return Err("the GPU scope render substituted a required stage".to_owned());
-            }
-            Ok(pixels)
-        })
-    } else {
-        Err("the active renderer does not expose a scope readback".to_owned())
-    };
+    let rendered =
+        if crate::render::renderer::for_project(prepared.project.renderer, &prepared.project)
+            .renderer
+            == crate::model::Renderer::OpenGlEs
+        {
+            Renderer::scope_preview(prepared.size).and_then(|mut renderer| {
+                let mut session = Session::new(Intent::Diagnostic);
+                let (pixels, fault) =
+                    renderer.scope_composite(&plan, Pictures::Decoded(&frames), &mut session)?;
+                if fault {
+                    return Err("the GPU scope render substituted a required stage".to_owned());
+                }
+                Ok(pixels)
+            })
+        } else {
+            Err("the active renderer does not expose a scope readback".to_owned())
+        };
     if let Ok(pixels) = rendered {
         return measure_linear(
             prepared.size,

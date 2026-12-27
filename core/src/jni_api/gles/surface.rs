@@ -5,8 +5,9 @@ use crate::render::fault::Session;
 use crate::render::gles::FramePlan;
 use crate::render::gles::android::composition::Pictures;
 use crate::render::gles::android::monitor::monotonic_us;
+use crate::render::hdr_display::local_hdr_transfer;
 use crate::render::mastering::managed;
-use crate::render::renderer::effective;
+use crate::render::renderer::for_project;
 use crate::render::sources::{Origin, Sources};
 use crate::render::{gles, vulkan};
 use crate::trace;
@@ -30,13 +31,15 @@ impl Surface {
         project: &Project,
         size: (usize, usize),
         zero_copy: bool,
+        hdr: bool,
     ) -> Result<Self, String> {
-        match effective(project.renderer).renderer {
+        match for_project(project.renderer, project).renderer {
             Renderer::Vulkan => Self::open_vulkan(env, surface, project, size, zero_copy),
             Renderer::OpenGlEs => {
                 let local = !surface.is_null();
                 let renderer = if local {
-                    gles::android::Renderer::open(env, surface)?
+                    let transfer = hdr.then(|| local_hdr_transfer(project)).flatten();
+                    gles::android::Renderer::open(env, surface, transfer)?
                 } else {
                     gles::android::Renderer::external_preview()?
                 };
@@ -90,6 +93,13 @@ impl Surface {
         match self {
             Self::Vulkan { copy_warning, .. } => std::mem::take(copy_warning),
             Self::Gles(..) => false,
+        }
+    }
+
+    pub fn hdr_presented(&self) -> bool {
+        match self {
+            Self::Vulkan { .. } => false,
+            Self::Gles(renderer, _) => renderer.hdr_presented(),
         }
     }
 

@@ -77,7 +77,7 @@ internal fun effectiveRenderer(
     EffectiveRenderer.serializer(),
     askCore("render", "rendererEffective") {
         put("nativeVideo", nativeVideo)
-        if (nativeVideo == false && project != null) {
+        if (project != null) {
             put("project", CoreJson.format.encodeToJsonElement(Project.serializer(), project))
         }
         put("renderer", CoreJson.format.encodeToJsonElement(Renderer.serializer(), requested))

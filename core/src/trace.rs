@@ -13,6 +13,11 @@ pub fn present_fallback(reason: &str) {
     write(&format!("presentation=cpu-copy reason={reason}"));
 }
 
+#[cfg(target_os = "android")]
+pub fn hdr_window_fallback(reason: &str) {
+    write(&format!("presentation=sdr-window reason={reason}"));
+}
+
 pub fn cpu_copy(stage: &str, source: &str, bytes: usize) {
     write(&format!(
         "cpu-copy stage={stage} source={source} bytes={bytes}"

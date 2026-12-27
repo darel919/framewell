@@ -14,6 +14,7 @@ use super::shaders::Shader;
 use crate::monitor::HdrTransfer;
 use crate::render::fault::{self, Intent, Session};
 use crate::render::gpu_timing;
+use crate::trace;
 use assets::{Assets, Image};
 use composition::{Backend, Pictures, Stack};
 use egl::Window;
@@ -32,11 +33,27 @@ pub struct Renderer {
     timer: Timer,
     window: Window,
     exporting: bool,
+    hdr: Option<HdrTransfer>,
+    hdr_presented: bool,
 }
 
 impl Renderer {
-    pub fn open(env: &JNIEnv, surface: &JObject) -> Result<Self, String> {
+    pub fn open(env: &JNIEnv, surface: &JObject, hdr: Option<HdrTransfer>) -> Result<Self, String> {
+        if let Some(transfer) = hdr {
+            match monitor::open_hdr_window(env, surface, transfer) {
+                Ok(window) => {
+                    let mut renderer = Self::with_window(window, false)?;
+                    renderer.hdr = Some(transfer);
+                    return Ok(renderer);
+                }
+                Err(reason) => trace::hdr_window_fallback(&reason),
+            }
+        }
         Self::with_window(Window::open(env, surface)?, false)
+    }
+
+    pub fn hdr_presented(&self) -> bool {
+        self.hdr_presented
     }
 
     pub fn external_preview() -> Result<Self, String> {
@@ -83,6 +100,8 @@ impl Renderer {
             timer: Timer::default(),
             window,
             exporting,
+            hdr: None,
+            hdr_presented: false,
         })
     }
 
@@ -106,7 +125,7 @@ impl Renderer {
     ) -> Result<bool, String> {
         self.targets.release_program_output();
         self.render(plan, pixels, session).and_then(|fault| {
-            self.window.present()?;
+            self.present_window()?;
             Ok(fault)
         })
     }
@@ -127,7 +146,7 @@ impl Renderer {
         let mut local_us = 0;
         if local {
             self.draw_window(plan, index, session.intent())?;
-            self.window.present()?;
+            self.present_window()?;
             local_us = monitor::monotonic_us();
         }
         let frame = if fault {
@@ -208,7 +227,19 @@ impl Renderer {
         intent: Intent,
     ) -> Result<(), String> {
         self.targets.window(index, self.window.size()?);
-        self.present(plan, intent)
+        match self.hdr {
+            Some(transfer) => self.hdr_capture.present(plan.output.domain, transfer),
+            None => self.present(plan, intent),
+        }
+    }
+
+    fn present_window(&mut self) -> Result<(), String> {
+        self.window.present()?;
+        if let Some(transfer) = self.hdr {
+            self.window.confirm_hdr(transfer)?;
+            self.hdr_presented = true;
+        }
+        Ok(())
     }
 
     fn present(&mut self, plan: &FramePlan, intent: Intent) -> Result<(), String> {

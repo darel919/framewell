@@ -57,6 +57,7 @@ internal data class ViewerStatus(
 data class DisplayFacts(
     val hdrTypes: List<Int>? = null,
     val windowHdr: Boolean = false,
+    val surfaceHdr: Boolean = false,
 )
 
 internal data class ViewerInput(

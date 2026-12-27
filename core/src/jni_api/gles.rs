@@ -105,6 +105,7 @@ pub extern "system" fn Java_app_framewell_engine_NativeCore_openGlSurface(
     proxies: jboolean,
     effects: jboolean,
     zero_copy: jboolean,
+    hdr: jboolean,
 ) {
     guarded(&mut env, (), |env| {
         PREVIEW.set(None);
@@ -113,7 +114,14 @@ pub extern "system" fn Java_app_framewell_engine_NativeCore_openGlSurface(
         let project = read_string(env, &project)?;
         let project = serde_json::from_str(&project).map_err(|e| e.to_string())?;
         PREVIEW.set(Some(Preview {
-            renderer: Surface::open(env, &surface, &project, size, zero_copy == JNI_TRUE)?,
+            renderer: Surface::open(
+                env,
+                &surface,
+                &project,
+                size,
+                zero_copy == JNI_TRUE,
+                hdr == JNI_TRUE,
+            )?,
             project,
             size,
             proxies: proxies == JNI_TRUE,
@@ -152,6 +160,25 @@ pub extern "system" fn Java_app_framewell_engine_NativeCore_takePreviewCopyWarni
                 JNI_FALSE
             })
         })
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_framewell_engine_NativeCore_openGlHdrDrawn(
+    mut env: JNIEnv,
+    _this: JObject,
+) -> jboolean {
+    guarded(&mut env, JNI_FALSE, |_| {
+        Ok(PREVIEW.with_borrow(|slot| {
+            if slot
+                .as_ref()
+                .is_some_and(|preview| preview.renderer.hdr_presented())
+            {
+                JNI_TRUE
+            } else {
+                JNI_FALSE
+            }
+        }))
     })
 }
 

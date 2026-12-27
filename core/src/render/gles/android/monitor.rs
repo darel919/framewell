@@ -12,7 +12,7 @@ use std::ffi::c_long;
 const RGB10_A2: i32 = 0x8059;
 const UNSIGNED_INT_2_10_10_10_REV: u32 = 0x8368;
 
-const CAPTURE_HEADER: &str = r"#version 300 es
+const HDR_HEADER: &str = r"#version 300 es
 precision highp float;
 precision highp int;
 precision highp usampler2D;
@@ -24,11 +24,17 @@ vec4 readPixel(usampler2D sourceImage) {
 }
 ";
 
-const CAPTURE_BODY: &str = r"
+const PACKED_BODY: &str = r"
 void main() {
     uint packedWord = hdrWord(readPixel(previous));
     uvec4 bytes = (uvec4(packedWord) >> uvec4(0u, 8u, 16u, 24u)) & 255u;
     result = vec4(bytes) / 255.0;
+}
+";
+
+const WINDOW_BODY: &str = r"
+void main() {
+    result = renderPixel();
 }
 ";
 
@@ -43,37 +49,67 @@ void main() {
 ";
 
 #[derive(Default)]
-pub(super) struct Capture(Option<Program>);
+pub(super) struct Capture {
+    packed: Option<Program>,
+    window: Option<Program>,
+}
 
 impl Capture {
     pub fn draw(&mut self, domain: Domain, transfer: HdrTransfer) -> Result<(), String> {
-        if !matches!(
-            (domain, transfer),
-            (Domain::Mastered(Master::Pq), HdrTransfer::Pq)
-                | (Domain::Mastered(Master::Hlg), HdrTransfer::Hlg)
-        ) {
-            return Err("The Program composite does not match the requested HDR transfer".into());
-        }
-        if self.0.is_none() {
-            let shader = [
-                CAPTURE_HEADER,
-                include_str!(concat!(env!("OUT_DIR"), "/colour.glsl")),
-                include_str!("../shaders/colour.glsl"),
-                include_str!("../shaders/present_hdr.glsl"),
-                CAPTURE_BODY,
-            ]
-            .concat();
-            self.0 = Some(Program::link(&shader)?);
-        }
-        let program = self.0.as_ref().ok_or("Missing HDR capture shader")?;
-        program.use_program();
-        program.integer(c"previous", 0);
-        program.integer(c"hdrTransfer", transfer as i32);
-        unsafe { glDisable(DITHER) };
-        let drawn = program.draw();
-        unsafe { glEnable(DITHER) };
-        drawn
+        check_mastered(domain, transfer)?;
+        draw_hdr(&mut self.packed, PACKED_BODY, transfer)
     }
+
+    pub fn present(&mut self, domain: Domain, transfer: HdrTransfer) -> Result<(), String> {
+        check_mastered(domain, transfer)?;
+        draw_hdr(&mut self.window, WINDOW_BODY, transfer)
+    }
+}
+
+fn check_mastered(domain: Domain, transfer: HdrTransfer) -> Result<(), String> {
+    match (domain, transfer) {
+        (Domain::Mastered(Master::Pq), HdrTransfer::Pq)
+        | (Domain::Mastered(Master::Hlg), HdrTransfer::Hlg) => Ok(()),
+        _ => Err("The Program composite does not match the requested HDR transfer".into()),
+    }
+}
+
+fn draw_hdr(slot: &mut Option<Program>, body: &str, transfer: HdrTransfer) -> Result<(), String> {
+    if slot.is_none() {
+        *slot = Some(Program::link(&hdr_shader(body))?);
+    }
+    let program = slot.as_ref().ok_or("Missing HDR shader")?;
+    program.use_program();
+    program.integer(c"previous", 0);
+    program.integer(c"hdrTransfer", transfer as i32);
+    unsafe { glDisable(DITHER) };
+    let drawn = program.draw();
+    unsafe { glEnable(DITHER) };
+    drawn
+}
+
+fn hdr_shader(body: &str) -> String {
+    [
+        HDR_HEADER,
+        include_str!(concat!(env!("OUT_DIR"), "/colour.glsl")),
+        include_str!("../shaders/colour.glsl"),
+        include_str!("../shaders/present_hdr.glsl"),
+        body,
+    ]
+    .concat()
+}
+
+pub(crate) fn open_hdr_window(
+    env: &JNIEnv,
+    surface: &JObject,
+    transfer: HdrTransfer,
+) -> Result<Window, String> {
+    let window = Window::hdr(env, surface, transfer)?;
+    clear_black();
+    check("clear HDR surface")?;
+    window.present()?;
+    window.confirm_hdr(transfer)?;
+    Ok(window)
 }
 
 pub(crate) struct HdrWindow {
@@ -85,11 +121,7 @@ pub(crate) struct HdrWindow {
 
 impl HdrWindow {
     pub fn open(env: &JNIEnv, surface: &JObject, transfer: HdrTransfer) -> Result<Self, String> {
-        let window = Window::hdr(env, surface, transfer)?;
-        clear_black();
-        check("clear external HDR surface")?;
-        window.present()?;
-        window.confirm_hdr(transfer)?;
+        let window = open_hdr_window(env, surface, transfer)?;
         let program = Program::link(COPY)?;
         let mut image = 0;
         unsafe { glGenTextures(1, &mut image) };

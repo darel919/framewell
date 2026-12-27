@@ -26,6 +26,7 @@ internal fun HdrDisplay(project: Project, preview: PreviewViewModel) {
     DisplayRefresh(window, preview, software, failure)
     DisposableEffect(window, status.wantsHdrWindow) {
         window.colorMode = if (status.wantsHdrWindow) ActivityInfo.COLOR_MODE_HDR else ActivityInfo.COLOR_MODE_DEFAULT
+        preview.openGl.requestHdr(status.wantsHdrWindow)
         preview.reportDisplay(readDisplayFacts(window))
         onDispose { window.colorMode = ActivityInfo.COLOR_MODE_DEFAULT }
     }

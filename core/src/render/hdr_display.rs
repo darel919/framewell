@@ -1,5 +1,6 @@
 use crate::color::hdr::Hdr;
 use crate::model::{Clip, ColourIntent, Media, Project, Renderer, Track, Us};
+use crate::monitor::HdrTransfer;
 use crate::reference::timeline::dissolve::{dissolve_end_us, outgoing_of};
 use crate::reference::timeline::selection::{TrackList, media_of, track_list};
 use crate::reference::timeline::source::{source_choice, source_hdr};
@@ -211,6 +212,7 @@ pub fn viewer_status(request: &ViewerRequest, renderer: Renderer) -> ViewerStatu
             master,
             request.media3,
             software,
+            renderer,
             has_hdr_contributor(&request.project),
             &request.display,
         )
@@ -220,7 +222,6 @@ pub fn viewer_status(request: &ViewerRequest, renderer: Renderer) -> ViewerStatu
             request.source,
             software,
             has_hdr_clips(&request.project),
-            &request.display,
         )
     };
     ViewerStatus {
@@ -253,6 +254,7 @@ fn managed_view(
     master: SequenceMaster,
     media3: bool,
     software: bool,
+    renderer: Renderer,
     hdr_clips: bool,
     display: &DisplayFacts,
 ) -> Decision {
@@ -260,21 +262,15 @@ fn managed_view(
         return (Transform::Approximate, None, false);
     }
     match master {
-        SequenceMaster::Pq | SequenceMaster::Hlg if display.surface_hdr && !software => {
-            (Transform::HdrPreview, None, true)
+        SequenceMaster::Pq | SequenceMaster::Hlg if !software && renderer == Renderer::OpenGlEs => {
+            hdr_master(master, display)
         }
         SequenceMaster::Pq | SequenceMaster::Hlg => simulated(Reason::SdrOutput, false),
-        _ => decide(master, false, false, hdr_clips, &DisplayFacts::default()),
+        _ => decide(master, false, false, hdr_clips),
     }
 }
 
-fn decide(
-    master: SequenceMaster,
-    source: bool,
-    software: bool,
-    hdr_clips: bool,
-    display: &DisplayFacts,
-) -> Decision {
+fn decide(master: SequenceMaster, source: bool, software: bool, hdr_clips: bool) -> Decision {
     if source {
         return (Transform::Source, None, false);
     }
@@ -285,14 +281,14 @@ fn decide(
             hdr_clips.then_some(Reason::HdrClipsMapped),
             false,
         ),
-        SequenceMaster::Pq | SequenceMaster::Hlg => hdr_master(master, software, display),
+        SequenceMaster::Pq | SequenceMaster::Hlg if software => {
+            simulated(Reason::SoftwareRenderer, false)
+        }
+        SequenceMaster::Pq | SequenceMaster::Hlg => simulated(Reason::SdrOutput, false),
     }
 }
 
-fn hdr_master(master: SequenceMaster, software: bool, display: &DisplayFacts) -> Decision {
-    if software {
-        return simulated(Reason::SoftwareRenderer, false);
-    }
+fn hdr_master(master: SequenceMaster, display: &DisplayFacts) -> Decision {
     let Some(types) = display.hdr_types.as_deref() else {
         return simulated(Reason::DisplayUnreported, false);
     };
@@ -303,9 +299,20 @@ fn hdr_master(master: SequenceMaster, software: bool, display: &DisplayFacts) ->
         return simulated(Reason::WindowNotHdr, true);
     }
     if !display.surface_hdr {
-        return simulated(Reason::SdrOutput, false);
+        return simulated(Reason::SdrOutput, true);
     }
     (Transform::HdrPreview, None, true)
+}
+
+pub fn local_hdr_transfer(project: &Project) -> Option<HdrTransfer> {
+    if !super::mastering::managed(project) {
+        return None;
+    }
+    match sequence_master(project) {
+        SequenceMaster::Pq => Some(HdrTransfer::Pq),
+        SequenceMaster::Hlg => Some(HdrTransfer::Hlg),
+        SequenceMaster::Sdr | SequenceMaster::Unresolved => None,
+    }
 }
 
 fn simulated(reason: Reason, wants_hdr_window: bool) -> Decision {

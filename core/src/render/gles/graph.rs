@@ -20,7 +20,7 @@ impl PreviewRequest {
         !crate::matting::has_visible(project)
             && (crate::render::mastering::managed(project) || !has_hdr_contributor(project))
             && matches!(
-                crate::render::renderer::effective(project.renderer).renderer,
+                crate::render::renderer::for_project(project.renderer, project).renderer,
                 Renderer::Vulkan | Renderer::OpenGlEs
             )
             && supports_software_composition(project)

@@ -20,6 +20,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.serialization.builtins.ListSerializer
@@ -45,11 +46,14 @@ internal class OpenGlPlayback(
     private val files = PreviewFiles(context)
     private val sources = NativeCore.openSources()
     private val enabled = MutableStateFlow(false)
+    private val hdrRequested = MutableStateFlow(false)
+    private val hdrPresented = MutableStateFlow(false)
     private var content: Content? = null
     private var session: Session? = null
     private var connected: Session? = null
     private var applied: Content? = null
     private var appliedZeroCopy = false
+    private var appliedHdr = false
     private var warnedAboutCopy = false
     private var surface: Surface? = null
     private var positionUs = 0L
@@ -57,6 +61,12 @@ internal class OpenGlPlayback(
     @Volatile private var monitor: MonitorGpuSink? = null
 
     val active = enabled.asStateFlow()
+    val hdrWindow: StateFlow<Boolean> = hdrRequested.asStateFlow()
+    val surfaceHdr: StateFlow<Boolean> = hdrPresented.asStateFlow()
+
+    fun requestHdr(wanted: Boolean) {
+        hdrRequested.value = wanted
+    }
 
     fun load(project: Project, options: RenderOptions, timeUs: Long): Boolean {
         val next = Content(project, options)
@@ -105,15 +115,17 @@ internal class OpenGlPlayback(
         }
     }
 
-    fun detach(target: Surface, texture: SurfaceTexture) {
+    fun detach(target: Surface, texture: SurfaceTexture?) {
         if (surface === target) {
             surface = null
             disconnect()
             if (!released && monitor != null) connect()
         }
         val releaseSurface = Runnable {
-            target.release()
-            texture.release()
+            texture?.let {
+                target.release()
+                it.release()
+            }
         }
         if (worker.isShutdown) releaseSurface.run() else worker.execute(releaseSurface)
         if (released && surface == null) worker.shutdown()
@@ -122,6 +134,7 @@ internal class OpenGlPlayback(
     private fun disconnect() {
         session?.pending?.set(null)
         session = null
+        hdrPresented.value = false
         if (!worker.isShutdown) worker.execute {
             NativeCore.closeOpenGl()
             connected = null
@@ -161,7 +174,7 @@ internal class OpenGlPlayback(
         try {
             val picture = current.content
             val zeroCopy = preferences.experimentalZeroCopy
-            if (connected !== current || appliedZeroCopy != zeroCopy) {
+            if (connected !== current || appliedZeroCopy != zeroCopy || appliedHdr != hdrRequested.value) {
                 open(current, picture, zeroCopy)
             } else if (applied !== picture) {
                 update(picture)
@@ -175,6 +188,7 @@ internal class OpenGlPlayback(
                 sink.submit(picture.project, timeUs, frame, (System.nanoTime() - started) / 1_000)
                 frame.firstOrNull() == 1
             }
+            hdrPresented.value = NativeCore.openGlHdrDrawn()
             if (NativeCore.takePreviewCopyWarning() && !warnedAboutCopy) {
                 warnedAboutCopy = true
                 scope.launch {
@@ -205,6 +219,7 @@ internal class OpenGlPlayback(
         val project = picture.project
         val options = picture.options
         val output = OutputFormat.of(project, options)
+        val hdr = hdrRequested.value
         NativeCore.openGlSurface(
             next.surface,
             CoreJson.format.encodeToString(Project.serializer(), project),
@@ -213,9 +228,12 @@ internal class OpenGlPlayback(
             options.useProxies,
             !options.disableEffects,
             zeroCopy,
+            hdr,
         )
+        hdrPresented.value = false
         if (!appliedZeroCopy || !zeroCopy) warnedAboutCopy = false
         appliedZeroCopy = zeroCopy
+        appliedHdr = hdr
         connected = next
         applied = picture
     }
