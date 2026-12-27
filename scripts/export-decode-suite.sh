@@ -13,7 +13,11 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CHECK="$HERE/check-export-decode.sh"
 FIXTURES="$OUT/fixtures"
 MANIFESTS="$OUT/manifests"
-mkdir -p "$FIXTURES" "$MANIFESTS"
+REPORTS="$OUT/reports"
+RUN_MANIFEST="$OUT/run-manifest.json"
+FIXTURE_NAMES=(pq10 hlg10 sdr8)
+REPRODUCTION=("scripts/export-decode-suite.sh OUTPUT_DIR")
+mkdir -p "$FIXTURES" "$MANIFESTS" "$REPORTS"
 
 BLACK_SOURCE=(-f lavfi -i color=c=black:s=256x256:r=30:d=0.2)
 PQ_TAGS=(--expect-primaries bt2020 --expect-transfer smpte2084 --expect-matrix bt2020nc --expect-range tv --expect-pix-fmt yuv420p10le)
@@ -44,9 +48,40 @@ make_sdr() {
 }
 
 run_check() {
-  local name="$1" file="$2"
+  local name="$1" file="$2" args
   shift 2
-  bash "$CHECK" "$file" --manifest "$MANIFESTS/$name.json" "$@"
+  bash "$CHECK" "$file" --manifest "$MANIFESTS/$name.json" "$@" | tee "$REPORTS/$name.txt"
+  printf -v args '%q ' "$@"
+  REPRODUCTION+=("scripts/check-export-decode.sh OUTPUT_DIR/fixtures/$name.mp4 --manifest OUTPUT_DIR/manifests/$name.json ${args% }")
+}
+
+fixture_entry() {
+  local name="$1" file="$FIXTURES/$1.mp4"
+  jq -n \
+    --arg id "$name" \
+    --arg file "$name.mp4" \
+    --arg sha256 "$(sha256sum "$file" | cut -d' ' -f1)" \
+    --argjson bytes "$(stat -c %s "$file")" \
+    --arg manifest "manifests/$name.json" \
+    --arg report "reports/$name.txt" \
+    --slurpfile check "$MANIFESTS/$name.json" \
+    '{id: $id, file: $file, sha256: $sha256, bytes: $bytes, manifest: $manifest, report: $report, target: $check[0].target, result: $check[0].result}'
+}
+
+write_run_manifest() {
+  local fixtures reproduction
+  fixtures="$(for name in "${FIXTURE_NAMES[@]}"; do fixture_entry "$name"; done | jq -s '.')"
+  reproduction="$(printf '%s\n' "${REPRODUCTION[@]}" | jq -R . | jq -s .)"
+  jq -n \
+    --arg revision "${FRAMEWELL_REVISION:-${GITHUB_SHA:-unavailable}}" \
+    --arg decoderVersion "$(ffmpeg -version | sed -n 1p)" \
+    --arg backend "${FRAMEWELL_BACKEND:-unavailable}" \
+    --arg surfaceFormat "${FRAMEWELL_SURFACE_FORMAT:-unavailable}" \
+    --argjson fixtures "$fixtures" \
+    --argjson reproduction "$reproduction" \
+    '{version: 1, revision: $revision, decoder: {name: "ffmpeg", version: $decoderVersion},
+      backend: $backend, surfaceFormat: $surfaceFormat, fixtures: $fixtures, reproduction: $reproduction,
+      result: (if all($fixtures[]; .result == "PASS") then "PASS" else "FAIL" end)}' >"$RUN_MANIFEST"
 }
 
 expect_rejected() {
@@ -86,4 +121,5 @@ for manifest in "$MANIFESTS"/*.json; do
   jq -e '.result == "PASS" and (.fixture.sha256 | length == 64)' "$manifest" >/dev/null
   echo "manifest ok: $(basename "$manifest")"
 done
+write_run_manifest
 echo "export decode suite: PASS"
