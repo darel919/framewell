@@ -29,6 +29,14 @@ pub struct VideoReport {
     pub colour_range: Option<i32>,
     #[serde(default)]
     pub colour_matrix: Option<i32>,
+    #[serde(default)]
+    pub colour_conflict: bool,
+    #[serde(default)]
+    pub bitstream_complete: bool,
+    #[serde(default)]
+    pub rotation: Option<i32>,
+    #[serde(default)]
+    pub first_us: Option<i64>,
 }
 
 impl FileReport {
@@ -42,6 +50,10 @@ impl FileReport {
 
     pub fn duration_matches(&self, expected_us: i64) -> bool {
         self.duration_us.abs_diff(expected_us) <= tolerance_us(self.frame_rate)
+    }
+
+    pub fn frame_duration_us(&self) -> u64 {
+        self.frame_rate.map_or(DEFAULT_FRAME_US, frame_us)
     }
 }
 

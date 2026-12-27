@@ -8,6 +8,8 @@ pub enum Request {
         pending: bool,
         new_document: bool,
         existing_bytes: Option<i64>,
+        #[serde(default)]
+        owned: bool,
     },
 }
 
@@ -16,15 +18,23 @@ pub(super) fn call(request: Request) -> Result<Value, String> {
         pending,
         new_document,
         existing_bytes,
+        owned,
     } = request;
-    Ok(json!(plan(pending, new_document, existing_bytes)))
+    Ok(json!(plan(pending, new_document, existing_bytes, owned)))
 }
 
-fn plan(pending: bool, new_document: bool, existing_bytes: Option<i64>) -> &'static str {
+fn plan(
+    pending: bool,
+    new_document: bool,
+    existing_bytes: Option<i64>,
+    owned: bool,
+) -> &'static str {
     if pending {
         "pending"
     } else if new_document && existing_bytes == Some(0) {
         "direct"
+    } else if new_document && owned && existing_bytes.is_some_and(|bytes| bytes > 0) {
+        "recopy"
     } else {
         "refuse"
     }
@@ -35,11 +45,14 @@ mod tests {
     use super::plan;
 
     #[test]
-    fn accepts_only_pending_rows_or_empty_new_documents() {
-        assert_eq!(plan(true, false, Some(10)), "pending");
-        assert_eq!(plan(false, true, Some(0)), "direct");
-        assert_eq!(plan(false, false, Some(0)), "refuse");
-        assert_eq!(plan(false, true, Some(10)), "refuse");
-        assert_eq!(plan(false, true, None), "refuse");
+    fn accepts_pending_rows_empty_new_documents_and_this_jobs_own_partial_copy() {
+        assert_eq!(plan(true, false, Some(10), false), "pending");
+        assert_eq!(plan(false, true, Some(0), false), "direct");
+        assert_eq!(plan(false, true, Some(0), true), "direct");
+        assert_eq!(plan(false, true, Some(10), true), "recopy");
+        assert_eq!(plan(false, false, Some(0), false), "refuse");
+        assert_eq!(plan(false, true, Some(10), false), "refuse");
+        assert_eq!(plan(false, true, None, true), "refuse");
+        assert_eq!(plan(false, true, Some(-1), true), "refuse");
     }
 }

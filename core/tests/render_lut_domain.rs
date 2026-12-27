@@ -74,13 +74,13 @@ fn grid_65() -> String {
 }
 
 #[test]
-fn the_shipping_parse_fits_a_65_point_grid_to_the_atlas_limit() {
+fn the_shipping_parse_keeps_a_65_point_grid_exact() {
     let text = grid_65();
     let full = parse_cube_with_domain(&text).expect("65 point cube parses");
     assert_eq!(full.size, 65);
     assert_eq!(full.rgb.len(), 65 * 65 * 65 * 3);
     let shipping = parse_cube(&text).expect("65 point cube parses on the shipping path");
-    assert_eq!(shipping.size, 33);
+    assert_eq!(shipping.size, 65);
 }
 
 #[test]

@@ -1,4 +1,4 @@
-use framewell_core::color::master::{SDR_WHITE_NITS, look_in_space};
+use framewell_core::color::master::{Contributor, SDR_WHITE_NITS, convert_in_space, look_in_space};
 use framewell_core::color::reference::{self as reference};
 use framewell_core::model::LutColourSpace;
 use framewell_core::render::gles::shaders::{self, Shader};
@@ -160,4 +160,64 @@ fn an_identity_look_round_trips_every_code_through_the_pq_and_hlg_domains() {
             assert_rgb_close(widen(output), widen(input), 1e-4);
         }
     }
+}
+
+#[test]
+fn a_declared_domain_conversion_samples_an_encoded_source_in_that_domain() {
+    let input = [0.5, 0.25, 0.75];
+    let lut = scaled_lut(0.5);
+    for space in [LutColourSpace::Hlg, LutColourSpace::Pq] {
+        let expected = reference_sdr_lut_output(input, space, 0.5);
+        let actual = convert_in_space(
+            input.map(|value| value as f32),
+            &lut,
+            Contributor::Sdr,
+            space,
+            SDR_WHITE_NITS,
+        );
+        assert_rgb_close(widen(actual), expected, 2e-5);
+    }
+}
+
+#[test]
+fn a_pq_source_stays_pq_coded_through_a_declared_pq_conversion() {
+    let code = [0.2_f32, 0.6, 0.9];
+    let actual = convert_in_space(
+        code,
+        &scaled_lut(0.5),
+        Contributor::Pq,
+        LutColourSpace::Pq,
+        SDR_WHITE_NITS,
+    );
+    assert_rgb_close(
+        widen(actual),
+        code.map(|value| f64::from(value) * 0.5),
+        1e-5,
+    );
+}
+
+#[test]
+fn rec709_domains_and_unencoded_sources_apply_the_lut_to_raw_codes() {
+    let lut = scaled_lut(0.5);
+    let code = [0.5_f32; 3];
+    assert_eq!(
+        convert_in_space(
+            code,
+            &lut,
+            Contributor::Sdr,
+            LutColourSpace::Rec709,
+            SDR_WHITE_NITS
+        ),
+        [0.25; 3]
+    );
+    assert_eq!(
+        convert_in_space(
+            code,
+            &lut,
+            Contributor::Composite,
+            LutColourSpace::Pq,
+            SDR_WHITE_NITS
+        ),
+        [0.25; 3]
+    );
 }

@@ -22,15 +22,15 @@ fn curve_texels_store_half_float_entries_and_clamp_out_of_range_values() {
 }
 
 #[test]
-fn lut_atlas_stores_red_fastest_with_blue_stacked_as_rows() {
+fn lut_atlas_stores_red_fastest_with_blue_tiles_side_by_side() {
     let lut = parse_cube(TWO_CUBED).expect("cube parses");
     let texels = lut_texels(&lut);
-    assert_eq!((texels.width, texels.height), (2, 4));
+    assert_eq!((texels.width, texels.height), (4, 2));
     assert_eq!(
         texels.rgba8,
         [
-            0, 0, 0, 255, 255, 0, 0, 255, 0, 255, 0, 255, 255, 255, 0, 255, 0, 0, 255, 255, 255, 0,
-            255, 255, 0, 255, 255, 255, 255, 255, 255, 255,
+            0, 0, 0, 255, 255, 0, 0, 255, 0, 0, 255, 255, 255, 0, 255, 255, 0, 255, 0, 255, 255,
+            255, 0, 255, 0, 255, 255, 255, 255, 255, 255, 255,
         ]
     );
 }

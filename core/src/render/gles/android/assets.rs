@@ -2,8 +2,8 @@ use super::uniforms::Uniforms;
 use crate::model::Clip;
 use crate::render::curve_lut;
 use crate::render::grain::GrainAtlas;
-use crate::render::parse_cube;
 use crate::render::plan::colour::{InputStage, input_stage, look_intensity};
+use crate::render::{Tiling, parse_cube};
 use std::fs;
 use std::os::unix::fs::MetadataExt;
 
@@ -29,6 +29,7 @@ struct Cube<T> {
     path: String,
     stamp: Option<FileStamp>,
     domain: crate::render::LutDomain,
+    size: usize,
     texture: T,
 }
 
@@ -63,6 +64,7 @@ impl<T: Image> Assets<T> {
             path: String::new(),
             stamp: None,
             domain: lut.domain,
+            size: lut.size,
             texture: T::lut(lut)?,
         });
         Ok(())
@@ -103,6 +105,7 @@ impl<T: Image> Assets<T> {
                     path: path.to_owned(),
                     stamp: current,
                     domain: lut.domain,
+                    size: lut.size,
                     texture: T::lut(&lut)?,
                 })
             }
@@ -114,6 +117,8 @@ impl<T: Image> Assets<T> {
         cube.texture.bind(2);
         program.triple(c"domainMin", cube.domain.min);
         program.triple(c"domainMax", cube.domain.max);
+        program.integer(c"lutSize", cube.size as i32);
+        program.integer(c"lutColumns", Tiling::of(cube.size).columns as i32);
         program.scalar(c"intensity", intensity);
         Ok(())
     }

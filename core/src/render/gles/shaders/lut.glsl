@@ -1,36 +1,55 @@
 uniform float intensity;
 uniform vec3 domainMin, domainMax;
-#ifdef LOOK
+uniform int lutSize;
+uniform int lutColumns;
+#if defined(LOOK) || defined(CONVERSION)
 uniform int lutSpace;
 uniform float lookWhite;
 #endif
-vec3 corner(ivec3 p, int size) {
-    p = min(p, ivec3(size - 1));
-    return texelFetch(asset, ivec2(p.x, p.z * size + p.y), 0).rgb;
+#ifdef CONVERSION
+#define SOURCE_CODE contributor
+#else
+#define SOURCE_CODE 0
+#endif
+vec3 corner(ivec3 p) {
+    p = min(p, ivec3(lutSize - 1));
+    ivec2 tile = ivec2(p.z % lutColumns, p.z / lutColumns);
+    return texelFetch(asset, tile * lutSize + p.xy, 0).rgb;
 }
+#if defined(LOOK) || defined(CONVERSION)
+vec3 declaredSignal(vec3 c) {
+    if (lutSpace == 0 || SOURCE_CODE > 2) return c;
+    vec3 nits;
+    if (SOURCE_CODE == 1) {
+        nits = pqNits(c);
+    } else if (SOURCE_CODE == 2) {
+        nits = hlgNits(c);
+    } else {
+        nits = to2020 * (decode709(c) * lookWhite);
+    }
+    return lutSpace == 1 ? pqCode(nits) : hlgCode(nits);
+}
+vec3 sourceCode(vec3 v) {
+    if (lutSpace == 0 || SOURCE_CODE > 2) return v;
+    vec3 nits = lutSpace == 1 ? pqNits(v) : hlgNits(v);
+    if (SOURCE_CODE == 1) return pqCode(nits);
+    if (SOURCE_CODE == 2) return hlgCode(nits);
+    return encode709(to709 * nits / lookWhite);
+}
+#else
+vec3 declaredSignal(vec3 c) { return c; }
+vec3 sourceCode(vec3 v) { return v; }
+#endif
 vec4 renderPixel() {
     vec4 c = readPixel(previous);
-    int size = textureSize(asset, 0).x;
-    vec3 signal = c.rgb;
-#ifdef LOOK
-    if (lutSpace != 0) {
-        vec3 nits = to2020 * (decode709(signal) * lookWhite);
-        signal = lutSpace == 1 ? pqCode(nits) : hlgCode(nits);
-    }
-#endif
-    vec3 p = clamp((signal - domainMin) / max(domainMax - domainMin, vec3(1e-6)), 0.0, 1.0) * float(size - 1);
+    vec3 signal = declaredSignal(c.rgb);
+    vec3 p = clamp((signal - domainMin) / max(domainMax - domainMin, vec3(1e-6)), 0.0, 1.0) * float(lutSize - 1);
     ivec3 base = ivec3(floor(p));
     vec3 value = vec3(0.0);
     for (int i = 0; i < 8; i++) {
         ivec3 pick = ivec3(i, i >> 1, i >> 2) & ivec3(1);
         vec3 w = mix(1.0 - fract(p), fract(p), vec3(pick));
-        value += w.x * w.y * w.z * corner(base + pick, size);
+        value += w.x * w.y * w.z * corner(base + pick);
     }
-#ifdef LOOK
-    if (lutSpace != 0) {
-        vec3 nits = lutSpace == 1 ? pqNits(value) : hlgNits(value);
-        value = encode709(to709 * nits / lookWhite);
-    }
-#endif
-    return vec4(mix(c.rgb, value, intensity), c.a);
+    return vec4(mix(c.rgb, sourceCode(value), intensity), c.a);
 }

@@ -157,22 +157,26 @@ pub fn has_hdr_contributor_within(project: &Project, window: Option<(Us, Us)>) -
 
 pub fn window_clips(track: &Track, window: Option<(Us, Us)>) -> Vec<&Clip> {
     let Some((start, end)) = window else {
-        return track.clips.iter().collect();
+        return track.clips.iter().filter(|clip| clip.enabled).collect();
     };
     let mut clips: Vec<&Clip> = track
         .clips
         .iter()
-        .filter(|clip| clip.start_us < end && clip.end_us() > start)
+        .filter(|clip| clip.enabled && clip.start_us < end && clip.end_us() > start)
         .collect();
     for incoming in track
         .clips
         .iter()
-        .filter(|clip| clip.transition_in.is_some())
+        .filter(|clip| clip.enabled && clip.transition_in.is_some())
     {
         let dissolves_in_window = incoming.start_us < end
             && dissolve_end_us(incoming).is_some_and(|dissolve_end| dissolve_end > start);
         if dissolves_in_window {
-            clips.extend(outgoing_of(track, incoming).and_then(|index| track.clips.get(index)));
+            clips.extend(
+                outgoing_of(track, incoming)
+                    .and_then(|index| track.clips.get(index))
+                    .filter(|clip| clip.enabled),
+            );
         }
     }
     clips
@@ -318,6 +322,7 @@ fn visible_media(project: &Project) -> Vec<&Media> {
     track_list(project, TrackList::VisibleVideo)
         .into_iter()
         .flat_map(|index| &sequence.tracks[index].clips)
+        .filter(|clip| clip.enabled)
         .filter_map(|clip| media_of(project, clip))
         .collect()
 }

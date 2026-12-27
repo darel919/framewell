@@ -14,6 +14,7 @@ import java.io.File
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.serialization.json.JsonElement
 
 class SourceOverlay(context: Context) {
     private val proxyRoot = File(context.cacheDir, "proxies")
@@ -38,10 +39,18 @@ class SourceOverlay(context: Context) {
 
     suspend fun verifiedProxies(media: List<Media>): Map<String, String> = media.mapNotNull { item ->
         val file = proxyFile(item.id)
-        val source = item.colour?.let { CoreJson.format.encodeToJsonElement(MediaColour.serializer(), it) }
-        val usable = file.isFile && verifier.verdict(item.id, item.edgeHash, source)?.usable == true
+        val usable = file.isFile && verifier.verdict(item.id, item.edgeHash, sourceOf(item))?.usable == true
         if (usable) item.id to file.path else null
     }.toMap()
+
+    suspend fun unusableProxyReasons(media: List<Media>): Map<String, String> = media.mapNotNull { item ->
+        if (!proxyFile(item.id).isFile) return@mapNotNull null
+        val verdict = verifier.verdict(item.id, item.edgeHash, sourceOf(item)) ?: return@mapNotNull null
+        if (verdict.usable) null else item.id to verdict.cause.orEmpty()
+    }.toMap()
+
+    private fun sourceOf(item: Media): JsonElement? =
+        item.colour?.let { CoreJson.format.encodeToJsonElement(MediaColour.serializer(), it) }
 
     fun apply(project: Project, offlineIds: Set<String>, proxies: Map<String, String>): Project = project.copy(
         media = project.media.map { media ->

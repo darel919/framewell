@@ -28,6 +28,8 @@ pub struct Clip {
     pub kind: ClipKind,
     pub media_id: Option<String>,
     pub name: String,
+    #[serde(skip_serializing_if = "is_enabled")]
+    pub enabled: bool,
     pub start_us: Us,
     pub duration_us: Us,
     pub source_in_us: Us,
@@ -119,6 +121,7 @@ impl Default for Clip {
             kind: ClipKind::Media,
             media_id: None,
             name: String::new(),
+            enabled: true,
             start_us: 0,
             duration_us: 0,
             source_in_us: 0,

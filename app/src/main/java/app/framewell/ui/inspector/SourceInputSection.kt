@@ -67,6 +67,11 @@ fun SourceInputSection(clip: Clip, media: Media, editor: EditorViewModel) {
             if (media.offline && media.proxyPath != null) {
                 Text(stringResource(R.string.mixed_range_offline_proxy), style = MaterialTheme.typography.bodySmall)
             }
+            if (media.offline && media.proxyPath == null) {
+                state.proxyReasons[media.id]?.let { cause ->
+                    Text(stringResource(proxyReasonLabel(cause)), style = MaterialTheme.typography.bodySmall)
+                }
+            }
             if (media.proxyPath != null && effective.signal?.transfer in setOf(16, 18)) {
                 Text(stringResource(R.string.mixed_range_proxy_highlights), style = MaterialTheme.typography.bodySmall)
             }
@@ -132,6 +137,14 @@ private fun factValueText(field: FactField, fact: FactReport): String {
 }
 
 @StringRes
+private fun proxyReasonLabel(cause: String): Int = when (cause) {
+    "contradictory" -> R.string.mixed_range_proxy_unusable_contradictory
+    "unverified" -> R.string.mixed_range_proxy_unusable_unverified
+    "hdrCoded" -> R.string.mixed_range_proxy_unusable_hdr
+    "untagged", "unknownSignal" -> R.string.mixed_range_proxy_unusable_unknown
+    else -> R.string.mixed_range_proxy_unusable_generic
+}
+
 private fun statusLabel(status: String): Int = when (status) {
     "unspecified" -> R.string.source_input_status_unspecified
     "unsupported" -> R.string.source_input_status_unsupported

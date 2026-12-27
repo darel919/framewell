@@ -1,8 +1,10 @@
 use super::extractor::Extractor;
 use super::format::{Key, MediaFormat};
+use crate::export::{matroska, mp4};
 use crate::media::source::frame_rate::snap_frame_rate;
-use crate::media::source::probe::{Colour, Probe, Track, interpret};
-use crate::model::Rate;
+use crate::media::source::probe::{Colour, Probe, Timing, Track, interpret};
+use crate::model::ColourSignal;
+use std::path::PathBuf;
 
 pub fn read_probe(fd: i32, offset: i64, length: i64) -> Result<Option<Probe>, String> {
     let extractor = Extractor::open(fd, offset, length)?;
@@ -14,12 +16,13 @@ pub fn read_probe(fd: i32, offset: i64, length: i64) -> Result<Option<Probe>, St
         .position(|track| track.mime.starts_with("video/"));
     if let Some(index) = video {
         tracks[index].colour.matrix = container_matrix(fd, offset, length, &tracks[index].mime);
+        tracks[index].bitstream = container_signal(fd, offset, length, &tracks[index].mime);
     }
-    let frame_rate = match video {
-        Some(index) => measure_frame_rate(&extractor, index)?,
-        None => None,
+    let timing = match video {
+        Some(index) => measure_timing(&extractor, index)?,
+        None => Timing::default(),
     };
-    Ok(interpret(&tracks, frame_rate))
+    Ok(interpret(&tracks, timing))
 }
 
 fn read_track(extractor: &Extractor, index: usize) -> Result<Track, String> {
@@ -32,6 +35,7 @@ fn read_track(extractor: &Extractor, index: usize) -> Result<Track, String> {
         duration_us: format.get_i64(Key::DurationUs).unwrap_or(0),
         profile: format.get_i32(Key::Profile),
         colour: read_colour(&format),
+        bitstream: None,
     })
 }
 
@@ -47,11 +51,22 @@ fn read_colour(format: &MediaFormat) -> Colour {
 fn container_matrix(fd: i32, offset: i64, length: i64, mime: &str) -> Option<i32> {
     let start = u64::try_from(offset).ok()?;
     let length = u64::try_from(length).ok()?;
-    let path = std::path::PathBuf::from(format!("/proc/self/fd/{fd}"));
-    crate::export::mp4::colour_matrix(&path, start, Some(length), mime).map(i32::from)
+    let path = PathBuf::from(format!("/proc/self/fd/{fd}"));
+    mp4::colour_matrix(&path, start, Some(length), mime).map(i32::from)
 }
 
-fn measure_frame_rate(extractor: &Extractor, index: usize) -> Result<Option<Rate>, String> {
+fn container_signal(fd: i32, offset: i64, length: i64, mime: &str) -> Option<ColourSignal> {
+    let start = u64::try_from(offset).ok()?;
+    let length = u64::try_from(length).ok();
+    let path = PathBuf::from(format!("/proc/self/fd/{fd}"));
+    let description = mp4::probe(&path, start, length, None, mime)
+        .or_else(|| matroska::probe(&path, start, length, None, mime))?;
+    let mut signals = description.headers.iter().map(|header| header.signal);
+    let first = signals.next()?;
+    signals.all(|signal| signal == first).then_some(first)
+}
+
+fn measure_timing(extractor: &Extractor, index: usize) -> Result<Timing, String> {
     extractor.select_track(index)?;
     let mut samples: i64 = 0;
     let mut first = i64::MAX;
@@ -68,5 +83,8 @@ fn measure_frame_rate(extractor: &Extractor, index: usize) -> Result<Option<Rate
             break;
         }
     }
-    Ok(snap_frame_rate(samples - 1, last.saturating_sub(first)))
+    Ok(Timing {
+        frame_rate: snap_frame_rate(samples - 1, last.saturating_sub(first)),
+        first_us: (samples > 0).then_some(first),
+    })
 }

@@ -35,6 +35,16 @@ pub(super) fn look(program: &impl Uniforms, space: LutColourSpace, white_nits: f
     program.scalar(c"lookWhite", white_nits as f32);
 }
 
+pub(super) fn conversion(
+    program: &impl Uniforms,
+    space: LutColourSpace,
+    source: Contributor,
+    white_nits: f64,
+) {
+    program.integer(c"contributor", contributor_index(source));
+    look(program, space, white_nits);
+}
+
 pub(crate) fn present(program: &impl Uniforms, domain: Domain, intent: Intent) {
     let mode = match domain {
         Domain::Display => 0,

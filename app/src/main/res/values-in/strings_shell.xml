@@ -92,6 +92,7 @@
     <string name="split_clip">Pisahkan klip</string>
     <string name="split_position_readout">Potong pada %d%%</string>
     <string name="delete_clip">Hapus klip</string>
+    <string name="clip_enabled">Klip aktif</string>
     <string name="ripple_delete_clip">Hapus dan geser</string>
     <string name="media_import">Impor</string>
     <string name="media_search_label">Cari media</string>

@@ -137,7 +137,11 @@ pub(crate) trait Backend {
                 continue;
             }
             let applied = self.effect(pass, params, None, stack)?;
-            if applied && pass.shader == Shader::Conversion && params.clip.kind == ClipKind::Media {
+            if applied
+                && pass.shader == Shader::Conversion
+                && params.clip.kind == ClipKind::Media
+                && !params.contributor.is_encoded()
+            {
                 params.contributor = Contributor::of_lut_space(params.clip.lut_colour_space);
             }
         }

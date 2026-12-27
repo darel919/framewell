@@ -7,7 +7,7 @@ use super::signal::{InputWarnings, inspect};
 use super::transition::{ActiveTransition, fade_gain, progress_at};
 use crate::color::gamut::{Rgb, apply, display_p3_to_rec709, rec709_to_rec2020, rec2020_to_rec709};
 use crate::color::input::to_rec709;
-use crate::color::master::{Contributor, Master, look_in_space, to_composite};
+use crate::color::master::{Contributor, Master, convert_in_space, look_in_space, to_composite};
 use crate::color::rec709::{eotf, oetf, srgb_eotf};
 use crate::color::source::resolve;
 use crate::model::{BlendMode, Clip, ClipKind, SourceProfile, Transform, Us};
@@ -42,6 +42,7 @@ pub struct Prepared<'a> {
     grain: Option<GrainPlan>,
     outgoing: Option<ActiveTransition>,
     domain: Domain,
+    source_contributor: Contributor,
     contributor: Contributor,
     graphics_white_scale: f64,
     look_white_nits: f64,
@@ -56,7 +57,8 @@ impl<'a> Prepared<'a> {
         let transform = sampled_transform(layer.clip, output.time_us - layer.clip.start_us);
         let profile = resolve(layer.clip.source_profile, layer.source.colour());
         let input = input_stage(layer.clip);
-        let contributor = contributor_of(output.domain, profile, input, &layer);
+        let source_contributor = contributor_of(output.domain, profile, &layer);
+        let contributor = output_contributor(source_contributor, input, &layer);
         let graphics_white_scale = output.graphics_white_scale(contributor);
         let look_white_nits = output.look_white_nits(contributor);
         let look = look_intensity(layer.clip.lut_kind, layer.clip.lut_intensity);
@@ -74,6 +76,7 @@ impl<'a> Prepared<'a> {
             grain,
             outgoing,
             domain: output.domain,
+            source_contributor,
             contributor,
             graphics_white_scale,
             look_white_nits,
@@ -123,12 +126,7 @@ impl<'a> Prepared<'a> {
     }
 }
 
-fn contributor_of(
-    domain: Domain,
-    profile: SourceProfile,
-    input: InputStage,
-    layer: &Layer<'_>,
-) -> Contributor {
+fn contributor_of(domain: Domain, profile: SourceProfile, layer: &Layer<'_>) -> Contributor {
     let Domain::Mastered(master) = domain else {
         return match layer.source.still_gamut() {
             Some(Gamut::DisplayP3) => Contributor::DisplayP3,
@@ -139,19 +137,20 @@ fn contributor_of(
         ClipKind::Adjustment => Contributor::Composite,
         ClipKind::Title | ClipKind::Caption if master.is_hdr() => Contributor::Srgb,
         ClipKind::Title | ClipKind::Caption | ClipKind::Generator => Contributor::Sdr,
-        ClipKind::Media => media_contributor(master, profile, input, layer),
+        ClipKind::Media => media_contributor(master, profile, layer),
     }
 }
 
-fn media_contributor(
-    master: Master,
-    profile: SourceProfile,
-    input: InputStage,
-    layer: &Layer<'_>,
-) -> Contributor {
-    if input == InputStage::ConversionLut && layer.lut.is_some() {
-        return Contributor::of_lut_space(layer.clip.lut_colour_space);
+fn output_contributor(source: Contributor, input: InputStage, layer: &Layer<'_>) -> Contributor {
+    let converts = input == InputStage::ConversionLut && layer.lut.is_some();
+    if converts && layer.clip.kind == ClipKind::Media && !source.is_encoded() {
+        Contributor::of_lut_space(layer.clip.lut_colour_space)
+    } else {
+        source
     }
+}
+
+fn media_contributor(master: Master, profile: SourceProfile, layer: &Layer<'_>) -> Contributor {
     match layer.source.still_gamut() {
         Some(Gamut::DisplayP3) => Contributor::DisplayP3,
         Some(Gamut::Rec709) if master.is_hdr() => Contributor::Srgb,
@@ -309,13 +308,23 @@ fn linear_from_creative(code: [f32; 3], residual: [f64; 3], scale: f64) -> [f32;
 fn input_texel(prepared: &Prepared<'_>, texel: [f32; 4]) -> [f32; 4] {
     match (prepared.input, prepared.layer.lut) {
         (InputStage::BuiltIn, _) => to_rec709(prepared.profile, texel),
-        (InputStage::ConversionLut, Some(lut)) => convert_with_lut(texel, lut),
+        (InputStage::ConversionLut, Some(lut)) => convert_with_lut(texel, lut, prepared),
         _ => texel,
     }
 }
 
-fn convert_with_lut([red, green, blue, alpha]: [f32; 4], lut: &Lut3d) -> [f32; 4] {
-    let [red, green, blue] = lut.apply([red, green, blue]);
+fn convert_with_lut(
+    [red, green, blue, alpha]: [f32; 4],
+    lut: &Lut3d,
+    prepared: &Prepared<'_>,
+) -> [f32; 4] {
+    let [red, green, blue] = convert_in_space(
+        [red, green, blue],
+        lut,
+        prepared.source_contributor,
+        prepared.layer.clip.lut_colour_space,
+        prepared.look_white_nits,
+    );
     [red, green, blue, alpha]
 }
 

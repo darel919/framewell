@@ -1,5 +1,10 @@
 <resources>
     <string name="mixed_range_offline_proxy">Hanya proksi offline yang tersedia. Tautkan ulang berkas asli sebelum ekspor yang memerlukan warna akurat.</string>
+    <string name="mixed_range_proxy_unusable_contradictory">Sinyal warna yang dikodekan di proksi bertentangan dengan labelnya, sehingga proksi tidak dipakai. Tautkan ulang berkas asli, lalu buat ulang proksi.</string>
+    <string name="mixed_range_proxy_unusable_unverified">Sinyal warna yang dikodekan di proksi tidak dapat diverifikasi, sehingga proksi tidak dipakai. Tautkan ulang berkas asli, lalu buat ulang proksi.</string>
+    <string name="mixed_range_proxy_unusable_hdr">Proksi berisi video HDR dan tidak dapat menggantikan berkas asli. Tautkan ulang berkas asli.</string>
+    <string name="mixed_range_proxy_unusable_unknown">Sinyal warna proksi tidak diberi label atau tidak diketahui, sehingga proksi tidak dipakai. Tautkan ulang berkas asli, lalu buat ulang proksi.</string>
+    <string name="mixed_range_proxy_unusable_generic">Proksi tidak dapat dipakai. Tautkan ulang berkas asli, lalu buat ulang proksi.</string>
     <string name="mixed_range_proxy_highlights">Proksi SDR ini mungkin memotong sorotan HDR. Detail yang terpotong tidak dapat dipulihkan dari proksi; gunakan berkas asli untuk pemeriksaan penting.</string>
     <string name="mixed_range_dynamic_metadata">Metadata HDR dinamis terdeteksi, tetapi tidak ditafsirkan. Editor menggunakan sinyal dasar hasil dekode dan tidak mempertahankan metadata dinamis proprietari setelah pengeditan.</string>
     <string name="mixed_range_affected_presets_title">Preset pengiriman yang terpengaruh oleh perubahan master ini</string>

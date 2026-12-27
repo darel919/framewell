@@ -45,6 +45,7 @@ pub fn source(shader: Shader, constants: &str) -> String {
     let colour = match shader {
         Shader::CreativeInput
         | Shader::Linearize
+        | Shader::Conversion
         | Shader::Look
         | Shader::Present
         | Shader::PresentHdr => [constants, include_str!("colour.glsl")].concat(),
@@ -60,7 +61,11 @@ pub fn source(shader: Shader, constants: &str) -> String {
     let body = match shader {
         Shader::Fit | Shader::Geometry => include_str!("sample.glsl"),
         Shader::AppleLog2 => include_str!("log.glsl"),
-        Shader::Conversion => include_str!("lut.glsl"),
+        Shader::Conversion => concat!(
+            "#define CONVERSION\n",
+            include_str!("contributor.glsl"),
+            include_str!("lut.glsl")
+        ),
         Shader::Look => concat!("#define LOOK\n", include_str!("lut.glsl")),
         Shader::Key => include_str!("key.glsl"),
         Shader::CreativeInput => concat!(

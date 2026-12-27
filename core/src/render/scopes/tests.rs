@@ -145,6 +145,7 @@ fn earlier_seek_or_revision_has_a_different_identity() {
         time_us: 1_000,
         clip_id: None,
         plan_hash: 9,
+        derived: None,
     };
     let seeked = Identity {
         time_us: 2_000,

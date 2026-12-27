@@ -1,5 +1,10 @@
 <resources>
     <string name="mixed_range_offline_proxy">Only an offline proxy is available. Relink the original before a colour-critical export.</string>
+    <string name="mixed_range_proxy_unusable_contradictory">The proxy\'s encoded colour signal contradicts its tags, so it is not used. Relink the original, then regenerate the proxy.</string>
+    <string name="mixed_range_proxy_unusable_unverified">The proxy\'s encoded colour signal cannot be verified, so it is not used. Relink the original, then regenerate the proxy.</string>
+    <string name="mixed_range_proxy_unusable_hdr">The proxy holds HDR-coded video and cannot stand in for the original. Relink the original.</string>
+    <string name="mixed_range_proxy_unusable_unknown">The proxy\'s colour signal is untagged or unknown, so it is not used. Relink the original, then regenerate the proxy.</string>
+    <string name="mixed_range_proxy_unusable_generic">The proxy cannot be used. Relink the original, then regenerate the proxy.</string>
     <string name="mixed_range_proxy_highlights">This SDR proxy may clip HDR highlights. Clipped detail cannot be recovered from the proxy; use the original for critical viewing.</string>
     <string name="mixed_range_dynamic_metadata">Dynamic HDR metadata is present but is not interpreted. The editor uses the decoded base signal and does not preserve proprietary dynamic metadata through edits.</string>
     <string name="mixed_range_affected_presets_title">Delivery presets affected by this master change</string>

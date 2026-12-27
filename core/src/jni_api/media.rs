@@ -127,5 +127,9 @@ fn video_json(video: &VideoFacts) -> Value {
         "colourTransfer": video.colour.transfer,
         "colourRange": video.colour.range,
         "colourMatrix": video.colour.matrix,
+        "colourConflict": video.colour_conflict,
+        "bitstreamComplete": video.bitstream_complete,
+        "rotation": video.rotation,
+        "firstUs": video.first_us,
     })
 }

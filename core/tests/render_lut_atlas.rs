@@ -1,4 +1,4 @@
-use framewell_core::render::{Lut3d, LutError, parse_cube, parse_cube_with_domain};
+use framewell_core::render::{Lut3d, LutError, Tiling, parse_cube, parse_cube_with_domain};
 
 const TOLERANCE: f32 = 1e-5;
 
@@ -30,6 +30,14 @@ fn assert_close(actual: [f32; 3], expected: [f32; 3]) {
     }
 }
 
+fn tiled_texel(atlas: &[f32], tiling: Tiling, [red, green, blue]: [usize; 3]) -> [f32; 3] {
+    let width = tiling.width();
+    let x = (blue % tiling.columns) * tiling.size + red;
+    let y = (blue / tiling.columns) * tiling.size + green;
+    let at = (y * width + x) * 3;
+    [atlas[at], atlas[at + 1], atlas[at + 2]]
+}
+
 #[test]
 fn trilinear_lookup_keeps_each_channel_in_its_own_axis() {
     let lut = parse_cube(&cube_text(17, linear)).expect("17 point cube parses");
@@ -39,33 +47,38 @@ fn trilinear_lookup_keeps_each_channel_in_its_own_axis() {
 }
 
 #[test]
-fn atlas_keeps_17_and_33_point_tables_unchanged() {
-    for size in [17, 33] {
-        let lut = parse_cube(&cube_text(size, linear)).expect("cube parses");
-        let fitted = lut.for_atlas();
-        assert_eq!(fitted.lut.size, size);
-        assert!(!fitted.approximated);
-    }
-}
-
-#[test]
-fn atlas_reduces_65_points_to_33_and_keeps_shared_nodes_exact() {
+fn tiled_atlas_keeps_65_points_exact_and_matches_shader_addressing() {
     let lut = parse_cube_with_domain(&cube_text(65, linear)).expect("65 point cube parses");
     assert_eq!(lut.size, 65);
-    let fitted = lut.for_atlas();
-    assert!(fitted.approximated);
-    assert_eq!(fitted.lut.size, 33);
-    for [red, green, blue] in [[0, 31, 16], [32, 0, 8], [5, 20, 31]] {
-        let node = [red, green, blue].map(|step| step as f32 / 32.0);
-        assert_close(fitted.lut.apply(node), linear(node));
+    let tiling = Tiling::of(65);
+    assert_eq!((tiling.columns, tiling.rows), (9, 8));
+    assert_eq!((tiling.width(), tiling.height()), (585, 520));
+    let atlas = lut.tiled_rgb();
+    assert_eq!(atlas.len(), tiling.width() * tiling.height() * 3);
+    for node in [[0, 31, 16], [32, 0, 8], [5, 20, 64], [64, 64, 64]] {
+        let expected = linear(node.map(|step| step as f32 / 64.0));
+        assert_close(tiled_texel(&atlas, tiling, node), expected);
     }
 }
 
 #[test]
-fn cube_info_reports_the_atlas_reduction_and_undeclared_domain() {
+fn tiles_keep_17_and_33_point_tables_at_their_own_size() {
+    for size in [17, 33] {
+        let lut = parse_cube(&cube_text(size, linear)).expect("cube parses");
+        assert_eq!(lut.size, size);
+        let tiling = Tiling::of(size);
+        assert!(tiling.width() <= 4096 && tiling.height() <= 4096);
+        let atlas = lut.tiled_rgb();
+        let node = [size - 1, 1, size / 2];
+        let expected = linear(node.map(|step| step as f32 / (size - 1) as f32));
+        assert_close(tiled_texel(&atlas, tiling, node), expected);
+    }
+}
+
+#[test]
+fn cube_info_reports_an_undeclared_domain_without_reducing_the_grid() {
     let info = Lut3d::cube_info(&cube_text(65, linear)).expect("65 point cube parses");
-    assert_eq!((info.size, info.atlas_size), (65, 33));
-    assert!(info.approximated);
+    assert_eq!(info.size, 65);
     assert!(!info.declared_domain);
 }
 
@@ -74,9 +87,9 @@ fn the_native_atlas_keeps_float_precision_that_an_eight_bit_atlas_would_round() 
     let text = cube_text(33, linear);
     let info = Lut3d::cube_info(&text).expect("33 point cube parses");
     assert_eq!(info.atlas_precision, "float32");
-    let fitted = parse_cube(&text).expect("33 point cube parses").for_atlas();
+    let lut = parse_cube(&text).expect("33 point cube parses");
     let node = [3, 7, 29].map(|step| step as f32 / 32.0);
-    assert_close(fitted.lut.apply(node), linear(node));
+    assert_close(lut.apply(node), linear(node));
 }
 
 #[test]

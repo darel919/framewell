@@ -46,7 +46,7 @@ internal class GalleryPublisher(private val context: Context) {
             return row
         }
         try {
-            return copier.publishPending(staged, row, recordRow)
+            return copier.publishPending(staged, row, record = recordRow)
         } catch (failure: Throwable) {
             runCatching { discardPending(row) }.onFailure { failure.addSuppressed(it) }
             throw failure

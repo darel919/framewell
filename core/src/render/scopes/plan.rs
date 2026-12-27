@@ -5,9 +5,9 @@ use super::signal::Signal;
 use super::tap::Tap;
 use crate::color::hdr::Hdr;
 use crate::interpretation::effective_input;
-use crate::model::{Clip, ClipKind, ColorGrade, Project, Transform, Us};
+use crate::model::{Clip, ClipKind, ColorGrade, Project, Sequence, Transform, Us};
 use crate::reference::timeline::selection::{TrackList, track_list};
-use crate::render::cache_identity::content_digest;
+use crate::render::cache_identity::{CacheStage, Derivation, content_digest, derived_key};
 use crate::render::hdr_display::{PreviewRange, SequenceMaster, preview_range, sequence_master};
 use crate::render::output::active_sequence;
 use crate::render::software::plan::{SourceNeed, needs, preview_size};
@@ -52,7 +52,8 @@ pub fn prepare<'a>(
         Tap::Source => Target::Source(subject(&scoped, clip_id, time_us, &needs)),
     };
     let plan_text = serde_json::to_string(&*scoped).map_err(|error| error.to_string())?;
-    let plan_hash = hash_text(&format!("{plan_text}\n{}", lut_contents(&scoped)?));
+    let lut_digest = lut_contents(&scoped)?;
+    let plan_hash = hash_text(&format!("{plan_text}\n{lut_digest}"));
     let timebase = (sequence.fps_num, sequence.fps_den);
     let range = source_range(&scoped, clip_id, &needs, tap);
     let route = decide(target);
@@ -60,6 +61,8 @@ pub fn prepare<'a>(
         Route::Analyze(analysis) => (Some(analysis.signal), Some(analysis.depth)),
         Route::Unavailable(_) => (None, None),
     };
+    let precision_name = format!("{precision:?}");
+    let derived = sequence_key(sequence, tap, time_us, &precision_name, &lut_digest)?;
     Ok(Prepared {
         tap,
         time_us,
@@ -71,6 +74,7 @@ pub fn prepare<'a>(
             time_us,
             clip_id: clip_id.filter(|_| tap.is_clip_scoped()).map(str::to_owned),
             plan_hash,
+            derived,
         },
         evidence: Evidence {
             sequence_id: sequence.id.clone(),
@@ -208,7 +212,7 @@ fn stages(project: &Project, time_us: Us) -> Result<Vec<&'static str>, String> {
         for clip in track
             .clips
             .iter()
-            .filter(|clip| (clip.start_us..clip.end_us()).contains(&time_us))
+            .filter(|clip| clip.enabled && (clip.start_us..clip.end_us()).contains(&time_us))
         {
             clip_stages(clip, &mut stages);
         }
@@ -263,6 +267,34 @@ fn lut_contents(project: &Project) -> Result<String, String> {
         })
         .collect::<Vec<_>>()
         .join(","))
+}
+
+fn sequence_key(
+    sequence: &Sequence,
+    tap: Tap,
+    time_us: Us,
+    precision: &str,
+    lut_digest: &str,
+) -> Result<Option<String>, String> {
+    let stage = match tap {
+        Tap::Program => CacheStage::Program,
+        Tap::Simulation => CacheStage::Monitor,
+        Tap::Source | Tap::Clip => return Ok(None),
+    };
+    derived_key(
+        sequence,
+        time_us,
+        stage,
+        &Derivation {
+            target: tap.name(),
+            display_adaptation: None,
+            graph_revision: sequence.revision,
+            backend_precision: precision,
+            lut_digest: Some(lut_digest),
+            codec: "unencoded",
+        },
+    )
+    .map(Some)
 }
 
 fn hash_text(text: &str) -> u64 {

@@ -47,7 +47,11 @@ impl Params<'_> {
             }
             Shader::Grade => self.grade(p),
             Shader::Curve => assets.curve(clip)?,
-            Shader::Conversion => assets.lut(p, clip)?,
+            Shader::Conversion => {
+                assets.lut(p, clip)?;
+                let white = self.output.look_white_nits(self.contributor);
+                colour::conversion(p, clip.lut_colour_space, self.contributor, white);
+            }
             Shader::Look => {
                 assets.lut(p, clip)?;
                 let white = self.output.look_white_nits(self.contributor);

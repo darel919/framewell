@@ -277,6 +277,10 @@ pub enum TimelineEdit {
         clip_id: String,
         space: LutColourSpace,
     },
+    SetClipEnabled {
+        clip_id: String,
+        enabled: bool,
+    },
     AddMarker {
         marker: Marker,
     },

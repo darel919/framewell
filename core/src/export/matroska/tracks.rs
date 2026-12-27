@@ -109,7 +109,7 @@ fn projection_rotation(body: &[u8]) -> Option<u16> {
         }
     }
     let plain = kind == RECTANGULAR && yaw == 0.0 && pitch == 0.0;
-    plain.then(|| quarter_turn(roll)).flatten()
+    plain.then(|| quarter_turn(-roll)).flatten()
 }
 
 fn quarter_turn(roll: f64) -> Option<u16> {

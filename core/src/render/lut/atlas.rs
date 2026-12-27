@@ -1,52 +1,54 @@
-use super::cube::parse_cube_file;
-use super::{Lut3d, LutDomain, LutError, MIN_SIZE};
+use super::Lut3d;
 
-const STANDARD_FALLBACKS: [usize; 4] = [33, 17, 9, 5];
 pub const NATIVE_ATLAS_PRECISION: &str = "float32";
 
-pub struct FittedLut {
-    pub lut: Lut3d,
-    pub approximated: bool,
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Tiling {
+    pub size: usize,
+    pub columns: usize,
+    pub rows: usize,
+}
+
+impl Tiling {
+    pub fn of(size: usize) -> Self {
+        let columns = (1..=size.max(1))
+            .find(|columns| columns * columns >= size)
+            .unwrap_or(1);
+        Self {
+            size,
+            columns,
+            rows: size.div_ceil(columns),
+        }
+    }
+
+    pub fn width(self) -> usize {
+        self.columns * self.size
+    }
+
+    pub fn height(self) -> usize {
+        self.rows * self.size
+    }
 }
 
 impl Lut3d {
-    pub const ATLAS_EDGE_LIMIT: usize = 4096;
-
-    pub fn parse_for_atlas(text: &str) -> Result<FittedLut, LutError> {
-        let lut = parse_cube_file(text)?.lut;
-        let unit = if lut.domain == LutDomain::UNIT {
-            lut
-        } else {
-            lut.resampled(lut.size, LutDomain::UNIT)
-        };
-        Ok(unit.for_atlas())
-    }
-
-    pub fn for_atlas(self) -> FittedLut {
-        self.fitted(Self::ATLAS_EDGE_LIMIT)
-    }
-
-    pub fn fitted(self, edge_limit: usize) -> FittedLut {
-        if atlas_fits(self.size, edge_limit) {
-            return FittedLut {
-                lut: self,
-                approximated: false,
-            };
+    pub fn tiled_rgb(&self) -> Vec<f32> {
+        let tiling = Tiling::of(self.size);
+        let width = tiling.width();
+        let mut atlas = vec![0.0_f32; width * tiling.height() * 3];
+        let texels = atlas.as_chunks_mut::<3>().0;
+        let slice = self.size * self.size;
+        for (index, rgb) in self.rgb.as_chunks::<3>().0.iter().enumerate() {
+            let (blue, green, red) = (
+                index / slice,
+                (index / self.size) % self.size,
+                index % self.size,
+            );
+            let x = (blue % tiling.columns) * self.size + red;
+            let y = (blue / tiling.columns) * self.size + green;
+            if let Some(texel) = texels.get_mut(y * width + x) {
+                *texel = *rgb;
+            }
         }
-        let size = STANDARD_FALLBACKS
-            .into_iter()
-            .find(|&size| size < self.size && atlas_fits(size, edge_limit))
-            .unwrap_or(MIN_SIZE);
-        FittedLut {
-            lut: self.resampled(size, self.domain),
-            approximated: true,
-        }
+        atlas
     }
-}
-
-fn atlas_fits(size: usize, edge_limit: usize) -> bool {
-    size <= edge_limit
-        && size
-            .checked_mul(size)
-            .is_some_and(|height| height <= edge_limit)
 }

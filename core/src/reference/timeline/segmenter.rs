@@ -10,7 +10,9 @@ pub fn track_segments(
     window_end_us: Us,
 ) -> Result<Vec<Segment>, String> {
     let track = find_track(project, track_id)?;
-    let mut order: Vec<usize> = (0..track.clips.len()).collect();
+    let mut order: Vec<usize> = (0..track.clips.len())
+        .filter(|&index| track.clips[index].enabled)
+        .collect();
     order.sort_by_key(|&index| track.clips[index].start_us);
     let mut segments = Vec::new();
     let mut cursor = window_start_us;

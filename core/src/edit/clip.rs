@@ -42,6 +42,18 @@ pub fn update(project: &Project, sequence: &mut Sequence, clip: Clip) -> Result<
     insert(&mut sequence.tracks[track], clip)
 }
 
+pub fn set_enabled(
+    project: &Project,
+    sequence: &mut Sequence,
+    clip_id: &str,
+    enabled: bool,
+) -> Result<(), EditError> {
+    let (track, index) = locate_clip(sequence, clip_id)?;
+    let mut edited = sequence.tracks[track].clips[index].clone();
+    edited.enabled = enabled;
+    update(project, sequence, edited)
+}
+
 pub fn remove(sequence: &mut Sequence, clip_id: &str, ripple: bool) -> Result<(), EditError> {
     let (track_index, index) = locate_clip(sequence, clip_id)?;
     ensure_unlocked(&sequence.tracks[track_index])?;

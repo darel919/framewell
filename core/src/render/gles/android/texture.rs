@@ -1,7 +1,7 @@
 use super::assets::Image;
 use super::gl::*;
-use crate::render::Lut3d;
 use crate::render::grain::{GrainAtlas, LEVELS, TILE};
+use crate::render::{Lut3d, Tiling};
 use std::ffi::c_void;
 use std::ptr::null;
 use std::time::{Duration, Instant};
@@ -72,10 +72,12 @@ impl Image for Texture {
         if !(2..=65).contains(&lut.size) || lut.rgb.len() != lut.size.pow(3) * 3 {
             return Err("Invalid LUT dimensions".into());
         }
+        let tiling = Tiling::of(lut.size);
+        let texels = lut.tiled_rgb();
         Self::allocate(
-            (lut.size, lut.size * lut.size),
+            (tiling.width(), tiling.height()),
             (RGB32F, RGB, FLOAT),
-            lut.rgb.as_ptr().cast(),
+            texels.as_ptr().cast(),
         )
     }
 

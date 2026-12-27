@@ -86,6 +86,9 @@ internal fun GlProgram.bindGrade(grade: GradeSettings) {
     setFloatUniform("uCurveEnabled", if (grade.curve == null) DISABLED else ENABLED)
     setFloatUniform("uLutMix", if (grade.lut == null) DISABLED else grade.lutIntensity)
     setFloatUniform("uLutSize", (grade.lut?.size ?: 1).toFloat())
+    setFloatUniform("uLutColumns", (grade.lut?.columns ?: 1).toFloat())
+    setFloatUniform("uLutWidth", (grade.lut?.texels?.width ?: 1).toFloat())
+    setFloatUniform("uLutHeight", (grade.lut?.texels?.height ?: 1).toFloat())
 }
 
 private fun GlProgram.bindAutoCorrection(auto: LiftGammaGain?) {

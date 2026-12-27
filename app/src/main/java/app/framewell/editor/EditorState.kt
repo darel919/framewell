@@ -11,6 +11,7 @@ data class EditorState(
     val session: SessionState = SessionState(),
     val view: Project = Project(),
     val offlineIds: Set<String> = emptySet(),
+    val proxyReasons: Map<String, String> = emptyMap(),
     val selectedClipId: String? = null,
     val selectedTrackId: String? = null,
     val busy: Boolean = false,

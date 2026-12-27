@@ -39,6 +39,9 @@ uniform float uCurveEnabled;
 uniform float uLutMix;
 uniform float uOverlay;
 uniform float uLutSize;
+uniform float uLutColumns;
+uniform float uLutWidth;
+uniform float uLutHeight;
 uniform float uMaskEnabled;
 uniform vec2 uMaskCenter;
 uniform vec2 uMaskSize;
@@ -120,7 +123,10 @@ vec3 applyCurve(vec3 c) {
 
 vec3 lutFetch(float r, float g, float b) {
     float n = uLutSize;
-    return texture2D(uLut, vec2((r + 0.5) / n, (b * n + g + 0.5) / (n * n))).rgb;
+    float column = mod(b, uLutColumns);
+    float row = floor(b / uLutColumns);
+    vec2 texel = vec2(column * n + r + 0.5, row * n + g + 0.5);
+    return texture2D(uLut, texel / vec2(uLutWidth, uLutHeight)).rgb;
 }
 
 vec3 applyLut(vec3 c) {
@@ -181,7 +187,7 @@ void main() {
     vec3 unpremultiplied = texel.a > 0.0 ? texel.rgb / texel.a : vec3(0.0);
     vec3 source = toWorking(mix(unpremultiplied, texel.rgb, uStraightInput));
     if (uLogEnabled > 0.5) source = logToRec709(source);
-    if (uInputLut > 0.5) source = applyLut(clamp(source, 0.0, 1.0));
+    if (uInputLut > 0.5) source = lutConvert(applyLut(clamp(lutDomain(source), 0.0, 1.0)));
     vec3 rgb = source;
     float alpha = texel.a * inside.x * inside.y;
 

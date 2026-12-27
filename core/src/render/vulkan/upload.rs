@@ -1,9 +1,9 @@
 use super::device::Device;
 use super::ffi::*;
 use super::memory::{Buffer, Image, colour, image_info};
-use crate::render::Lut3d;
 use crate::render::gles::android::assets::Image as Texture;
 use crate::render::grain::{GrainAtlas, LEVELS, TILE};
+use crate::render::{Lut3d, Tiling};
 use std::mem::zeroed;
 use std::ptr::null;
 
@@ -64,15 +64,16 @@ impl Texture for Pixels {
         if !(2..=65).contains(&lut.size) || lut.rgb.len() != lut.size.pow(3) * 3 {
             return Err("Invalid LUT dimensions".into());
         }
+        let tiling = Tiling::of(lut.size);
         let words = lut
-            .rgb
+            .tiled_rgb()
             .as_chunks::<3>()
             .0
             .iter()
             .flat_map(|c| [c[0], c[1], c[2], 1.0].map(f32::to_bits))
             .collect();
         Ok(Self {
-            size: (lut.size, lut.size * lut.size),
+            size: (tiling.width(), tiling.height()),
             format: 109,
             words,
         })

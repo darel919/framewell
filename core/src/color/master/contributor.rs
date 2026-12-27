@@ -16,6 +16,10 @@ pub enum Contributor {
 }
 
 impl Contributor {
+    pub fn is_encoded(self) -> bool {
+        matches!(self, Self::Sdr | Self::Pq | Self::Hlg)
+    }
+
     pub fn of_transfer(transfer: Option<ColourTransfer>) -> Self {
         match transfer {
             Some(ColourTransfer::Pq) => Self::Pq,

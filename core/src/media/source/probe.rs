@@ -1,4 +1,5 @@
-use crate::model::Rate;
+use super::vui::reconcile;
+use crate::model::{ColourSignal, Rate};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
@@ -23,6 +24,13 @@ pub struct Track {
     pub duration_us: i64,
     pub profile: Option<i32>,
     pub colour: Colour,
+    pub bitstream: Option<ColourSignal>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Timing {
+    pub frame_rate: Option<Rate>,
+    pub first_us: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -30,6 +38,10 @@ pub struct VideoFacts {
     pub mime: String,
     pub profile: Option<i32>,
     pub colour: Colour,
+    pub colour_conflict: bool,
+    pub bitstream_complete: bool,
+    pub rotation: i32,
+    pub first_us: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -44,7 +56,7 @@ pub struct Probe {
     pub video: Option<VideoFacts>,
 }
 
-pub fn interpret(tracks: &[Track], frame_rate: Option<Rate>) -> Option<Probe> {
+pub fn interpret(tracks: &[Track], timing: Timing) -> Option<Probe> {
     let video = tracks.iter().find(|track| track.mime.starts_with("video/"));
     let audio = tracks.iter().find(|track| track.mime.starts_with("audio/"));
     let has_audio = audio.is_some();
@@ -67,8 +79,8 @@ pub fn interpret(tracks: &[Track], frame_rate: Option<Rate>) -> Option<Probe> {
         height,
         has_audio,
         audio_mime: audio.map(|track| track.mime.clone()),
-        frame_rate: video.and(frame_rate),
-        video: video.map(video_facts),
+        frame_rate: video.and(timing.frame_rate),
+        video: video.map(|track| video_facts(track, timing.first_us)),
     })
 }
 
@@ -80,10 +92,15 @@ fn oriented_size(track: &Track) -> (i32, i32) {
     }
 }
 
-fn video_facts(track: &Track) -> VideoFacts {
+fn video_facts(track: &Track, first_us: Option<i64>) -> VideoFacts {
+    let reconciled = reconcile(track.colour, track.bitstream.as_ref());
     VideoFacts {
         mime: track.mime.clone(),
         profile: track.profile,
-        colour: track.colour,
+        colour: reconciled.colour,
+        colour_conflict: reconciled.conflict,
+        bitstream_complete: reconciled.complete,
+        rotation: track.rotation,
+        first_us,
     }
 }

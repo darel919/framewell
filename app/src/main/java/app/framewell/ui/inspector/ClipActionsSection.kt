@@ -18,6 +18,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import app.framewell.ui.controls.SwitchRow
 import app.framewell.ui.timeline.rippleDeleteCommands
 import app.framewell.R
 import app.framewell.editor.EditorViewModel
@@ -33,6 +34,11 @@ fun ClipActionsSection(clip: Clip, editor: EditorViewModel) {
     var splitFraction by remember(clip.id) { mutableStateOf(0.5f) }
     val readout = stringResource(R.string.split_position_readout, (splitFraction * 100).roundToInt())
     InspectorSection(R.string.inspector_clip_actions) {
+        SwitchRow(
+            label = stringResource(R.string.clip_enabled),
+            checked = clip.enabled,
+            onCheckedChange = { editor.apply(Command.SetClipEnabled(clip.id, it)) },
+        )
         Text(readout, style = MaterialTheme.typography.bodyMedium)
         Slider(
             value = splitFraction,

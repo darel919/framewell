@@ -1,5 +1,5 @@
 use super::identity::CODEC;
-use super::report::FileReport;
+use super::report::{FileReport, VideoReport};
 use super::signal::{Class, classify};
 use crate::model::Rate;
 use serde::{Deserialize, Serialize};
@@ -72,7 +72,21 @@ fn intrinsic(segment: &Segment, report: &FileReport) -> Vec<Mismatch> {
         let observed = format!("{} us", report.duration_us);
         found.push(segment.mismatch("duration", format!("{} us", segment.length_us), observed));
     }
+    found.extend(start_issue(segment, report));
     found
+}
+
+fn start_issue(segment: &Segment, report: &FileReport) -> Option<Mismatch> {
+    let tolerance = report.frame_duration_us();
+    match report.video().and_then(|video| video.first_us) {
+        None => Some(segment.mismatch("firstPts", "measured first sample", "unavailable")),
+        Some(first) if first.unsigned_abs() > tolerance => Some(segment.mismatch(
+            "firstPts",
+            format!("0 us within {tolerance} us"),
+            format!("{first} us"),
+        )),
+        Some(_) => None,
+    }
 }
 
 fn consistent(segment: &Segment, report: &FileReport, reference: &FileReport) -> Vec<Mismatch> {
@@ -89,6 +103,28 @@ fn consistent(segment: &Segment, report: &FileReport, reference: &FileReport) ->
     let rates = reference.frame_rate.zip(report.frame_rate);
     if let Some((expected, observed)) = rates.filter(|(expected, observed)| expected != observed) {
         found.push(segment.mismatch("frameRate", rate_text(expected), rate_text(observed)));
+    }
+    if let (Some(video), Some(expected)) = (report.video(), reference.video()) {
+        found.extend(codec_mismatches(segment, video, expected));
+    }
+    found
+}
+
+fn codec_mismatches(
+    segment: &Segment,
+    video: &VideoReport,
+    expected: &VideoReport,
+) -> Vec<Mismatch> {
+    let mut found = Vec::new();
+    if video.profile != expected.profile {
+        let observed = format!("{:?}", video.profile);
+        found.push(segment.mismatch("profile", format!("{:?}", expected.profile), observed));
+    }
+    let rotation = video.rotation.unwrap_or(0);
+    let expected_rotation = expected.rotation.unwrap_or(0);
+    if rotation != expected_rotation {
+        let observed = format!("{rotation} degrees");
+        found.push(segment.mismatch("rotation", format!("{expected_rotation} degrees"), observed));
     }
     found
 }

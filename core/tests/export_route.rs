@@ -331,3 +331,46 @@ fn two_sequences_with_different_targets_export_their_own_routes() {
     assert_eq!(sdr["target"], sdr_alone["target"]);
     assert_ne!(sdr["target"]["transfer"], hlg["target"]["transfer"]);
 }
+
+#[test]
+fn titles_and_a_display_p3_photo_leave_a_pq_master_in_the_export_route() {
+    let media = json!([
+        {
+            "id": "pq", "kind": "video", "colour": {"standard": "BT2020", "transfer": "PQ"},
+            "colourEvidence": {"codec": [{"signal": {
+                "primaries": 9, "transfer": 16, "matrix": 9, "fullRange": false
+            }}]}
+        },
+        {"id": "display_p3_photo", "kind": "image"}
+    ]);
+    let policy = json!({"version": 2, "intent": "pq", "graphicsWhiteNits": 203});
+    let video_only = call(with_policy(
+        request(true, json!([{"mediaId": "pq"}]), media.clone()),
+        policy.clone(),
+    ))
+    .unwrap();
+    let route = call(with_policy(
+        request(
+            true,
+            json!([
+                {"mediaId": "pq"},
+                {"kind": "title", "text": {"content": "Title"}},
+                {"mediaId": "display_p3_photo"},
+            ]),
+            media,
+        ),
+        policy,
+    ))
+    .unwrap();
+    assert_eq!(route["unavailable"], false);
+    assert!(route["problem"].is_null(), "{route}");
+    assert_eq!(route["target"]["transfer"], 16);
+    assert_eq!(route["target"]["primaries"], 9);
+    assert_eq!(route["target"]["matrix"], 9);
+    assert_eq!(route["target"]["depth"], 10);
+    assert_eq!(route["video"]["format"], 54);
+    assert_eq!(route["video"]["transfer"], 6);
+    assert_eq!(route["video"]["convertSdr"], false);
+    assert_eq!(route["target"], video_only["target"]);
+    assert_eq!(route["video"], video_only["video"]);
+}

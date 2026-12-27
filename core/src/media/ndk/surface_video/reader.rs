@@ -1,4 +1,5 @@
 use super::super::{check, ffi::ANativeWindow};
+use crate::diagnostics::resources::{Lease, SURFACES};
 use std::ffi::c_void;
 use std::os::fd::{AsRawFd, FromRawFd, IntoRawFd, OwnedFd};
 use std::ptr::{NonNull, null_mut};
@@ -48,7 +49,10 @@ unsafe extern "C" {
     fn poll(fds: *mut PollFd, count: u32, timeout_ms: i32) -> i32;
 }
 
-pub struct Reader(NonNull<c_void>);
+pub struct Reader {
+    raw: NonNull<c_void>,
+    _surface: Lease,
+}
 
 impl Reader {
     pub fn open(width: i32, height: i32) -> Result<Rc<Self>, String> {
@@ -62,14 +66,19 @@ impl Reader {
             "open a GPU image reader",
         )?;
         NonNull::new(reader)
-            .map(|raw| Rc::new(Self(raw)))
+            .map(|raw| {
+                Rc::new(Self {
+                    raw,
+                    _surface: SURFACES.acquire(1),
+                })
+            })
             .ok_or_else(|| "Android returned no GPU image reader".into())
     }
 
     pub fn window(&self) -> Result<*mut ANativeWindow, String> {
         let mut window = null_mut();
         check(
-            unsafe { AImageReader_getWindow(self.0.as_ptr(), &mut window) },
+            unsafe { AImageReader_getWindow(self.raw.as_ptr(), &mut window) },
             "get the GPU decoder surface",
         )?;
         NonNull::new(window)
@@ -97,7 +106,7 @@ impl Reader {
             let mut raw = null_mut();
             let mut fd = -1;
             let status =
-                unsafe { AImageReader_acquireNextImageAsync(self.0.as_ptr(), &mut raw, &mut fd) };
+                unsafe { AImageReader_acquireNextImageAsync(self.raw.as_ptr(), &mut raw, &mut fd) };
             if status == NO_BUFFER {
                 std::thread::sleep(Duration::from_millis(1));
                 continue;
@@ -117,7 +126,7 @@ impl Reader {
 
 impl Drop for Reader {
     fn drop(&mut self) {
-        unsafe { AImageReader_delete(self.0.as_ptr()) };
+        unsafe { AImageReader_delete(self.raw.as_ptr()) };
     }
 }
 

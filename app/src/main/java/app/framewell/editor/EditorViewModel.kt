@@ -237,6 +237,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
             viewModelScope.launch {
                 combine(opened.state, overlay.offline, ::Pair).collect { (snapshot, offline) ->
                     verifiedProxies = overlay.verifiedProxies(snapshot.project.media)
+                    proxyReasons = overlay.unusableProxyReasons(snapshot.project.media)
                     publish(snapshot, offline)
                 }
             },
@@ -251,6 +252,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private var verifiedProxies = emptyMap<String, String>()
+    private var proxyReasons = emptyMap<String, String>()
 
     private suspend fun removePartialFiles(directory: File) = withContext(Dispatchers.IO) {
         listOf(ProjectMediaCopier.MEDIA_DIR, VOICEOVER_DIR).forEach { File(directory, it).removePartials() }
@@ -263,6 +265,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
             session = snapshot,
             view = view,
             offlineIds = offline,
+            proxyReasons = proxyReasons,
             selectedClipId = it.selectedClipId?.takeIf { id -> !switched && view.clipById(id) != null },
             selectedTrackId = it.selectedTrackId.takeUnless { switched },
         )
@@ -273,6 +276,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     private suspend fun refreshProxies() {
         val previous = verifiedProxies
         verifiedProxies = overlay.verifiedProxies(state.value.session.project.media)
+        proxyReasons = overlay.unusableProxyReasons(state.value.session.project.media)
         reprobeReplacedProxies(previous)
         refreshView()
     }

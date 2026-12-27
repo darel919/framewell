@@ -1,6 +1,6 @@
 use super::grid::Grid;
 
-const WEIGHTS: [f32; 3] = [0.299, 0.587, 0.114];
+const WEIGHTS: [f32; 3] = [0.2126, 0.7152, 0.0722];
 const TAPS: [(f32, f32); 4] = [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)];
 
 pub fn quantise(value: f32) -> f32 {

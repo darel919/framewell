@@ -93,6 +93,7 @@
     <string name="split_clip">Split clip</string>
     <string name="split_position_readout">Split at %d%%</string>
     <string name="delete_clip">Delete clip</string>
+    <string name="clip_enabled">Clip enabled</string>
     <string name="ripple_delete_clip">Ripple delete</string>
     <string name="media_import">Import</string>
     <string name="media_search_label">Search media</string>

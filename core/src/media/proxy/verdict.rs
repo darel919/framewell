@@ -13,6 +13,8 @@ pub enum Cause {
     HdrCoded,
     Untagged,
     UnknownSignal,
+    Contradictory,
+    Unverified,
     BakedUnknown,
     Unreadable,
     FutureVersion,
@@ -48,12 +50,18 @@ pub fn judge(query: &Query) -> Verdict {
 }
 
 fn judge_report(query: &Query, report: &FileReport) -> Verdict {
-    match report.signal().map(classify) {
-        None => regenerate(Cause::NoVideo),
-        Some(Class::Sdr) => judge_sdr(query, report),
-        Some(Class::Hdr) => regenerate(Cause::HdrCoded),
-        Some(Class::Untagged) => regenerate(Cause::Untagged),
-        Some(Class::Unknown) => regenerate(Cause::UnknownSignal),
+    let Some(video) = report.video() else {
+        return regenerate(Cause::NoVideo);
+    };
+    if video.colour_conflict {
+        return regenerate(Cause::Contradictory);
+    }
+    match classify(video.signal()) {
+        Class::Sdr if !video.bitstream_complete => regenerate(Cause::Unverified),
+        Class::Sdr => judge_sdr(query, report),
+        Class::Hdr => regenerate(Cause::HdrCoded),
+        Class::Untagged => regenerate(Cause::Untagged),
+        Class::Unknown => regenerate(Cause::UnknownSignal),
     }
 }
 

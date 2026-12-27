@@ -43,7 +43,10 @@ pub fn track_states(project: &Project) -> Vec<TrackState> {
 }
 
 pub fn plays_sound(clip: &Clip, media: Option<&Media>) -> bool {
-    !clip.reversed && !clip.detached_audio && (reference_tone(clip) || carries_sound(media))
+    clip.enabled
+        && !clip.reversed
+        && !clip.detached_audio
+        && (reference_tone(clip) || carries_sound(media))
 }
 
 pub fn reference_tone(clip: &Clip) -> bool {
@@ -84,9 +87,12 @@ fn visible_video(project: &Project) -> Vec<usize> {
 fn picture_tracks(project: &Project) -> Vec<usize> {
     let tracks = active_tracks(project);
     let visible = visible_video(project);
-    let top = visible
-        .iter()
-        .rposition(|&index| tracks[index].clips.iter().any(carries_picture));
+    let top = visible.iter().rposition(|&index| {
+        tracks[index]
+            .clips
+            .iter()
+            .any(|clip| clip.enabled && carries_picture(clip))
+    });
     visible
         .into_iter()
         .take(top.map_or(0, |position| position + 1))

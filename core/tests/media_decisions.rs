@@ -201,6 +201,10 @@ fn probe_json(transfer: Option<i64>, standard: Option<i64>, range: Option<i64>) 
             "colourStandard": standard,
             "colourTransfer": transfer,
             "colourRange": range,
+            "colourConflict": false,
+            "bitstreamComplete": true,
+            "rotation": 0,
+            "firstUs": 0,
         },
     })
 }
@@ -516,7 +520,72 @@ fn parity_reports_size_length_depth_and_missing_reads() {
         .iter()
         .map(|found| found.field)
         .collect();
-    assert_eq!(fields, ["dimensions", "duration", "bitDepth", "readable"]);
+    assert_eq!(
+        fields,
+        ["dimensions", "duration", "bitDepth", "profile", "readable"]
+    );
+}
+
+#[test]
+fn a_segment_with_another_rotation_is_reported_for_rebuild() {
+    let mut rotated = sdr_probe();
+    rotated["video"]["rotation"] = json!(90);
+    let issues = mismatches(vec![
+        segment(0, "native", sdr_probe()),
+        segment(1, "media3", rotated),
+    ]);
+    let fields: Vec<(usize, &str)> = issues
+        .iter()
+        .map(|issue| (issue.index, issue.field))
+        .collect();
+    assert_eq!(fields, [(1, "rotation")]);
+}
+
+#[test]
+fn a_segment_that_does_not_start_within_one_frame_of_its_join_is_reported() {
+    let mut late = sdr_probe();
+    late["video"]["firstUs"] = json!(400_000);
+    let mut slightly = sdr_probe();
+    slightly["video"]["firstUs"] = json!(20_000);
+    let mut unmeasured = sdr_probe();
+    unmeasured["video"]["firstUs"] = Value::Null;
+    let issues = mismatches(vec![
+        segment(0, "native", sdr_probe()),
+        segment(1, "media3", late),
+        segment(2, "media3", slightly),
+        segment(3, "media3", unmeasured),
+    ]);
+    let fields: Vec<(usize, &str)> = issues
+        .iter()
+        .map(|issue| (issue.index, issue.field))
+        .collect();
+    assert_eq!(fields, [(1, "firstPts"), (3, "firstPts")]);
+}
+
+#[test]
+fn a_proxy_whose_bitstream_contradicts_its_tags_is_regenerated_as_contradictory() {
+    let mut probe = sdr_probe();
+    probe["video"]["colourConflict"] = json!(true);
+    let file = serde_json::from_value::<FileReport>(probe).expect("probe parses");
+    assert_eq!(
+        judge(file, sdr_source(), None),
+        Verdict::Regenerate {
+            cause: Cause::Contradictory
+        }
+    );
+}
+
+#[test]
+fn an_sdr_proxy_without_complete_bitstream_evidence_is_not_verified() {
+    let mut probe = sdr_probe();
+    probe["video"]["bitstreamComplete"] = json!(false);
+    let file = serde_json::from_value::<FileReport>(probe).expect("probe parses");
+    assert_eq!(
+        judge(file, sdr_source(), None),
+        Verdict::Regenerate {
+            cause: Cause::Unverified
+        }
+    );
 }
 
 #[test]

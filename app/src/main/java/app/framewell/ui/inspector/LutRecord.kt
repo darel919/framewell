@@ -18,12 +18,21 @@ internal data class LutRecord(
     val interpretation: String,
     val interpolation: String,
     val atlasPrecision: String? = null,
+    val inputGamut: String = DEFAULT_GAMUT,
+    val outputGamut: String = DEFAULT_GAMUT,
+    val transfer: String = DEFAULT_TRANSFER,
+    val intensity: Float = FULL_INTENSITY,
+    val processingStage: String = DEFAULT_STAGE,
 ) {
     val declaredDomain: Boolean get() = interpretation == DECLARED
 
     companion object {
         private const val FILE_NAME = "lut.json"
         private const val DECLARED = "declared"
+        private const val DEFAULT_GAMUT = "rec709"
+        private const val DEFAULT_TRANSFER = "rec709"
+        private const val DEFAULT_STAGE = "look"
+        private const val FULL_INTENSITY = 1f
 
         fun readFor(lutPath: String): LutRecord? {
             val file = File(File(lutPath).parentFile, FILE_NAME)

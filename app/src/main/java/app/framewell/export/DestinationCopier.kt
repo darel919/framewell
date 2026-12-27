@@ -13,26 +13,28 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.json.put
 
 internal class DestinationCopier(private val resolver: ContentResolver) {
-    suspend fun publishPending(source: File, destination: Uri, record: (Uri) -> Unit): Uri {
+    suspend fun publishPending(source: File, destination: Uri, owned: Boolean = false, record: (Uri) -> Unit): Uri {
         val staged = destination.authority == MediaStore.AUTHORITY && pendingState(destination) == 1
-        return when (destinationPlan(destination, staged)) {
+        return when (destinationPlan(destination, staged, owned)) {
             "pending" -> publishStaged(source, destination, record)
-            "direct" -> publishNewDocument(source, destination, record)
+            "direct", "recopy" -> publishNewDocument(source, destination, record)
             else -> throw OutputRejected("This file already has content. Choose a new file name or Gallery.")
         }
     }
 
-    private fun destinationPlan(destination: Uri, staged: Boolean): String {
+    private fun destinationPlan(destination: Uri, staged: Boolean, owned: Boolean): String {
         val newDocument = destination.authority != MediaStore.AUTHORITY
         val plan = askCore("export", "destinationPlan") {
             put("pending", staged)
             put("newDocument", newDocument)
             put("existingBytes", sizeOf(destination))
+            put("owned", owned)
         }
         return CoreJson.string(plan)
     }
@@ -68,8 +70,18 @@ internal class DestinationCopier(private val resolver: ContentResolver) {
     suspend fun resumePublished(source: File, destination: Uri): Uri? {
         if (destination.authority == MediaStore.AUTHORITY && pendingState(destination) != 0) return null
         if (sizeOf(destination) == 0L) return null
+        return destination.takeIf { readsBack(source, it) }
+    }
+
+    private suspend fun readsBack(source: File, destination: Uri): Boolean = try {
         verify(source, destination)
-        return destination
+        true
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (mismatch: IllegalStateException) {
+        false
+    } catch (unreadable: IOException) {
+        false
     }
 
     private fun sizeOf(destination: Uri): Long? =

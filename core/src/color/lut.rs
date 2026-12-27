@@ -1,36 +1,48 @@
 use crate::base64;
-use crate::render::{Lut3d, lut_texels};
+use crate::model::{LutColourSpace, LutKind};
+use crate::render::{Lut3d, Tiling, lut_texels, parse_cube};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::path::Path;
 
-pub fn inspect(text: &str) -> Result<Value, String> {
+pub fn inspect(text: &str, space: LutColourSpace, stage: LutKind) -> Result<Value, String> {
     let info = Lut3d::cube_info(text).map_err(|error| error.to_string())?;
     let interpretation = if info.declared_domain {
         "declared"
     } else {
         "assumed"
     };
+    let gamut = match space {
+        LutColourSpace::Rec709 => "rec709",
+        LutColourSpace::Pq | LutColourSpace::Hlg => "rec2020",
+    };
     Ok(json!({
         "digest": digest(text),
         "size": info.size,
-        "atlasSize": info.atlas_size,
+        "atlasSize": info.size,
         "atlasPrecision": info.atlas_precision,
-        "approximated": info.approximated,
+        "approximated": false,
         "domainMin": info.domain.min,
         "domainMax": info.domain.max,
         "interpretation": interpretation,
         "interpolation": "trilinear",
+        "inputGamut": gamut,
+        "outputGamut": gamut,
+        "transfer": space,
+        "intensity": 1.0,
+        "processingStage": stage,
     }))
 }
 
 pub fn atlas(text: &str) -> Result<Value, String> {
-    let fitted = Lut3d::parse_for_atlas(text).map_err(|error| error.to_string())?;
-    let texels = lut_texels(&fitted.lut);
+    let lut = parse_cube(text).map_err(|error| error.to_string())?;
+    let tiling = Tiling::of(lut.size);
+    let texels = lut_texels(&lut);
     Ok(json!({
         "width": texels.width,
         "height": texels.height,
-        "approximated": fitted.approximated,
+        "size": tiling.size,
+        "columns": tiling.columns,
         "rgba8": base64::encode(&texels.rgba8),
         "rgba16f": base64::encode(&texels.rgba16f),
     }))

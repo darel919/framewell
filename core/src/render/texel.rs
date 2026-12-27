@@ -1,4 +1,4 @@
-use super::Lut3d;
+use super::{Lut3d, Tiling};
 
 const RGBA8_BYTES: usize = 4;
 const RGBA16F_BYTES: usize = 8;
@@ -27,10 +27,12 @@ pub fn curve_texels(table: &[f32]) -> Texels {
 }
 
 pub fn lut_texels(lut: &Lut3d) -> Texels {
+    let tiling = Tiling::of(lut.size);
+    let rgb = lut.tiled_rgb();
     pack(
-        lut.size,
-        lut.size * lut.size,
-        lut.rgb.as_chunks::<3>().0.iter().copied(),
+        tiling.width(),
+        tiling.height(),
+        rgb.as_chunks::<3>().0.iter().copied(),
     )
 }
 

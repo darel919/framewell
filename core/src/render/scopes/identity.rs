@@ -10,6 +10,7 @@ pub struct Identity {
     pub time_us: i64,
     pub clip_id: Option<String>,
     pub plan_hash: u64,
+    pub derived: Option<String>,
 }
 
 impl Identity {

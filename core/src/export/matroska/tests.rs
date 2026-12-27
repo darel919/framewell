@@ -126,12 +126,12 @@ fn an_unknown_size_segment_is_read_to_the_end_of_the_file() {
 }
 
 #[test]
-fn a_rectangular_pose_roll_on_a_quarter_turn_reports_the_display_rotation() {
+fn a_counter_clockwise_pose_roll_reports_the_clockwise_display_rotation() {
     let cases = [
         (0.0_f32, 0),
-        (90.0, 90),
+        (90.0, 270),
         (180.0, 180),
-        (-90.0, 270),
+        (-90.0, 90),
         (360.0, 0),
     ];
     for (roll, expected) in cases {

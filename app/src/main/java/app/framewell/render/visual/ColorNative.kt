@@ -40,12 +40,16 @@ internal object ColorNative {
         return texels
     }
 
-    fun cubeTexels(text: String): Texels {
-        val texels = texelsOf(askCore("color", "lutAtlas") { put("text", text) })
-        require(texels.height == texels.width * texels.width) {
-            "Cube LUT atlas is ${texels.width}x${texels.height}"
+    fun cubeLut(text: String): CubeLut {
+        val data = askCore("color", "lutAtlas") { put("text", text) }
+        val texels = texelsOf(data)
+        val size = data.jsonObject.getValue("size").jsonPrimitive.int
+        val columns = data.jsonObject.getValue("columns").jsonPrimitive.int
+        val rows = (size + columns - 1) / columns
+        require(texels.width == columns * size && texels.height == rows * size) {
+            "Cube LUT atlas is ${texels.width}x${texels.height} for size $size"
         }
-        return texels
+        return CubeLut(texels, size, columns)
     }
 
     private fun decodeTexels(type: String, fields: JsonObjectBuilder.() -> Unit): Texels =

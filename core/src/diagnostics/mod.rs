@@ -4,6 +4,7 @@ mod ml;
 #[cfg(target_os = "android")]
 pub(crate) use ml::agreement::outputs_agree;
 mod redact;
+pub mod resources;
 mod retention;
 
 use serde::Deserialize;
@@ -12,6 +13,7 @@ use serde_json::{Value, json};
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase")]
 enum Request {
+    ResourceReport,
     Redact {
         text: String,
     },
@@ -55,6 +57,7 @@ enum Request {
 pub fn call(request: Value) -> Result<Value, String> {
     let request: Request = serde_json::from_value(request).map_err(|e| e.to_string())?;
     Ok(match request {
+        Request::ResourceReport => resources::report(),
         Request::Redact { text } => json!(redact::redact(&text)),
         Request::RedactReport { text } => json!(redact::redact_report(&text)),
         Request::RetentionPolicy => json!(retention::policy()),

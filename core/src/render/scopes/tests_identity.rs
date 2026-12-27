@@ -44,3 +44,24 @@ fn a_lut_replaced_at_the_same_path_changes_the_scope_identity() {
     assert_ne!(original, replaced);
     assert_eq!(original, restored);
 }
+
+#[test]
+fn sequence_taps_carry_a_derived_key_that_separates_program_from_simulation() {
+    let path = std::env::temp_dir().join(format!(
+        "framewell-scope-derived-{}.cube",
+        std::process::id()
+    ));
+    let path_text = path.to_str().expect("UTF-8 temporary path").to_owned();
+    std::fs::write(&path, IDENTITY).expect("write the LUT");
+    let derived = |tap| {
+        prepare(&project(&path_text), tap, None, 0)
+            .expect("scope prepares")
+            .identity
+            .derived
+    };
+    let program = derived(Tap::Program);
+    let simulation = derived(Tap::Simulation);
+    let _ = std::fs::remove_file(&path);
+    assert!(program.is_some());
+    assert_ne!(program, simulation);
+}

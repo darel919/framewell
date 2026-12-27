@@ -99,3 +99,7 @@ pub struct Marker {
     pub name: String,
     pub color_argb: u32,
 }
+
+pub(crate) fn is_enabled(enabled: &bool) -> bool {
+    *enabled
+}

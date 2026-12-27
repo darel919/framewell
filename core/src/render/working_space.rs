@@ -115,6 +115,7 @@ vec3 restoreHighlights(vec3 source, vec3 graded) { return graded + source - clam
 const SDR_REC709_LUT: &str = "
 vec3 lutDomain(vec3 c) { return c; }
 vec3 lutResult(vec3 c, vec3 inputColor, vec3 outputColor) { return outputColor; }
+vec3 lutConvert(vec3 outputColor) { return outputColor; }
 ";
 
 const SDR_LUT_FUNCTIONS: &str = "
@@ -158,6 +159,7 @@ vec3 lutResult(vec3 c, vec3 inputColor, vec3 outputColor) {
     vec3 adjusted = max(light + lutDecode(outputColor) - lutDecode(inputColor), vec3(0.0));
     return clamp(linear2020ToSdr(adjusted), 0.0, 1.0);
 }
+vec3 lutConvert(vec3 outputColor) { return clamp(linear2020ToSdr(lutDecode(outputColor)), 0.0, 1.0); }
 ";
 
 const HDR_LUT_MAPPING: &str = "
@@ -166,6 +168,7 @@ vec3 lutResult(vec3 c, vec3 inputColor, vec3 outputColor) {
     vec3 light = displayLight(fromWorking(c));
     return toWorking(sceneLight(max(light + lutDecode(outputColor) - lutDecode(inputColor), vec3(0.0))));
 }
+vec3 lutConvert(vec3 outputColor) { return toWorking(sceneLight(max(lutDecode(outputColor), vec3(0.0)))); }
 ";
 
 #[derive(Debug, Serialize)]

@@ -226,10 +226,10 @@ internal class ExportPipeline(
 
     private suspend fun publishToFolder(plan: Plan, finished: File, destination: Uri): Uri {
         val prior = job.mediaUri?.let(Uri::parse)
-        if (prior != null && prior == destination && job.copyStarted) {
-            DestinationCopier(resolver).resumePublished(finished, prior)?.let { return it }
-        }
-        return DestinationCopier(resolver).publishPending(finished, destination) {
+        val owned = prior != null && prior == destination && job.copyStarted
+        val copier = DestinationCopier(resolver)
+        if (owned) copier.resumePublished(finished, destination)?.let { return it }
+        return copier.publishPending(finished, destination, owned = owned) {
             persistJob(copyStarted = true, mediaUri = it.toString())
         }
     }

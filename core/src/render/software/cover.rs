@@ -121,5 +121,5 @@ fn picture<'a>(project: &'a Project, clip: &'a Clip, time_us: Us) -> Option<Cove
 }
 
 fn spans(clip: &Clip, time_us: Us) -> bool {
-    (clip.start_us..clip.end_us()).contains(&time_us)
+    clip.enabled && (clip.start_us..clip.end_us()).contains(&time_us)
 }
