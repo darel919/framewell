@@ -58,6 +58,7 @@ jobs:
           printf 'storeFile=release.jks\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
             "$KEYSTORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" > keystore.properties
       - name: Fetch the Huawei NPU runtime and convert the models
+        if: ${{ vars.FRAMEWELL_SHIP_HUAWEI_NPU == 'true' }}
         continue-on-error: true
         run: bash scripts/fetch-huawei-npu.sh app/vendor/huawei-npu
       - name: Test and build release

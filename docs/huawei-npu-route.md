@@ -1,8 +1,8 @@
 # Huawei NPU route (ML-1, CT-7.1 to CT-7.4)
 
-Status on 2026-12-27: detection and reporting only. Nothing Huawei is in the repository or the APK. No inference binding exists, no runnable model exists, nothing has run on a device, and Gate 7 stays blocked (`docs/device-gates.md`). Captions and matting run on LiteRT GPU or CPU.
+Status on 2026-12-27: built for matting and the caption encoder, never run on a device, and left out of public releases (see Licence basis). Gate 7 stays blocked (`docs/device-gates.md`). Where the route is unavailable, captions and matting run on LiteRT GPU or CPU.
 
-Decision on 2026-12-27: the HiAI DDK is not used. Redistribution is not established (see Licence review). The DDK cannot turn the approved TFLite models into a loadable model (see Model conversion). No binding was written, because it could never run.
+The sections below on model conversion record the earlier finding that the DDK cannot convert the TFLite models; the build converts ONNX models instead.
 
 ## Route choice
 
@@ -46,9 +46,14 @@ Checks run on the package: `sha256sum`, `strings`, `readelf --dyn-syms`, `find -
 
 ## Licence basis (CT-7.2)
 
-Huawei's "Compiling JNI" guide (`compiling-the-jni-0000001052751847`) tells app developers to copy `libhiai.so`, `libhiai_ir.so` and optionally `libhiai_model_compatible.so` into their Android project and package them. The app ships those three libraries on that basis. The full SDK licence agreement text was not located. The package's only licence file is an open-source notice. Review this before distributing beyond personal use.
+Reviewed on 2026-12-27. No written right to redistribute the Huawei libraries was found.
 
-No Huawei binary or converted model is committed. `scripts/fetch-huawei-npu.sh` downloads them at build time and verifies SHA-256.
+- The DDK is covered by the [HiAI service agreement](https://terms-drcn.platform.hicloud.com/agreementservice/developer/getAgreementTemplate?agrType=1008&country=cn&language=zh_cn&version=2019122401) (Chinese, dated 2019-12-24; no later or English text was found). Clause 2.1(3) limits use of the binaries to the agreed scope, 2.1(5) forbids modification and reverse engineering, and 9.2 forbids sublicensing. It grants no redistribution right.
+- It supplements the [HUAWEI Developers Service Agreement](https://terms-drcn.platform.dbankcloud.cn/agreementservice/developer/getAgreementTemplate?agrType=1000&country=ove&language=en_us&version=2026011301) (2026-01-13). Clause 4.3 forbids distributing Huawei software, including SDKs, without prior express written consent.
+- Huawei's "Compiling JNI" guide tells developers to package `libhiai.so`, `libhiai_ir.so` and `libhiai_model_compatible.so` in their app. A guide is not the written consent that clause 4.3 names.
+- The package's only licence file is an open-source notice.
+
+Public releases therefore leave the libraries out. `release.yml` fetches them only when the repository variable `FRAMEWELL_SHIP_HUAWEI_NPU` is `true`. Set it after Huawei confirms in writing. Pull request builds still include them for device testing, and their artifacts are visible to others while the repository is public.
 
 ## Model conversion
 
