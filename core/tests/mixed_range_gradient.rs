@@ -49,7 +49,7 @@ fn pq_nits(signal: f64) -> f64 {
 }
 
 fn hlg_scene(signal: f64) -> f64 {
-    let a = 0.178_832_77;
+    let a: f64 = 0.178_832_77;
     let b = 1.0 - 4.0 * a;
     let c = 0.5 - a * (4.0 * a).ln();
     if signal <= 0.5 {
