@@ -27,6 +27,7 @@
         "colourEvidence": {
           "trackIndex": 0,
           "dynamicHdr": "hdr10Plus",
+          "mime": "video/hevc",
           "streamId": 1,
           "container": [
             {

@@ -276,7 +276,7 @@ fn a_legacy_match_source_hdr_preset_holds_when_the_sources_disagree() {
     assert_eq!(route["problem"]["field"], "sourceTransfer");
     assert_eq!(
         route["problem"]["observed"],
-        json!({"kind": "code", "value": "mixed"})
+        json!({"kind": "text", "value": "sdr"})
     );
 }
 

@@ -52,12 +52,12 @@ pub fn prepare<'a>(
         ),
         Tap::Source => Target::Source(subject(&scoped, clip_id, time_us, &needs)),
     };
+    let lut_digest = lut_contents(&scoped)?;
+    let plan_hash = frame_evidence::plan_hash(&scoped, &lut_digest)?;
     let contents = format!(
-        "{}|{}",
-        lut_contents(&scoped)?,
+        "{lut_digest}|{}",
         frame_evidence::proxy_contents(&scoped, &needs)
     );
-    let plan_hash = frame_evidence::plan_hash(&scoped, &contents)?;
     let range = source_range(&scoped, clip_id, &needs, tap);
     let route = decide(target);
     let (signal, precision) = match &route {
