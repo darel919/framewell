@@ -917,6 +917,7 @@
                 "kind": "media",
                 "mediaId": "media-audio",
                 "name": "Voiceover",
+                "enabled": false,
                 "startUs": 80000,
                 "durationUs": 1000000,
                 "sourceInUs": 0,
