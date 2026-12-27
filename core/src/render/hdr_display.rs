@@ -245,7 +245,7 @@ fn grades_with_lut(project: &Project) -> bool {
         .into_iter()
         .filter_map(|index| sequence.tracks.get(index))
         .flat_map(|track| &track.clips)
-        .any(|clip| clip.lut_path.is_some())
+        .any(|clip| clip.enabled && clip.lut_path.is_some())
 }
 
 type Decision = (Transform, Option<Reason>, bool);

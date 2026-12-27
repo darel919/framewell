@@ -72,6 +72,7 @@ fn active_clips(project: &Project) -> impl Iterator<Item = &Clip> {
     active_tracks(project)
         .iter()
         .flat_map(|track: &Track| track.clips.iter())
+        .filter(|clip| clip.enabled)
 }
 
 fn active_tracks(project: &Project) -> &[Track] {
