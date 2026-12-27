@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="export_preparing">Preparing export</string>
     <string name="export_waiting_for_media">Waiting for missing media. The export resumes when it is back.</string>
     <string name="export_resuming">Media is back. Resuming the export.</string>
 </resources>

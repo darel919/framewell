@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="export_preparing">Menyiapkan ekspor</string>
     <string name="export_waiting_for_media">Menunggu media yang hilang. Ekspor dilanjutkan saat media kembali.</string>
     <string name="export_resuming">Media sudah kembali. Melanjutkan ekspor.</string>
 </resources>

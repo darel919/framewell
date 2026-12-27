@@ -34,7 +34,7 @@ internal class ExportNotifier(private val context: Context) {
 
     fun preparing(): Notification {
         lastPercent = null
-        return build(text = "Preparing export", percent = null)
+        return build(text = context.getString(R.string.export_preparing), percent = null)
     }
 
     fun update(state: ExportState) {
