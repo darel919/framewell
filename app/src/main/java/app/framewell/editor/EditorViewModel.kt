@@ -15,6 +15,8 @@ import app.framewell.engine.Interchange
 import app.framewell.engine.ProjectReadOnlyException
 import app.framewell.engine.ProjectSession
 import app.framewell.engine.SessionState
+import app.framewell.export.FolderPublish
+import app.framewell.export.FolderPublisher
 import app.framewell.library.ProjectLibrary
 import app.framewell.media.MediaImporter
 import app.framewell.media.ProjectMediaCopier
@@ -191,15 +193,31 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         if (!exact) post(UserMessage.Toast(localized(R.string.editor_relink_different_file, media.name)))
     }
 
-    fun exportInterchange(format: Interchange, destination: Uri) = guarded(R.string.editor_export_failed) {
+    fun exportInterchange(format: Interchange, folder: Uri, name: String, mimeType: String) = guarded(R.string.editor_export_failed) {
         val sequenceId = state.value.view.sequenceId
         val text = session?.export(format, sequenceId) ?: return@guarded
-        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            val stream = getApplication<Application>().contentResolver.openOutputStream(destination, "wt")
-                ?: throw java.io.IOException(localized(R.string.editor_destination_unwritable))
-            stream.use { it.write(text.toByteArray()) }
+        var notice = R.string.editor_saved
+        withContext(Dispatchers.IO) {
+            val application = getApplication<Application>()
+            val staged = File.createTempFile("interchange", null, application.cacheDir)
+            try {
+                staged.writeText(text)
+                FolderPublisher(application.contentResolver, folder).publish(
+                    FolderPublish(
+                        staged = staged,
+                        jobId = "interchange-$sequenceId-${format.name}",
+                        displayName = name,
+                        mimeType = mimeType,
+                        prior = null,
+                        onInPlace = { notice = R.string.publish_in_place },
+                        record = {},
+                    ),
+                )
+            } finally {
+                staged.delete()
+            }
         }
-        post(UserMessage.Toast(localized(R.string.editor_saved)))
+        post(UserMessage.Toast(localized(notice)))
     }
 
     fun post(message: UserMessage) {

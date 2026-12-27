@@ -11,7 +11,6 @@
     <string name="editor_add_clip_failed">Could not add the clip</string>
     <string name="editor_relink_failed">Could not relink</string>
     <string name="editor_export_failed">Could not export the file</string>
-    <string name="editor_destination_unwritable">The destination cannot be written</string>
     <string name="editor_saved">Saved</string>
     <string name="editor_target_missing">That sequence or clip no longer exists, so the change was not applied.</string>
     <string name="editor_no_free_track_title">No free track</string>

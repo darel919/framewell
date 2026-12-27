@@ -29,8 +29,6 @@ import app.framewell.export.ExportState
 import app.framewell.export.ExportStatus
 import app.framewell.export.QueueRequest
 import app.framewell.model.Rate
-import app.framewell.ui.documents.SaveDocument
-import app.framewell.ui.documents.SaveRequest
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -57,27 +55,17 @@ fun rememberExportStarter(editor: EditorViewModel, projectDir: File, projectName
     var pending by remember { mutableStateOf<ExportRequest?>(null) }
     val busyTitle = stringResource(R.string.export_busy_title)
     val busyDetail = stringResource(R.string.export_busy_detail)
-    val saveLauncher = rememberLauncherForActivityResult(SaveDocument()) { uri ->
-        val request = pending
-        pending = null
-        if (uri != null && request != null) dispatch(context, editor, projectDir, request, uri, scope)
-    }
     val folderLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { folder ->
         val request = pending
         pending = null
-        if (folder != null && request != null) dispatch(context, editor, projectDir, request, folder, scope)
+        if (folder != null && request != null) dispatch(context, editor, projectDir, projectName, request, folder, scope)
     }
     val route: (ExportRequest) -> Unit = { request ->
-        when {
-            request.opensGallery() || request is ExportRequest.Images -> dispatch(context, editor, projectDir, request, null, scope)
-            request is ExportRequest.Render -> {
-                pending = request
-                folderLauncher.launch(null)
-            }
-            else -> {
-                pending = request
-                saveLauncher.launch(SaveRequest(request.documentName(projectName), request.mimeType()))
-            }
+        if (request.opensGallery() || request is ExportRequest.Images) {
+            dispatch(context, editor, projectDir, projectName, request, null, scope)
+        } else {
+            pending = request
+            folderLauncher.launch(null)
         }
     }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
@@ -164,6 +152,7 @@ private fun dispatch(
     context: Context,
     editor: EditorViewModel,
     projectDir: File,
+    projectName: String,
     request: ExportRequest,
     destination: Uri?,
     scope: CoroutineScope,
@@ -200,7 +189,12 @@ private fun dispatch(
                 )
             }
         }
-        is ExportRequest.Timeline -> editor.exportInterchange(request.format, requireNotNull(destination))
+        is ExportRequest.Timeline -> editor.exportInterchange(
+            request.format,
+            requireNotNull(destination),
+            request.documentName(projectName),
+            request.mimeType(),
+        )
     }
 }
 

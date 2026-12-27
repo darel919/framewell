@@ -11,7 +11,6 @@
     <string name="editor_add_clip_failed">Klip tidak dapat ditambahkan</string>
     <string name="editor_relink_failed">Tidak dapat menautkan ulang</string>
     <string name="editor_export_failed">File tidak dapat diekspor</string>
-    <string name="editor_destination_unwritable">Tujuan tidak dapat ditulis</string>
     <string name="editor_saved">Tersimpan</string>
     <string name="editor_target_missing">Sekuens atau klip itu sudah tidak ada, jadi perubahan tidak diterapkan.</string>
     <string name="editor_no_free_track_title">Tidak ada trek kosong</string>
