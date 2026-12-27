@@ -204,19 +204,10 @@ impl Observations {
                 Reason::Failed,
             ));
         }
-        let Some(first_format) = decode.format_changes.first() else {
-            return Some(finding(
-                "decoderFormat",
-                "measuredFormat",
-                "unavailable",
-                Source::Decoder,
-                Reason::Missing,
-            ));
-        };
         if decode
             .format_changes
-            .iter()
-            .any(|format| format != first_format)
+            .windows(2)
+            .any(|pair| pair[0] != pair[1])
         {
             return Some(finding(
                 "decoderFormat",

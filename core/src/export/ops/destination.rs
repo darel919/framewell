@@ -76,9 +76,9 @@ fn plan(
 ) -> &'static str {
     if pending {
         "pending"
-    } else if new_document && existing_bytes == Some(0) {
-        "renameRequired"
-    } else if new_document && owned && existing_bytes.is_some_and(|bytes| bytes > 0) {
+    } else if new_document
+        && (existing_bytes == Some(0) || owned && existing_bytes.is_some_and(|bytes| bytes > 0))
+    {
         "renameRequired"
     } else {
         "refuse"

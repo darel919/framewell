@@ -1,4 +1,3 @@
-use crate::color::hdr::Hdr;
 use crate::model::{ColourStandard, ColourTags, ColourTransfer};
 use serde::Deserialize;
 
