@@ -8,6 +8,7 @@ import android.graphics.PixelFormat
 import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
 import android.view.Display
+import android.view.Gravity
 import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.SurfaceView
@@ -16,6 +17,8 @@ import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.view.View
 import android.widget.FrameLayout
+import android.widget.TextView
+import app.framewell.R
 import kotlin.math.roundToInt
 
 internal class ProgramPresentation(
@@ -28,9 +31,14 @@ internal class ProgramPresentation(
     private val lost: (ProgramPresentation) -> Unit,
 ) : Presentation(activity, target), SurfaceHolder.Callback {
     private var cover: View? = null
+    private var heldNotice: View? = null
 
     fun conceal(concealed: Boolean) {
         cover?.visibility = if (concealed) View.VISIBLE else View.INVISIBLE
+    }
+
+    fun held(value: Boolean) {
+        heldNotice?.visibility = if (value) View.VISIBLE else View.GONE
     }
 
     fun preferRefresh(targetMillihz: Int?) {
@@ -62,6 +70,14 @@ internal class ProgramPresentation(
             addView(View(context).apply {
                 setBackgroundColor(Color.BLACK)
                 cover = this
+            })
+            addView(TextView(context).apply {
+                setBackgroundColor(Color.BLACK)
+                setTextColor(Color.WHITE)
+                gravity = Gravity.CENTER
+                text = context.getString(R.string.viewer_held_unavailable)
+                visibility = View.GONE
+                heldNotice = this
             })
         })
     }

@@ -134,7 +134,7 @@ impl Producer {
             unsafe { glDeleteTextures(1, &name) };
         }
         let texture = Texture::allocate(size, (RGBA32UI, RGBA_INTEGER, UNSIGNED_INT), null())?;
-        let name = texture.0;
+        let name = texture.name;
         std::mem::forget(texture);
         *entry = Some((name, size));
         Ok(name)

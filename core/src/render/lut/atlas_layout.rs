@@ -13,7 +13,7 @@ pub enum AtlasLayout {
 pub enum AtlasUnavailable {
     NoTextureLimit,
     TooManyBanks { banks: usize, available: usize },
-    NeedsBanks { banks: usize },
+    VolumeTooLarge { edge: usize, limit: usize },
 }
 
 impl fmt::Display for AtlasUnavailable {
@@ -24,9 +24,9 @@ impl fmt::Display for AtlasUnavailable {
                 f,
                 "the LUT needs {banks} texture banks at the device limit, but only {available} are allowed"
             ),
-            Self::NeedsBanks { banks } => write!(
+            Self::VolumeTooLarge { edge, limit } => write!(
                 f,
-                "the LUT needs {banks} texture banks, but this path allocates one texture"
+                "the LUT needs a {edge}×{edge}×{edge} 3D texture, but the device allows {limit} texels per edge"
             ),
         }
     }
@@ -54,11 +54,4 @@ pub fn plan_atlas(size: usize, limit: usize) -> Result<AtlasLayout, AtlasUnavail
         width: limit,
         banks,
     })
-}
-
-pub fn single_texture(size: usize, limit: usize) -> Result<Tiling, AtlasUnavailable> {
-    match plan_atlas(size, limit)? {
-        AtlasLayout::Tiled(tiling) => Ok(tiling),
-        AtlasLayout::Banked { banks, .. } => Err(AtlasUnavailable::NeedsBanks { banks }),
-    }
 }

@@ -17,6 +17,8 @@ pub const FRAMEBUFFER_COMPLETE: u32 = 0x8CD5;
 pub const COLOR_ATTACHMENT0: u32 = 0x8CE0;
 pub const COLOR: u32 = 0x1800;
 pub const TEXTURE_2D: u32 = 0x0DE1;
+pub const TEXTURE_3D: u32 = 0x806F;
+pub const MAX_3D_TEXTURE_SIZE: u32 = 0x8073;
 pub const TEXTURE0: u32 = 0x84C0;
 pub const MIN_FILTER: u32 = 0x2801;
 pub const MAG_FILTER: u32 = 0x2800;
@@ -82,6 +84,18 @@ unsafe extern "C" {
         internal_format: i32,
         width: i32,
         height: i32,
+        border: i32,
+        format: u32,
+        pixel_type: u32,
+        data: *const c_void,
+    );
+    pub fn glTexImage3D(
+        target: u32,
+        level: i32,
+        internal_format: i32,
+        width: i32,
+        height: i32,
+        depth: i32,
         border: i32,
         format: u32,
         pixel_type: u32,

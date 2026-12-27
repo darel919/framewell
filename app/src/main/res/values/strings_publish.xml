@@ -7,7 +7,7 @@
     <string name="publish_existing_content">This file already has content. Choose a new file name or Gallery.</string>
     <string name="publish_name_in_use">The planned export name is already in use. Choose another destination.</string>
     <string name="publish_temp_name_in_use">An unfinished export already uses this temporary name. Remove it before retrying.</string>
-    <string name="publish_rename_required">This folder cannot safely publish an export because it does not support renaming. Choose another folder or Gallery.</string>
+    <string name="publish_rename_required">This destination cannot safely publish an export without an atomic rename. Choose a folder that supports renaming or Gallery.</string>
     <string name="publish_previous_unverified">The previous folder export could not be verified. Inspect or remove it before retrying.</string>
     <string name="publish_rename_failed">The folder did not rename the verified copy.</string>
     <string name="publish_create_failed">The folder did not create the export document.</string>

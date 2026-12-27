@@ -52,13 +52,23 @@ pub fn record(
     }
     let video = report.video().ok_or("The proxy has no video track")?;
     let signal = video.signal();
+    if video.colour_conflict {
+        return Err("The proxy colour tags contradict its bitstream".into());
+    }
     if classify(signal) != Class::Sdr {
         return Err(format!("The proxy is not tagged as SDR: {signal:?}"));
+    }
+    if !video.bitstream_complete || video.bit_depth() != Some(8) {
+        return Err("The proxy does not have verified 8-bit video evidence".into());
+    }
+    let baked = identity::baked_for(source);
+    if baked == identity::UNKNOWN {
+        return Err("The source transfer and baked proxy transform are unknown".into());
     }
     Ok(Manifest {
         version: VERSION,
         source_fingerprint: fingerprint.to_owned(),
-        baked: identity::baked_for(source).to_owned(),
+        baked: baked.to_owned(),
         file_bytes,
         mime: video.mime.clone(),
         profile: video.profile,

@@ -1,5 +1,6 @@
 use super::external;
 use super::ffi::*;
+use super::memory::image_type;
 use super::{API_VERSION, FEATURES};
 use std::ffi::c_void;
 use std::mem::zeroed;
@@ -236,12 +237,12 @@ impl Device {
         }
     }
 
-    pub fn validate_image(&self, format: u32, size: (usize, usize)) -> Result<(), String> {
+    pub fn validate_image(&self, format: u32, extent: Extent3D) -> Result<(), String> {
         let info = PhysicalDeviceImageFormatInfo2 {
             s_type: 1_000_059_004,
             p_next: null(),
             format,
-            type_: 1,
+            type_: image_type(extent),
             tiling: 0,
             usage: 7,
             flags: 0,
@@ -261,15 +262,16 @@ impl Device {
             },
             "query texture format limits; use the Software renderer if unavailable",
         )?;
-        if size.0 == 0
-            || size.1 == 0
-            || size.0 > properties.max_extent.width as usize
-            || size.1 > properties.max_extent.height as usize
+        let limit = properties.max_extent;
+        let within = |size: u32, max: u32| size > 0 && size <= max;
+        if !within(extent.width, limit.width)
+            || !within(extent.height, limit.height)
+            || !within(extent.depth, limit.depth.max(1))
             || properties.sample_counts & 1 == 0
         {
             return Err(format!(
-                "renderer.limit: Vulkan texture {}×{} exceeds the format's device limit {}×{}; use the Software renderer",
-                size.0, size.1, properties.max_extent.width, properties.max_extent.height,
+                "renderer.limit: Vulkan texture {}×{}×{} exceeds the format's device limit {}×{}×{}; use the Software renderer",
+                extent.width, extent.height, extent.depth, limit.width, limit.height, limit.depth,
             ));
         }
         Ok(())

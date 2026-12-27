@@ -204,6 +204,28 @@ impl Observations {
                 Reason::Failed,
             ));
         }
+        let Some(first_format) = decode.format_changes.first() else {
+            return Some(finding(
+                "decoderFormat",
+                "measuredFormat",
+                "unavailable",
+                Source::Decoder,
+                Reason::Missing,
+            ));
+        };
+        if decode
+            .format_changes
+            .iter()
+            .any(|format| format != first_format)
+        {
+            return Some(finding(
+                "decoderFormat",
+                "constantFormat",
+                "changedFormat",
+                Source::Decoder,
+                Reason::Mismatch,
+            ));
+        }
         let mut decoded = decode.timestamps_us.clone();
         decoded.sort_unstable();
         if let Some((&expected, &observed)) = video.iter().zip(&decoded).find(|(a, b)| a != b) {
@@ -220,19 +242,6 @@ impl Observations {
                 "decodedSampleCount",
                 video.len(),
                 decoded.len(),
-                Source::Decoder,
-                Reason::Mismatch,
-            ));
-        }
-        if decode
-            .format_changes
-            .windows(2)
-            .any(|pair| pair[0] != pair[1])
-        {
-            return Some(finding(
-                "decoderFormat",
-                "constantFormat",
-                "changedFormat",
                 Source::Decoder,
                 Reason::Mismatch,
             ));

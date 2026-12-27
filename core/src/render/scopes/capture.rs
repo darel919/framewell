@@ -199,6 +199,9 @@ fn capture_composite(
             Sampling::GlesReadback,
             pixels,
         ),
+        Err(reason) if reason == "the GPU scope render substituted a required stage" => {
+            Err("scope unavailable: the preview substituted a required stage".to_owned())
+        }
         Err(_) => measure_replay(
             prepared,
             analysis,

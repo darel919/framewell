@@ -112,7 +112,12 @@ fn kernel(shader: Shader, constants: &str, surface: bool) -> (String, Vec<String
         }
     }
     assert!(names.len() <= 16);
+    let asset = format!(
+        "layout(binding=4) uniform {} asset;",
+        stages::asset_sampler(shader)
+    );
     let source = include_str!("src/render/vulkan/kernel.comp")
+        .replace("ASSET_BINDING", &asset)
         .replace("UNIFORMS", &uniforms)
         .replace("BODY", &body)
         .replace(

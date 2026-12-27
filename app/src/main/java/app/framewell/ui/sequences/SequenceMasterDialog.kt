@@ -51,10 +51,12 @@ internal fun SequenceMasterDialog(project: Project, editor: EditorViewModel, pla
     val sequence = project.activeSequence
     val policy = sequence.colourPolicy
     val playheadUs by produceState(initialValue = 0L, playhead) { value = playhead.first() }
-    var chosen by remember(sequence.id, policy) { mutableStateOf(policy.intent) }
-    val masterChanged = chosen != policy.intent || (policy.legacy && chosen != ColourIntent.automatic)
+    var chosen by remember(sequence.id, policy) {
+        mutableStateOf(policy.intent.takeUnless { policy.legacy && it == ColourIntent.automatic })
+    }
+    val masterChanged = chosen != policy.intent || policy.legacy
     val colour = remember(sequence) { inspectSequence(sequence, null) }
-    val proposed = remember(sequence, chosen) { inspectSequence(sequence, chosen) }
+    val proposed = remember(sequence, chosen) { chosen?.let { inspectSequence(sequence, it) } }
     val whiteApplies = proposed?.masterName().let { it == "pq" || it == "hlg" }
     val white = colour?.get("hdrGraphicsWhiteNits")?.jsonPrimitive?.intOrNull
     val whitePresets = (colour?.get("graphicsWhitePresetsNits") as? JsonArray)
@@ -90,19 +92,23 @@ internal fun SequenceMasterDialog(project: Project, editor: EditorViewModel, pla
                         Text(stringResource(R.string.colour_unavailable))
                     }
                 }
-                if (masterChanged) MasterComparison(project, sequence, chosen, playheadUs)
+                if (masterChanged) {
+                    chosen?.let { MasterComparison(project, sequence, it, playheadUs) }
+                }
             }
         },
         confirmButton = {
             TextButton(
                 modifier = Modifier.heightIn(min = 48.dp),
-                enabled = masterChanged || whiteEdit != null,
+                enabled = chosen != null && (masterChanged || whiteEdit != null),
                 onClick = {
                     val edits = buildList<Command> {
-                        if (masterChanged) add(Command.SetSequenceMaster(chosen))
+                        if (masterChanged) chosen?.let { add(Command.SetSequenceMaster(it)) }
                         whiteEdit?.let { add(Command.SetGraphicsWhite(it)) }
                     }
-                    editor.applyTo(sequence.id, edits.singleOrNull() ?: Command.Batch(edits))
+                    if (edits.isNotEmpty()) {
+                        editor.applyTo(sequence.id, edits.singleOrNull() ?: Command.Batch(edits))
+                    }
                     onDone()
                 },
             ) { Text(stringResource(R.string.colour_apply)) }
@@ -113,9 +119,10 @@ internal fun SequenceMasterDialog(project: Project, editor: EditorViewModel, pla
                     Text(stringResource(R.string.action_cancel))
                 }
                 if (masterChanged) TextButton(
+                    enabled = chosen != null,
                     modifier = Modifier.heightIn(min = 48.dp),
                     onClick = {
-                        editor.applyProject(ProjectCommand.DuplicateSequenceWithMaster(sequence.id, name, chosen, whiteEdit))
+                        editor.applyProject(ProjectCommand.DuplicateSequenceWithMaster(sequence.id, name, requireNotNull(chosen), whiteEdit))
                         onDone()
                     },
                 ) { Text(stringResource(R.string.sequence_duplicate)) }

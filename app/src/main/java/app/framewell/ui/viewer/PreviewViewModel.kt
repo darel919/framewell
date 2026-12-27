@@ -24,7 +24,9 @@ import app.framewell.playback.SoftwareFrame
 import app.framewell.preview.FrameTiming
 import app.framewell.render.RenderOptions
 import app.framewell.render.health.EffectFaults
+import app.framewell.render.health.HeldSpan
 import app.framewell.render.health.UnavailableSpan
+import app.framewell.render.health.loadHeldSpans
 import app.framewell.render.health.loadUnavailableSpans
 import app.framewell.ui.feedback.reportFailure
 import app.framewell.ui.viewer.guides.GuidePreferences
@@ -79,6 +81,8 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     internal val unavailableSpans: StateFlow<List<UnavailableSpan>> = mutableUnavailable.asStateFlow()
     private val mutableReferenceSpans = MutableStateFlow<List<ReferenceSpan>>(emptyList())
     internal val referenceSpans: StateFlow<List<ReferenceSpan>> = mutableReferenceSpans.asStateFlow()
+    private val mutableHeldSpans = MutableStateFlow<List<HeldSpan>>(emptyList())
+    internal val heldSpans: StateFlow<List<HeldSpan>> = mutableHeldSpans.asStateFlow()
     private var bypassed: Pair<Project, Project>? = null
     val settings: StateFlow<PreviewSettings> = mutableSettings.asStateFlow()
     val guides: StateFlow<GuideSettings> = mutableGuides.asStateFlow()
@@ -139,6 +143,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
                     .collect(sampler::setTimelineFrameRate)
             }
             launch { bindUnavailableSpans(projects) }
+            launch { bindHeldSpans(projects) }
             launch { bindReferenceSpans(projects) }
             combine(projects, playing, mutableSettings, pressureScale(), deviceProfile) { project, isPlaying, settings, scale, profile ->
                 compose(project, isPlaying, settings, scale, profile)
@@ -168,6 +173,12 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
                 withContext(Dispatchers.Default) { loadUnavailableSpans(project, fallback) }
             }
             .collect { mutableUnavailable.value = it }
+    }
+
+    private suspend fun bindHeldSpans(projects: Flow<Project>) {
+        projects
+            .mapLatest { project -> withContext(Dispatchers.Default) { loadHeldSpans(project) } }
+            .collect { mutableHeldSpans.value = it }
     }
 
     private suspend fun bindReferenceSpans(projects: Flow<Project>) {

@@ -3,8 +3,6 @@ use super::vocabulary::{Backend, Cause, Reason, Severity, Span};
 use crate::model::Us;
 use serde::{Deserialize, Serialize};
 
-const MAX_SUBSTITUTIONS: usize = 256;
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Substitution {
@@ -64,12 +62,8 @@ impl Ledger {
         {
             known.start_us = known.start_us.min(substitution.start_us);
             known.end_us = known.end_us.max(substitution.end_us);
-        } else if substitution.severity == Severity::Refused
-            || self.substitutions.len() < MAX_SUBSTITUTIONS
-        {
-            self.substitutions.push(substitution);
         } else {
-            self.dropped += 1;
+            self.substitutions.push(substitution);
         }
     }
 
@@ -157,5 +151,17 @@ mod tests {
         assert_eq!(ledger.substitutions().len(), 1);
         assert_eq!(ledger.substitutions()[0].end_us, 200);
         assert_eq!(ledger.first_error(), Some(Reason::NotDrawn));
+    }
+
+    #[test]
+    fn every_distinct_substitution_is_retained() {
+        let mut ledger = Ledger::default();
+        for index in 0..300 {
+            let mut fault = substitution(0, 100, Reason::NotDrawn);
+            fault.clip_id = format!("clip-{index}");
+            ledger.record(fault);
+        }
+        assert_eq!(ledger.substitutions().len(), 300);
+        assert_eq!(ledger.dropped(), 0);
     }
 }

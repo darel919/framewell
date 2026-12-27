@@ -13,10 +13,10 @@ precision highp float;
 precision highp int;
 precision highp usampler2D;
 precision highp sampler2D;
+precision highp sampler3D;
 in vec2 uv;
 uniform usampler2D previous;
 uniform usampler2D referenceImage;
-uniform sampler2D asset;
 uniform vec2 resolution;
 vec2 coordinate() { return gl_FragCoord.xy; }
 vec4 previousAt(ivec2 p) { return uintBitsToFloat(texelFetch(previous, p, 0)); }
@@ -58,10 +58,11 @@ pub fn fragment(shader: Shader) -> String {
         shader,
         include_str!(concat!(env!("OUT_DIR"), "/colour.glsl")),
     );
+    let asset = format!("uniform {} asset;\n", stages::asset_sampler(shader));
     let output = if shader == Shader::Present {
         PRESENT
     } else {
         STORE
     };
-    [HEADER, &source, output].concat()
+    [HEADER, &asset, &source, output].concat()
 }

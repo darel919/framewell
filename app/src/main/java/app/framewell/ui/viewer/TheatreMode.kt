@@ -29,6 +29,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.framewell.R
 import app.framewell.editor.EditorViewModel
 import app.framewell.model.Project
+import app.framewell.render.health.isHeldAt
 import app.framewell.render.visual.GradeUnavailable
 import app.framewell.ui.theme.FramewellDark
 import app.framewell.ui.viewer.guides.GuideOverlay
@@ -70,6 +71,7 @@ private fun TheatreScreen(
     val native by preview.openGl.active.collectAsStateWithLifecycle()
     val display by preview.display.collectAsStateWithLifecycle()
     val unavailable by preview.unavailableSpans.collectAsStateWithLifecycle()
+    val held by preview.heldSpans.collectAsStateWithLifecycle()
     val graded by GradeUnavailable.unavailableClipIds.collectAsStateWithLifecycle()
     val softwareGrade = software && softwareFrame?.takeIf { it.project == project }?.gradeUnavailable == true
     val status = rememberViewerStatus(
@@ -92,10 +94,9 @@ private fun TheatreScreen(
             .background(MaterialTheme.colorScheme.background)
             .pointerInput(Unit) { observePresses { wakeCount++ } },
     ) {
-        PreviewPicture(
-            preview = preview,
-            modifier = Modifier.align(Alignment.Center).aspectRatio(pictureAspectRatio(project.width, project.height)),
-        )
+        val picture = Modifier.align(Alignment.Center).aspectRatio(pictureAspectRatio(project.width, project.height))
+        PreviewPicture(preview = preview, modifier = picture)
+        if (isHeldAt(held, playhead)) HeldValueCover(picture)
         GuideOverlay(guides, project.width, project.height)
         ViewerStatusLine(
             status,

@@ -26,7 +26,7 @@ internal class DestinationCopier(private val context: Context) {
         val staged = destination.authority == MediaStore.AUTHORITY && pendingState(destination) == 1
         return when (destinationPlan(destination, staged, owned)) {
             "pending" -> publishStaged(source, destination, record)
-            "direct", "recopy" -> publishNewDocument(source, destination, record)
+            "renameRequired" -> throw OutputRejected(context.getString(R.string.publish_rename_required))
             else -> throw OutputRejected(context.getString(R.string.publish_existing_content))
         }
     }
@@ -49,18 +49,6 @@ internal class DestinationCopier(private val context: Context) {
         currentCoroutineContext().ensureActive()
         val values = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
         check(resolver.update(destination, values, null, null) == 1) { context.getString(R.string.publish_not_published) }
-        return destination
-    }
-
-    private suspend fun publishNewDocument(source: File, destination: Uri, record: (Uri) -> Unit): Uri {
-        record(destination)
-        try {
-            write(source, destination)
-            verify(source, destination)
-        } catch (failure: Throwable) {
-            runCatching { discard(destination) }.onFailure { failure.addSuppressed(it) }
-            throw failure
-        }
         return destination
     }
 

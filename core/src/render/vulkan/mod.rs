@@ -153,6 +153,7 @@ impl Renderer {
     }
 
     pub fn preload(&mut self, lut: &crate::render::Lut3d) -> Result<(), String> {
+        upload::check_lut(&self.device, lut)?;
         self.assets.preload(lut)
     }
 

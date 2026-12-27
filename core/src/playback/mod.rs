@@ -6,6 +6,7 @@ mod engine;
 mod fallback;
 mod frame_timing;
 pub(crate) mod held_frame;
+pub(crate) mod held_spans;
 mod mix;
 mod ops;
 mod overlay;

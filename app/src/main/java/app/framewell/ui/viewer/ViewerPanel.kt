@@ -32,6 +32,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.framewell.R
 import app.framewell.editor.EditorViewModel
 import app.framewell.playback.coversUs
+import app.framewell.render.health.isHeldAt
 import app.framewell.render.visual.GradeUnavailable
 import app.framewell.ui.viewer.guides.GuideOverlay
 import app.framewell.ui.viewer.overlay.TitleOverlay
@@ -51,6 +52,7 @@ fun ViewerPanel(
     val simplified by preview.simplified.collectAsStateWithLifecycle()
     val layerUnavailable by preview.layerUnavailableSpans.collectAsStateWithLifecycle()
     val unavailable by preview.unavailableSpans.collectAsStateWithLifecycle()
+    val held by preview.heldSpans.collectAsStateWithLifecycle()
     val graded by GradeUnavailable.unavailableClipIds.collectAsStateWithLifecycle()
     val guides by preview.guides.collectAsStateWithLifecycle()
     val software by preview.softwareActive.collectAsStateWithLifecycle()
@@ -124,6 +126,7 @@ fun ViewerPanel(
             } else {
                 PreviewPicture(preview, pictureModifier)
             }
+            if (isHeldAt(held, playhead)) HeldValueCover(pictureModifier)
             PictureFrame(pictureModifier)
             if (!showComparison) {
                 GuideOverlay(guides, project.width, project.height)

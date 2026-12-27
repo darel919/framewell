@@ -3,8 +3,10 @@ package app.framewell.render.visual
 import app.framewell.engine.CoreJson
 import app.framewell.engine.askCore
 import app.framewell.model.Clip
+import app.framewell.model.HeldValue
 import app.framewell.render.timeline.modelJson
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.put
 
 @Serializable
@@ -22,6 +24,7 @@ internal data class VisualPlan(
     val input: InputStage = InputStage.none,
     val retime: Boolean = false,
     val effectPass: Boolean = true,
+    val unavailable: Boolean = false,
 )
 
 @Serializable
@@ -65,6 +68,7 @@ internal fun clipVisualPlan(
     effects: Boolean,
     adjustment: Boolean,
     opaque: Boolean,
+    held: List<HeldValue>,
 ): VisualPlan {
     val reply = askCore("render", "clipVisual") {
         put("clip", modelJson(Clip.serializer(), clip))
@@ -73,6 +77,7 @@ internal fun clipVisualPlan(
         put("adjustment", adjustment)
         put("effects", effects)
         put("opaque", opaque)
+        put("held", modelJson(ListSerializer(HeldValue.serializer()), held))
     }
     return CoreJson.format.decodeFromJsonElement(VisualPlan.serializer(), reply)
 }

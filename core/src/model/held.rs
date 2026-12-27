@@ -63,3 +63,18 @@ impl Project {
             .find(|clip| clip.id == id)
     }
 }
+
+pub fn picture_held_fields<'a>(held: &'a [HeldValue], clip: &Clip) -> Vec<&'a str> {
+    held.iter()
+        .filter(|entry| entry.owner == clip.id && changes_picture(&entry.field, clip))
+        .map(|entry| entry.field.as_str())
+        .collect()
+}
+
+fn changes_picture(field: &str, clip: &Clip) -> bool {
+    match field {
+        SOURCE_PROFILE => true,
+        LUT_KIND | LUT_COLOUR_SPACE => clip.lut_path.is_some(),
+        _ => false,
+    }
+}

@@ -5,12 +5,14 @@ mod cube;
 mod domain;
 mod error;
 mod info;
+mod volume;
 
 pub use atlas::Tiling;
-pub use atlas_layout::{AtlasLayout, AtlasUnavailable, MAX_BANKS, plan_atlas, single_texture};
+pub use atlas_layout::{AtlasLayout, AtlasUnavailable, MAX_BANKS, plan_atlas};
 pub use cube::{parse_cube, parse_cube as parse_cube_with_domain};
 pub use domain::LutDomain;
 pub use error::LutError;
+pub use volume::Volume;
 
 const MIN_SIZE: usize = 2;
 const MAX_SIZE: usize = 65;

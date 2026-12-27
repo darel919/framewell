@@ -77,9 +77,9 @@ fn plan(
     if pending {
         "pending"
     } else if new_document && existing_bytes == Some(0) {
-        "direct"
+        "renameRequired"
     } else if new_document && owned && existing_bytes.is_some_and(|bytes| bytes > 0) {
-        "recopy"
+        "renameRequired"
     } else {
         "refuse"
     }
@@ -133,11 +133,11 @@ mod tests {
     }
 
     #[test]
-    fn accepts_pending_rows_empty_new_documents_and_this_jobs_own_partial_copy() {
+    fn only_hidden_pending_rows_can_be_published_without_a_rename_stage() {
         assert_eq!(plan(true, false, Some(10), false), "pending");
-        assert_eq!(plan(false, true, Some(0), false), "direct");
-        assert_eq!(plan(false, true, Some(0), true), "direct");
-        assert_eq!(plan(false, true, Some(10), true), "recopy");
+        assert_eq!(plan(false, true, Some(0), false), "renameRequired");
+        assert_eq!(plan(false, true, Some(0), true), "renameRequired");
+        assert_eq!(plan(false, true, Some(10), true), "renameRequired");
         assert_eq!(plan(false, false, Some(0), false), "refuse");
         assert_eq!(plan(false, true, Some(10), false), "refuse");
         assert_eq!(plan(false, true, None, true), "refuse");

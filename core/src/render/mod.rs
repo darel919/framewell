@@ -35,8 +35,8 @@ pub mod working_space;
 pub use curve::curve_lut;
 pub use keyframe::keyframe_value;
 pub use lut::{
-    AtlasLayout, AtlasUnavailable, Lut3d, LutDomain, LutError, Tiling, parse_cube,
-    parse_cube_with_domain, plan_atlas, single_texture,
+    AtlasLayout, AtlasUnavailable, Lut3d, LutDomain, LutError, Tiling, Volume, parse_cube,
+    parse_cube_with_domain, plan_atlas,
 };
 pub use split::split_keys;
 pub(crate) use texel::lut_texture_banks;

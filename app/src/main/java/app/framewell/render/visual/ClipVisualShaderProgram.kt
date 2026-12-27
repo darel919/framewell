@@ -60,6 +60,7 @@ internal class ClipVisualShaderProgram(
     }
 
     override fun drawFrame(inputTexId: Int, presentationTimeUs: Long) {
+        if (settings.plan.unavailable) return drawUnavailable()
         val failures = mutableListOf<String>()
         val bound = mutableListOf<String>()
         val draw = drawWith(program, inputTexId, presentationTimeUs, failures, bound)
@@ -138,6 +139,12 @@ internal class ClipVisualShaderProgram(
 
     private fun lookLutMissing(): Boolean = settings.clip.lutPath != null &&
         settings.plan.input != InputStage.conversionLut && settings.grade.lut == null
+
+    private fun drawUnavailable() {
+        GLES20.glClearColor(0f, 0f, 0f, 0f)
+        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
+        GlUtil.checkGlError()
+    }
 
     private fun drawPassthrough(inputTexId: Int): String {
         faults.guard(PASSTHROUGH_STAGE) { passthrough.draw(inputTexId) }

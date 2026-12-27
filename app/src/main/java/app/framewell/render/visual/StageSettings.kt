@@ -73,6 +73,7 @@ internal class StageSettings(
         effects = effects,
         adjustment = adjustment,
         opaque = opaque,
+        held = context.project.held,
     )
 
     private fun gradeFor(clip: Clip, plan: VisualPlan): GradeSettings =

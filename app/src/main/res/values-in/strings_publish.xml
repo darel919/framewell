@@ -7,7 +7,7 @@
     <string name="publish_existing_content">File ini sudah berisi data. Pilih nama file baru atau Galeri.</string>
     <string name="publish_name_in_use">Nama ekspor yang direncanakan sudah dipakai. Pilih tujuan lain.</string>
     <string name="publish_temp_name_in_use">Ekspor yang belum selesai sudah memakai nama sementara ini. Hapus sebelum mencoba lagi.</string>
-    <string name="publish_rename_required">Folder ini tidak dapat menerbitkan ekspor dengan aman karena tidak mendukung penggantian nama. Pilih folder lain atau Galeri.</string>
+    <string name="publish_rename_required">Tujuan ini tidak dapat menerbitkan ekspor dengan aman tanpa penggantian nama atomik. Pilih folder yang mendukung penggantian nama atau Galeri.</string>
     <string name="publish_previous_unverified">Ekspor folder sebelumnya tidak dapat diverifikasi. Periksa atau hapus sebelum mencoba lagi.</string>
     <string name="publish_rename_failed">Folder tidak mengganti nama salinan yang sudah diverifikasi.</string>
     <string name="publish_create_failed">Folder tidak membuat dokumen ekspor.</string>

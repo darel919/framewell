@@ -36,6 +36,7 @@ pub enum Reason {
     OutOfRange,
     MissingMedia,
     NoPicture,
+    HeldValue,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -85,6 +86,7 @@ impl Reason {
             Self::OutOfRange => "outOfRange",
             Self::MissingMedia => "missingMedia",
             Self::NoPicture => "noPicture",
+            Self::HeldValue => "heldValue",
         }
     }
 }

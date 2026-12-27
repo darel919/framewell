@@ -4,14 +4,39 @@ use super::memory::{Buffer, Image, colour, image_info};
 use crate::diagnostics::resources::{Lease, STAGING};
 use crate::render::gles::android::assets::Image as Texture;
 use crate::render::grain::{GrainAtlas, LEVELS, TILE};
-use crate::render::{Lut3d, Tiling};
+use crate::render::{Lut3d, Volume};
 use std::mem::zeroed;
 use std::ptr::null;
 
+const LUT_FORMAT: u32 = 109;
+
 pub struct Pixels {
     size: (usize, usize),
+    depth: usize,
     format: u32,
     words: Vec<u32>,
+}
+
+impl Pixels {
+    fn extent(&self) -> Extent3D {
+        Extent3D {
+            width: self.size.0 as u32,
+            height: self.size.1 as u32,
+            depth: self.depth as u32,
+        }
+    }
+}
+
+pub fn check_lut(device: &Device, lut: &Lut3d) -> Result<(), String> {
+    let [width, height, depth] = Volume::of(lut).extent();
+    device.validate_image(
+        LUT_FORMAT,
+        Extent3D {
+            width: width as u32,
+            height: height as u32,
+            depth: depth as u32,
+        },
+    )
 }
 
 impl Texture for Pixels {
@@ -21,6 +46,7 @@ impl Texture for Pixels {
         }
         Ok(Self {
             size,
+            depth: 1,
             format: 37,
             words: pixels.iter().map(|&x| x as u32).collect(),
         })
@@ -33,6 +59,7 @@ impl Texture for Pixels {
             .collect();
         Ok(Self {
             size,
+            depth: 1,
             format: 109,
             words,
         })
@@ -41,6 +68,7 @@ impl Texture for Pixels {
     fn curve(table: &[f32; 256]) -> Result<Self, String> {
         Ok(Self {
             size: (256, 1),
+            depth: 1,
             format: 100,
             words: table.map(f32::to_bits).to_vec(),
         })
@@ -56,6 +84,7 @@ impl Texture for Pixels {
             .collect();
         Ok(Self {
             size: (TILE, TILE * LEVELS),
+            depth: 1,
             format: 37,
             words,
         })
@@ -65,17 +94,19 @@ impl Texture for Pixels {
         if !(2..=65).contains(&lut.size) || lut.rgb.len() != lut.size.pow(3) * 3 {
             return Err("renderer.invalid: Invalid LUT dimensions".into());
         }
-        let tiling = Tiling::of(lut.size);
-        let words = lut
-            .tiled_rgb()
+        let volume = Volume::of(lut);
+        let [width, height, depth] = volume.extent();
+        let words = volume
+            .texels(lut)
             .as_chunks::<3>()
             .0
             .iter()
             .flat_map(|c| [c[0], c[1], c[2], 1.0].map(f32::to_bits))
             .collect();
         Ok(Self {
-            size: (tiling.width(), tiling.height()),
-            format: 109,
+            size: (width, height),
+            depth,
+            format: LUT_FORMAT,
             words,
         })
     }
@@ -93,13 +124,8 @@ pub struct Upload {
 
 impl Upload {
     pub fn new(device: &Device, pixels: &Pixels) -> Result<Self, String> {
-        let (width, height) = pixels.size;
-        device.validate_image(pixels.format, pixels.size)?;
-        let extent = Extent3D {
-            width: width as u32,
-            height: height as u32,
-            depth: 1,
-        };
+        let extent = pixels.extent();
+        device.validate_image(pixels.format, extent)?;
         let staging_bytes = 4 * pixels.words.len() as u64;
         let staging = Buffer::new(device, staging_bytes, 1, true)?;
         let info = image_info(extent, pixels.format);
@@ -123,6 +149,7 @@ impl Upload {
         self.format == pixels.format
             && self.extent.width as usize == pixels.size.0
             && self.extent.height as usize == pixels.size.1
+            && self.extent.depth as usize == pixels.depth
     }
 
     pub fn copy(&mut self, cmd: Handle, pixels: &Pixels) {

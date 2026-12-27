@@ -12,6 +12,9 @@ import app.framewell.engine.CoreJson
 import app.framewell.model.Project
 import app.framewell.playback.SoftwareFrame
 import app.framewell.preview.FrameTiming
+import app.framewell.render.health.HeldSpan
+import app.framewell.render.health.isHeldAt
+import app.framewell.render.health.loadHeldSpans
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -49,6 +52,7 @@ internal class ProgramMonitor(
     private var software = false
     private var gpu = false
     @Volatile private var project: Project? = null
+    private var heldSpans: List<HeldSpan> = emptyList()
 
     val state = mutableState.asStateFlow()
     private val power = activity.getSystemService(PowerManager::class.java)
@@ -81,6 +85,7 @@ internal class ProgramMonitor(
     fun program(directory: File?, project: Project, software: Boolean, gpu: Boolean) {
         val routeChanged = this.software != software || this.gpu != gpu
         this.project = project.takeIf { directory != null }
+        heldSpans = if (directory != null) loadHeldSpans(project) else emptyList()
         this.software = software
         this.gpu = gpu
         val message = buildJsonObject {
@@ -285,6 +290,7 @@ internal class ProgramMonitor(
     private fun submitted(
         ticket: MonitorTicket, timeUs: Long, dropped: Long, sample: MonitorSubmission,
     ) {
+        window?.held(isHeldAt(heldSpans, timeUs))
         send("submitted") {
             put("ticket", ticket(ticket))
             put("ptsUs", timeUs)

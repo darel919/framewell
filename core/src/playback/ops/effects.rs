@@ -1,5 +1,5 @@
 use crate::model::{Clip, Project};
-use crate::playback::{effect_health, effect_spans, engine, overlay};
+use crate::playback::{effect_health, effect_spans, engine, held_spans, overlay};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -23,6 +23,9 @@ pub enum Request {
     UnavailableSpans {
         project: Box<Project>,
         fallback_active: bool,
+    },
+    HeldSpans {
+        project: Box<Project>,
     },
     OverlayTrack {
         project: Box<Project>,
@@ -64,6 +67,7 @@ pub fn call(request: Request) -> Result<Value, String> {
             project,
             fallback_active,
         } => json!(effect_spans::unavailable_spans(&project, fallback_active)?),
+        Request::HeldSpans { project } => json!(held_spans::held_spans(&project)),
         Request::OverlayTrack {
             project,
             clip,

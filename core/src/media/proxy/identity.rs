@@ -1,10 +1,11 @@
 use crate::color::hdr::Hdr;
-use crate::model::{ColourTags, ColourTransfer};
+use crate::model::{ColourStandard, ColourTags, ColourTransfer};
 use serde::Deserialize;
 
 pub const CODEC: &str = "video/avc";
 pub const SDR_PASS: &str = "sdr-pass/1";
 pub const HDR_TO_SDR: &str = "hdr-to-sdr/1";
+pub const UNKNOWN: &str = "unknown";
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -14,15 +15,21 @@ pub struct Query {
 }
 
 pub fn baked_for(source: Option<ColourTags>) -> &'static str {
-    if Hdr::of(source).is_some() {
-        HDR_TO_SDR
-    } else {
-        SDR_PASS
+    match source {
+        Some(ColourTags {
+            standard: ColourStandard::Bt709,
+            transfer: ColourTransfer::Sdr,
+        }) => SDR_PASS,
+        Some(ColourTags {
+            standard: ColourStandard::Bt2020,
+            transfer: ColourTransfer::Pq | ColourTransfer::Hlg,
+        }) => HDR_TO_SDR,
+        _ => UNKNOWN,
     }
 }
 
 pub fn known_sdr(source: Option<ColourTags>) -> bool {
-    source.is_some_and(|tags| tags.transfer == ColourTransfer::Sdr)
+    baked_for(source) == SDR_PASS
 }
 
 pub fn key(fingerprint: &str, source: Option<ColourTags>) -> String {

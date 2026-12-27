@@ -1,7 +1,6 @@
 uniform float intensity;
 uniform vec3 domainMin, domainMax;
 uniform int lutSize;
-uniform int lutColumns;
 #if defined(LOOK) || defined(CONVERSION)
 uniform int lutSpace;
 uniform float lookWhite;
@@ -13,8 +12,7 @@ uniform float lookWhite;
 #endif
 vec3 corner(ivec3 p) {
     p = min(p, ivec3(lutSize - 1));
-    ivec2 tile = ivec2(p.z % lutColumns, p.z / lutColumns);
-    return texelFetch(asset, tile * lutSize + p.xy, 0).rgb;
+    return texelFetch(asset, p, 0).rgb;
 }
 #if defined(LOOK) || defined(CONVERSION)
 vec3 declaredSignal(vec3 c) {

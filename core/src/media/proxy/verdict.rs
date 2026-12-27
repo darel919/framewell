@@ -57,7 +57,9 @@ fn judge_report(query: &Query, report: &FileReport) -> Verdict {
         return regenerate(Cause::Contradictory);
     }
     match classify(video.signal()) {
-        Class::Sdr if !video.bitstream_complete => regenerate(Cause::Unverified),
+        Class::Sdr if !video.bitstream_complete || video.bit_depth() != Some(8) => {
+            regenerate(Cause::Unverified)
+        }
         Class::Sdr => judge_sdr(query, report),
         Class::Hdr => regenerate(Cause::HdrCoded),
         Class::Untagged => regenerate(Cause::Untagged),
@@ -67,6 +69,9 @@ fn judge_report(query: &Query, report: &FileReport) -> Verdict {
 
 fn judge_sdr(query: &Query, report: &FileReport) -> Verdict {
     let baked = identity::baked_for(query.source);
+    if query.source.is_some() && baked == identity::UNKNOWN {
+        return regenerate(Cause::BakedUnknown);
+    }
     match query.manifest.as_deref() {
         None if identity::known_sdr(query.source) => migrate(query, report),
         None => regenerate(Cause::BakedUnknown),
@@ -97,7 +102,12 @@ fn judge_recorded(query: &Query, report: &FileReport, text: &str, baked: &str) -
 fn mismatch(query: &Query, report: &FileReport, manifest: &Manifest, baked: &str) -> Option<Cause> {
     if manifest.source_fingerprint != query.fingerprint {
         Some(Cause::SourceChanged)
-    } else if manifest.baked != baked {
+    } else if !matches!(
+        manifest.baked.as_str(),
+        identity::SDR_PASS | identity::HDR_TO_SDR
+    ) {
+        Some(Cause::BakedUnknown)
+    } else if baked != identity::UNKNOWN && manifest.baked != baked {
         Some(Cause::IdentityChanged)
     } else if manifest.file_bytes != query.file_bytes {
         Some(Cause::FileChanged)
@@ -118,9 +128,7 @@ fn facts_match(manifest: &Manifest, report: &FileReport) -> bool {
     let same_codec = report.video().is_some_and(|video| {
         video.mime == manifest.mime
             && video.profile == manifest.profile
-            && manifest
-                .bit_depth
-                .is_none_or(|depth| video.bit_depth() == Some(depth))
+            && manifest.bit_depth == video.bit_depth()
     });
     same_codec
         && report.width == manifest.width

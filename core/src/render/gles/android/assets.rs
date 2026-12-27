@@ -2,8 +2,8 @@ use super::uniforms::Uniforms;
 use crate::model::Clip;
 use crate::render::curve_lut;
 use crate::render::grain::GrainAtlas;
+use crate::render::parse_cube;
 use crate::render::plan::colour::{InputStage, input_stage, look_intensity};
-use crate::render::{Tiling, parse_cube};
 use std::fs;
 use std::os::unix::fs::MetadataExt;
 
@@ -121,7 +121,6 @@ impl<T: Image> Assets<T> {
         program.triple(c"domainMin", cube.domain.min);
         program.triple(c"domainMax", cube.domain.max);
         program.integer(c"lutSize", cube.size as i32);
-        program.integer(c"lutColumns", Tiling::of(cube.size).columns as i32);
         program.scalar(c"intensity", intensity);
         Ok(())
     }

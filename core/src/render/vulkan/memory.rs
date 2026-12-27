@@ -79,6 +79,7 @@ pub struct Image {
     pub raw: Handle,
     pub memory: Handle,
     pub view: Handle,
+    view_type: u32,
 }
 
 impl Image {
@@ -88,11 +89,17 @@ impl Image {
             unsafe { vkCreateImage(device, info, null(), &mut raw) },
             "image",
         )?;
+        let view_type = if info.image_type == IMAGE_TYPE_3D {
+            VIEW_TYPE_3D
+        } else {
+            VIEW_TYPE_2D
+        };
         Ok(Self {
             device,
             raw,
             memory: 0,
             view: 0,
+            view_type,
         })
     }
 
@@ -106,7 +113,7 @@ impl Image {
                 s_type: 15,
                 p_next: chain,
                 image: self.raw,
-                view_type: 1,
+                view_type: self.view_type,
                 format,
                 subresource_range: colour(),
                 ..zeroed()
@@ -139,10 +146,23 @@ pub fn colour() -> ImageSubresourceRange {
     }
 }
 
+const IMAGE_TYPE_2D: u32 = 1;
+const IMAGE_TYPE_3D: u32 = 2;
+const VIEW_TYPE_2D: u32 = 1;
+const VIEW_TYPE_3D: u32 = 2;
+
+pub fn image_type(extent: Extent3D) -> u32 {
+    if extent.depth > 1 {
+        IMAGE_TYPE_3D
+    } else {
+        IMAGE_TYPE_2D
+    }
+}
+
 pub fn image_info(extent: Extent3D, format: u32) -> ImageCreateInfo {
     ImageCreateInfo {
         s_type: 14,
-        image_type: 1,
+        image_type: image_type(extent),
         format,
         extent,
         mip_levels: 1,

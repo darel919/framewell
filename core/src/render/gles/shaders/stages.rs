@@ -41,6 +41,13 @@ pub const ALL: [Shader; 18] = [
     Shader::PresentHdr,
 ];
 
+pub fn asset_sampler(shader: Shader) -> &'static str {
+    match shader {
+        Shader::Conversion | Shader::Look => "sampler3D",
+        _ => "sampler2D",
+    }
+}
+
 pub fn source(shader: Shader, constants: &str) -> String {
     let colour = match shader {
         Shader::CreativeInput

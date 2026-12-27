@@ -5,7 +5,8 @@ pub mod load;
 pub mod mask;
 
 use crate::model::{
-    ChromaKey, Clip, ColorGrade, SourceProfile, Transform, Transition, TransitionKind, Us,
+    ChromaKey, Clip, ColorGrade, HeldValue, SourceProfile, Transform, Transition, TransitionKind,
+    Us, picture_held_fields,
 };
 use crate::retime::blend_for_clip;
 use colour::{InputStage, input_stage};
@@ -25,6 +26,8 @@ pub struct VisualRequest {
     effects: bool,
     #[serde(default)]
     opaque: bool,
+    #[serde(default)]
+    held: Vec<HeldValue>,
 }
 
 #[derive(Debug, PartialEq, Serialize)]
@@ -40,6 +43,7 @@ pub struct VisualPlan {
     pub input: InputStage,
     pub retime: bool,
     pub effect_pass: bool,
+    pub unavailable: bool,
 }
 
 #[derive(Debug, PartialEq, Serialize)]
@@ -85,6 +89,7 @@ pub fn visual_plan(request: VisualRequest) -> VisualPlan {
     let clip_layer = request.effects && !request.adjustment;
     let retime = !request.adjustment && blend_for_clip(clip);
     let (transition, transition_out) = transition_plans(clip, clip_layer);
+    let unavailable = !picture_held_fields(&request.held, clip).is_empty();
     VisualPlan {
         aspect: request.output_width as f32 / request.output_height.max(1) as f32,
         chroma_key: clip_layer
@@ -103,14 +108,16 @@ pub fn visual_plan(request: VisualRequest) -> VisualPlan {
         grade: request.effects,
         input: input_stage(clip),
         retime,
-        effect_pass: effect_pass(&request, retime),
+        effect_pass: effect_pass(&request, retime, unavailable),
+        unavailable,
     }
 }
 
-fn effect_pass(request: &VisualRequest, retime: bool) -> bool {
+fn effect_pass(request: &VisualRequest, retime: bool, unavailable: bool) -> bool {
     request.adjustment
         || !request.opaque
         || retime
+        || unavailable
         || (request.effects && has_visible_effect(&request.clip))
 }
 
@@ -165,3 +172,6 @@ pub(crate) fn kind_mode(kind: TransitionKind) -> f32 {
         TransitionKind::Wipe => 3.0,
     }
 }
+
+#[cfg(test)]
+mod tests;

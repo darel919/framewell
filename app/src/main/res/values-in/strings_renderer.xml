@@ -24,6 +24,7 @@
     <string name="renderer_switch_software">Beralih ke perender perangkat lunak</string>
     <string name="renderer_software_notice">Pratinjau perangkat lunak lebih lambat dan memakai lebih banyak CPU.</string>
     <string name="viewer_layers_unavailable">Pratinjau fallback tidak dapat merender lapisan video yang bertumpuk di sini. Lapisan bawah disembunyikan.</string>
+    <string name="viewer_held_unavailable">Pratinjau tidak tersedia. Klip ini memiliki pengaturan tersimpan yang tidak dapat dibaca versi ini, sehingga gambarnya tidak ditampilkan.</string>
     <string name="renderer_use_project">Gunakan perender proyek</string>
     <string name="viewer_software_picture">Gambar pratinjau perangkat lunak</string>
     <string name="export_renderer_title">Ekspor %1$s dijeda</string>

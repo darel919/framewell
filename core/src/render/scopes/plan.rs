@@ -1,10 +1,11 @@
 use super::identity::Identity;
-use super::route::{Route, Subject, Target, Timeline, decide};
+use super::route::{Reason, Route, Subject, Target, Timeline, decide};
 use super::signal::{Depth, Signal};
 use super::tap::Tap;
 use crate::color::hdr::Hdr;
 use crate::export::timing::time_us as frame_time_us;
-use crate::model::{Clip, ClipKind, Project, Rate, Sequence, Us};
+use crate::model::{Clip, ClipKind, Project, Rate, Sequence, Us, picture_held_fields};
+use crate::playback::held_spans::held_at;
 use crate::reference::timeline::source::{clip_signal, clip_source_choice};
 use crate::render::cache_identity::{CacheStage, Derivation, derived_key};
 use crate::render::frame_evidence::{
@@ -59,7 +60,11 @@ pub fn prepare<'a>(
         frame_evidence::proxy_contents(&scoped, &needs)
     );
     let range = source_range(&scoped, clip_id, &needs, tap);
-    let route = decide(target);
+    let route = if held_blocks(project, tap, clip_id, time_us) {
+        Route::Unavailable(Reason::HeldValue)
+    } else {
+        decide(target)
+    };
     let (signal, precision) = match &route {
         Route::Analyze(analysis) => (Some(analysis.signal), Some(analysis.depth)),
         Route::Unavailable(_) => (None, None),
@@ -201,6 +206,17 @@ fn subject(project: &Project, clip_id: Option<&str>, time_us: Us, needs: &[Sourc
         ClipKind::Media => needs.first().map_or(Subject::MissingMedia, |need| {
             Subject::Picture(need.hdr.map(signal_of))
         }),
+    }
+}
+
+fn held_blocks(project: &Project, tap: Tap, clip_id: Option<&str>, time_us: Us) -> bool {
+    match (tap, clip_id) {
+        (Tap::Clip | Tap::Source, Some(id)) => find_clip(project, id).is_some_and(|clip| {
+            (clip.start_us..clip.end_us()).contains(&time_us)
+                && !picture_held_fields(&project.held, clip).is_empty()
+        }),
+        (Tap::Clip | Tap::Source, None) => false,
+        (Tap::Program | Tap::Simulation, _) => held_at(project, time_us),
     }
 }
 

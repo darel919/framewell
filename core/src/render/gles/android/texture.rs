@@ -2,7 +2,7 @@ use super::assets::Image;
 use super::gl::*;
 use crate::diagnostics::resources::{Lease, STAGING};
 use crate::render::grain::{GrainAtlas, LEVELS, TILE};
-use crate::render::{Lut3d, single_texture};
+use crate::render::{Lut3d, Volume};
 use std::ffi::c_void;
 use std::ptr::null;
 use std::time::{Duration, Instant};
@@ -10,7 +10,10 @@ use std::time::{Duration, Instant};
 const SCOPE_READBACK_WAIT: Duration = Duration::from_millis(100);
 const SCOPE_READBACK_SLICE: Duration = Duration::from_millis(10);
 
-pub struct Texture(pub(super) u32);
+pub struct Texture {
+    pub(super) name: u32,
+    target: u32,
+}
 
 impl Texture {
     pub(super) fn allocate(
@@ -20,7 +23,10 @@ impl Texture {
     ) -> Result<Self, String> {
         let mut name = 0;
         unsafe { glGenTextures(1, &mut name) };
-        let texture = Self(name);
+        let texture = Self {
+            name,
+            target: TEXTURE_2D,
+        };
         texture.bind(2);
         unsafe {
             glTexParameteri(TEXTURE_2D, MIN_FILTER, NEAREST);
@@ -38,6 +44,26 @@ impl Texture {
             );
         }
         check("allocate preview texture")?;
+        Ok(texture)
+    }
+
+    fn volume(edges: [usize; 3], data: *const c_void) -> Result<Self, String> {
+        let mut name = 0;
+        unsafe { glGenTextures(1, &mut name) };
+        let texture = Self {
+            name,
+            target: TEXTURE_3D,
+        };
+        texture.bind(2);
+        let [width, height, depth] = edges.map(|edge| edge as i32);
+        unsafe {
+            glTexParameteri(TEXTURE_3D, MIN_FILTER, NEAREST);
+            glTexParameteri(TEXTURE_3D, MAG_FILTER, NEAREST);
+            glTexImage3D(
+                TEXTURE_3D, 0, RGB32F, width, height, depth, 0, RGB, FLOAT, data,
+            );
+        }
+        check("allocate LUT volume")?;
         Ok(texture)
     }
 
@@ -73,18 +99,16 @@ impl Image for Texture {
         if !(2..=65).contains(&lut.size) || lut.rgb.len() != lut.size.pow(3) * 3 {
             return Err("renderer.invalid: Invalid LUT dimensions".into());
         }
-        let mut limit = 0;
-        unsafe { glGetIntegerv(0x0D33, &mut limit) };
-        let tiling =
-            single_texture(lut.size, usize::try_from(limit).unwrap_or(0)).map_err(|reason| {
-                format!("renderer.limit: LUT atlas exceeds GLES limit {limit}px: {reason}")
+        let mut reported = 0;
+        unsafe { glGetIntegerv(MAX_3D_TEXTURE_SIZE, &mut reported) };
+        let volume = Volume::of(lut);
+        volume
+            .require_limit(usize::try_from(reported).unwrap_or(0))
+            .map_err(|reason| {
+                format!("renderer.limit: LUT 3D texture exceeds GLES limit {reported}px: {reason}")
             })?;
-        let texels = lut.tiled_rgb();
-        Self::allocate(
-            (tiling.width(), tiling.height()),
-            (RGB32F, RGB, FLOAT),
-            texels.as_ptr().cast(),
-        )
+        let texels = volume.texels(lut);
+        Self::volume(volume.extent(), texels.as_ptr().cast())
     }
 
     fn grain(atlas: &GrainAtlas) -> Result<Self, String> {
@@ -98,14 +122,14 @@ impl Image for Texture {
     fn bind(&self, unit: u32) {
         unsafe {
             glActiveTexture(TEXTURE0 + unit);
-            glBindTexture(TEXTURE_2D, self.0);
+            glBindTexture(self.target, self.name);
         }
     }
 }
 
 impl Drop for Texture {
     fn drop(&mut self) {
-        unsafe { glDeleteTextures(1, &self.0) }
+        unsafe { glDeleteTextures(1, &self.name) }
     }
 }
 
@@ -155,7 +179,7 @@ impl Targets {
                 FRAMEBUFFER,
                 COLOR_ATTACHMENT0,
                 TEXTURE_2D,
-                self.textures[index].0,
+                self.textures[index].name,
                 0,
             );
             if glCheckFramebufferStatus(FRAMEBUFFER) != FRAMEBUFFER_COMPLETE {
@@ -179,7 +203,13 @@ impl Targets {
         let (width, height) = (self.size.0 as i32, self.size.1 as i32);
         unsafe {
             glBindFramebuffer(READ_FRAMEBUFFER, self.framebuffer);
-            glFramebufferTexture2D(READ_FRAMEBUFFER, COLOR_ATTACHMENT0, TEXTURE_2D, source.0, 0);
+            glFramebufferTexture2D(
+                READ_FRAMEBUFFER,
+                COLOR_ATTACHMENT0,
+                TEXTURE_2D,
+                source.name,
+                0,
+            );
             glBindFramebuffer(DRAW_FRAMEBUFFER, framebuffer);
             glFramebufferTexture2D(DRAW_FRAMEBUFFER, COLOR_ATTACHMENT0, TEXTURE_2D, target, 0);
             let complete = glCheckFramebufferStatus(DRAW_FRAMEBUFFER) == FRAMEBUFFER_COMPLETE;
@@ -222,7 +252,7 @@ impl Targets {
         let height = i32::try_from(self.size.1).map_err(|error| error.to_string())?;
         unsafe {
             glBindFramebuffer(FRAMEBUFFER, self.framebuffer);
-            glFramebufferTexture2D(FRAMEBUFFER, COLOR_ATTACHMENT0, TEXTURE_2D, texture.0, 0);
+            glFramebufferTexture2D(FRAMEBUFFER, COLOR_ATTACHMENT0, TEXTURE_2D, texture.name, 0);
             glViewport(0, 0, width, height);
             if glCheckFramebufferStatus(FRAMEBUFFER) != FRAMEBUFFER_COMPLETE {
                 return Err("renderer.incomplete: Incomplete scope framebuffer".into());

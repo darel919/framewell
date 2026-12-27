@@ -60,6 +60,7 @@
     <string name="grade_scope_reason_missing_clip">Klip yang dipilih sudah tidak ada.</string>
     <string name="grade_scope_reason_out_of_range">Playhead berada di luar klip ini.</string>
     <string name="grade_scope_reason_missing_media">Berkas media untuk klip ini hilang.</string>
+    <string name="grade_scope_reason_held_value">Pengaturan tersimpan pada klip ini tidak didukung versi ini, sehingga skop yang akurat tidak dapat digambar.</string>
     <string name="grade_scope_reason_no_picture">Tidak ada gambar di playhead.</string>
     <string name="grade_scope_parade">Parade RGB</string>
     <string name="grade_scope_failed">Skop tidak dapat dihitung di perangkat ini.</string>
