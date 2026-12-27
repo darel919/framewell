@@ -68,12 +68,7 @@ fun SourceInputSection(clip: Clip, media: Media, editor: EditorViewModel) {
             if (report.dynamicMetadataUnsupported) {
                 Text(stringResource(R.string.mixed_range_dynamic_metadata), style = MaterialTheme.typography.bodySmall)
             }
-            if ("iccProfile" in report.metadataLimitations) {
-                Text(stringResource(R.string.source_input_icc_unverified), style = MaterialTheme.typography.bodySmall)
-            }
-            if ("gainMap" in report.metadataLimitations) {
-                Text(stringResource(R.string.source_input_gain_map_base_layer), style = MaterialTheme.typography.bodySmall)
-            }
+            MetadataLimitationNotes(report.metadataLimitations)
             if (media.offline && media.proxyPath != null) {
                 Text(stringResource(R.string.mixed_range_offline_proxy), style = MaterialTheme.typography.bodySmall)
             }
@@ -86,6 +81,25 @@ fun SourceInputSection(clip: Clip, media: Media, editor: EditorViewModel) {
                 Text(stringResource(R.string.mixed_range_proxy_highlights), style = MaterialTheme.typography.bodySmall)
             }
         }
+    }
+}
+
+@Composable
+fun StillInputSection(clip: Clip, media: Media) {
+    val limitations = remember(clip, media) { loadInputReport(media, clip)?.metadataLimitations.orEmpty() }
+    if (limitations.isEmpty()) return
+    InspectorSection(R.string.source_input_title) {
+        MetadataLimitationNotes(limitations)
+    }
+}
+
+@Composable
+private fun MetadataLimitationNotes(limitations: List<String>) {
+    if ("iccProfile" in limitations) {
+        Text(stringResource(R.string.source_input_icc_unverified), style = MaterialTheme.typography.bodySmall)
+    }
+    if ("gainMap" in limitations) {
+        Text(stringResource(R.string.source_input_gain_map_base_layer), style = MaterialTheme.typography.bodySmall)
     }
 }
 

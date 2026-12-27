@@ -96,6 +96,7 @@ private fun MediaClipSections(
     StabiliseSection(clip, media, editor)
     MattingSection(clip, media, editor)
     if (media?.kind == MediaKind.video) SourceInputSection(clip, media, editor)
+    if (media?.kind == MediaKind.image) StillInputSection(clip, media)
     SourceProfileSection(clip, editor)
     SpeedSection(clip, media, editor, preview, edit)
     AudioSection(clip, hasEmbeddedSound, edit)
