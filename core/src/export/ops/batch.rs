@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 #[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Request {
     #[serde(rename = "batchAdd")]
-    Add { queue: String, job: NewJob },
+    Add { queue: String, job: Box<NewJob> },
     #[serde(rename = "batchNext")]
     Next { queue: String },
     #[serde(rename = "batchFinish")]
@@ -33,7 +33,7 @@ pub fn call(request: Request) -> Result<Value, String> {
     Ok(match request {
         Request::Add { queue, job } => {
             let mut batch = Batch::parse(&queue)?;
-            let refusal = batch.add(job)?;
+            let refusal = batch.add(*job)?;
             let queue = if refusal.is_none() {
                 batch.encode()?
             } else {

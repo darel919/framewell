@@ -18,7 +18,7 @@ impl Tone {
     }
 
     pub fn fill(&mut self, output: &mut [f32]) {
-        for stereo in output.chunks_exact_mut(2) {
+        for stereo in output.as_chunks_mut::<2>().0 {
             let value = sample(self.next_frame);
             stereo[0] = value;
             stereo[1] = value;
