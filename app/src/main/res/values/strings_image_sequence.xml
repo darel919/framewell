@@ -16,7 +16,6 @@
     <string name="export_image_discard">Discard export</string>
     <string name="export_image_discard_detail">Export progress and temporary files will be removed. Published PNG frames stay in the selected folder.</string>
     <string name="export_image_keep">Keep export</string>
-    <string name="export_image_release_hold">PNG export is held in release builds pending device verification.</string>
     <string name="export_image_discard_failed">Framewell could not clear the paused image export.</string>
     <string name="export_image_no_preview">Live preview is unavailable during PNG export.</string>
 </resources>

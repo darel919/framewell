@@ -29,7 +29,6 @@ import app.framewell.export.ImageDepth
 import app.framewell.export.ImageSequenceQuote
 import app.framewell.export.imageDestination
 import app.framewell.export.imageSequenceQuote
-import app.framewell.export.imageReleaseHeld
 import app.framewell.model.Project
 import app.framewell.ui.controls.SwitchRow
 import kotlinx.coroutines.Dispatchers
@@ -38,7 +37,6 @@ import kotlinx.coroutines.withContext
 @Composable
 internal fun ImageSequenceSettings(project: Project, input: RangeInput, onStart: (ExportRequest) -> Unit) {
     val context = LocalContext.current
-    val releaseHeld = remember(context) { imageReleaseHeld(context) }
     var highDepth by rememberSaveable { mutableStateOf(true) }
     var folder by rememberSaveable { mutableStateOf<Uri?>(null) }
     val depth = if (highDepth) ImageDepth.Sixteen else ImageDepth.Eight
@@ -68,10 +66,9 @@ internal fun ImageSequenceSettings(project: Project, input: RangeInput, onStart:
         destination?.exceptionOrNull()?.message?.let { ImageExportReason(it) }
         quote?.getOrNull()?.let { ImageQuote(it, highDepth) }
         quote?.exceptionOrNull()?.message?.let { ImageExportReason(it) }
-        if (releaseHeld) ImageExportReason(stringResource(R.string.export_image_release_hold))
         Button(
             onClick = { folder?.let { onStart(ExportRequest.Images(depth, range, it)) } },
-            enabled = !releaseHeld && quote?.isSuccess == true && destination?.isSuccess == true,
+            enabled = quote?.isSuccess == true && destination?.isSuccess == true,
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
         ) {
             Text(stringResource(R.string.export_start))

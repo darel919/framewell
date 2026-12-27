@@ -16,7 +16,6 @@
     <string name="export_image_discard">Buang ekspor</string>
     <string name="export_image_discard_detail">Progres ekspor dan file sementara akan dihapus. Bingkai PNG yang telah diterbitkan tetap ada di folder yang dipilih.</string>
     <string name="export_image_keep">Simpan ekspor</string>
-    <string name="export_image_release_hold">Ekspor PNG ditahan pada versi rilis hingga pemeriksaan perangkat selesai.</string>
     <string name="export_image_discard_failed">Framewell tidak dapat menghapus ekspor gambar yang dijeda.</string>
     <string name="export_image_no_preview">Pratinjau langsung tidak tersedia selama ekspor PNG.</string>
 </resources>

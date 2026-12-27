@@ -1,7 +1,6 @@
 package app.framewell.export
 
 import android.content.Context
-import android.content.pm.ApplicationInfo
 import android.net.Uri
 import android.provider.DocumentsContract
 import app.framewell.engine.CoreJson
@@ -11,8 +10,6 @@ import app.framewell.model.Rate
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObjectBuilder
-import kotlinx.serialization.json.boolean
-import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 
@@ -59,10 +56,3 @@ internal fun imageDestination(folder: Uri): String = CoreJson.string(
         put("treeId", treeId)
     },
 )
-
-internal fun isImageTestBuild(context: Context): Boolean =
-    (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
-
-internal fun imageReleaseHeld(context: Context): Boolean = askCore("export", "imageReleaseHold") {
-    put("testBuild", isImageTestBuild(context))
-}.jsonPrimitive.boolean

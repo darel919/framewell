@@ -13,8 +13,6 @@ pub enum Request {
     },
     #[serde(rename = "imageDestination")]
     Destination { tree_id: String },
-    #[serde(rename = "imageReleaseHold")]
-    ReleaseHold { test_build: bool },
     #[serde(rename = "imageWorkspace")]
     Workspace {
         busy: bool,
@@ -30,7 +28,6 @@ pub(super) fn call(request: Request) -> Result<Value, String> {
             image_sequence::contributors(&project, &plan, options.depth)?;
             Ok(json!(plan.quote()))
         }
-        Request::ReleaseHold { test_build } => Ok(json!(image_sequence::release_held(test_build))),
         Request::Destination { tree_id } => Ok(json!(image_sequence::destination_path(&tree_id)?)),
         Request::Workspace {
             busy,

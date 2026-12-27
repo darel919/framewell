@@ -259,10 +259,6 @@ pub(super) fn destination_path(tree_id: &str) -> Result<String, String> {
     Err("Choose a folder inside Pictures on primary shared storage.".into())
 }
 
-pub(super) fn release_held(test_build: bool) -> bool {
-    !test_build
-}
-
 #[cfg(test)]
 mod tests {
     use super::{Depth, Options, Signal, contributors, plan};

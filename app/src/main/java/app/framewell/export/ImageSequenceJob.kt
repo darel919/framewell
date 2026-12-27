@@ -17,7 +17,6 @@ internal fun createImageJob(
     depth: ImageDepth,
     range: ExportRange?,
 ): PendingExport {
-    check(!imageReleaseHeld(context)) { context.getString(R.string.export_image_release_hold) }
     imageDestination(destination)
     val source = File(projectDir, PROJECT_FILE)
     val digest = sha256Of(source)

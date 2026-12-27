@@ -4,7 +4,7 @@ use crate::color::hdr::Hdr;
 use crate::export::digest;
 use crate::export::image_png::{Depth, Signal, encode};
 use crate::export::image_sequence::{
-    Contributors, Options, SequencePlan, contributors, delivery, plan, release_held,
+    Contributors, Options, SequencePlan, contributors, delivery, plan,
 };
 use crate::media::ndk::video::Decoder;
 use crate::model::{ColourTransfer, Project};
@@ -39,7 +39,6 @@ enum Operation {
         sequence_id: String,
         options: Options,
         app_version: String,
-        test_build: bool,
     },
     Discard,
 }
@@ -55,16 +54,12 @@ pub(crate) fn run(
         snapshot_sha256,
         sequence_id,
         options,
-        test_build,
         app_version,
     } = &request.operation
     else {
         delivery::discard(&directory, &request.job_id, storage)?;
         return Ok(Value::Null);
     };
-    if release_held(*test_build) {
-        return Err("PNG image-sequence export is held pending device verification.".into());
-    }
     if digest::of_file_path(snapshot)? != *snapshot_sha256 {
         return Err("The project snapshot failed verification.".into());
     }

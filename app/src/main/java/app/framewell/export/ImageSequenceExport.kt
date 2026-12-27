@@ -102,7 +102,6 @@ internal class ImageSequenceExport(private val context: Context, private val job
                 put("snapshot", workspace.snapshotProject.absolutePath)
                 put("snapshotSha256", requireNotNull(job.snapshotSha256))
                 put("sequenceId", requireNotNull(job.sequenceId))
-                put("testBuild", isImageTestBuild(context))
                 put("appVersion", context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode.toString())
                 putImageOptions(requireNotNull(job.imageDepth), job.startUs, job.endUs)
             }
