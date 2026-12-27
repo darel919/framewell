@@ -36,8 +36,8 @@ internal class JobEncoder(
         for (segment in segments) encodeSegment(job, segments.size, segment, routes, Route.Native)
         verifySegments(job, segments, routes)
         diagnostic(
-            "proxy segment routes: native=${routes.values.count { it == Route.Native)}, " +
-                "media3=${routes.values.count { it == Route.Media3)}, total=${segments.size}",
+            "proxy segment routes: native=${routes.values.count { it == Route.Native }}, " +
+                "media3=${routes.values.count { it == Route.Media3 }}, total=${segments.size}",
         )
         return segments.map { SegmentFile(layout.segmentFile(job.mediaId, it.index), it.lengthUs) }
     }
