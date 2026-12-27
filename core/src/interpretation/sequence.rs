@@ -3,7 +3,7 @@ use crate::color::master::{DIFFUSE_WHITE_NITS, PEAK_NITS, SDR_WHITE_NITS};
 use crate::color::transfer_constants::WORKING_WHITE_NITS;
 use crate::model::{
     Clip, ClipKind, ColourIntent, ColourSignal, GRAPHICS_WHITE_PRESETS_NITS, Media, MediaKind,
-    Project, Sequence, SequenceColourPolicy, Track, TrackKind,
+    Project, Sequence, Track, TrackKind,
 };
 use serde::Serialize;
 
