@@ -108,7 +108,8 @@ pub enum Source {
     EncodedAudio,
     ExportPlan,
     SequencePolicy,
-    SourceMedia,
+    #[serde(rename = "sourceMedia")]
+    Media,
     EncoderCatalog,
     RendererAvailability,
     Segment(usize),

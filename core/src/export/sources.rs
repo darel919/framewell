@@ -144,21 +144,23 @@ mod tests {
             duration_us: 100,
             ..Clip::default()
         };
-        let mut project = Project::default();
-        project.media = ["picture", "later", "muted", "sound"]
-            .into_iter()
-            .map(|id| Media {
-                id: id.into(),
-                uri: id.into(),
-                kind: if id == "sound" {
-                    MediaKind::Audio
-                } else {
-                    MediaKind::Video
-                },
-                offline: true,
-                ..Media::default()
-            })
-            .collect();
+        let mut project = Project {
+            media: ["picture", "later", "muted", "sound"]
+                .into_iter()
+                .map(|id| Media {
+                    id: id.into(),
+                    uri: id.into(),
+                    kind: if id == "sound" {
+                        MediaKind::Audio
+                    } else {
+                        MediaKind::Video
+                    },
+                    offline: true,
+                    ..Media::default()
+                })
+                .collect(),
+            ..Project::default()
+        };
         project.sequences[0].tracks = vec![
             Track {
                 clips: vec![clip("picture", 0), clip("later", 100)],

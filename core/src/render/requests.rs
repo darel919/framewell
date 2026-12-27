@@ -45,9 +45,9 @@ enum Request {
     },
     Media3Observe(super::fault::Media3Request),
     ScopeRoute(super::scopes::wire::RouteRequest),
-    ReferenceCompare(super::reference_frame::CompareRequest),
+    ReferenceCompare(Box<super::reference_frame::CompareRequest>),
     DiagnosticOverlays(super::reference_frame::DiagnosticRequest),
-    DecodedSourceKey(super::cache_identity::DecodedSourceRequest),
+    DecodedSourceKey(Box<super::cache_identity::DecodedSourceRequest>),
 }
 
 pub fn call(request: Value) -> Result<Value, String> {
@@ -111,7 +111,7 @@ pub fn call(request: Value) -> Result<Value, String> {
         }
         Request::Media3Observe(request) => json!(super::fault::media3_verdict(request)),
         Request::ScopeRoute(request) => super::scopes::wire::route(request)?,
-        Request::ReferenceCompare(request) => json!(super::reference_frame::compare(request)?),
+        Request::ReferenceCompare(request) => json!(super::reference_frame::compare(*request)?),
         Request::DiagnosticOverlays(request) => json!(super::reference_frame::diagnostics(request)),
         Request::DecodedSourceKey(request) => json!(super::cache_identity::decoded_source_key(
             request.stage,
