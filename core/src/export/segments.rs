@@ -1,6 +1,8 @@
 use super::colour::{Finding, Reason, Source, finding};
 use super::delivery::DeliveryTarget;
-use super::issue::{Hold, Issue, Reported};
+#[cfg(any(test, target_os = "android"))]
+use super::issue::Reported;
+use super::issue::{Hold, Issue};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
