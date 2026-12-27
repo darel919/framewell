@@ -148,7 +148,7 @@ Generators (`docs/generators.md`, Known gaps):
 | Name and logo policy, and name checks (GitHub, trademark registers, Google Play, App Store). | CT-RC-6; Appendix B GA-13 |
 | Graphics: merge the GLES-only build as an interim step, or hold until Vulkan lands. | CT-0.3 (decision for Darrell) |
 | Audit ledger location: keep `docs/audits` in the repo, or move it out. | CT-0.2 (decision for Darrell) |
-| Huawei NPU route is built for matting and the caption encoder but has never run on a device. It is used only after its first output matches the current route, and falls back on any error. The build downloads Huawei libraries and converts models; if that fails the APK has no NPU route. Public releases leave it out: no written redistribution right was found. | `docs/huawei-npu-route.md`, Licence basis; CT-7.1, CT-7.2 |
+| Huawei NPU route is built for matting and the caption encoder but has never run on a device. It is used only after its first output matches the current route, and falls back on any error. The build downloads Huawei libraries and converts models; if that fails the APK has no NPU route. Releases include Huawei libraries on the basis of their integration guide; no written redistribution consent was obtained. | `docs/huawei-npu-route.md`, Licence basis; CT-7.1, CT-7.2 |
 | ML inference: the LiteRT runner (`ml/MlRunner.kt`, `ml/LiteRtEngine.kt`) runs one model, Whisper, for captions (`ml/speech/SpeechTranscriber.kt`, called from `ui/captions/CaptionsPanel.kt`). The model is downloaded at run time (`ml/speech/SpeechModelDownload.kt`), not bundled. The accelerator choice (NPU, GPU or CPU) is unverified on any device. Huawei NPU libraries are bundled when the build can fetch them. | CT-7.5, CT-7.6 |
 
 ## 9. Device evidence conflicts

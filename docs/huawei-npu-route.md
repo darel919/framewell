@@ -1,6 +1,6 @@
 # Huawei NPU route (ML-1, CT-7.1 to CT-7.4)
 
-Status on 2026-12-27: built for matting and the caption encoder, never run on a device, and left out of public releases (see Licence basis). Gate 7 stays blocked (`docs/device-gates.md`). Where the route is unavailable, captions and matting run on LiteRT GPU or CPU.
+Status on 2026-12-27: built for matting and the caption encoder, never run on a device, and included in builds (see Licence basis). Gate 7 stays blocked (`docs/device-gates.md`). Where the route is unavailable, captions and matting run on LiteRT GPU or CPU.
 
 The sections below on model conversion record the earlier finding that the DDK cannot convert the TFLite models; the build converts ONNX models instead.
 
@@ -53,7 +53,7 @@ Reviewed on 2026-12-27. No written right to redistribute the Huawei libraries wa
 - Huawei's "Compiling JNI" guide tells developers to package `libhiai.so`, `libhiai_ir.so` and `libhiai_model_compatible.so` in their app. A guide is not the written consent that clause 4.3 names.
 - The package's only licence file is an open-source notice.
 
-Public releases therefore leave the libraries out. `release.yml` fetches them only when the repository variable `FRAMEWELL_SHIP_HUAWEI_NPU` is `true`. Set it after Huawei confirms in writing. Pull request builds still include them for device testing, and their artifacts are visible to others while the repository is public.
+Decision by the project owner on 2026-12-27: ship the libraries in releases and pull request builds, following the integration guide. The risk that Huawei objects under clause 4.3 is accepted.
 
 ## Model conversion
 
