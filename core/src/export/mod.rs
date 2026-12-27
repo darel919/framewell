@@ -31,8 +31,8 @@ mod range;
 pub(crate) mod route;
 pub(crate) mod segments;
 mod signal;
-pub(crate) mod stems;
 mod sources;
+pub(crate) mod stems;
 mod timeline;
 mod timing;
 

@@ -134,7 +134,6 @@ Until the blocked items are run, these presets stay labelled provisional, and op
 
 - The colour changes on this branch were not compiled or run here. Per-route evidence is in `docs/colour-support.md`.
 - The batch queue and stems were not compiled, tested or run on a device in this change. See `docs/known-limits.md`.
-- Subtitle sidecars and image sequences are not implemented.
 - `docs/app-contract.md` shows `ExportPresets.available()` with no argument. The code takes the sequence (`export/ExportPresets.kt:14`).
 
 ## Image-sequence export: design note
