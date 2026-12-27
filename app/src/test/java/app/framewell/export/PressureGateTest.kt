@@ -17,7 +17,7 @@ class PressureGateTest {
             val pressure = MutableStateFlow(pressureAt(PressureLevel.Pause))
             val events = mutableListOf<String>()
             val reports = mutableListOf<ExportState>()
-            val gate = PressureGate(pressure, onPause = { events += "pause" }, onResume = { events += "resume" })
+            val gate = PressureGate(pressure, pauseReason = "paused", onPause = { events += "pause" }, onResume = { events += "resume" })
 
             val waiting = launch { gate.awaitClear { state -> reports += state } }
             yield()
@@ -35,6 +35,7 @@ class PressureGateTest {
         runBlocking {
             val gate = PressureGate(
                 MutableStateFlow(pressureAt(PressureLevel.Reduce)),
+                pauseReason = "paused",
                 onPause = { error("The export paused below critical pressure.") },
                 onResume = {},
             )
