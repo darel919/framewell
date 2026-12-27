@@ -93,6 +93,7 @@ locate_sdk() {
   fi
   [[ -d "$DDK_ROOT/ddk/ai_ddk_lib/lib64" && -d "$TOOLS_ROOT/tools/tools_omg/master/lib64" ]] \
     || fail "SDK files not found under $DDK_ROOT and $TOOLS_ROOT"
+  chmod +x "$TOOLS_ROOT/tools/tools_omg/master/omg"
 }
 
 verify_runtime_libs() {
