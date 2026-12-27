@@ -1,5 +1,5 @@
 mod composite;
-mod dissolve;
+pub(crate) mod dissolve;
 pub mod effect_health;
 mod effect_spans;
 mod engine;

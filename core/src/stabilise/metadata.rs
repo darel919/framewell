@@ -244,7 +244,7 @@ fn parse_quaternions(
     let mut result = Vec::with_capacity(count);
     for sample_index in 0..count {
         let mut values = [0.0_f32; 4];
-        for component_index in 0..4 {
+        for (component_index, slot) in values.iter_mut().enumerate() {
             let start = sample_index
                 .checked_mul(size)?
                 .checked_add(component_index.checked_mul(component_size)?)?;
@@ -259,7 +259,7 @@ fn parse_quaternions(
                 })
                 .copied()
                 .unwrap_or_else(|| default_scale(kind));
-            values[component_index] = raw / divisor;
+            *slot = raw / divisor;
         }
         result.push(normalise(values)?);
     }
