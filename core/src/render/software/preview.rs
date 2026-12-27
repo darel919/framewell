@@ -50,7 +50,7 @@ pub(crate) fn mastered_program_words(
 }
 
 #[cfg(target_os = "android")]
-pub(crate) fn viewer_source<'a>(
+pub(super) fn viewer_source<'a>(
     project: &Project,
     time_us: Us,
     size: (usize, usize),
