@@ -7,8 +7,8 @@ use super::tap::Tap;
 use super::wire::{RouteRequest, route};
 use crate::compositor::Frame;
 use crate::model::{
-    Clip, ClipKind, ColorGrade, GradeMask, Media, MediaKind, Project, Renderer, Sequence,
-    TextStyle, Track, TrackKind, Transition, TransitionKind, Us,
+    Clip, ClipKind, ColorGrade, ColourIntent, GradeMask, Media, MediaKind, Project, Renderer,
+    Sequence, TextStyle, Track, TrackKind, Transition, TransitionKind, Us,
 };
 use crate::monitor::{Display, Event, Monitor, SdrViewing};
 use crate::render::Lut3d;
@@ -121,6 +121,11 @@ fn project(base: Clip, title: Clip) -> Project {
         }],
         ..Project::default()
     }
+}
+
+fn sdr_master(mut project: Project) -> Project {
+    project.sequences[0].colour_policy.intent = ColourIntent::Rec709;
+    project
 }
 
 fn bins(frame: &Frame) -> Measurement {
@@ -347,7 +352,7 @@ fn toggling_the_monitor_controls_leaves_program_bins_unchanged() {
 
 #[test]
 fn the_simulation_tap_is_labelled_approximate_and_separates_its_warnings() {
-    let scene = project(base_clip(), title_clip(WHITE));
+    let scene = sdr_master(project(base_clip(), title_clip(WHITE)));
     let request: RouteRequest = serde_json::from_value(json!({
         "project": serde_json::to_value(&scene).expect("project json"),
         "tap": "simulation",
@@ -365,7 +370,7 @@ fn the_simulation_tap_is_labelled_approximate_and_separates_its_warnings() {
 
 #[test]
 fn program_and_source_taps_are_not_approximate_and_warn_about_their_own_stage() {
-    let scene = project(base_clip(), title_clip(WHITE));
+    let scene = sdr_master(project(base_clip(), title_clip(WHITE)));
     let reply = |tap: &str| -> Value {
         let parsed: RouteRequest = serde_json::from_value(json!({
             "project": serde_json::to_value(&scene).expect("project json"),
