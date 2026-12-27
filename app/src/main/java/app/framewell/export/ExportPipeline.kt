@@ -180,6 +180,7 @@ internal class ExportPipeline(
         } catch (failure: OutputRejected) {
             return pause(plan, R.string.export_renderer_mux, failure)
         } catch (failure: PublishFailure) {
+            Log.w("ExportPipeline", "Publish failed for job ${job.jobId}", failure)
             val detail = context.getString(R.string.publish_failed)
             return pause(plan, R.string.export_renderer_mux, OutputRejected(detail))
         }
@@ -206,7 +207,7 @@ internal class ExportPipeline(
         if (job.audioOnly) return plan.workspace.audio
         val target = DeliveryTarget(checkNotNull(plan.route.target))
         return if (plan.route.video != null) {
-            assembleNative(plan.workspace, plan.spans, plan.audioFile(), plan.range.startUs, target)
+            assembleNative(plan.workspace, plan.spans, plan.audioFile(), plan.range.startUs, target, plan.route.renderer.toString())
         } else {
             FinalMuxer.assemble(plan.workspace, plan.spans, plan.audioFile(), plan.range.startUs, target)
         }
@@ -416,7 +417,7 @@ internal class ExportPipeline(
         fun segmentEvidence(): JsonArray = JsonArray(spans.map { span ->
             val json = CoreJson.format.parseToJsonElement(workspace.chunkEvidence(span.index).readText()).jsonObject
             buildJsonObject {
-                for (key in listOf("segment", "range", "route", "decision", "encoder", "frameEvidence")) {
+                for (key in listOf("segment", "range", "route", "decision", "encoder", "frameEvidence", "firstFrameEvidence")) {
                     json[key]?.let { put(key, it) }
                 }
             }

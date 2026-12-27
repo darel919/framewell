@@ -3,8 +3,10 @@ package app.framewell.export
 import android.content.Context
 import android.net.Uri
 import android.os.SystemClock
+import android.util.Log
 import androidx.annotation.Keep
 import app.framewell.R
+import app.framewell.engine.CoreException
 import app.framewell.engine.CoreJson
 import app.framewell.playback.PreviewFiles
 import java.io.Closeable
@@ -19,6 +21,9 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
 import kotlinx.serialization.json.put
 import org.json.JSONObject
+
+private const val TAG = "ImageSequenceExport"
+private const val CHECKPOINT_MISMATCH = "image.checkpointMismatch"
 
 @Keep
 internal class ImageSequenceCallbacks(
@@ -76,13 +81,21 @@ internal class ImageSequenceExport(private val context: Context, private val job
         ExportState.Done(Uri.parse(requireNotNull(job.destination)), frameCount = count)
     } catch (cancelled: CancellationException) {
         throw cancelled
-    } catch (_: Exception) {
+    } catch (failure: Exception) {
+        Log.w(TAG, "Image sequence export held", failure)
         ExportState.Paused(
-            context.getString(R.string.export_image_paused),
+            context.getString(pausedReason(failure)),
             held = true,
             imageSequence = true,
         )
     }
+
+    private fun pausedReason(failure: Exception): Int =
+        if (failure is CoreException && failure.message == CHECKPOINT_MISMATCH) {
+            R.string.export_image_checkpoint_mismatch
+        } else {
+            R.string.export_image_paused
+        }
 
     suspend fun discard() {
         invoke(discard = true) { _, _ -> }

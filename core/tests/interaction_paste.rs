@@ -1,7 +1,7 @@
 use framewell_core::interaction::call;
 use framewell_core::model::{
-    Clip, ClipKind, ColorGrade, ColourIntent, Keyframe, LutColourSpace, LutKind, Project, Track,
-    TrackKind, Transform,
+    Clip, ClipKind, ColorGrade, ColourIntent, GradeDomain, Keyframe, LutColourSpace, LutKind,
+    Project, Track, TrackKind, Transform,
 };
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -32,12 +32,22 @@ fn document(tracks: Vec<Track>) -> Value {
 }
 
 fn paste(doc: &Value, selected: &[&str], source: &Clip, groups: Value) -> Value {
+    paste_from(doc, selected, source, false, groups)
+}
+
+fn paste_from(
+    doc: &Value,
+    selected: &[&str],
+    source: &Clip,
+    legacy_grade_domain: bool,
+    groups: Value,
+) -> Value {
     call(json!({
         "op": "pasteAttributes",
         "project": doc,
         "selectedIds": selected,
         "linked": false,
-        "source": source,
+        "source": {"clip": source, "legacyGradeDomain": legacy_grade_domain},
         "groups": groups,
     }))
     .expect("paste request succeeds")
@@ -181,6 +191,31 @@ fn a_grade_and_lut_pasted_from_another_sequence_keep_their_authored_domain() {
             .map(|s| s.colour_policy.intent),
         Some(ColourIntent::Rec709)
     );
+}
+
+#[test]
+fn a_grade_copied_from_a_legacy_sequence_keeps_its_domain_and_leaves_unselected_clips_alone() {
+    let source = Clip {
+        id: "source".into(),
+        kind: ClipKind::Media,
+        color: ColorGrade {
+            saturation: 0.5,
+            ..ColorGrade::default()
+        },
+        ..Clip::default()
+    };
+    let doc = document(vec![track(
+        "video",
+        false,
+        vec![clip("dst", ClipKind::Media), clip("other", ClipKind::Media)],
+    )]);
+    let edits = paste_from(&doc, &["dst"], &source, true, json!(["Color"]));
+    let updated = edit_for(&edits, "updateClip", "dst").expect("dst updated");
+    let pasted: Clip =
+        serde_json::from_value(updated["clip"].clone()).expect("pasted clip deserializes");
+    assert_eq!(pasted.grade_domain, Some(GradeDomain::Legacy));
+    assert_eq!(pasted.color.saturation, 0.5);
+    assert!(edit_for(&edits, "updateClip", "other").is_none());
 }
 
 #[test]

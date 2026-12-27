@@ -2,20 +2,20 @@ use super::{
     content::Content, delivery::DeliveryTarget, identity::Preset, issue::Hold, range::ExportRange,
 };
 use crate::audio::mixdown::engine_mixes_all;
-use crate::model::{Clip, ColourIntent, ColourTransfer, Project, Renderer};
+use crate::model::{Clip, ColourIntent, Project, Renderer};
 use crate::reference::timeline::selection::{TrackList, track_list};
 use crate::render::hdr_display::{
     SequenceMaster, has_hdr_contributor_within, sequence_master, window_clips,
 };
 use crate::render::output::active_sequence;
 use crate::render::renderer::{effective, unavailable_reason};
-use hold::RouteProblem;
 use problems::{
     lut_checkpoint, lut_precision_problem, lut_problem, media3_held_hdr, still_problem,
 };
 use serde::{Deserialize, Serialize};
 use target::resolve_target;
 use tone::require_native_tone;
+use video::{VULKAN_SURFACE_COLOUR_PARITY_VERIFIED, video_plan, with_zero_copy};
 
 mod decision;
 mod hold;
@@ -24,25 +24,19 @@ mod target;
 #[cfg(test)]
 mod tests;
 mod tone;
+mod video;
 
-pub const PLANAR: i32 = 19;
-pub const SEMIPLANAR: i32 = 21;
-pub const P010: i32 = 54;
-pub const SURFACE: i32 = 0x7f000789;
-const MAIN10: &[i32] = &[P010];
-const SURFACE_ONLY: &[i32] = &[SURFACE];
-const VULKAN_SURFACE_COLOUR_PARITY_VERIFIED: bool = false;
-pub(crate) const BUFFERS: &[i32] = &[SEMIPLANAR, PLANAR];
-pub(crate) const SDR: i32 = 3;
-const SOFTWARE_HDR_DELIVERY: &str =
-    "HDR delivery uses Software because the GPU encoder paths output RGBA8 SDR.";
-const SOFTWARE_LEGACY_COMPOSITION: &str =
-    "This legacy sequence uses Software for mixed or HDR signals.";
-const SOFTWARE_INPUT_INTERPRETATION: &str =
-    "A saved input interpretation uses the native Software compositor.";
-const SOFTWARE_HELD_FRAMES: &str = "Held dissolve frames use the native Software compositor.";
-const SOFTWARE_SDR_ENCODER: &str =
-    "This GPU route has no compatible SDR encoder input. The same SDR target uses Software.";
+pub(super) use hold::RouteProblem;
+pub(super) use video::zero_copy_eligible;
+pub(crate) use video::{BUFFERS, Encoder, SDR, encoder_input};
+pub use video::{P010, PLANAR, SEMIPLANAR, SURFACE, Video};
+
+const SOFTWARE_HDR_DELIVERY: &str = "softwareHdrDelivery";
+const SOFTWARE_LEGACY_COMPOSITION: &str = "softwareLegacyComposition";
+const SOFTWARE_INPUT_INTERPRETATION: &str = "softwareInputInterpretation";
+const SOFTWARE_HELD_FRAMES: &str = "softwareHeldFrames";
+const SOFTWARE_SDR_ENCODER: &str = "softwareSdrEncoder";
+const SOFTWARE_BACKGROUND_MATTE: &str = "softwareBackgroundMatte";
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -58,37 +52,6 @@ pub struct Request {
     hdr_override: Option<String>,
     #[serde(default)]
     experimental_zero_copy: bool,
-}
-
-#[derive(Deserialize)]
-pub(crate) struct Encoder {
-    name: String,
-    formats: Vec<i32>,
-    #[serde(default)]
-    profiles: Vec<i32>,
-}
-
-pub(crate) fn encoder_input(encoders: &[Encoder], formats: &[i32]) -> Option<(String, i32)> {
-    encoders.iter().find_map(|encoder| {
-        let &format = formats
-            .iter()
-            .find(|format| encoder.formats.contains(format))?;
-        Some((encoder.name.clone(), format))
-    })
-}
-
-#[derive(Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Video {
-    pub renderer: Renderer,
-    pub name: String,
-    pub format: i32,
-    pub transfer: i32,
-    pub convert_sdr: bool,
-    #[serde(default)]
-    pub zero_copy: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub fallback: Option<Box<Video>>,
 }
 
 #[derive(Serialize)]
@@ -165,7 +128,7 @@ fn choose(request: Request) -> Result<Route, String> {
         return Ok(route.hold(RouteProblem::UnresolvedTarget, request.range));
     }
     let window = request.range.map(|range| (range.start_us, range.end_us));
-    if crate::matting::export_problem(project, window).is_some() {
+    if crate::matting::export_problem(project, window) {
         return Ok(route.hold(RouteProblem::MatteUnsupported, request.range));
     }
     let clips: Vec<&Clip> = visible
@@ -258,10 +221,7 @@ fn configure_route(
             route.checkpoint.push('|');
             route.checkpoint.push_str(&matte.mask_digest);
         }
-        (
-            Renderer::Software,
-            Some("Background matting uses the shared Software compositor."),
-        )
+        (Renderer::Software, Some(SOFTWARE_BACKGROUND_MATTE))
     } else {
         composing_renderer(renderer, request, content, target, managed)
     };
@@ -343,67 +303,4 @@ fn composing_renderer(
         }
     }
     (requested, None)
-}
-
-fn video_plan(
-    encoders: &[Encoder],
-    renderer: Renderer,
-    target: &DeliveryTarget,
-) -> Result<Video, RouteProblem> {
-    let formats = match (renderer, target.depth) {
-        (_, 10) => MAIN10,
-        (Renderer::OpenGlEs, _) => SURFACE_ONLY,
-        _ => BUFFERS,
-    };
-    encoder_video(encoders, renderer, target, formats)
-}
-
-fn encoder_video(
-    encoders: &[Encoder],
-    renderer: Renderer,
-    target: &DeliveryTarget,
-    formats: &[i32],
-) -> Result<Video, RouteProblem> {
-    let (name, format) = encoders
-        .iter()
-        .filter(|encoder| encoder.profiles.contains(&target.android_profile))
-        .find_map(|encoder| encoder_input(std::slice::from_ref(encoder), formats))
-        .ok_or(RouteProblem::NoEncoderForProfile)?;
-    Ok(Video {
-        renderer,
-        name,
-        format,
-        transfer: target.android_transfer(),
-        convert_sdr: false,
-        zero_copy: false,
-        fallback: None,
-    })
-}
-
-fn with_zero_copy(
-    copy: Video,
-    request: &Request,
-    target: &DeliveryTarget,
-    reversed: bool,
-) -> Video {
-    if reversed || copy.renderer != Renderer::Vulkan || !zero_copy_eligible(target) {
-        return copy;
-    }
-    match encoder_video(&request.encoders, Renderer::Vulkan, target, SURFACE_ONLY) {
-        Ok(surface) => Video {
-            zero_copy: true,
-            fallback: Some(Box::new(copy)),
-            ..surface
-        },
-        Err(_) => copy,
-    }
-}
-
-pub(super) fn zero_copy_eligible(target: &DeliveryTarget) -> bool {
-    VULKAN_SURFACE_COLOUR_PARITY_VERIFIED
-        && target.depth == 8
-        && target.colour_transfer() == ColourTransfer::Sdr
-        && target.android_standard() == 1
-        && target.android_range() == 2
-        && target.android_transfer() == SDR
 }

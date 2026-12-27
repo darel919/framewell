@@ -1,4 +1,4 @@
-use super::{Backend, Cause, Ledger, Report, Session, Span};
+use super::{Backend, Cause, Ledger, Reason, Report, Session, Span};
 use crate::model::{Clip, ClipKind, Project};
 use crate::playback::dissolve::{TailPiece, tail_pieces};
 use crate::reference::timeline::segment::Segment;
@@ -131,8 +131,6 @@ fn add(result: &mut Vec<Obligation>, clip: Option<&Clip>, span: Span) {
     }));
 }
 
-pub(super) const UNOBSERVED: &str = "Required stage had no completed draw in its planned segment";
-
 pub fn finish(ledger: Ledger) -> Ledger {
     let mut session = Session::resume(super::Intent::Export, ledger);
     session.finish_obligations();
@@ -146,6 +144,6 @@ pub(super) fn report(obligation: &Obligation) -> Report<'_> {
         span: obligation.span,
         stage: &obligation.stage,
         cause: Cause::NotScheduled,
-        reason: UNOBSERVED,
+        reason: Reason::Unobserved,
     }
 }

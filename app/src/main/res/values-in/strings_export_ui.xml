@@ -78,7 +78,6 @@
     <string name="export_queue_refused">Ekspor ini tidak dapat dimasukkan ke antrean. Periksa rentang, lalu coba lagi.</string>
     <string name="export_queue_unreadable">Antrean ekspor tidak dapat dibaca atau disimpan.</string>
     <string name="export_queue_stopped">Ekspor dihentikan. Coba lagi untuk melanjutkan dari progres yang tersimpan.</string>
-    <string name="export_native_held">Render ditahan oleh pemeriksaan yang gagal. File yang ada tidak berubah. Coba ekspor lagi untuk merender ulang bagian yang terdampak.</string>
     <string name="export_route_unresolved_target">Pilih target warna sekuens sebelum mengekspor sekuens ini.</string>
     <string name="export_route_colour_policy">Sekuens ini memakai kebijakan warna yang tidak dapat diekspor oleh versi ini. Ubah pengaturan warna sekuens.</string>
     <string name="export_route_sdr_override">Pengiriman HDR pada sekuens SDR memerlukan transformasi keluaran PQ atau HLG yang eksplisit.</string>
@@ -98,4 +97,5 @@
     <string name="export_route_reverse_native">Pemutaran mundur memerlukan rute enkoder video native. Pilih Software atau preset pengiriman yang kompatibel.</string>
     <string name="export_route_no_encoder">Tidak ada enkoder yang mendukung profil pengiriman dan tata letak input yang diminta. Pilih preset pengiriman yang kompatibel.</string>
     <string name="export_route_reference_tone">Nada referensi 1 kHz memerlukan rute audio native, yang tidak dipakai ekspor ini. Pilih preset video native, atau matikan nada referensi.</string>
+    <string name="export_route_reverse_failed">Pemutaran terbalik tidak dapat dirender di rute ini.</string>
 </resources>

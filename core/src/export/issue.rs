@@ -1,7 +1,7 @@
 use super::colour::{FieldValue, Finding, Reason, Source};
 use super::geometry::Size;
 use super::range::ExportRange;
-use crate::render::fault::Backend;
+use crate::render::fault::{Backend, Substitution};
 use serde::Serialize;
 
 const RETRY: Recovery = Recovery::RetryAfterFix;
@@ -121,6 +121,16 @@ type Facts = (
 );
 
 impl Issue {
+    pub fn required_stage(refusal: Substitution) -> Self {
+        Self::RequiredStage {
+            clip_id: refusal.clip_id,
+            stage: refusal.stage,
+            renderer: refusal.backend,
+            start_us: refusal.start_us,
+            end_us: refusal.end_us,
+        }
+    }
+
     pub fn hold(&self, range: Option<ExportRange>, route: Option<&str>) -> Hold {
         let (field, expected, observed, source, affected) = self.facts();
         let mut hold = Hold::new(

@@ -1,6 +1,6 @@
 use serde::Serialize;
 
-const SHARED_PROGRAM_SLOTS: u32 = 2;
+pub(crate) const SHARED_PROGRAM_SLOTS: u32 = 2;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Format {

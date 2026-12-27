@@ -3,11 +3,12 @@ use super::extractor::Extractor;
 use super::ffi::*;
 use super::format::{Key, MediaFormat};
 use crate::export::checkpoint::publish_gate;
-use crate::export::colour::{FieldValue, Finding, Source};
 use crate::export::delivery::DeliveryTarget;
 use crate::export::light::{Luminance, for_transfer};
 use crate::export::mp4::content_light;
-use crate::export::segments::{SegmentFormat, cross_segment_issue, final_format_issue};
+use crate::export::segments::{
+    SegmentFormat, cross_segment_issue, delivery_hold_json, final_format_issue,
+};
 use serde::Deserialize;
 use std::fs::File;
 use std::os::fd::AsRawFd;
@@ -100,6 +101,8 @@ pub struct Assembly {
     output: String,
     manifest: String,
     target: Option<DeliveryTarget>,
+    #[serde(default)]
+    route: Option<String>,
 }
 
 fn segment_format(format: &MediaFormat) -> SegmentFormat {
@@ -119,6 +122,11 @@ fn segment_format(format: &MediaFormat) -> SegmentFormat {
 
 fn discard_manifest(manifest: &str) -> Result<(), String> {
     std::fs::remove_file(manifest).map_err(|e| e.to_string())
+}
+
+fn reject_final(manifest: &str, held: Result<String, String>) -> Result<(), String> {
+    discard_manifest(manifest)?;
+    Err(held?)
 }
 
 struct Reader {
@@ -163,25 +171,6 @@ impl Reader {
     }
 }
 
-fn describe(finding: &Finding) -> String {
-    let value = |field: &FieldValue| match field {
-        FieldValue::Code(code) => (*code).to_owned(),
-        FieldValue::Number(number) => number.to_string(),
-        FieldValue::Text(text) => text.clone(),
-    };
-    let source = match finding.source {
-        Source::Segment(number) => format!("segment {number}"),
-        _ => "Android media format".to_owned(),
-    };
-    format!(
-        "Export held: {} should be {}, but {} reports {}.",
-        finding.field,
-        value(&finding.expected),
-        source,
-        value(&finding.observed),
-    )
-}
-
 pub fn assemble(request: Assembly) -> Result<(), String> {
     let stored = std::fs::read_to_string(&request.manifest).map_err(|e| e.to_string())?;
     publish_gate(&stored)?;
@@ -198,8 +187,10 @@ pub fn assemble(request: Assembly) -> Result<(), String> {
         .as_ref()
         .and_then(|target| final_format_issue(&first, target))
     {
-        discard_manifest(&request.manifest)?;
-        return Err(describe(&finding));
+        return reject_final(
+            &request.manifest,
+            delivery_hold_json(finding, request.route.as_deref()),
+        );
     }
     let picture = mux.track(&video.format)?;
     let mut audio = request
@@ -220,8 +211,10 @@ pub fn assemble(request: Assembly) -> Result<(), String> {
         segment += 1;
         let next = Reader::open(part, "video/")?;
         if let Some(finding) = cross_segment_issue(&first, &segment_format(&next.format), segment) {
-            discard_manifest(&request.manifest)?;
-            return Err(describe(&finding));
+            return reject_final(
+                &request.manifest,
+                delivery_hold_json(finding, request.route.as_deref()),
+            );
         }
         video = next;
     }

@@ -1,6 +1,6 @@
 use super::ledger::{Ledger, Substitution};
 use super::schedule::{Missing, verify_schedule};
-use super::vocabulary::{Backend, Cause, GradeStatus, Intent, Span};
+use super::vocabulary::{Backend, Cause, GradeStatus, Intent, Reason, Span};
 use std::collections::BTreeSet;
 
 pub struct Frame<'a> {
@@ -20,7 +20,7 @@ pub struct Report<'a> {
     pub span: Span,
     pub stage: &'a str,
     pub cause: Cause,
-    pub reason: &'a str,
+    pub reason: Reason,
 }
 
 pub struct Session {
@@ -67,14 +67,13 @@ impl Session {
             }
             Err(missing) => {
                 for gap in &missing {
-                    let reason = gap_reason(gap);
                     self.fail(Report {
                         clip_id: gap.clip_id.as_str(),
                         backend: gap.backend,
                         span: gap.span,
                         stage: gap.stage,
                         cause: gap.cause,
-                        reason: &reason,
+                        reason: gap_reason(gap),
                     });
                 }
                 Err(missing)
@@ -99,7 +98,7 @@ impl Session {
             end_us: report.span.end_us,
             severity: self.intent.severity(),
             cause: report.cause,
-            reason: report.reason.to_owned(),
+            reason: report.reason,
         });
         self.unavailable.insert(report.clip_id.to_owned());
     }
@@ -113,10 +112,10 @@ impl Session {
     }
 }
 
-fn gap_reason(gap: &Missing) -> String {
+fn gap_reason(gap: &Missing) -> Reason {
     match gap.cause {
-        Cause::NotScheduled => format!("{} was not scheduled", gap.stage),
-        _ => format!("{} was scheduled but not drawn", gap.stage),
+        Cause::NotScheduled => Reason::NotScheduled,
+        _ => Reason::NotDrawn,
     }
 }
 

@@ -58,12 +58,13 @@ internal fun ExportPreviewPane(
     ) {
         if (proofTimeUs == null) {
             Text(stringResource(R.string.export_program_preview_title), style = MaterialTheme.typography.labelMedium)
-            ViewerStatusLine(
-                status,
-                headlineRes = held?.let { R.string.export_held_title },
-                proxyWarning = proxyWarning,
-            )
-        } else {
+        }
+        ViewerStatusLine(
+            status,
+            headlineRes = held?.let { R.string.export_held_title },
+            proxyWarning = proxyWarning,
+        )
+        if (proofTimeUs != null) {
             DeliveryProofPreview(proofTimeUs, proofTransfer)
         }
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {

@@ -27,6 +27,7 @@ import app.framewell.editor.EditorViewModel
 import app.framewell.editor.UserMessage
 import app.framewell.model.AutoCorrection
 import app.framewell.model.Clip
+import app.framewell.model.ColourIntent
 import app.framewell.model.Media
 import app.framewell.ui.controls.ValueSlider
 import app.framewell.ui.feedback.launchReporting
@@ -78,11 +79,13 @@ fun AutoColorSection(clip: Clip, media: Media?, editor: EditorViewModel) {
         running = false
         proposal = null
     }
-    val support = remember(media?.id, media?.colour, media?.inputOverride, media?.acceptedInput) {
-        AutoColorAnalyzer.support(media?.colour)
+    val basis = remember(clip.id, clip.inputOverride, media?.id, media?.colour, media?.inputOverride, media?.acceptedInput) {
+        media?.let { AutoColorAnalyzer.basisOf(it, clip) }
     }
+    val support = remember(basis) { AutoColorAnalyzer.support(basis?.signal) }
     InspectorSection(R.string.auto_colour_title) {
         Text(stringResource(R.string.auto_colour_note), style = MaterialTheme.typography.bodySmall)
+        basis?.let { Text(basisText(it.master), style = MaterialTheme.typography.bodySmall) }
         if (media != null && support.hdrNotQualified) {
             Text(stringResource(R.string.auto_colour_hdr_blocked), style = MaterialTheme.typography.bodySmall)
         }
@@ -151,7 +154,9 @@ private fun CoroutineScope.launchAutoColour(
     try {
         val sampled = frames.sample(clip, media)
         BackgroundWork.checkpoint(context)
-        val outcome = withContext(Dispatchers.Default) { AutoColorAnalyzer.analyze(sampled.pixels, media.colour) }
+        val outcome = withContext(Dispatchers.Default) {
+            AutoColorAnalyzer.analyze(sampled.pixels, AutoColorAnalyzer.basisOf(media, clip).signal)
+        }
         when (outcome) {
             AutoColorOutcome.NoFrames ->
                 editor.post(blocker(context, R.string.auto_colour_failed, R.string.auto_colour_no_frames))
@@ -180,6 +185,21 @@ private fun applyAutoCorrection(editor: EditorViewModel, sequenceId: String, cli
 
 private fun clearAutoCorrection(editor: EditorViewModel, clipId: String) {
     editor.editClip(clipId) { clip -> clip.copy(color = clip.color.copy(auto = null)) }
+}
+
+@Composable
+private fun basisText(master: ColourIntent?): String = stringResource(
+    R.string.source_input_fact,
+    stringResource(R.string.source_input_title),
+    stringResource(basisLabel(master)),
+)
+
+@StringRes
+private fun basisLabel(master: ColourIntent?): Int = when (master) {
+    ColourIntent.pq -> R.string.source_profile_pq
+    ColourIntent.hlg -> R.string.source_profile_hlg
+    ColourIntent.rec709 -> R.string.source_profile_rec709
+    else -> R.string.source_profile_unknown
 }
 
 private fun blocker(context: Context, @StringRes title: Int, @StringRes detail: Int): UserMessage.Blocker =

@@ -39,6 +39,8 @@ pub struct Media {
     pub accepted_input: Option<InputOverride>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub source_revision: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub probed_fingerprint: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]

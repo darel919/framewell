@@ -1,9 +1,10 @@
-use crate::model::{Clip, ClipKind, Media, Project, Track, Us};
+use crate::model::{Clip, ClipKind, ColourTransfer, Media, Project, Track, Us};
 use crate::reference::timeline::dissolve::{dissolve_end_us, outgoing_of};
 use crate::reference::timeline::segment::Segment;
 use crate::reference::timeline::segmenter::track_segments;
 use crate::reference::timeline::selection::media_of;
 use crate::reference::timeline::source::source_time;
+use crate::render::fault::Intent;
 use crate::retime::{TimedBlend, source_blend};
 
 pub enum Cover<'a> {
@@ -14,7 +15,20 @@ pub enum Cover<'a> {
         media: &'a Media,
         source_us: Us,
         blend: Option<TimedBlend>,
+        held: bool,
     },
+}
+
+pub fn held_hdr_refused(
+    intent: Intent,
+    held: bool,
+    transfer: Option<ColourTransfer>,
+    sampled_depth: Option<u8>,
+) -> bool {
+    intent == Intent::Export
+        && held
+        && matches!(transfer, Some(ColourTransfer::Pq | ColourTransfer::Hlg))
+        && sampled_depth.is_none_or(|depth| depth < 10)
 }
 
 pub fn text_at(track: &Track, time_us: Us) -> impl Iterator<Item = &Clip> {
@@ -66,6 +80,7 @@ fn dissolve_tail<'a>(
         media,
         source_us,
         blend: source_blend(outgoing, media, source_us),
+        held: true,
     })
 }
 
@@ -117,9 +132,59 @@ fn picture<'a>(project: &'a Project, clip: &'a Clip, time_us: Us) -> Option<Cove
         media,
         source_us,
         blend: source_blend(clip, media, source_us),
+        held: false,
     })
 }
 
 fn spans(clip: &Clip, time_us: Us) -> bool {
     clip.enabled && (clip.start_us..clip.end_us()).contains(&time_us)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_pq_or_hlg_held_frame_on_a_final_export_is_refused() {
+        assert!(held_hdr_refused(
+            Intent::Export,
+            true,
+            Some(ColourTransfer::Pq),
+            None
+        ));
+        assert!(held_hdr_refused(
+            Intent::Export,
+            true,
+            Some(ColourTransfer::Hlg),
+            None
+        ));
+        assert!(held_hdr_refused(
+            Intent::Export,
+            true,
+            Some(ColourTransfer::Pq),
+            Some(8)
+        ));
+    }
+
+    #[test]
+    fn an_sdr_held_frame_and_interactive_preview_are_not_refused() {
+        assert!(!held_hdr_refused(
+            Intent::Export,
+            true,
+            Some(ColourTransfer::Sdr),
+            None
+        ));
+        assert!(!held_hdr_refused(
+            Intent::Export,
+            true,
+            Some(ColourTransfer::Pq),
+            Some(10)
+        ));
+        assert!(!held_hdr_refused(
+            Intent::Interactive,
+            true,
+            Some(ColourTransfer::Pq),
+            None
+        ));
+    }
 }

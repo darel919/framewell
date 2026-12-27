@@ -88,7 +88,7 @@ pub fn set_ledger(manifest: &str, ledger: Ledger) -> Result<String, String> {
 
 pub fn publish_gate(manifest: &str) -> Result<(), String> {
     let session = Session::resume(Intent::Export, ledger(manifest)?);
-    publish(&session, || ()).map_err(|hold| hold.retry_reason())
+    publish(&session, || ()).map_err(|hold| hold.retry_reason().code().to_owned())
 }
 
 fn parse(text: &str) -> Result<Manifest, String> {

@@ -7,6 +7,7 @@ use crate::reference::timeline::selection::media_of;
 use crate::reference::timeline::source::{clip_colour, has_manual_input};
 
 pub const DYNAMIC_METADATA_DISCLOSURE: &str = "dynamicMetadataNotCarried";
+pub const HDR_METADATA_DISCLOSURE: &str = "contentLightMeasuredOnEveryPqFrameOnly";
 
 pub fn dynamic_metadata_disclosure<'a>(
     sources: impl IntoIterator<Item = &'a SourceColorEvidence>,

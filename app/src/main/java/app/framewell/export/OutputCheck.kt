@@ -56,9 +56,7 @@ internal object OutputCheck {
             val hold = CoreJson.format.decodeFromJsonElement(IssueHold.serializer(), issue.jsonObject.getValue("hold"))
             val range = hold.range ?: expectation.range
             val route = hold.route ?: expectation.route
-            throw OutputRejected(
-                "${describe(context, finding)} ${evidenceFacts(context, hold)} ${affected(context, range, route)} ${context.getString(R.string.check_retry)} ${recoveryAction(context, hold.recovery)}",
-            )
+            throw OutputRejected(issueText(context, finding, hold, range, route))
         }
         return when (report["lossy"]?.jsonObject?.get("verdict")?.jsonPrimitive?.contentOrNull) {
             "unqualified" -> context.getString(R.string.check_lossy_unqualified)
@@ -83,6 +81,7 @@ internal object OutputCheck {
             put("policyRevision", expectation.policyRevision ?: "unavailable")
             put("decoderEvidence", report["decode"] ?: JsonNull)
             put("frameEvidence", report["frameEvidence"] ?: JsonNull)
+            put("firstFrameEvidence", report["firstFrameEvidence"] ?: JsonNull)
             put("backend", report["route"] ?: JsonNull)
             put("surfaceFormats", report["android"] ?: JsonNull)
             put("transformOrder", report["renderDecision"] ?: JsonNull)
@@ -237,7 +236,7 @@ internal object OutputCheck {
         },
     )
 
-    private fun stageLabel(context: Context, code: String): String = context.getString(
+    internal fun stageLabel(context: Context, code: String): String = context.getString(
         when (code) {
             "geometry" -> R.string.check_stage_geometry
             "opacity" -> R.string.check_stage_opacity
@@ -348,6 +347,23 @@ internal object OutputCheck {
         else -> R.string.check_value_unknown
     }
 
+    fun nativeHoldMessage(context: Context, held: JsonObject, range: ExportRange, route: String): String {
+        val code = held.getValue("code").jsonPrimitive.content
+        val issue = held["issue"]?.let { CoreJson.format.decodeFromJsonElement(IntegrityIssue.serializer(), it) }
+            ?: return routeHoldMessage(context, code, held["hold"]?.jsonObject, range, route)
+        val hold = CoreJson.format.decodeFromJsonElement(IssueHold.serializer(), held.getValue("hold"))
+        return issueText(context, issue, hold, hold.range ?: range, hold.route ?: route)
+    }
+
+    private fun issueText(
+        context: Context,
+        finding: IntegrityIssue,
+        hold: IssueHold,
+        range: ExportRange,
+        route: String,
+    ): String =
+        "${describe(context, finding)} ${evidenceFacts(context, hold)} ${affected(context, range, route)} ${context.getString(R.string.check_retry)} ${recoveryAction(context, hold.recovery)}"
+
     fun routeHoldMessage(
         context: Context,
         code: String,
@@ -384,10 +400,11 @@ internal object OutputCheck {
         "reverseNeedsNative" -> R.string.export_route_reverse_native
         "noEncoderForProfile" -> R.string.export_route_no_encoder
         "referenceToneNeedsNative" -> R.string.export_route_reference_tone
+        "reverseRenderFailed" -> R.string.export_route_reverse_failed
         else -> R.string.export_route_unavailable
     }
 
-    private fun routeLabel(context: Context, route: String): String = when (route.lowercase()) {
+    internal fun routeLabel(context: Context, route: String): String = when (route.lowercase()) {
         "media3" -> context.getString(R.string.check_route_media3)
         "software" -> context.getString(R.string.check_route_software)
         "opengles", "open_gl_es", "open gles" -> context.getString(R.string.check_route_opengles)

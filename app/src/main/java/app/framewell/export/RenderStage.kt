@@ -86,9 +86,9 @@ internal class RenderStage(
         val (encoder, held) = try {
             if (nativeRoute) {
                 val outcome = renderNativeChunk(chunkRange, file, update)
-                outcome.evidence to (outcome.held != null)
+                outcome.evidence to outcome.held
             } else {
-                renderTransformerChunk(span, file, update) to false
+                renderTransformerChunk(span, file, update) to null
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -97,9 +97,9 @@ internal class RenderStage(
             throw failure
         }
         withContext(Dispatchers.IO) {
-            if (held) {
+            if (held != null) {
                 OutputCheck.recordFailure(reportFile, expectation, encoder)
-                throw OutputRejected(context.getString(R.string.export_native_held))
+                throw OutputRejected(OutputCheck.nativeHoldMessage(context, held, chunkRange, route.description))
             }
             val refusals = if (nativeRoute) JsonArray(emptyList()) else effectRefusals(checkpoints.ledger(), chunkRange)
             OutputCheck.requireValid(

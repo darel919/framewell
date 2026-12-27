@@ -1,8 +1,10 @@
 mod apply;
+mod clipboard;
 mod groups;
 mod property;
 
 use crate::model::{Clip, Project};
+use clipboard::Clipboard;
 use groups::AttributeGroup;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -18,7 +20,7 @@ pub enum Request {
         project: Box<Project>,
         selected_ids: HashSet<String>,
         linked: bool,
-        source: Box<Clip>,
+        source: Box<Clipboard>,
         groups: Vec<AttributeGroup>,
     },
 }

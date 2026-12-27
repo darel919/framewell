@@ -8,4 +8,8 @@
     <string name="export_start_later">Open Framewell to resume the export.</string>
     <string name="export_timeout_paused">Android paused the background export. Open Framewell to continue.</string>
     <string name="export_pressure_paused">Export paused while the device is under pressure. It resumes automatically.</string>
+    <string name="media3_export_held">Export held: a required effect did not render on this clip. Retry after every required stage completes.</string>
+    <string name="media3_diagnostic_fault">A preview effect fault was recorded. Open diagnostics for details.</string>
+    <string name="clip_shader_compile_failed">A clip effect could not be compiled on this device. The clip shows without that effect.</string>
+    <string name="clip_conversion_lut_failed">The conversion LUT for this clip could not be loaded. The clip shows without the conversion.</string>
 </resources>

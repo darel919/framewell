@@ -33,21 +33,24 @@ pub extern "system" fn Java_app_framewell_monitor_MonitorCore_update(
 ) -> jstring {
     guarded(&mut env, null_mut(), |env| {
         let request = read_string(env, &request)?;
-        let event = if program == JNI_TRUE {
-            serde_json::from_str::<Program>(&request).map(Program::into_event)
-        } else {
-            serde_json::from_str::<Event>(&request)
-        }
-        .map_err(|error| error.to_string())?;
-        let result = MONITORS
-            .with(handle, |monitor| {
-                serde_json::to_string(&monitor.apply(event))
-            })?
-            .map_err(|error| error.to_string())?;
+        let result = MONITORS.with(handle, |monitor| {
+            apply_request(monitor, &request, program == JNI_TRUE)
+        })??;
         env.new_string(result)
             .map(JString::into_raw)
             .map_err(|error| error.to_string())
     })
+}
+
+fn apply_request(monitor: &mut Monitor, request: &str, program: bool) -> Result<String, String> {
+    let snapshot = if program {
+        let program = serde_json::from_str::<Program>(request).map_err(|e| e.to_string())?;
+        monitor.apply_program(program)
+    } else {
+        let event = serde_json::from_str::<Event>(request).map_err(|e| e.to_string())?;
+        monitor.apply(event)
+    };
+    serde_json::to_string(&snapshot).map_err(|e| e.to_string())
 }
 
 #[unsafe(no_mangle)]

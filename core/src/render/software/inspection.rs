@@ -25,7 +25,7 @@ fn pq_proof(
 
 fn check_stages(session: &Session) -> Result<(), String> {
     if let Some(reason) = session.ledger().first_error() {
-        return Err(reason.to_owned());
+        return Err(reason.code().to_owned());
     }
     Ok(())
 }

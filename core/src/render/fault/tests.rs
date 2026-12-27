@@ -148,8 +148,12 @@ fn injected_failures_hold_damaged_chunks_and_survive_resume() {
     let hold = publish(&export, || publications += 1).err();
     assert_eq!(publications, 0);
     assert_eq!(hold.as_ref().map(|hold| hold.refusals.len()), Some(3));
-    let reason = hold.map(|hold| hold.retry_reason()).unwrap_or_default();
-    assert!(reason.contains("grade was scheduled but not drawn"));
+    assert_eq!(
+        hold.as_ref().map(Hold::retry_reason),
+        Some(RetryReason::ExportHeld)
+    );
+    let reason = hold.and_then(|hold| hold.refusals.first().map(|refusal| refusal.reason));
+    assert_eq!(reason, Some(Reason::NotDrawn));
 
     let json = serde_json::to_string(export.ledger()).expect("ledger serializes");
     let restored: Ledger = serde_json::from_str(&json).expect("ledger restores");
@@ -231,7 +235,7 @@ fn a_direct_failure_is_refused_on_export_and_unmeasured_on_diagnostics() {
         },
         stage: "conversionLut",
         cause: Cause::MissingInput,
-        reason: "Conversion LUT could not be loaded",
+        reason: Reason::NotDrawn,
     };
     let mut export = Session::new(Intent::Export);
     export.fail(report);

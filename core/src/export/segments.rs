@@ -1,6 +1,6 @@
 use super::colour::{Finding, Reason, Source, finding};
 use super::delivery::DeliveryTarget;
-use super::issue::{Hold, Issue};
+use super::issue::{Hold, Issue, Reported};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -90,6 +90,34 @@ pub fn hold(finding: Finding) -> Hold {
     Issue::Delivery { finding }.hold(None, None)
 }
 
+pub(crate) fn delivery_hold_json(finding: Finding, route: Option<&str>) -> Result<String, String> {
+    let issue = Issue::Delivery { finding };
+    serde_json::to_string(&Reported::of(&issue, None, route)).map_err(|error| error.to_string())
+}
+
 fn explicit(value: Option<i32>) -> Option<i32> {
     value.filter(|&code| code != 0 && code != -1)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_final_mux_that_drops_a_mandatory_field_names_the_field_values_and_route() {
+        let dropped = finding(
+            "transfer",
+            "pq",
+            "unspecified",
+            Source::AndroidMediaFormat,
+            Reason::Mismatch,
+        );
+        let json = delivery_hold_json(dropped, Some("media3")).expect("hold serializes");
+        let value: serde_json::Value = serde_json::from_str(&json).expect("hold parses");
+        assert_eq!(value["type"], "delivery");
+        assert_eq!(value["hold"]["field"], "transfer");
+        assert_eq!(value["hold"]["expected"]["value"], "pq");
+        assert_eq!(value["hold"]["observed"]["value"], "unspecified");
+        assert_eq!(value["hold"]["route"], "media3");
+    }
 }

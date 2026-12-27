@@ -1,5 +1,6 @@
 package app.framewell.render.visual
 
+import android.content.Context
 import androidx.media3.common.Effect
 import androidx.media3.common.VideoFrameProcessingException
 import androidx.media3.effect.OverlayEffect
@@ -15,6 +16,7 @@ import app.framewell.render.visual.retime.MotionRetimeEffect
 
 internal class VisualEffectsFactory(
     private val context: RenderContext,
+    private val appContext: Context,
     visibleVideo: List<Track>,
     opaque: Boolean,
     intent: RenderIntent = RenderIntent.interactive,
@@ -52,8 +54,8 @@ internal class VisualEffectsFactory(
     private fun clipPassEffects(settings: VisualSettings, startUs: Long): List<Effect> {
         if (settings.plan.effectPass) return listOf(ClipVisualEffect(settings))
         if (settings.intent == RenderIntent.export) {
-            val verdict = observeMedia3(settings, FrameReport("notScheduled", emptyList(), false), startUs)
-            verdict.halt?.let { throw VideoFrameProcessingException(it) }
+            val verdict = observeMedia3(settings, FrameReport("notScheduled", emptyList(), false, emptyList()), startUs)
+            verdict.halt?.let { throw VideoFrameProcessingException(media3HaltMessage(appContext, it, verdict.refusal)) }
         }
         return emptyList()
     }

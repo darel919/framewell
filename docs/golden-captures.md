@@ -1,6 +1,6 @@
 # Golden frame captures
 
-The stored golden cases are 21 scenes. Each is a 4 by 4 software-compositor frame in `core/tests/golden/*.txt`, with a tolerance of 1 code value recorded in the file header. They are not exportable projects. Scene sources are in `core/src/render/golden/scenes/`. Of the 21, 18 are opaque and 3 contain transparent pixels.
+The stored golden cases are 21 scenes. Each is a 4 by 4 software-compositor frame in `core/tests/golden/*.txt`, with a tolerance of 1 code value recorded in the file header, checked per channel by `compare` (`core/src/render/golden.rs`). The block-centre export check is a separate check with a tolerance of 8 code values per channel (`TOLERANCE` in `core/src/render/golden/export.rs`). PRD C09 specifies 8 for that check only, and the code matches it. They are not exportable projects. Scene sources are in `core/src/render/golden/scenes/`. Of the 21, 18 are opaque and 3 contain transparent pixels.
 
 For the partial green column in `chroma_key_green`, the source differs from the key by 0.8 in red and blue. The Rec.709 chroma deltas are `0.8 × 0.7152 / 1.8556` and `0.8 × 0.7152 / 1.5748`. The Euclidean distance, threshold 0.4 and softness 0.1 give 0.765271 coverage. Spill suppression lowers green to 0.96. That coverage over the 0.5 gray backdrop gives full-range 8-bit RGBA `[186, 217, 186, 255]` after rounding.
 

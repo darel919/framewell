@@ -1,4 +1,5 @@
 mod audio;
+mod held;
 pub(crate) mod images;
 mod pictures;
 
@@ -8,7 +9,7 @@ use super::identity::Preset;
 use super::light::Luminance;
 use super::light::meter::Meter;
 use super::range::ExportRange;
-use super::route::{P010, SURFACE, Video, zero_copy_eligible};
+use super::route::{P010, RouteProblem, SURFACE, Video, zero_copy_eligible};
 use super::timing::{index_at_or_after, time_us};
 use crate::media::ndk::encode::{Encoder, Settings, Signal, Surface};
 use crate::model::{ColourTransfer, Project, Renderer, TextStyle};
@@ -21,6 +22,7 @@ use crate::render::scopes::signal::Signal as FrameSignal;
 use crate::render::software::plan::needs;
 use crate::render::software::{frame_from_argb, render_delivery_observed};
 use crate::render::vulkan;
+use held::Held;
 use pictures::Pictures;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -53,14 +55,16 @@ pub struct Request {
 #[serde(rename_all = "camelCase")]
 pub struct Outcome {
     ledger: Ledger,
-    held: Option<String>,
+    held: Option<Held>,
     luminance: Option<Luminance>,
     frame_evidence: Option<Value>,
+    first_frame_evidence: Option<Value>,
     zero_copy_fallback: bool,
 }
 
 struct RenderedVideo {
     luminance: Option<Luminance>,
+    first: FrameEvidence,
     frame: FrameEvidence,
 }
 
@@ -77,12 +81,13 @@ impl Outcome {
         };
         let held = checkpoint(session, span, || ())
             .err()
-            .map(|hold| hold.retry_reason());
+            .and_then(|hold| Held::checkpoint(hold, range));
         Self {
             ledger: session.ledger().clone(),
             held,
             luminance: video.as_ref().and_then(|video| video.luminance),
-            frame_evidence: video.map(|video| video.frame.to_json()),
+            frame_evidence: video.as_ref().map(|video| video.frame.to_json()),
+            first_frame_evidence: video.as_ref().map(|video| video.first.to_json()),
             zero_copy_fallback,
         }
     }
@@ -95,16 +100,21 @@ pub fn render(mut request: Request, host: &dyn Host) -> Result<Outcome, String> 
     let ledger = request.ledger.take().unwrap_or_default();
     let mut session = Session::resume(Intent::Export, ledger.clone());
     if request.video.is_some()
-        && let Some(reason) = crate::matting::export_problem(
+        && crate::matting::export_problem(
             &request.project,
             Some((request.range.start_us, request.range.end_us)),
         )
     {
         return Ok(Outcome {
             ledger: session.ledger().clone(),
-            held: Some(reason),
+            held: Some(Held::route(
+                RouteProblem::MatteUnsupported,
+                request.range,
+                None,
+            )),
             luminance: None,
             frame_evidence: None,
+            first_frame_evidence: None,
             zero_copy_fallback: false,
         });
     }
@@ -114,9 +124,14 @@ pub fn render(mut request: Request, host: &dyn Host) -> Result<Outcome, String> 
                 Err(reason) if crate::retime::has_reverse_picture(&request.project) => {
                     return Ok(Outcome {
                         ledger: session.ledger().clone(),
-                        held: Some(reason),
+                        held: Some(Held::route(
+                            RouteProblem::ReverseRenderFailed,
+                            request.range,
+                            Some(reason),
+                        )),
                         luminance: None,
                         frame_evidence: None,
+                        first_frame_evidence: None,
                         zero_copy_fallback: false,
                     });
                 }
@@ -227,6 +242,7 @@ fn render_video(
         return Err("The export range contains no video frames".into());
     }
     let mut meter = Meter::for_transfer(target.colour_transfer());
+    let mut first_sources = Vec::new();
     let mut last_sources = Vec::new();
     for index in start..end {
         host.progress((index - start) as f32 / (end - start) as f32)?;
@@ -246,6 +262,9 @@ fn render_video(
                 GpuPictures::Argb(&argb)
             };
             renderer.encode(&mut encoder, &plan, input, pts, session)?;
+            if index == start {
+                first_sources = source_ids(plan.sources());
+            }
             if index == end - 1 {
                 last_sources = source_ids(plan.sources());
             }
@@ -260,6 +279,13 @@ fn render_video(
             )?;
             meter.observe(&frame);
             encoder.picture(&frame, pts, video.convert_sdr)?;
+            if index == start {
+                first_sources = source_ids(&needs(
+                    &request.project,
+                    time,
+                    (frame.width(), frame.height()),
+                )?);
+            }
             if index == end - 1 {
                 last_sources = source_ids(&needs(
                     &request.project,
@@ -276,9 +302,15 @@ fn render_video(
         time_us(rate, end).saturating_sub(request.range.start_us - origin),
     )?;
     let luminance = meter.finish();
+    let first_time = origin + time_us(rate, start);
+    let first = submitted_frame(request, video, target, session, first_time, first_sources)?;
     let time = origin + time_us(rate, end - 1);
     let frame = submitted_frame(request, video, target, session, time, last_sources)?;
-    Ok(RenderedVideo { luminance, frame })
+    Ok(RenderedVideo {
+        luminance,
+        first,
+        frame,
+    })
 }
 
 fn submitted_frame(

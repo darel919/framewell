@@ -79,7 +79,6 @@
     <string name="export_queue_refused">This export cannot be queued. Check the range and try again.</string>
     <string name="export_queue_unreadable">The export queue could not be read or saved.</string>
     <string name="export_queue_stopped">Export stopped. Retry to resume from saved progress.</string>
-    <string name="export_native_held">The render was held by a check that failed. Your existing file is unchanged. Retry the export to render the affected parts again.</string>
     <string name="export_route_unresolved_target">Choose a sequence colour target before exporting this sequence.</string>
     <string name="export_route_colour_policy">This sequence uses a colour policy this version cannot export. Change the sequence colour settings.</string>
     <string name="export_route_sdr_override">This HDR delivery on an SDR sequence needs an explicit PQ or HLG output transform.</string>
@@ -99,4 +98,5 @@
     <string name="export_route_reverse_native">Reverse playback requires a native video encoder route. Choose Software or a compatible delivery preset.</string>
     <string name="export_route_no_encoder">No encoder supports the requested delivery profile and input layout. Choose a compatible delivery preset.</string>
     <string name="export_route_reference_tone">The 1 kHz reference tone needs the native audio route, which this export does not use. Choose a native video preset, or turn off the reference tone.</string>
+    <string name="export_route_reverse_failed">Reversed playback could not be rendered on this route.</string>
 </resources>

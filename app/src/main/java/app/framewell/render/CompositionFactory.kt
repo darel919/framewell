@@ -41,6 +41,7 @@ class CompositionFactory(context: Context) {
         val composited = videoTracks.size + clock.size + tails.size > 1
         val visuals = VisualEffectsFactory(
             context,
+            appContext,
             videoTracks + textTracks,
             opaque = !composited,
             intent = options.intent,

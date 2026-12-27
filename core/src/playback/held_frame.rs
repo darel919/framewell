@@ -70,15 +70,13 @@ pub fn source_precision(media: &Media, clip: &Clip) -> HeldPrecision {
     match transfer {
         Some(16) => HeldPrecision::Pq,
         Some(18) => HeldPrecision::Hlg,
-        _ if source_depth(media) > 8 => HeldPrecision::F16,
+        _ if source_depth(media).is_some_and(|depth| depth > 8) => HeldPrecision::F16,
         _ => HeldPrecision::Sdr8,
     }
 }
 
-fn source_depth(media: &Media) -> u8 {
-    let Some(evidence) = media.colour_evidence.as_deref() else {
-        return 8;
-    };
+pub(crate) fn source_depth(media: &Media) -> Option<u8> {
+    let evidence = media.colour_evidence.as_deref()?;
     evidence
         .container
         .iter()
@@ -97,7 +95,6 @@ fn source_depth(media: &Media) -> u8 {
                 .filter_map(|decoder| decoder.output.bit_depth),
         )
         .max()
-        .unwrap_or(8)
 }
 
 #[cfg(test)]

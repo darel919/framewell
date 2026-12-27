@@ -90,7 +90,7 @@ fn a_recorded_refusal_survives_checkpoint_storage_and_blocks_publication() {
     assert_eq!(stored["substitutions"][0]["stage"], "grade");
 
     let gate = call(json!({"op": "checkpointPublishGate", "manifest": manifest})).unwrap();
-    assert!(gate.as_str().unwrap().contains("Export held"));
+    assert_eq!(gate, json!("exportHeld"));
 }
 
 #[test]
@@ -192,7 +192,7 @@ fn a_shader_failure_after_the_first_chunk_damages_only_that_chunk_and_the_retry_
         call(json!({"op": "checkpointSetLedger", "manifest": recorded.clone(), "ledger": failed}))
             .unwrap();
     let gate = call(json!({"op": "checkpointPublishGate", "manifest": held.clone()})).unwrap();
-    assert!(gate.as_str().unwrap().contains("Export held"));
+    assert_eq!(gate, json!("exportHeld"));
     assert_eq!(has(&held, 1), json!(false));
 
     let retry = open(recorded);

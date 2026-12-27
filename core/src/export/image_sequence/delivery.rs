@@ -200,6 +200,8 @@ fn pending_name(job: &str, index: i64) -> String {
     format!("Framewell-pending-{identity}-{index}.png")
 }
 
+const CHECKPOINT_MISMATCH: &str = "image.checkpointMismatch";
+
 fn stage(
     files: &Checkpoints<'_>,
     prior: Option<FrameRecord>,
@@ -212,9 +214,7 @@ fn stage(
         }
         let rendered = files.stage_frame(&render(time)?)?;
         if prior.digest != rendered.digest {
-            return Err(
-                "The rerendered PNG differs from its checkpoint. The export is held.".into(),
-            );
+            return Err(CHECKPOINT_MISMATCH.into());
         }
         return Ok(prior);
     }

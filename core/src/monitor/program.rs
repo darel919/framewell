@@ -1,6 +1,6 @@
 use super::cadence::FrameRate;
-use super::identity::program_identity;
-use super::{Event, Master, Picture, Signal};
+use super::identity::FrameId;
+use super::{Event, Master, Monitor, Picture, Signal, Snapshot};
 use crate::color::hdr::Hdr;
 use crate::model::{Project, Renderer};
 use crate::render::hdr_display::{
@@ -27,7 +27,7 @@ impl Program {
                 ))
     }
 
-    pub fn into_event(self) -> Event {
+    pub fn into_event(self, identity: Option<FrameId>) -> Event {
         let Some((directory, project)) = self.directory.as_ref().zip(self.project.as_deref())
         else {
             return Event::Program {
@@ -70,8 +70,18 @@ impl Program {
             hdr_route,
             rate,
             gpu_draw: self.gpu && !self.software,
-            identity: program_identity(project).ok(),
+            identity,
         }
+    }
+}
+
+impl Monitor {
+    pub fn apply_program(&mut self, program: Program) -> Snapshot<'_> {
+        let identity = program
+            .project
+            .as_deref()
+            .and_then(|project| self.identity_cache.of(project).ok());
+        self.apply(program.into_event(identity))
     }
 }
 

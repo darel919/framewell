@@ -6,6 +6,7 @@ pub mod parity;
 pub mod plan;
 pub mod queue;
 pub mod report;
+pub mod reprobe;
 pub mod segments;
 pub mod signal;
 pub mod status;

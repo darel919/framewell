@@ -1,5 +1,6 @@
 package app.framewell.render.visual
 
+import android.content.Context
 import android.opengl.GLES20
 import android.util.Log
 import androidx.media3.common.VideoFrameProcessingException
@@ -7,6 +8,7 @@ import androidx.media3.common.util.GlProgram
 import androidx.media3.common.util.GlUtil
 import androidx.media3.common.util.Size
 import androidx.media3.effect.BaseGlShaderProgram
+import app.framewell.R
 import app.framewell.engine.askCore
 import app.framewell.model.Clip
 import app.framewell.model.LutColourSpace
@@ -19,8 +21,10 @@ import java.io.File
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import app.framewell.export.OutputCheck
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.jsonObject
@@ -28,8 +32,11 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 
-internal class ClipVisualShaderProgram(private val settings: VisualSettings, private val useHdr: Boolean) :
-    BaseGlShaderProgram(useHdr, 1) {
+internal class ClipVisualShaderProgram(
+    private val settings: VisualSettings,
+    private val useHdr: Boolean,
+    private val appContext: Context,
+) : BaseGlShaderProgram(useHdr, 1) {
     private var program: GlProgram? = null
     private var curveTexture = 0
     private val lutTextures = IntArray(5)
@@ -60,9 +67,10 @@ internal class ClipVisualShaderProgram(private val settings: VisualSettings, pri
 
     override fun drawFrame(inputTexId: Int, presentationTimeUs: Long) {
         val failures = mutableListOf<String>()
-        val draw = drawWith(program, inputTexId, presentationTimeUs, failures)
+        val bound = mutableListOf<String>()
+        val draw = drawWith(program, inputTexId, presentationTimeUs, failures, bound)
         report(
-            FrameReport(draw, failures, settings.plan.mask != null),
+            FrameReport(draw, failures, settings.plan.mask != null, bound),
             settings.timing.timelineTimeUs(presentationTimeUs),
         )
     }
@@ -72,20 +80,24 @@ internal class ClipVisualShaderProgram(private val settings: VisualSettings, pri
         inputTexId: Int,
         presentationTimeUs: Long,
         failures: MutableList<String>,
+        bound: MutableList<String>,
     ): String {
         if (built == null) {
             failures += PROGRAM_STAGE
-            faults.guard(PROGRAM_STAGE) { error(PROGRAM_FAILURE) }
+            faults.guard(PROGRAM_STAGE) { error(clipFailureMessage(appContext, PROGRAM_STAGE)) }
             return drawPassthrough(inputTexId)
         }
         if (settings.plan.input == InputStage.conversionLut && settings.grade.lut == null) {
             failures += CONVERSION_LUT_STAGE
-            faults.guard(CONVERSION_LUT_STAGE) { error(CONVERSION_LUT_FAILURE) }
-        } else if (drawStage(built, settings, inputTexId, presentationTimeUs)) {
-            if (lookLutMissing()) failures += LOOK_LUT_STAGE
-            passLog.frameDrawn()
-            return CLIP_VISUAL_STAGE
+            faults.guard(CONVERSION_LUT_STAGE) { error(clipFailureMessage(appContext, CONVERSION_LUT_STAGE)) }
         } else {
+            val stages = drawStage(built, settings, inputTexId, presentationTimeUs)
+            if (stages != null) {
+                bound += stages
+                if (lookLutMissing()) failures += LOOK_LUT_STAGE
+                passLog.frameDrawn()
+                return CLIP_VISUAL_STAGE
+            }
             failures += CLIP_VISUAL_STAGE
         }
         return drawGeometryOnly(built, inputTexId, presentationTimeUs, failures)
@@ -97,7 +109,7 @@ internal class ClipVisualShaderProgram(private val settings: VisualSettings, pri
         presentationTimeUs: Long,
         failures: MutableList<String>,
     ): String {
-        if (drawStage(built, geometryOnly, inputTexId, presentationTimeUs)) {
+        if (drawStage(built, geometryOnly, inputTexId, presentationTimeUs) != null) {
             passLog.frameDrawn()
             return GEOMETRY_ONLY_STAGE
         }
@@ -109,7 +121,7 @@ internal class ClipVisualShaderProgram(private val settings: VisualSettings, pri
         if (next == lastReport && settings.intent != RenderIntent.export) return
         lastReport = next
         val verdict = observeMedia3(settings, next, timeUs)
-        verdict.halt?.let { throw VideoFrameProcessingException(it) }
+        verdict.halt?.let { throw VideoFrameProcessingException(media3HaltMessage(appContext, it, verdict.refusal)) }
         if (!settings.intent.substitutes) return
         if (verdict.unavailable) GradeUnavailable.mark(settings.clip.id) else GradeUnavailable.clear(settings.clip.id)
     }
@@ -119,7 +131,7 @@ internal class ClipVisualShaderProgram(private val settings: VisualSettings, pri
         stage: VisualSettings,
         inputTexId: Int,
         presentationTimeUs: Long,
-    ): Boolean = faults.guard(stage.stageId) { drawEffect(program, stage, inputTexId, presentationTimeUs) } != null
+    ): List<String>? = faults.guard(stage.stageId) { drawEffect(program, stage, inputTexId, presentationTimeUs) }
 
     private fun lookLutMissing(): Boolean = settings.clip.lutPath != null &&
         settings.plan.input != InputStage.conversionLut && settings.grade.lut == null
@@ -142,27 +154,39 @@ internal class ClipVisualShaderProgram(private val settings: VisualSettings, pri
         }
     }
 
-    private fun drawEffect(program: GlProgram, settings: VisualSettings, inputTexId: Int, presentationTimeUs: Long) {
+    private fun drawEffect(
+        program: GlProgram,
+        settings: VisualSettings,
+        inputTexId: Int,
+        presentationTimeUs: Long,
+    ): List<String> {
         val clipTimeUs = settings.timing.clipTimeUs(presentationTimeUs)
         val motion = settings.motion.valuesAt(clipTimeUs)
         motion[Animatable.OPACITY.ordinal] *= settings.fade(clipTimeUs)
+        val bound = mutableListOf<String>()
         program.use()
-        program.setSamplerTexIdUniform("uTexSampler", inputTexId, 0)
-        program.setSamplerTexIdUniform("uCurve", curveTexture, 1)
-        program.setSamplerTexIdUniform("uLut", lutTextures[0], 2)
-        for (bank in 1..4) {
-            program.setSamplerTexIdUniform("uLutBank$bank", lutTextures[bank].takeIf { it != 0 } ?: lutTextures[0], bank + 3)
-        }
-        program.setSamplerTexIdUniform("uGrain", grainTexture, 3)
-        program.bindInputTransform(inputTransform)
+        bindSamplers(program, inputTexId)
         val lut = uploadedLut.takeIf { settings.grade.lut != null }
-        program.bindConversionLut(settings.plan.input, lut)
-        program.bindGeometry(motion, inputWidth, inputHeight, settings.plan.aspect)
-        program.bindChromaKey(settings.plan.chromaKey)
-        program.bindGrade(settings.grade, lut)
-        program.bindGradeMask(settings.plan.mask)
-        program.bindGrain(settings.plan.grain, settings.timing.timelineTimeUs(presentationTimeUs))
-        program.bindTransitions(settings.plan.transition, settings.plan.transitionOut, clipTimeUs)
+        program.bindStage(bound, APPLE_LOG2_STAGE) { bindInputTransform(inputTransform) }
+        program.bindStage(bound, CONVERSION_LUT_STAGE) { bindConversionLut(settings.plan.input, lut) }
+        program.bindStage(bound, GEOMETRY_STAGE, OPACITY_STAGE, FADE_STAGE) {
+            bindGeometry(motion, inputWidth, inputHeight, settings.plan.aspect)
+        }
+        program.bindStage(bound, CHROMA_KEY_STAGE) { bindChromaKey(settings.plan.chromaKey) }
+        program.bindStage(bound, GRADE_STAGE, CURVE_STAGE) { bindGrade(settings.grade, lut) }
+        program.bindStage(bound, MASK_STAGE) { bindGradeMask(settings.plan.mask) }
+        program.bindStage(bound, GRAIN_STAGE) {
+            bindGrain(settings.plan.grain, settings.timing.timelineTimeUs(presentationTimeUs))
+        }
+        program.bindStage(bound, TRANSITION_STAGE) {
+            bindTransitions(settings.plan.transition, settings.plan.transitionOut, clipTimeUs)
+        }
+        if (lut != null) bound += LOOK_LUT_STAGE
+        drawQuad(program, settings, presentationTimeUs)
+        return bound
+    }
+
+    private fun drawQuad(program: GlProgram, settings: VisualSettings, presentationTimeUs: Long) {
         program.setFloatUniform("uActive", settings.timing.activeFactor(presentationTimeUs))
         program.setFloatUniform("uOverlay", if (settings.adjustment) 1f else 0f)
         program.setFloatUniform("uOpaque", if (settings.opaque) 1f else 0f)
@@ -175,6 +199,21 @@ internal class ClipVisualShaderProgram(private val settings: VisualSettings, pri
         program.bindAttributesAndUniforms()
         GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
         GlUtil.checkGlError()
+    }
+
+    private fun bindSamplers(program: GlProgram, inputTexId: Int) {
+        program.setSamplerTexIdUniform("uTexSampler", inputTexId, 0)
+        program.setSamplerTexIdUniform("uCurve", curveTexture, 1)
+        program.setSamplerTexIdUniform("uLut", lutTextures[0], 2)
+        for (bank in 1..4) {
+            program.setSamplerTexIdUniform("uLutBank$bank", lutTextures[bank].takeIf { it != 0 } ?: lutTextures[0], bank + 3)
+        }
+        program.setSamplerTexIdUniform("uGrain", grainTexture, 3)
+    }
+
+    private fun GlProgram.bindStage(bound: MutableList<String>, vararg stages: String, bind: GlProgram.() -> Unit) {
+        bind()
+        bound += stages
     }
 
     private fun createResources(): GlProgram {
@@ -240,13 +279,45 @@ internal class ClipVisualShaderProgram(private val settings: VisualSettings, pri
 }
 
 private const val CONVERSION_LUT_STAGE = "conversionLut"
-private const val CONVERSION_LUT_FAILURE = "Conversion LUT could not be loaded"
-private const val PROGRAM_FAILURE = "Clip shader could not be compiled"
 private const val LOOK_LUT_STAGE = "lut"
+private const val GEOMETRY_STAGE = "geometry"
+private const val OPACITY_STAGE = "opacity"
+private const val FADE_STAGE = "fade"
+private const val GRADE_STAGE = "grade"
+private const val CURVE_STAGE = "curve"
+private const val APPLE_LOG2_STAGE = "appleLog2"
+private const val CHROMA_KEY_STAGE = "chromaKey"
+private const val MASK_STAGE = "mask"
+private const val GRAIN_STAGE = "grain"
+private const val TRANSITION_STAGE = "transition"
 
-internal data class FrameReport(val draw: String, val failures: List<String>, val maskBound: Boolean)
+internal fun clipFailureMessage(context: Context, stage: String): String = context.getString(
+    when (stage) {
+        CONVERSION_LUT_STAGE -> R.string.clip_conversion_lut_failed
+        else -> R.string.clip_shader_compile_failed
+    },
+)
 
-internal class Media3Verdict(val unavailable: Boolean, val halt: String?)
+internal data class FrameReport(
+    val draw: String,
+    val failures: List<String>,
+    val maskBound: Boolean,
+    val bound: List<String>,
+)
+
+internal class Media3Verdict(val unavailable: Boolean, val halt: String?, val refusal: JsonObject?)
+
+internal fun media3HaltMessage(context: Context, code: String, refusal: JsonObject?): String = when (code) {
+    "diagnosticFault" -> context.getString(R.string.media3_diagnostic_fault)
+    else -> refusal?.let { requiredStageMessage(context, it) } ?: context.getString(R.string.media3_export_held)
+}
+
+private fun requiredStageMessage(context: Context, refusal: JsonObject): String = context.getString(
+    R.string.check_required_stage,
+    OutputCheck.stageLabel(context, refusal.getValue("stage").jsonPrimitive.content),
+    refusal.getValue("clipId").jsonPrimitive.content,
+    OutputCheck.routeLabel(context, refusal.getValue("backend").jsonPrimitive.content),
+)
 
 internal fun observeMedia3(settings: VisualSettings, report: FrameReport, timeUs: Long): Media3Verdict = synchronized(Media3Ledger) {
     val exporting = settings.intent == RenderIntent.export
@@ -257,6 +328,7 @@ internal fun observeMedia3(settings: VisualSettings, report: FrameReport, timeUs
         put("timeUs", timeUs)
         put("draw", report.draw)
         putJsonArray("failures") { report.failures.forEach { add(it) } }
+        putJsonArray("bound") { report.bound.forEach { add(it) } }
         put("maskBound", report.maskBound)
         if (exporting) Media3Ledger.current()?.let { put("ledger", it) }
     }.jsonObject
@@ -264,6 +336,7 @@ internal fun observeMedia3(settings: VisualSettings, report: FrameReport, timeUs
     Media3Verdict(
         unavailable = reply.getValue("unavailable").jsonPrimitive.boolean,
         halt = reply["halt"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.content,
+        refusal = reply["refusal"]?.takeUnless { it is JsonNull }?.jsonObject,
     )
 }
 

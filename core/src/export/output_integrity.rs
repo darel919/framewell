@@ -1,12 +1,12 @@
 use super::audio_integrity;
 use super::colour::{Observations, Reason, Source, finding};
-use super::content::dynamic_metadata_disclosure;
+use super::content::{HDR_METADATA_DISCLOSURE, dynamic_metadata_disclosure};
 use super::delivery::DeliveryTarget;
 use super::frame_evidence;
 use super::geometry::Size;
 use super::issue::{Issue, Reported};
 use super::light;
-use super::output_evidence::{OUTPUT_EVIDENCE_VERSION, OutputEvidence, tag_rows};
+use super::output_evidence::{OUTPUT_EVIDENCE_VERSION, OutputEvidence, segment_frames, tag_rows};
 use super::timeline::{Expectation, Facts, Timeline};
 use super::timing::{MICROS_PER_SECOND, time_us};
 use crate::model::{Project, Rate};
@@ -59,6 +59,12 @@ pub fn check(request: &str, video_us: Vec<i64>, audio_us: Vec<i64>) -> Result<Va
             expected.range,
             request.compatibility_project.as_ref(),
         ),
+        first_frame_evidence: facts
+            .encoder
+            .as_ref()
+            .and_then(|encoder| encoder.get("firstFrameEvidence"))
+            .cloned(),
+        segment_frames: segment_frames(&expected.segments),
         render_decision: expected.render_decision.as_ref(),
         range: expected.range,
         route: expected.route.as_deref(),
@@ -96,8 +102,6 @@ fn lossy_record(expected: &Expectation) -> Value {
             json!({ "verdict": verdict, "disclosure": null })
         })
 }
-
-const HDR_METADATA_DISCLOSURE: &str = "contentLightMeasuredOnEveryPqFrameOnly";
 
 fn first_issue(expected: &Expectation, timeline: &Timeline) -> Option<Issue> {
     let video = &timeline.video_us;
@@ -140,13 +144,7 @@ fn faulted_issue(evidence: &Observations) -> Option<Issue> {
         .first()
         .and_then(|fault| serde_json::from_value(fault.clone()).ok());
     match first {
-        Some(refusal) => Some(Issue::RequiredStage {
-            clip_id: refusal.clip_id,
-            stage: refusal.stage,
-            renderer: refusal.backend,
-            start_us: refusal.start_us,
-            end_us: refusal.end_us,
-        }),
+        Some(refusal) => Some(Issue::required_stage(refusal)),
         None => evidence
             .fault_issue()
             .map(|finding| Issue::Delivery { finding }),

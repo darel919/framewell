@@ -1,8 +1,17 @@
 use super::*;
 use crate::model::{Clip, GradeMask};
+use crate::render::gles::intended_stages;
 use serde_json::json;
 
 const FRAMES: [i64; 5] = [0, 100, 200, 300, 400];
+
+fn bound_for(clip: &Clip, draw: &str) -> Vec<&'static str> {
+    if draw == "clipVisual" {
+        intended_stages(clip)
+    } else {
+        Vec::new()
+    }
+}
 const CHUNK: Span = Span {
     start_us: 0,
     end_us: 500,
@@ -34,6 +43,7 @@ fn request(
         "draw": draw,
         "failures": failures,
         "maskBound": mask_bound,
+        "bound": bound_for(clip, draw),
     }))
     .expect("media3 request parses")
 }
@@ -68,8 +78,12 @@ fn a_media3_fault_at_the_first_mid_or_final_frame_holds_the_chunk() {
         assert!(checkpoint(&session, CHUNK, || publications += 1).is_err());
         let hold = publish(&session, || publications += 1).err();
         assert_eq!(publications, 0);
-        let reason = hold.map(|hold| hold.retry_reason()).unwrap_or_default();
-        assert!(reason.contains("was scheduled but not drawn"), "{reason}");
+        assert_eq!(
+            hold.as_ref().map(Hold::retry_reason),
+            Some(RetryReason::ExportHeld)
+        );
+        let reason = hold.and_then(|hold| hold.refusals.first().map(|refusal| refusal.reason));
+        assert_eq!(reason, Some(Reason::NotDrawn));
 
         let faulted = media3_verdict(truncated(&clip, Intent::Export, FRAMES[injected]));
         assert!(faulted.halt.is_some());
@@ -102,6 +116,39 @@ fn a_media3_preview_fault_is_unavailable_but_does_not_hold_a_clean_export() {
 }
 
 #[test]
+fn a_clip_draw_that_reports_every_intended_stage_completes_the_schedule() {
+    let clip = masked_clip();
+    let verdict = media3_verdict(clean(&clip, Intent::Export, FRAMES[0]));
+    assert!(verdict.halt.is_none());
+    assert!(verdict.refusal.is_none());
+}
+
+#[test]
+fn a_clip_draw_that_omits_the_grade_stage_fails_and_names_it() {
+    let clip = masked_clip();
+    let bound: Vec<&str> = intended_stages(&clip)
+        .into_iter()
+        .filter(|&name| name != stage::GRADE)
+        .collect();
+    let omitted: Media3Request = serde_json::from_value(json!({
+        "clip": clip,
+        "intent": Intent::Export,
+        "effects": true,
+        "timeUs": FRAMES[0],
+        "draw": "clipVisual",
+        "failures": [],
+        "maskBound": true,
+        "bound": bound,
+    }))
+    .expect("media3 request parses");
+    let verdict = media3_verdict(omitted);
+    assert_eq!(verdict.halt, Some(Halt::ExportHeld));
+    let refusal = verdict.refusal.expect("the omitted grade stage is refused");
+    assert_eq!(refusal.stage, stage::GRADE);
+    assert_eq!(refusal.reason, Reason::NotDrawn);
+}
+
+#[test]
 fn a_lost_mask_on_the_clip_visual_draw_is_a_gap() {
     let clip = masked_clip();
     let verdict = media3_verdict(request(
@@ -112,7 +159,12 @@ fn a_lost_mask_on_the_clip_visual_draw_is_a_gap() {
         &[],
         false,
     ));
-    assert!(verdict.halt.is_some_and(|reason| reason.contains("mask")));
+    assert_eq!(verdict.halt, Some(Halt::ExportHeld));
+    assert!(verdict.ledger.is_some_and(|ledger| {
+        ledger
+            .refusals()
+            .any(|refusal| refusal.stage.contains("mask"))
+    }));
 }
 
 #[test]
@@ -120,11 +172,12 @@ fn a_media3_pass_omitted_during_planning_holds_only_if_it_has_required_stages() 
     let omitted = |clip| request(clip, Intent::Export, FRAMES[0], "notScheduled", &[], false);
     let masked = masked_clip();
     let verdict = media3_verdict(omitted(&masked));
-    assert!(
-        verdict
-            .halt
-            .is_some_and(|reason| reason.contains("grade was not scheduled"))
-    );
+    assert_eq!(verdict.halt, Some(Halt::ExportHeld));
+    assert!(verdict.ledger.is_some_and(|ledger| {
+        ledger
+            .refusals()
+            .any(|refusal| refusal.reason == Reason::NotScheduled)
+    }));
     let plain = Clip::default();
     assert!(media3_verdict(omitted(&plain)).halt.is_none());
 }
@@ -138,6 +191,7 @@ fn resumed(clip: &Clip, time_us: i64, draw: &str, ledger: &Ledger) -> Media3Requ
         "draw": draw,
         "failures": [],
         "maskBound": true,
+        "bound": bound_for(clip, draw),
         "ledger": ledger,
     }))
     .expect("media3 request parses")
@@ -191,7 +245,11 @@ fn a_segment_with_no_callbacks_holds_at_the_start_or_end_and_after_resume() {
         let resumed = Session::resume(Intent::Export, held.clone());
         let mut writes = 0;
         let hold = checkpoint(&resumed, CHUNK, || writes += 1).expect_err("omitted clip holds");
-        assert!(hold.retry_reason().contains(missing));
+        assert!(
+            hold.refusals
+                .iter()
+                .any(|refusal| refusal.clip_id == missing)
+        );
         assert!(publish(&resumed, || writes += 1).is_err());
         assert_eq!(writes, 0);
         let mut retried = Session::resume(Intent::Export, begin(held));

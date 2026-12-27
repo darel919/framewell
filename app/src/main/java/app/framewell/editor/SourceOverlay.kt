@@ -1,13 +1,16 @@
 package app.framewell.editor
 
 import app.framewell.engine.CoreJson
+import app.framewell.engine.askCore
 import app.framewell.media.Relinker
 import app.framewell.media.SourceMonitor
 import app.framewell.media.proxy.ProxyLayout
 import app.framewell.media.proxy.ProxyVerdict
 import app.framewell.media.proxy.ProxyVerifier
+import app.framewell.media.source.mediaFingerprint
 import app.framewell.model.MediaColour
 import app.framewell.model.Media
+import app.framewell.model.MediaKind
 import app.framewell.model.Project
 import app.framewell.ui.viewer.ProxyWarnings
 import app.framewell.ui.viewer.loadProxyWarnings
@@ -19,7 +22,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.put
 
 class SourceOverlay(context: Context) {
     private val proxyRoot = File(context.cacheDir, "proxies")
@@ -55,6 +63,24 @@ class SourceOverlay(context: Context) {
 
     internal suspend fun proxyWarnings(view: Project, verdicts: Map<String, ProxyVerdict>): ProxyWarnings =
         withContext(Dispatchers.IO) { loadProxyWarnings(view, verdicts) }
+
+    internal fun proxiesToReprobe(
+        media: List<Media>,
+        probed: Map<String, String>,
+        current: Map<String, String>,
+    ): Set<String> = askCore("media", "proxyReprobe") {
+        put("media", JsonArray(media.map { reprobeCandidate(it, probed[it.id], current[it.id]) }))
+    }.jsonArray.map { CoreJson.string(it) }.toSet()
+
+    private fun reprobeCandidate(item: Media, probed: String?, current: String?): JsonObject = buildJsonObject {
+        put("id", item.id)
+        put("kind", CoreJson.format.encodeToJsonElement(MediaKind.serializer(), item.kind))
+        put("offline", item.offline)
+        put("probedProxy", probed)
+        put("currentProxy", current)
+        put("probedFingerprint", item.probedFingerprint)
+        put("currentFingerprint", mediaFingerprint(item.edgeHash, item.modifiedMs))
+    }
 
     private fun sourceOf(item: Media): JsonElement? =
         item.colour?.let { CoreJson.format.encodeToJsonElement(MediaColour.serializer(), it) }

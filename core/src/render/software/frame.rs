@@ -1,5 +1,5 @@
-use super::cover::{Cover, covers_at, text_at};
-use super::observe::record_layer;
+use super::cover::{Cover, covers_at, held_hdr_refused, text_at};
+use super::observe::{held_frame_precision, record_layer};
 use super::source::FrameSource;
 use crate::color::master::{encode_composite, preview_composite};
 use crate::compositor::{
@@ -154,17 +154,16 @@ fn require_complete(session: &Session) -> Result<(), String> {
         .map(|fault| {
             format!(
                 "{} on clip {}: {}",
-                fault.stage, fault.clip_id, fault.reason
+                fault.stage,
+                fault.clip_id,
+                fault.reason.code()
             )
         })
         .collect::<Vec<_>>();
     if failures.is_empty() {
         Ok(())
     } else {
-        Err(format!(
-            "software render did not complete required stages: {}",
-            failures.join("; ")
-        ))
+        Err(format!("softwareStagesIncomplete: {}", failures.join("; ")))
     }
 }
 
@@ -249,8 +248,15 @@ fn draw_cover(
             media,
             source_us,
             blend,
+            held,
         } => {
             let frame = picture(media, clip, source_us, blend, source)?;
+            let transfer = crate::reference::timeline::source::clip_colour(media, clip)
+                .map(|tags| tags.transfer);
+            let depth = crate::playback::held_frame::source_depth(media);
+            if held_hdr_refused(session.intent(), held, transfer, depth) {
+                held_frame_precision(session, clip, output.time_us);
+            }
             let (frame, fault) = match &clip.background_matte {
                 Some(matte) => crate::matting::apply(frame, media, matte, source_us),
                 None => (frame, None),
@@ -268,7 +274,7 @@ fn draw_cover(
     let (frame, applied) = draw_layer(backdrop, layer, output, warnings);
     record_layer(session, clip, output.time_us, &applied);
     if let Some(reason) = matte_fault {
-        super::observe::missing_matte(session, clip, output.time_us, &reason);
+        super::observe::missing_matte(session, clip, output.time_us, reason);
     }
     Ok(frame)
 }
@@ -413,7 +419,7 @@ mod tests {
         record_layer(&mut session, &clip, 0, &[]);
         assert_eq!(
             require_complete(&session),
-            Err("software render did not complete required stages: grade on clip clip: grade was scheduled but not drawn".into())
+            Err("softwareStagesIncomplete: grade on clip clip: notDrawn".into())
         );
     }
 }

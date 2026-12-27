@@ -23,6 +23,7 @@ import app.framewell.media.ProjectMediaCopier
 import app.framewell.media.ProxyService
 import app.framewell.media.proxy.ProxyVerdict
 import app.framewell.media.removePartials
+import app.framewell.media.source.mediaFingerprint
 import app.framewell.media.source.reprobeColourEvidence
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
@@ -320,14 +321,17 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
 
     private suspend fun reprobeReplacedProxies(previous: Map<String, String>) {
         val target = session ?: return
-        val replaced = verifiedProxies.filter { (id, path) -> previous[id] != path }.keys
-        target.state.value.project.media
-            .filter { it.id in replaced && it.kind == MediaKind.video && !it.offline }
-            .forEach { media ->
-                val evidence = withContext(Dispatchers.IO) { reprobeColourEvidence(getApplication(), media) }
-                if (evidence != null && evidence != media.colourEvidence) {
-                    target.applyProject(ProjectCommand.UpdateMedia(media.copy(colourEvidence = evidence)))
-                }
+        val media = target.state.value.project.media
+        val stale = overlay.proxiesToReprobe(media, previous, verifiedProxies)
+        media.filter { it.id in stale }
+            .forEach { item ->
+                val evidence = withContext(Dispatchers.IO) { reprobeColourEvidence(getApplication(), item) }
+                    ?: return@forEach
+                val probed = item.copy(
+                    colourEvidence = evidence,
+                    probedFingerprint = mediaFingerprint(item.edgeHash, item.modifiedMs),
+                )
+                if (probed != item) target.applyProject(ProjectCommand.UpdateMedia(probed))
             }
     }
 

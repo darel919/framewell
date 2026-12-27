@@ -7,6 +7,7 @@ use super::program::Program;
 use super::texture::{Targets, Texture};
 use super::uniforms::Uniforms;
 use crate::compositor::Domain;
+use crate::monitor::memory::SHARED_PROGRAM_SLOTS;
 use crate::monitor::{HdrTransfer, SdrViewing, Viewport};
 use crate::monitor::{loan::Slot, mailbox::Latest};
 use crate::render::fault::Intent;
@@ -16,7 +17,7 @@ use std::ptr::null;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
-const SLOTS: usize = 2;
+const SLOTS: usize = SHARED_PROGRAM_SLOTS as usize;
 const FENCE_WAIT_NS: u64 = 12_000_000;
 static NEXT_FRAME: AtomicU64 = AtomicU64::new(1);
 static PENDING: Mutex<Latest<SharedFrame>> = Mutex::new(Latest::new());

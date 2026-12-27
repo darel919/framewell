@@ -9,6 +9,7 @@ import app.framewell.media.source.EdgeHasher
 import app.framewell.media.source.SourceInfo
 import app.framewell.media.source.VideoTrackFacts
 import app.framewell.media.source.isOnRemovableVolume
+import app.framewell.media.source.mediaFingerprint
 import app.framewell.media.source.probeMedia
 import app.framewell.media.source.readSourceInfo
 import app.framewell.model.Media
@@ -38,6 +39,7 @@ class MediaImporter(private val context: Context) {
         val probed = probeMedia(context, uri)
         logVideoTrack(probed.videoFacts)
         val stored = storedUri(uri, source, probed.kind, projectDir)
+        val edgeHash = EdgeHasher.hash(context, stored, source.sizeBytes)
         return Media(
             uri = stored.toString(),
             name = source.name,
@@ -45,13 +47,14 @@ class MediaImporter(private val context: Context) {
             durationUs = probed.durationUs,
             sizeBytes = source.sizeBytes,
             modifiedMs = source.modifiedMs,
-            edgeHash = EdgeHasher.hash(context, stored, source.sizeBytes),
+            edgeHash = edgeHash,
             width = probed.width,
             height = probed.height,
             frameRate = probed.frameRate,
             hasAudio = probed.hasAudio,
             colour = probed.videoFacts?.colour(),
             colourEvidence = probed.colourEvidence,
+            probedFingerprint = mediaFingerprint(edgeHash, source.modifiedMs),
         )
     }
 

@@ -1,5 +1,5 @@
 use super::gate::checkpoint;
-use super::ledger::Ledger;
+use super::ledger::{Ledger, Substitution};
 use super::session::{Frame, Session};
 use super::stage::{CONVERSION_LUT, GEOMETRY, LUT, MASK};
 use super::vocabulary::{Backend, GradeStatus, Intent, Span};
@@ -37,14 +37,24 @@ pub struct Media3Request {
     failures: Vec<Failure>,
     mask_bound: bool,
     #[serde(default)]
+    bound: Vec<String>,
+    #[serde(default)]
     ledger: Option<Ledger>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Halt {
+    ExportHeld,
+    DiagnosticFault,
 }
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Media3Verdict {
     pub unavailable: bool,
-    pub halt: Option<String>,
+    pub halt: Option<Halt>,
+    pub refusal: Option<Substitution>,
     pub ledger: Option<Ledger>,
 }
 
@@ -76,21 +86,34 @@ pub fn media3_verdict(mut request: Media3Request) -> Media3Verdict {
     let ledger = request.ledger.take().unwrap_or_default();
     let mut session = Session::resume(request.intent, ledger);
     record_media3(&mut session, &request);
+    let span = frame_span(request.time_us);
     Media3Verdict {
         unavailable: session.grade_status(&request.clip.id) == GradeStatus::Unavailable,
-        halt: halt(&session, frame_span(request.time_us)),
+        halt: halt(&session, span),
+        refusal: exporting.then(|| first_refusal(&session, span)).flatten(),
         ledger: exporting.then(|| session.ledger().clone()),
     }
 }
 
-fn halt(session: &Session, span: Span) -> Option<String> {
+fn halt(session: &Session, span: Span) -> Option<Halt> {
     match session.intent() {
         Intent::Interactive => None,
-        Intent::Diagnostic => session.ledger().first_error().map(str::to_owned),
+        Intent::Diagnostic => session
+            .ledger()
+            .first_error()
+            .map(|_| Halt::DiagnosticFault),
         Intent::Export => checkpoint(session, span, || ())
             .err()
-            .map(|hold| hold.retry_reason()),
+            .map(|_| Halt::ExportHeld),
     }
+}
+
+fn first_refusal(session: &Session, span: Span) -> Option<Substitution> {
+    checkpoint(session, span, || ())
+        .err()?
+        .refusals
+        .into_iter()
+        .next()
 }
 
 fn scheduled(request: &Media3Request) -> Vec<&'static str> {
@@ -107,7 +130,7 @@ fn completed(request: &Media3Request, scheduled: &[&'static str]) -> Vec<&'stati
     scheduled
         .iter()
         .copied()
-        .filter(|&stage| covered(request.draw, stage))
+        .filter(|&stage| covered(request, stage))
         .filter(|&stage| request.mask_bound || stage != MASK)
         .filter(|&stage| {
             !request
@@ -118,9 +141,9 @@ fn completed(request: &Media3Request, scheduled: &[&'static str]) -> Vec<&'stati
         .collect()
 }
 
-fn covered(draw: Draw, stage: &str) -> bool {
-    match draw {
-        Draw::ClipVisual => true,
+fn covered(request: &Media3Request, stage: &str) -> bool {
+    match request.draw {
+        Draw::ClipVisual => request.bound.iter().any(|bound| bound == stage),
         Draw::GeometryOnly => stage == GEOMETRY,
         Draw::Passthrough | Draw::NotScheduled => false,
     }

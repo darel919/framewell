@@ -121,7 +121,7 @@ internal class ExportCallbacks(
 internal class RenderOutcome(
     val evidence: JsonObject,
     val ledger: JsonElement,
-    val held: String?,
+    val held: JsonObject?,
     val zeroCopyFallback: Boolean,
 )
 
@@ -159,7 +159,8 @@ internal class NativeExport(
         } finally {
             currentCoroutineContext().ensureActive()
         }
-        val held = reply["held"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.content
+        val held = reply["held"]?.takeUnless { it is JsonNull }?.jsonObject
+        held?.get("diagnostic")?.jsonPrimitive?.content?.let { Log.w(TAG, "Native render held: $it") }
         if (held == null) target.publishFrom(part) else part.delete()
         RenderOutcome(
             evidence = buildJsonObject {
@@ -168,6 +169,7 @@ internal class NativeExport(
                 put("requestedInputFormat", video?.get("format") ?: JsonNull)
                 put("luminance", reply["luminance"] ?: JsonNull)
                 put("frameEvidence", reply["frameEvidence"] ?: JsonNull)
+                put("firstFrameEvidence", reply["firstFrameEvidence"] ?: JsonNull)
             },
             ledger = reply.getValue("ledger"),
             held = held,
@@ -182,11 +184,13 @@ internal suspend fun assembleNative(
     audio: File?,
     originUs: Long,
     delivery: DeliveryTarget,
+    route: String,
 ): File = withContext(Dispatchers.IO) {
     val part = workspace.assembled.tempSibling()
     val request = buildJsonObject {
         put("output", part.path)
         put("target", delivery.wire)
+        put("route", route)
         put("manifest", workspace.manifest.path)
         putJsonArray("video") {
             spans.forEach { span ->

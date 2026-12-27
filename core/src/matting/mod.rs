@@ -12,6 +12,7 @@ use crate::model::{
     BackgroundMatte, Clip, ColourStandard, ColourTransfer, Media, MediaKind, Project, Us,
 };
 use crate::reference::timeline::selection::{TrackList, media_of, track_list};
+use crate::render::fault::Reason;
 use crate::render::hdr_display::window_clips;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -111,10 +112,10 @@ pub(crate) fn apply(
     media: &Media,
     matte: &BackgroundMatte,
     time_us: Us,
-) -> (Frame, Option<String>) {
+) -> (Frame, Option<Reason>) {
     match load_mask(media, matte, time_us) {
         Ok(mask) => (pixels::apply(frame, &mask), None),
-        Err(reason) => (frame, Some(reason)),
+        Err(_) => (frame, Some(Reason::MatteUnavailable)),
     }
 }
 
@@ -149,16 +150,10 @@ pub fn has_visible(project: &Project) -> bool {
     visible_clips(project, None).next().is_some()
 }
 
-pub fn export_problem(project: &Project, window: Option<(Us, Us)>) -> Option<String> {
-    visible_clips(project, window).find_map(|clip| {
-        let matte = clip.background_matte.as_ref()?;
-        let ready = media_of(project, clip).is_some_and(|media| open(media, matte).is_ok());
-        let name = if clip.name.is_empty() {
-            &clip.id
-        } else {
-            &clip.name
-        };
-        (!ready)
-            .then(|| format!("{name}: {UNAVAILABLE} Start a new export after changing the clip."))
+pub fn export_problem(project: &Project, window: Option<(Us, Us)>) -> bool {
+    visible_clips(project, window).any(|clip| {
+        clip.background_matte.as_ref().is_some_and(|matte| {
+            !media_of(project, clip).is_some_and(|media| open(media, matte).is_ok())
+        })
     })
 }

@@ -24,3 +24,5 @@ mod tests_axis;
 mod tests_identity;
 #[cfg(test)]
 mod tests_replay;
+#[cfg(test)]
+mod tests_replay_monitor;

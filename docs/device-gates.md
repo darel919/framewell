@@ -422,9 +422,12 @@ No cell is `host-tested`. The tests cited in `docs/colour-support.md` §2 were n
 
 These items need device or meter evidence. No host test closes them.
 
-1. Held frames on the native Software route: a precision and colour audit of re-decoded held PQ and HLG frames (PRD P0-G.4). No audit code exists (`docs/known-limits.md`, mixed dynamic range section).
+1. Held-frame precision audit on the native Software route, on device or by measurement (PRD P0-G.4). The route refuses PQ and HLG held pictures on final export (`core/src/render/software/cover.rs`), but that refusal measures no precision. Re-decoded held frames have no precision or colour measurement (`docs/known-limits.md`, section 6).
 2. USB-C to HDMI and direct USB-C display output (PRD §13, EXT-02 and EXT-08; the EXT-08 budgets are in §3 above).
-3. Slow-sink behaviour on a real TV: E11, a slow HDMI sink, audio route switch and thermal load (`docs/colour-support.md` §11).
-4. Lossy budget measurements per codec, profile, bitrate and device. `BUDGETS` is empty, so every lossy delivery is `Unqualified` (`docs/golden-captures.md`).
-5. PQ and HLG independent decoder checks at coded precision on device output (PRD §9, step 5). `scripts/export-decode-suite.sh` checks synthetic black fixtures on the host only.
+3. E11 device checks: slow HDMI sink, audio route switch, thermal load and EGL fences. The host tests cover only the queue (`core/src/monitor/queue.rs`) and the mailbox (`core/src/monitor/mailbox.rs`). See also `docs/colour-support.md` §11.
+4. Lossy budget measurements per codec, profile, bitrate and device. `BUDGETS` in `core/src/export/lossy.rs` is empty, so every lossy delivery is `unqualified`.
+5. PQ and HLG independent decoder checks at coded precision on device output (PRD §9, step 5). The host suite in item 9 uses synthetic black fixtures and does not cover device output.
 6. Calibrated meter checks for G6 on the exact device and mode (§3 colour gates above; PRD §9, step 7).
+7. EXT-04: Vulkan shared texture and fence handoff to the external monitor (PRD EXT-04, single playback clock and two outputs). The fenced shared texture exists for the GL path (`core/src/render/gles/android/shared.rs`). The Vulkan path is not verified.
+8. HDR packed-word readback question in the external monitor. Host reading found no CPU readback in `core/src/render/gles/android/monitor.rs` (`Capture::present`) or `shared.rs`. A device trace must confirm that no packed-word readback runs on the HDR window or the external HDR path, and that the packed words reach the panel unchanged.
+9. Export-decode suite run on fixtures: `scripts/export-decode-suite.sh OUTPUT_DIR`, as the CI job `export-decode` runs it (`.github/workflows/ci.yml`). That job has not run yet. Record the manifests from the run.

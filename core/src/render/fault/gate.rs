@@ -9,21 +9,23 @@ pub struct Hold {
     pub refusals: Vec<Substitution>,
 }
 
-impl Hold {
-    pub fn retry_reason(&self) -> String {
-        match self.refusals.first() {
-            Some(first) => format!(
-                "Export held: {} on clip {} ({}-{} us), renderer {:?}, cause {:?}: {}. Retry only after every required stage completes.",
-                first.stage,
-                first.clip_id,
-                first.start_us,
-                first.end_us,
-                first.backend,
-                first.cause,
-                first.reason,
-            ),
-            None => "Export held".to_owned(),
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum RetryReason {
+    ExportHeld,
+}
+
+impl RetryReason {
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::ExportHeld => "exportHeld",
         }
+    }
+}
+
+impl Hold {
+    pub fn retry_reason(&self) -> RetryReason {
+        RetryReason::ExportHeld
     }
 }
 

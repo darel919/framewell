@@ -12,7 +12,7 @@ pub mod source;
 pub mod still;
 pub(crate) mod transfer_constants;
 
-use crate::model::{AutoCorrection, ColourTags, LutColourSpace, LutKind, SourceProfile};
+use crate::model::{AutoCorrection, ColourSignal, LutColourSpace, LutKind, SourceProfile};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -27,7 +27,7 @@ enum Request {
         profile: SourceProfile,
     },
     AutoColorSupport {
-        colour: Option<ColourTags>,
+        signal: Option<ColourSignal>,
     },
     InspectLut {
         text: String,
@@ -50,7 +50,7 @@ pub fn call(request: Value) -> Result<Value, String> {
             strength,
         } => json!(autocorrect::scaled(correction, strength)),
         Request::InputTransform { profile } => json!(input::shader_transform(profile)),
-        Request::AutoColorSupport { colour } => json!(autocorrect::analysis_support(colour)),
+        Request::AutoColorSupport { signal } => json!(autocorrect::analysis_support(signal)),
         Request::InspectLut { text, space, stage } => lut::inspect(&text, space, stage)?,
         Request::LutAtlas { text, limit } => lut::atlas_for_limit(&text, limit)?,
     })

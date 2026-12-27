@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.os.StatFs
 import android.os.storage.StorageManager
 import android.provider.MediaStore
+import app.framewell.R
 import java.io.File
 import java.io.IOException
 import org.json.JSONObject
@@ -32,15 +33,15 @@ internal class ImageSequenceStorage(
         }
         "publish" -> mutation(request) { update(it, ContentValues().apply { put(IS_PENDING, 0) }) }
         "discard" -> mutation(request) {
-            check(resolver.delete(it, pendingQuery()) == 1) { "The pending PNG could not be removed." }
+            check(resolver.delete(it, pendingQuery()) == 1) { context.getString(R.string.image_storage_pending_removed) }
         }
-        else -> error("Unknown image export storage operation.")
+        else -> error(context.getString(R.string.image_storage_unknown_op))
     }
 
     private fun space(): JSONObject {
         val root = context.getSystemService(StorageManager::class.java)?.primaryStorageVolume?.directory
-            ?: throw IOException("Primary shared storage is unavailable.")
-        check(File(root, relativePath).isDirectory) { "The selected Pictures folder is unavailable." }
+            ?: throw IOException(context.getString(R.string.image_storage_primary_unavailable))
+        check(File(root, relativePath).isDirectory) { context.getString(R.string.image_storage_folder_unavailable) }
         return JSONObject()
             .put("local", StatFs(context.filesDir.path).availableBytes)
             .put("destination", StatFs(root.path).availableBytes)
@@ -53,11 +54,11 @@ internal class ImageSequenceStorage(
             putStringArray(ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, arrayOf(context.packageName, relativePath, name))
         }
         val cursor = resolver.query(collection, arrayOf(MediaStore.MediaColumns._ID), args, null)
-            ?: throw IOException("MediaStore cannot locate the staged PNG.")
+            ?: throw IOException(context.getString(R.string.image_storage_lookup_failed))
         return cursor.use {
             if (!it.moveToFirst()) return@use null
             val uri = ContentUris.withAppendedId(collection, it.getLong(0)).toString()
-            check(!it.moveToNext()) { "Multiple pending rows claim the staged PNG." }
+            check(!it.moveToNext()) { context.getString(R.string.image_storage_duplicate_rows) }
             uri
         }
     }
@@ -70,12 +71,12 @@ internal class ImageSequenceStorage(
             put(IS_PENDING, 1)
         }
         return resolver.insert(collection, values)?.toString()
-            ?: throw IOException("MediaStore did not create a pending PNG.")
+            ?: throw IOException(context.getString(R.string.image_storage_insert_failed))
     }
 
     private fun row(uri: Uri): JSONObject? {
         val cursor = resolver.query(uri, arrayOf(DISPLAY_NAME, IS_PENDING), ownerQuery(), null)
-            ?: throw IOException("MediaStore did not report the PNG state.")
+            ?: throw IOException(context.getString(R.string.image_storage_state_unreported))
         return cursor.use {
             if (!it.moveToFirst()) return@use null
             JSONObject().put("name", it.getString(0)).put("pending", it.getInt(1) == 1)
@@ -84,18 +85,18 @@ internal class ImageSequenceStorage(
 
     private fun mutation(request: JSONObject, action: (Uri) -> Unit): Any? {
         val uri = uriOf(request)
-        check(row(uri)?.getBoolean("pending") == true) { "MediaStore did not confirm the owned pending PNG." }
+        check(row(uri)?.getBoolean("pending") == true) { context.getString(R.string.image_storage_not_confirmed) }
         action(uri)
         return null
     }
 
     private fun update(uri: Uri, values: ContentValues) {
-        check(resolver.update(uri, values, pendingQuery()) == 1) { "MediaStore could not update the pending PNG." }
+        check(resolver.update(uri, values, pendingQuery()) == 1) { context.getString(R.string.image_storage_update_failed) }
     }
 
     private fun uriOf(request: JSONObject): Uri = Uri.parse(request.getString("uri")).also { uri ->
         check(uri.authority == collection.authority && uri.pathSegments.dropLast(1) == collection.pathSegments &&
-            uri.lastPathSegment?.toLongOrNull() != null) { "Invalid MediaStore PNG URI." }
+            uri.lastPathSegment?.toLongOrNull() != null) { context.getString(R.string.image_storage_invalid_uri) }
     }
 
     private fun ownerQuery(): Bundle = pendingQuery().apply {

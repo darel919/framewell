@@ -1,5 +1,5 @@
-use super::obligation::{Obligation, UNOBSERVED};
-use super::vocabulary::{Backend, Cause, Severity, Span};
+use super::obligation::Obligation;
+use super::vocabulary::{Backend, Cause, Reason, Severity, Span};
 use crate::model::Us;
 use serde::{Deserialize, Serialize};
 
@@ -15,7 +15,7 @@ pub struct Substitution {
     pub end_us: Us,
     pub severity: Severity,
     pub cause: Cause,
-    pub reason: String,
+    pub reason: Reason,
 }
 
 impl Substitution {
@@ -32,7 +32,7 @@ impl Substitution {
             && self.backend == other.backend
             && self.severity == other.severity
             && self.cause == other.cause
-            && (self.reason == UNOBSERVED) == (other.reason == UNOBSERVED)
+            && (self.reason == Reason::Unobserved) == (other.reason == Reason::Unobserved)
             && self.span().touches(other.span())
     }
 }
@@ -41,7 +41,7 @@ impl Substitution {
 #[serde(rename_all = "camelCase", default)]
 pub struct Ledger {
     substitutions: Vec<Substitution>,
-    first_error: Option<String>,
+    first_error: Option<Reason>,
     dropped: usize,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(super) obligations: Vec<Obligation>,
@@ -50,7 +50,7 @@ pub struct Ledger {
 impl Ledger {
     pub fn record(&mut self, substitution: Substitution) {
         if self.first_error.is_none() {
-            self.first_error = Some(substitution.reason.clone());
+            self.first_error = Some(substitution.reason);
         }
         self.merge_or_push(substitution);
     }
@@ -74,14 +74,14 @@ impl Ledger {
     }
 
     pub(super) fn clear_unobserved(&mut self, span: Span) {
-        self.clear_span(span, |known| known.reason == UNOBSERVED);
+        self.clear_span(span, |known| known.reason == Reason::Unobserved);
     }
 
     pub fn supersede(&mut self, clip_id: &str, span: Span) {
         self.clear_span(span, |known| {
             known.severity == Severity::Refused
                 && known.clip_id == clip_id
-                && known.reason != UNOBSERVED
+                && known.reason != Reason::Unobserved
         });
     }
 
@@ -106,8 +106,8 @@ impl Ledger {
         self.substitutions = retained;
     }
 
-    pub fn first_error(&self) -> Option<&str> {
-        self.first_error.as_deref()
+    pub fn first_error(&self) -> Option<Reason> {
+        self.first_error
     }
 
     pub fn substitutions(&self) -> &[Substitution] {
@@ -136,7 +136,7 @@ impl Ledger {
 mod tests {
     use super::*;
 
-    fn substitution(start_us: i64, end_us: i64, reason: &str) -> Substitution {
+    fn substitution(start_us: i64, end_us: i64, reason: Reason) -> Substitution {
         Substitution {
             clip_id: "clip".into(),
             stage: "grade".into(),
@@ -145,17 +145,17 @@ mod tests {
             end_us,
             severity: Severity::Substituted,
             cause: Cause::Failed,
-            reason: reason.into(),
+            reason,
         }
     }
 
     #[test]
     fn contiguous_records_merge_and_the_first_error_is_kept() {
         let mut ledger = Ledger::default();
-        ledger.record(substitution(0, 100, "first"));
-        ledger.record(substitution(100, 200, "second"));
+        ledger.record(substitution(0, 100, Reason::NotDrawn));
+        ledger.record(substitution(100, 200, Reason::NotScheduled));
         assert_eq!(ledger.substitutions().len(), 1);
         assert_eq!(ledger.substitutions()[0].end_us, 200);
-        assert_eq!(ledger.first_error(), Some("first"));
+        assert_eq!(ledger.first_error(), Some(Reason::NotDrawn));
     }
 }

@@ -10,7 +10,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import app.framewell.model.Clip
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -36,7 +35,7 @@ class TimelineState(val scroll: ScrollState) {
     var markerColorIndex by mutableIntStateOf(0)
     var selectedIds by mutableStateOf<Set<String>>(emptySet())
     var rangeMarks by mutableStateOf(RangeMarks())
-    var attributeClipboard by mutableStateOf<Clip?>(null)
+    var attributeClipboard by mutableStateOf<AttributeClipboard?>(null)
     var attributeChooserOpen by mutableStateOf(false)
     var drag by mutableStateOf<DragPreview?>(null)
     var busy by mutableStateOf(false)

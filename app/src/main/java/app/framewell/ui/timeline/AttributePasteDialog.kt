@@ -29,7 +29,7 @@ internal fun AttributePasteHost(ts: TimelineState, actions: TimelineActions) {
     val source = ts.attributeClipboard
     if (!ts.attributeChooserOpen || source == null) return
     AttributePasteDialog(
-        groups = remember(source) { attributeGroupsFor(source) },
+        groups = remember(source) { attributeGroupsFor(source.clip) },
         onConfirm = actions::pasteAttributes,
         onDismiss = { ts.attributeChooserOpen = false },
     )

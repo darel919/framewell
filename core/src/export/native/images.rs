@@ -6,6 +6,7 @@ use crate::export::image_png::{Depth, Signal, encode};
 use crate::export::image_sequence::{
     Contributors, Options, SequencePlan, contributors, delivery, plan,
 };
+use crate::export::route::RouteProblem;
 use crate::media::ndk::video::Decoder;
 use crate::model::{ColourSignal, ColourTransfer, Project};
 use crate::render::fault::{Intent, Session, Span, checkpoint};
@@ -71,10 +72,8 @@ pub(crate) fn run(
     super::super::originals::original_only(&mut project);
     let plan = plan(&project, options)?;
     let plan_hash = frame_evidence::plan_hash(&project, &frame_evidence::lut_contents(&project)?)?;
-    if let Some(reason) =
-        crate::matting::export_problem(&project, Some((plan.range.start_us, plan.range.end_us)))
-    {
-        return Err(reason);
+    if crate::matting::export_problem(&project, Some((plan.range.start_us, plan.range.end_us))) {
+        return Err(RouteProblem::MatteUnsupported.code().into());
     }
     let originals = contributors(&project, &plan, options.depth)?;
     let sources = source_fingerprints(host, originals, plan.signal, options.depth)?;
@@ -176,7 +175,7 @@ impl FrameRenderer<'_> {
             FaultStatus::Held
         };
         self.last = Some(self.evidence(time, fault)?);
-        checked.map_err(|hold| hold.retry_reason())?;
+        checked.map_err(|hold| hold.retry_reason().code().to_owned())?;
         encode(&frame, self.depth, self.signal)
     }
 

@@ -23,6 +23,7 @@ pub enum RouteProblem {
     ReverseNeedsNative,
     NoEncoderForProfile,
     ReferenceToneNeedsNative,
+    ReverseRenderFailed,
 }
 
 struct Facts {
@@ -55,6 +56,7 @@ impl RouteProblem {
             Self::ReverseNeedsNative => "reverseNeedsNative",
             Self::NoEncoderForProfile => "noEncoderForProfile",
             Self::ReferenceToneNeedsNative => "referenceToneNeedsNative",
+            Self::ReverseRenderFailed => "reverseRenderFailed",
         }
     }
 
@@ -211,6 +213,13 @@ impl RouteProblem {
                 "notUsed",
                 Source::ExportPlan,
                 Recovery::ChooseDelivery,
+            ),
+            Self::ReverseRenderFailed => fact(
+                "reverseRender",
+                "rendered",
+                "failed",
+                Source::ExportPlan,
+                Recovery::ChooseRenderer,
             ),
         }
     }

@@ -138,7 +138,7 @@ mod tests {
                     "endUs": 100,
                     "severity": severity,
                     "cause": "notDrawn",
-                    "reason": "grade was scheduled but not drawn"
+                    "reason": "notDrawn"
                 }]
             }
         }))

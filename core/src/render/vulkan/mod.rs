@@ -255,7 +255,8 @@ impl Renderer {
         });
         let argb = self.argb_in(plan, Pictures::Argb(pixels), &mut session)?;
         if strict {
-            fault::publish(&session, || ()).map_err(|hold| hold.retry_reason())?;
+            fault::publish(&session, || ())
+                .map_err(|hold| hold.retry_reason().code().to_owned())?;
         }
         Ok(argb)
     }
