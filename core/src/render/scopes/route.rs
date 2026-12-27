@@ -38,6 +38,7 @@ pub enum Reason {
     NoPicture,
     HeldValue,
     PreviewDegraded,
+    RendererReadbackUnavailable,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -89,6 +90,7 @@ impl Reason {
             Self::NoPicture => "noPicture",
             Self::HeldValue => "heldValue",
             Self::PreviewDegraded => "previewDegraded",
+            Self::RendererReadbackUnavailable => "rendererReadbackUnavailable",
         }
     }
 }

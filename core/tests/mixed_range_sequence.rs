@@ -385,6 +385,34 @@ fn m09_duplicate_and_queued_snapshot_keep_independent_sequence_masters() {
     let mut project = project_with(vec![media("pq", ColourTransfer::Pq)]);
     set_master(&mut project, ColourIntent::Pq);
     let queued_snapshot = project.clone();
+    let snapshot = "3a7bd3e2360a3d29eea436fcfb7e44c735d117c42d1c1835420b6b9942dd4f1b";
+    let queued = framewell_core::export::call(serde_json::json!({
+        "op": "batchAdd",
+        "queue": "",
+        "job": {
+            "id": "m09-export",
+            "projectName": "Framewell",
+            "sequenceId": FIRST_SEQUENCE_ID,
+            "snapshotSha256": snapshot,
+            "preset": {
+                "id": "hevc-main10",
+                "videoMime": "video/hevc",
+                "videoBitrate": 12000000,
+                "frameRate": {"num": 30, "den": 1},
+                "hdr": true,
+                "shortEdge": 1080,
+                "delivery": null,
+            },
+            "hdrOverride": "pq",
+            "audioOnly": false,
+            "startUs": 0,
+        },
+    }))
+    .expect("export queues with its captured target");
+    let queue = queued["queue"]
+        .as_str()
+        .expect("queued export serializes")
+        .to_owned();
     apply(
         &mut project,
         Command::Project(ProjectEdit::DuplicateSequence {
@@ -453,6 +481,14 @@ fn m09_duplicate_and_queued_snapshot_keep_independent_sequence_masters() {
             .master(),
         Some(ColourIntent::Rec709)
     );
+    let next = framewell_core::export::call(serde_json::json!({
+        "op": "batchNext",
+        "queue": queue,
+    }))
+    .expect("queued export starts");
+    assert_eq!(next["job"]["sequenceId"], FIRST_SEQUENCE_ID);
+    assert_eq!(next["job"]["snapshotSha256"], snapshot);
+    assert_eq!(next["job"]["hdrOverride"], "pq");
 }
 
 fn sdr_patch_code(project: &Project) -> [u16; 3] {

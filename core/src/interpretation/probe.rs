@@ -59,16 +59,29 @@ pub(super) fn android_evidence(
     decoder: Option<DecoderProbe>,
 ) -> SourceColorEvidence {
     let dynamic_hdr = classify_dynamic_hdr(mime, &format, decoder.as_ref());
+    let decoder = decoder.map(|decoder| decoder.into_evidence(&format));
     let mut evidence = SourceColorEvidence {
         dynamic_hdr,
         track_index,
         mime: Some(mime.to_owned()),
         stream_id,
         android_format: Some(format.into_observation()),
-        decoder: decoder.map(DecoderProbe::into_evidence),
+        decoder,
         ..SourceColorEvidence::default()
     };
     if let Some(description) = container {
+        let source_depth = description.headers.iter().map(|header| header.depth).max();
+        if let (Some(source_depth), Some(decoder)) = (source_depth, evidence.decoder.as_mut())
+            && decoder
+                .output
+                .bit_depth
+                .is_some_and(|output_depth| output_depth < source_depth)
+        {
+            decoder
+                .transformations
+                .get_or_insert_with(Vec::new)
+                .push("bitDepthReduced".to_owned());
+        }
         evidence
             .container
             .extend(container_observations(&description));
@@ -198,7 +211,8 @@ impl AndroidColour {
 }
 
 impl DecoderProbe {
-    fn into_evidence(self) -> DecoderColourEvidence {
+    fn into_evidence(self, source: &AndroidColour) -> DecoderColourEvidence {
+        let transformations = decoder_transformations(source, &self.format);
         let mut output = self.format.into_observation();
         match self.pixel_format {
             35 => {
@@ -214,9 +228,33 @@ impl DecoderProbe {
         DecoderColourEvidence {
             output,
             pixel_format: self.pixel_format,
-            transformations: None,
+            transformations: Some(transformations),
         }
     }
+}
+
+fn decoder_transformations(source: &AndroidColour, output: &AndroidColour) -> Vec<String> {
+    let mut transformations = Vec::new();
+    if changed(source.standard, output.standard) {
+        transformations.push("primariesChanged".to_owned());
+    }
+    if changed(source.transfer, output.transfer) {
+        transformations.push(
+            if matches!(source.transfer, Some(6 | 7)) && output.transfer == Some(3) {
+                "toneMappedToSdr".to_owned()
+            } else {
+                "transferChanged".to_owned()
+            },
+        );
+    }
+    if changed(source.range, output.range) {
+        transformations.push("rangeChanged".to_owned());
+    }
+    transformations
+}
+
+fn changed(before: Option<i32>, after: Option<i32>) -> bool {
+    before.is_some() && after.is_some() && before != after
 }
 
 #[cfg(test)]

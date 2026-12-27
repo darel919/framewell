@@ -341,6 +341,81 @@ fn graphics_white_changes_the_checkpoint_and_keeps_the_requested_target() {
 }
 
 #[test]
+fn t15_a_policy_edit_discards_a_damaged_chunk_before_resume() {
+    let request = request(
+        true,
+        json!([{"mediaId": "hlg"}, {"kind": "title", "text": {}}]),
+        hlg_and_sdr(),
+    );
+    let before = call(with_policy(request.clone(), json!({"intent": "hlg"}))).unwrap();
+    let after = call(with_policy(
+        request,
+        json!({"version": 2, "intent": "hlg", "graphicsWhiteNits": 400}),
+    ))
+    .unwrap();
+    assert_eq!(before["problem"], Value::Null);
+    assert_eq!(after["problem"], Value::Null);
+    assert_ne!(after["checkpoint"], before["checkpoint"]);
+
+    let file = json!({"bytes": 10, "sha256": "aa"});
+    let stored = call(json!({
+        "op": "checkpointOpen",
+        "stored": null,
+        "key": before["checkpoint"],
+        "sources": "same-sources",
+    }))
+    .unwrap();
+    let damaged = call(json!({
+        "op": "checkpointRecord",
+        "manifest": stored,
+        "chunk": 0,
+        "file": file.clone(),
+    }))
+    .unwrap();
+    let failed = call(json!({
+        "op": "checkpointSetLedger",
+        "manifest": damaged,
+        "ledger": {
+            "substitutions": [{
+                "clipId": "graded",
+                "stage": "grade",
+                "backend": "media3",
+                "startUs": 0,
+                "endUs": 1,
+                "severity": "refused",
+                "cause": "notDrawn",
+                "reason": "notDrawn",
+            }],
+            "firstError": "notDrawn",
+            "dropped": 0,
+        },
+    }))
+    .unwrap();
+    assert_eq!(
+        call(json!({"op": "checkpointPublishGate", "manifest": failed})).unwrap(),
+        json!("exportHeld")
+    );
+
+    let resumed = call(json!({
+        "op": "checkpointOpen",
+        "stored": failed,
+        "key": after["checkpoint"],
+        "sources": "same-sources",
+    }))
+    .unwrap();
+    assert_eq!(
+        call(json!({
+            "op": "checkpointHas",
+            "manifest": resumed,
+            "chunk": 0,
+            "file": file,
+        }))
+        .unwrap(),
+        json!(false)
+    );
+}
+
+#[test]
 fn t08_hdr_masters_choose_rec709_delivery_independently_of_graphics_white() {
     for (intent, transfer, tag) in [("pq", 16, "PQ"), ("hlg", 18, "HLG")] {
         let media = json!([{

@@ -114,8 +114,11 @@ pub(super) fn still_problem(
         if media.kind != MediaKind::Image {
             return None;
         }
-        let report = inspect_path(&media.uri)?;
-        hdr_limitation(&report)?;
+        let unsupported =
+            inspect_path(&media.uri).is_none_or(|report| hdr_limitation(&report).is_some());
+        if !unsupported {
+            return None;
+        }
         Some(RouteProblem::StillHdrLimitation(element_name(
             clip,
             Some(media),

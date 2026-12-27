@@ -68,6 +68,12 @@ fun SourceInputSection(clip: Clip, media: Media, editor: EditorViewModel) {
             if (report.dynamicMetadataUnsupported) {
                 Text(stringResource(R.string.mixed_range_dynamic_metadata), style = MaterialTheme.typography.bodySmall)
             }
+            if ("iccProfile" in report.metadataLimitations) {
+                Text(stringResource(R.string.source_input_icc_unverified), style = MaterialTheme.typography.bodySmall)
+            }
+            if ("gainMap" in report.metadataLimitations) {
+                Text(stringResource(R.string.source_input_gain_map_base_layer), style = MaterialTheme.typography.bodySmall)
+            }
             if (media.offline && media.proxyPath != null) {
                 Text(stringResource(R.string.mixed_range_offline_proxy), style = MaterialTheme.typography.bodySmall)
             }

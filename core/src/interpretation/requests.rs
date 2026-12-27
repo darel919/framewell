@@ -6,7 +6,9 @@ use super::{
     signal_for,
 };
 use crate::export::impact_of_master_change;
-use crate::model::{Clip, ColourIntent, InputOverride, Media, Project, Sequence};
+use crate::model::{
+    Clip, ColourIntent, ColourObservation, DynamicHdr, InputOverride, Media, Project, Sequence,
+};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -64,6 +66,7 @@ pub fn call(request: Value) -> Result<Value, String> {
                     "assetChoice": choice(media.input_override.as_ref()),
                     "assumedChoice": choice(media.accepted_input.as_ref()),
                     "dynamicMetadataUnsupported": has_dynamic_metadata(&media),
+                    "metadataLimitations": metadata_limitations(&media),
                     "effective": input,
                 })
             }
@@ -151,7 +154,9 @@ fn has_dynamic_metadata(media: &Media) -> bool {
     let Some(evidence) = media.colour_evidence.as_deref() else {
         return false;
     };
-    evidence.dynamic_hdr.is_some()
+    evidence
+        .dynamic_hdr
+        .is_some_and(|dynamic_hdr| dynamic_hdr != DynamicHdr::GainMap)
         || evidence
             .container
             .iter()
@@ -165,4 +170,41 @@ fn has_dynamic_metadata(media: &Media) -> bool {
             .decoder
             .as_ref()
             .is_some_and(|decoder| decoder.output.dynamic_metadata == Some(true))
+}
+
+fn metadata_limitations(media: &Media) -> Vec<&'static str> {
+    let Some(evidence) = media.colour_evidence.as_deref() else {
+        return Vec::new();
+    };
+    let observations: Vec<&ColourObservation> = evidence
+        .container
+        .iter()
+        .chain(&evidence.codec)
+        .chain(evidence.android_format.iter())
+        .chain(evidence.decoder.as_ref().map(|decoder| &decoder.output))
+        .collect();
+    let mut unsupported = Vec::new();
+    if observations
+        .iter()
+        .any(|observation| observation.icc == Some(true))
+    {
+        unsupported.push("iccProfile");
+    }
+    if evidence.dynamic_hdr == Some(DynamicHdr::GainMap)
+        || observations
+            .iter()
+            .any(|observation| observation.gain_map == Some(true))
+    {
+        unsupported.push("gainMap");
+    }
+    if evidence
+        .dynamic_hdr
+        .is_some_and(|dynamic_hdr| dynamic_hdr != DynamicHdr::GainMap)
+        || observations
+            .iter()
+            .any(|observation| observation.dynamic_metadata == Some(true))
+    {
+        unsupported.push("dynamicMetadata");
+    }
+    unsupported
 }

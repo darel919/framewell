@@ -46,6 +46,8 @@
     <string name="source_input_decoder_transforms_unreported">not reported</string>
     <string name="source_input_decoder_transforms_none">none reported</string>
     <string name="source_input_decoder_transforms_list">%1$s</string>
+    <string name="source_input_icc_unverified">An embedded ICC profile is present, but the decoder does not report whether it applied the profile. Colour interpretation is unverified.</string>
+    <string name="source_input_gain_map_base_layer">A gain map is present but is not applied. Only the decoded base layer is used.</string>
     <string name="source_input_held">%1$s is held. This version does not recognise its value %2$s. Choose a value to continue.</string>
     <string name="source_input_held_source_profile">Source profile</string>
     <string name="source_input_held_lut_kind">LUT kind</string>

@@ -1,6 +1,8 @@
+use framewell_core::device::call as device_call;
 use framewell_core::pressure::{
     PressureInput, PressureLevel, PressureMonitor, Signal, SignalReading, UnavailableSignal,
 };
+use serde_json::json;
 
 const GPU_REASON: &str = "GPU busy counter cannot be read";
 const NPU_REASON: &str = "no NPU route";
@@ -57,6 +59,48 @@ fn warning_names_the_signal_that_drives_it_and_lists_unreported_signals_with_rea
             signal: Signal::Gpu,
             reason: GPU_REASON.to_owned(),
         }]
+    );
+}
+
+#[test]
+fn low_memory_can_raise_the_export_response_to_pause_at_a_checkpoint() {
+    let input_for = |low_memory| PressureInput {
+        thermal_status: 3,
+        cpu_load: 1.0,
+        mem_available_fraction: 0.5,
+        low_memory,
+        battery_pct: 15.0,
+        charging: false,
+        gpu: SignalReading::Available(100.0),
+        npu: SignalReading::Available(100.0),
+        ..input(3, SignalReading::default(), SignalReading::default())
+    };
+    let without_low_memory_signal = PressureMonitor::default().update(input_for(false));
+    let with_low_memory_signal = PressureMonitor::default().update(input_for(true));
+    assert_eq!(without_low_memory_signal.level, PressureLevel::Reduce);
+    assert_eq!(with_low_memory_signal.level, PressureLevel::Pause);
+
+    let response = |level| {
+        device_call(json!({
+            "op": "responseStep",
+            "state": {"active": [], "calmRuns": {}},
+            "level": serde_json::to_value(level).expect("pressure level serializes"),
+        }))
+        .expect("device response updates")
+    };
+    let reduced = response(without_low_memory_signal.level);
+    let paused = response(with_low_memory_signal.level);
+    assert!(
+        !reduced["active"]
+            .as_array()
+            .expect("active responses serialize as an array")
+            .contains(&json!("PauseExportAtCheckpoint"))
+    );
+    assert!(
+        paused["active"]
+            .as_array()
+            .expect("active responses serialize as an array")
+            .contains(&json!("PauseExportAtCheckpoint"))
     );
 }
 

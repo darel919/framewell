@@ -4,7 +4,7 @@ use super::signal::{Depth, Signal};
 use super::tap::Tap;
 use crate::color::hdr::Hdr;
 use crate::export::timing::time_us as frame_time_us;
-use crate::model::{Clip, ClipKind, Project, Rate, Sequence, Us, picture_held_fields};
+use crate::model::{Clip, ClipKind, Project, Rate, Renderer, Sequence, Us, picture_held_fields};
 use crate::playback::held_spans::held_at;
 use crate::reference::timeline::source::{clip_signal, clip_source_choice};
 use crate::render::cache_identity::{CacheStage, Derivation, derived_key};
@@ -63,7 +63,16 @@ pub fn prepare<'a>(
     let route = if held_blocks(project, tap, clip_id, time_us) {
         Route::Unavailable(Reason::HeldValue)
     } else {
-        decide(target)
+        let route = decide(target);
+        if tap != Tap::Source
+            && matches!(route, Route::Analyze(_))
+            && crate::render::renderer::for_project(project.renderer, project).renderer
+                == Renderer::Vulkan
+        {
+            Route::Unavailable(Reason::RendererReadbackUnavailable)
+        } else {
+            route
+        }
     };
     let (signal, precision) = match &route {
         Route::Analyze(analysis) => (Some(analysis.signal), Some(analysis.depth)),

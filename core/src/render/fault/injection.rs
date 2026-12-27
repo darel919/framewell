@@ -5,11 +5,11 @@ use serde_json::json;
 
 const FRAMES: [i64; 5] = [0, 100, 200, 300, 400];
 
-fn bound_for(clip: &Clip, draw: &str) -> Vec<&'static str> {
-    if draw == "clipVisual" {
-        intended_stages(clip)
-    } else {
-        Vec::new()
+fn completed_for(clip: &Clip, draw: &str) -> Vec<&'static str> {
+    match draw {
+        "clipVisual" => intended_stages(clip),
+        "geometryOnly" => vec![stage::GEOMETRY, stage::OPACITY, stage::FADE],
+        _ => Vec::new(),
     }
 }
 const CHUNK: Span = Span {
@@ -43,7 +43,7 @@ fn request(
         "draw": draw,
         "failures": failures,
         "maskBound": mask_bound,
-        "bound": bound_for(clip, draw),
+        "completed": completed_for(clip, draw),
     }))
     .expect("media3 request parses")
 }
@@ -126,7 +126,7 @@ fn a_clip_draw_that_reports_every_intended_stage_completes_the_schedule() {
 #[test]
 fn a_clip_draw_that_omits_the_grade_stage_fails_and_names_it() {
     let clip = masked_clip();
-    let bound: Vec<&str> = intended_stages(&clip)
+    let completed: Vec<&str> = intended_stages(&clip)
         .into_iter()
         .filter(|&name| name != stage::GRADE)
         .collect();
@@ -138,7 +138,7 @@ fn a_clip_draw_that_omits_the_grade_stage_fails_and_names_it() {
         "draw": "clipVisual",
         "failures": [],
         "maskBound": true,
-        "bound": bound,
+        "completed": completed,
     }))
     .expect("media3 request parses");
     let verdict = media3_verdict(omitted);
@@ -191,7 +191,7 @@ fn resumed(clip: &Clip, time_us: i64, draw: &str, ledger: &Ledger) -> Media3Requ
         "draw": draw,
         "failures": [],
         "maskBound": true,
-        "bound": bound_for(clip, draw),
+        "completed": completed_for(clip, draw),
         "ledger": ledger,
     }))
     .expect("media3 request parses")

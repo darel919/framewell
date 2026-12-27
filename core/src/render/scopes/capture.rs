@@ -14,6 +14,8 @@ use crate::color::master::simulate_target;
 #[cfg(any(target_os = "android", test))]
 use crate::compositor::Domain;
 use crate::compositor::Frame;
+#[cfg(target_os = "android")]
+use crate::model::Renderer as SelectedRenderer;
 use crate::model::{Project, Us};
 use crate::render::sources::{Origin, Sources};
 
@@ -172,23 +174,37 @@ fn capture_composite(
     if frames.len() != needs.len() {
         return Err("the scope render plan and decoded sources differ".to_owned());
     }
-    let rendered =
-        if crate::render::renderer::for_project(prepared.project.renderer, &prepared.project)
-            .renderer
-            == crate::model::Renderer::OpenGlEs
-        {
-            Renderer::scope_preview(prepared.size).and_then(|mut renderer| {
-                let mut session = Session::new(Intent::Diagnostic);
-                let (pixels, fault) =
-                    renderer.scope_composite(&plan, Pictures::Decoded(&frames), &mut session)?;
-                if fault {
-                    return Err("the GPU scope render substituted a required stage".to_owned());
-                }
-                Ok(pixels)
-            })
-        } else {
-            Err("the active renderer does not expose a scope readback".to_owned())
-        };
+    let renderer =
+        crate::render::renderer::for_project(prepared.project.renderer, &prepared.project).renderer;
+    if renderer == SelectedRenderer::Vulkan {
+        return Err(
+            "scope unavailable: the active Vulkan renderer does not expose a scope readback"
+                .to_owned(),
+        );
+    }
+    if renderer == SelectedRenderer::Software {
+        return measure_replay(
+            prepared,
+            analysis,
+            &needs,
+            frames,
+            titles,
+            Sampling::CpuReplay,
+        );
+    }
+    let rendered = if renderer == SelectedRenderer::OpenGlEs {
+        Renderer::scope_preview(prepared.size).and_then(|mut renderer| {
+            let mut session = Session::new(Intent::Diagnostic);
+            let (pixels, fault) =
+                renderer.scope_composite(&plan, Pictures::Decoded(&frames), &mut session)?;
+            if fault {
+                return Err("the GPU scope render substituted a required stage".to_owned());
+            }
+            Ok(pixels)
+        })
+    } else {
+        Err("the active renderer does not expose a scope readback".to_owned())
+    };
     match rendered {
         Ok(pixels) => measure_linear(
             prepared.size,

@@ -38,7 +38,7 @@ pub struct Media3Request {
     failures: Vec<Failure>,
     mask_bound: bool,
     #[serde(default)]
-    bound: Vec<String>,
+    completed: Vec<String>,
     #[serde(default)]
     ledger: Option<Ledger>,
 }
@@ -144,8 +144,9 @@ fn completed(request: &Media3Request, scheduled: &[&'static str]) -> Vec<&'stati
 
 fn covered(request: &Media3Request, stage: &str) -> bool {
     match request.draw {
-        Draw::ClipVisual => request.bound.iter().any(|bound| bound == stage),
-        Draw::GeometryOnly => stage == GEOMETRY,
+        Draw::ClipVisual | Draw::GeometryOnly => {
+            request.completed.iter().any(|completed| completed == stage)
+        }
         Draw::Passthrough | Draw::NotScheduled => false,
     }
 }

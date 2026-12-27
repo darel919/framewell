@@ -22,6 +22,7 @@ data class InputReport(
     val assetChoice: ColourIntent? = null,
     val assumedChoice: ColourIntent? = null,
     val dynamicMetadataUnsupported: Boolean = false,
+    val metadataLimitations: List<String> = emptyList(),
     val effective: EffectiveReport? = null,
 )
 
