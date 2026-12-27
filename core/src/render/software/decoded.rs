@@ -44,6 +44,7 @@ pub(super) struct Decoded<'a> {
 }
 
 impl Decoded<'_> {
+    #[cfg(test)]
     pub fn new(frames: Vec<SourceFrame>) -> Self {
         Self::with_proxies(frames, false)
     }
