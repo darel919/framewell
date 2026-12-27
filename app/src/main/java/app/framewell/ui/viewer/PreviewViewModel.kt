@@ -75,7 +75,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     private val mutableUnavailable = MutableStateFlow<List<UnavailableSpan>>(emptyList())
     internal val unavailableSpans: StateFlow<List<UnavailableSpan>> = mutableUnavailable.asStateFlow()
     private val mutableReferenceSpans = MutableStateFlow<List<ReferenceSpan>>(emptyList())
-    val referenceSpans: StateFlow<List<ReferenceSpan>> = mutableReferenceSpans.asStateFlow()
+    internal val referenceSpans: StateFlow<List<ReferenceSpan>> = mutableReferenceSpans.asStateFlow()
     private var bypassed: Pair<Project, Project>? = null
     val settings: StateFlow<PreviewSettings> = mutableSettings.asStateFlow()
     val guides: StateFlow<GuideSettings> = mutableGuides.asStateFlow()
