@@ -39,7 +39,7 @@ internal fun EffectsUnavailableNotice(modifier: Modifier = Modifier, label: Int 
 }
 
 @Composable
-internal fun LayerUnavailableNotice(modifier: Modifier) {
+internal fun LayerUnavailableNotice(modifier: Modifier = Modifier) {
     Surface(
         modifier = modifier.semantics { liveRegion = LiveRegionMode.Polite },
         shape = RoundedCornerShape(6.dp),
