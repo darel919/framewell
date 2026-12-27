@@ -1,7 +1,8 @@
 use super::Route;
 use super::hold::RouteProblem;
-use crate::color::lut::{check_record, stored_atlas_is_eight_bit};
+use crate::color::lut::{MISSING_RECORD, check_record, stored_atlas_is_eight_bit};
 use crate::color::still::{hdr_limitation, inspect_path};
+use crate::export::colour::Reason;
 use crate::export::content::element_name;
 use crate::export::delivery::DeliveryTarget;
 use crate::export::range::ExportRange;
@@ -59,11 +60,9 @@ fn held_problem(
 pub(super) fn lut_problem(project: &Project, clips: &[&Clip]) -> Option<RouteProblem> {
     clips.iter().find_map(|clip| {
         let path = clip.lut_path.as_deref()?;
-        if !lut_record_invalid(path) {
-            return None;
-        }
+        let reason = lut_record_problem(path)?;
         let name = element_name(clip, media_of(project, clip));
-        Some(RouteProblem::LutRecordInvalid(name))
+        Some(RouteProblem::LutRecordInvalid(name, reason))
     })
 }
 
@@ -124,9 +123,14 @@ pub(super) fn still_problem(
     })
 }
 
-fn lut_record_invalid(path: &str) -> bool {
+fn lut_record_problem(path: &str) -> Option<Reason> {
     match std::fs::read_to_string(path) {
-        Ok(text) => check_record(path, &text).is_err(),
-        Err(_) => true,
+        Ok(text) => check_record(path, &text)
+            .err()
+            .map(|problem| match problem {
+                MISSING_RECORD => Reason::Missing,
+                _ => Reason::Mismatch,
+            }),
+        Err(_) => Some(Reason::Failed),
     }
 }

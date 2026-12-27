@@ -70,14 +70,19 @@ fn colour_field(
     let explicit = |code| field == "range" || code != 2;
     let mut signalled = evidence.iter().copied().filter(|&(_, code)| explicit(code));
     let first = signalled.next();
-    if let Some((_, value)) = first
-        && signalled.any(|(_, code)| code != value)
+    if let Some((source, value)) = first
+        && let Some((other_source, other)) = signalled.find(|&(_, code)| code != value)
     {
+        let (source, observed) = if value == expected {
+            (other_source, other)
+        } else {
+            (source, value)
+        };
         return Some(finding(
             field,
             signal_value(field, expected),
-            signal_value(field, value),
-            Source::Contradictory,
+            signal_value(field, observed),
+            source,
             Reason::Contradictory,
         ));
     }
@@ -128,9 +133,15 @@ fn colour_field(
 
 pub(super) fn android_signal(raw: &AndroidFormat) -> Signal {
     Signal {
-        primaries: android_code(raw.standard, &[(0, 2), (1, 1), (2, 5), (4, 6), (6, 9)]),
+        primaries: android_code(
+            raw.standard,
+            &[(0, 2), (1, 1), (2, 5), (4, 6), (6, 9), (7, 9)],
+        ),
         transfer: android_code(raw.transfer, &[(0, 2), (3, 1), (6, 16), (7, 18)]),
-        matrix: android_code(raw.standard, &[(0, 2), (1, 1), (2, 5), (4, 6), (6, 9)]),
+        matrix: android_code(
+            raw.standard,
+            &[(0, 2), (1, 1), (2, 5), (4, 6), (6, 9), (7, 10)],
+        ),
         full_range: match raw.range {
             Some(1) => Some(true),
             Some(2) => Some(false),

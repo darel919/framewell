@@ -136,9 +136,11 @@ fn a_later_segment_with_another_transfer_is_rejected_with_its_segment_number() {
         "target": delivery_target(),
     }))
     .unwrap();
-    let text = message.as_str().unwrap();
-    assert!(text.contains("transfer"), "{text}");
-    assert!(text.contains("segment 3"), "{text}");
+    assert_eq!(message["field"], "transfer");
+    assert_eq!(message["source"], json!({"segment": 3}));
+    assert_eq!(message["reason"], "mismatch");
+    assert_eq!(message["expected"], json!({"kind": "number", "value": 6}));
+    assert_eq!(message["observed"], json!({"kind": "number", "value": 7}));
 }
 
 #[test]
@@ -159,7 +161,13 @@ fn a_segment_with_a_different_coded_configuration_is_rejected() {
         "op": "segmentFormats", "segments": [pq_segment(), changed], "target": null,
     }))
     .unwrap();
-    assert!(message.as_str().unwrap().contains("config"));
+    assert_eq!(message["field"], "config");
+    assert_eq!(message["source"], json!({"segment": 2}));
+    assert_eq!(message["reason"], "mismatch");
+    assert_eq!(
+        message["observed"],
+        json!({"kind": "code", "value": "differentCodedConfig"})
+    );
 }
 
 #[test]

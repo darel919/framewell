@@ -23,17 +23,49 @@ internal object MonitorCore {
     external fun presentBitmap(surface: Surface, surfaceKey: Long, bitmap: Bitmap, viewport: IntArray): Long
     external fun presentSlate(surface: Surface, surfaceKey: Long, hdr: Int, viewport: IntArray?, pattern: Boolean): Long
     external fun closeHdr()
+    external fun openFrameQueue(): Long
+    external fun submitFrame(queue: Long, revision: Long, ptsUs: Long, render: Long, planHash: Long): String
+    external fun acknowledgeFrame(queue: Long, generation: Long, serial: Long, delivered: Boolean): String
+    external fun resetFrames(queue: Long)
+    external fun countDroppedFrame(queue: Long)
+    external fun closeFrameQueue(queue: Long)
 
     const val FRAME_HEADER = 5
 }
 
+@Serializable
+internal data class MonitorStamp(val generation: Long, val serial: Long)
+
+@Serializable
+internal data class MonitorQueued(val stamp: MonitorStamp)
+
+@Serializable
+internal data class MonitorAdmission(val frame: MonitorQueued? = null)
+
+@Serializable
+internal data class MonitorRelease(val next: MonitorQueued? = null, val dropped: Long = 0L)
+
+@Serializable
+internal data class MonitorIdentity(val revision: Long, val render: Long, val planHash: String) {
+    val planHashBits: Long get() = planHash.toULong(16).toLong()
+}
+
+@Serializable
+internal data class MonitorMemory(
+    val surfaces: Int,
+    val stagingBuffers: Int,
+    val surfaceBytes: Long,
+    val stagingBytesPerFrame: Long,
+    val peakBytes: Long,
+)
+
 internal class MonitorGpuSink(
     val hdr: Int,
     val viewing: Int,
-    private val frame: (Project, Long, IntArray, Long?, Int) -> Unit,
+    private val frame: (Project, Long, IntArray, Long?) -> Unit,
 ) {
-    fun submit(project: Project, timeUs: Long, pixels: IntArray, renderUs: Long? = null, offset: Int = 0) =
-        frame(project, timeUs, pixels, renderUs, offset)
+    fun submit(project: Project, timeUs: Long, pixels: IntArray, renderUs: Long? = null) =
+        frame(project, timeUs, pixels, renderUs)
 }
 
 @Serializable
@@ -105,4 +137,6 @@ internal data class MonitorState(
     val graphicsKib: Long? = null,
     val audioDriftUs: Long? = null,
     val audioDriftWorstUs: Long? = null,
+    val identity: MonitorIdentity? = null,
+    val memory: MonitorMemory? = null,
 )

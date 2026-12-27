@@ -370,3 +370,7 @@ Found in the colour audit recorded in `docs/colour-support.md` §14. The PRD 315
 - The GLES adjustment path was not changed for the alpha fix, and the GLSL key shader does not sanitise NaN input.
 
 - With the renderer on Auto, a managed PQ or HLG sequence previews on OpenGL ES instead of Vulkan, on every display, because only OpenGL ES has a local HDR window. The cost is not measured. Choosing Vulkan explicitly keeps the labelled SDR simulation.
+
+## Export CI repair verification
+
+The Rust export tests and the Android Rust and Kotlin compilation still need a CI run. VPS checks passed for the changed Rust files, the Kotlin boundary rules, standalone model and command generation, and colour contradiction reporting with fixture data. Device rendering and publication are unverified.

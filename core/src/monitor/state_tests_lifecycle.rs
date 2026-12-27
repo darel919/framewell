@@ -162,6 +162,7 @@ fn program_on<'a>(
         hdr_route,
         rate: None,
         gpu_draw: false,
+        identity: None,
     })
 }
 

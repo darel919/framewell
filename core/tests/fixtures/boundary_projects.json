@@ -25,6 +25,7 @@
         },
         "colourEvidence": {
           "trackIndex": 0,
+          "dynamicHdr": "hdr10Plus",
           "streamId": 1,
           "container": [
             {
@@ -132,6 +133,10 @@
       },
       {
         "id": "media-image",
+        "colourEvidence": {
+          "trackIndex": 0,
+          "dynamicHdr": "gainMap"
+        },
         "uri": "content://media/media-image",
         "name": "media-image.bin",
         "kind": "image",
@@ -154,6 +159,10 @@
       },
       {
         "id": "media-plain",
+        "colourEvidence": {
+          "trackIndex": 0,
+          "dynamicHdr": "unknown"
+        },
         "uri": "content://media/media-plain",
         "name": "media-plain.bin",
         "kind": "video",
@@ -172,6 +181,28 @@
         "colour": {
           "standard": "OTHER",
           "transfer": "OTHER"
+        }
+      },
+      {
+        "id": "media-dolby",
+        "uri": "content://media/media-dolby",
+        "name": "media-dolby.mp4",
+        "kind": "video",
+        "durationUs": 1000000,
+        "sizeBytes": 0,
+        "modifiedMs": 0,
+        "edgeHash": "",
+        "width": 1920,
+        "height": 1080,
+        "frameRate": null,
+        "hasAudio": false,
+        "proxyPath": null,
+        "offline": false,
+        "binId": null,
+        "keywords": [],
+        "colourEvidence": {
+          "trackIndex": 0,
+          "dynamicHdr": "dolbyVision"
         }
       }
     ],

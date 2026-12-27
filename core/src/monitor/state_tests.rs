@@ -32,6 +32,7 @@ fn project<'a>(monitor: &'a mut Monitor, key: &str) -> Snapshot<'a> {
         hdr_route: false,
         rate: None,
         gpu_draw: false,
+        identity: None,
     })
 }
 
@@ -219,6 +220,7 @@ fn hdr_probe_and_submission_belong_to_the_matching_surface_generation() {
         hdr_route: true,
         rate: None,
         gpu_draw: false,
+        identity: None,
     });
     let mut display = tv(8);
     display.hdr_types = vec![2, 3];

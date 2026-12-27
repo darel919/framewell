@@ -1,4 +1,5 @@
 use super::cadence::FrameRate;
+use super::identity::program_identity;
 use super::{Event, Master, Picture, Signal};
 use crate::color::hdr::Hdr;
 use crate::model::{Project, Renderer};
@@ -37,6 +38,7 @@ impl Program {
                 hdr_route: false,
                 rate: None,
                 gpu_draw: false,
+                identity: None,
             };
         };
         let key = format!(
@@ -68,6 +70,7 @@ impl Program {
             hdr_route,
             rate,
             gpu_draw: self.gpu && !self.software,
+            identity: program_identity(project).ok(),
         }
     }
 }

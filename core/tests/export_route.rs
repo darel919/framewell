@@ -82,7 +82,9 @@ fn an_unresolved_sequence_blocks_the_export_start() {
     let route = call(request(false, json!([{"mediaId": "sdr"}]), hlg_and_sdr())).unwrap();
     assert_eq!(route["unavailable"], true);
     assert!(route["video"].is_null());
-    assert!(route["problem"].as_str().unwrap().contains("colour target"));
+    assert_eq!(route["problemCode"], "unresolvedTarget");
+    assert_eq!(route["problem"]["field"], "colourTarget");
+    assert_eq!(route["problem"]["recovery"], "chooseSequenceTarget");
 }
 
 #[test]
@@ -149,11 +151,10 @@ fn unresolved_video_colour_holds_name_the_affected_clip() {
     ))
     .unwrap();
     assert_eq!(route["unavailable"], true);
-    assert!(
-        route["problem"]
-            .as_str()
-            .unwrap()
-            .contains("Interview Take")
+    assert_eq!(route["problemCode"], "sourceInterpretationUnresolved");
+    assert_eq!(
+        route["problem"]["observed"],
+        json!({"kind": "text", "value": "Interview Take"})
     );
 }
 
@@ -271,11 +272,11 @@ fn a_legacy_match_source_hdr_preset_holds_when_the_sources_disagree() {
     .unwrap();
     assert_eq!(route["unavailable"], true);
     assert!(route["target"].is_null());
-    assert!(
-        route["problem"]
-            .as_str()
-            .unwrap()
-            .contains("source transfers disagree")
+    assert_eq!(route["problemCode"], "mixedSourceTransfers");
+    assert_eq!(route["problem"]["field"], "sourceTransfer");
+    assert_eq!(
+        route["problem"]["observed"],
+        json!({"kind": "code", "value": "mixed"})
     );
 }
 

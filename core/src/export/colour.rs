@@ -95,7 +95,6 @@ pub enum Source {
     File,
     Container,
     ContainerOrBitstream,
-    Contradictory,
     Mp4SampleTable,
     Media3Encoder,
     Media3Fallback,

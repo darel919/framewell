@@ -100,6 +100,18 @@ fn assert_delivery(issue: Value, field: &str, reason: &str) {
     assert_eq!(issue["hold"]["reason"], reason, "{issue}");
 }
 
+fn assert_integrity_issue(mut issue: Value, details: Value, field: &str, source: &str) {
+    let hold = issue
+        .as_object_mut()
+        .expect("issue object")
+        .remove("hold")
+        .expect("issue hold");
+    assert_eq!(issue, details);
+    assert_eq!(hold["field"], field);
+    assert_eq!(hold["source"], source);
+    assert_eq!(hold["recovery"], "retryAfterFix");
+}
+
 #[test]
 fn conforming_timeline_in_any_order_has_no_issue() {
     let mut video = ten_frames();
@@ -150,8 +162,11 @@ fn delivery_findings_name_the_range_and_route_they_affect() {
     actual["evidence"] = delivery_evidence(18);
     let issue = run(expected, actual, ten_frames(), Vec::new());
     assert_delivery(issue.clone(), "transfer", "mismatch");
-    assert_eq!(issue["range"], json!({ "startUs": 0, "endUs": 1_000_000 }));
-    assert_eq!(issue["route"], json!("hdr-route"));
+    assert_eq!(
+        issue["hold"]["range"],
+        json!({ "startUs": 0, "endUs": 1_000_000 })
+    );
+    assert_eq!(issue["hold"]["route"], json!("hdr-route"));
 }
 
 #[test]
@@ -179,11 +194,17 @@ fn ambiguous_and_contradictory_colour_evidence_holds_output() {
 
     let mut contradictory = delivery_evidence(16);
     contradictory["file"]["tracks"][0]["headers"][0]["signal"]["transfer"] = json!(18);
-    assert_delivery(
-        delivery_check(16, contradictory),
-        "transfer",
-        "contradictory",
+    let issue = delivery_check(16, contradictory);
+    assert_eq!(
+        issue["hold"]["expected"],
+        json!({"kind": "code", "value": "pq"})
     );
+    assert_eq!(
+        issue["hold"]["observed"],
+        json!({"kind": "code", "value": "hlg"})
+    );
+    assert_eq!(issue["hold"]["source"], "bitstream");
+    assert_delivery(issue, "transfer", "contradictory");
 }
 
 #[test]
@@ -209,7 +230,17 @@ fn wrong_primaries_range_matrix_or_coded_depth_hold_output() {
 fn android_colour_standard_matrix_must_agree_with_the_coded_signal() {
     let mut evidence = delivery_evidence(16);
     evidence["android"] = json!({"standard": 7, "transfer": 6, "range": 2, "hdrStatic": false});
-    assert_delivery(delivery_check(16, evidence), "matrix", "contradictory");
+    let issue = delivery_check(16, evidence);
+    assert_eq!(
+        issue["hold"]["expected"],
+        json!({"kind": "code", "value": "bt2020Ncl"})
+    );
+    assert_eq!(
+        issue["hold"]["observed"],
+        json!({"kind": "number", "value": 10})
+    );
+    assert_eq!(issue["hold"]["source"], "androidMediaFormat");
+    assert_delivery(issue, "matrix", "contradictory");
 
     let mut matching = delivery_evidence(16);
     matching["android"] = json!({"standard": 6, "transfer": 6, "range": 2, "hdrStatic": false});
@@ -294,18 +325,22 @@ fn audio_only_skips_video_evidence_and_still_checks_audio() {
         run(expected.clone(), actual.clone(), vec![], aac_stream(0, 47)),
         Value::Null
     );
-    assert_eq!(
+    assert_integrity_issue(
         run(expected, actual, vec![], vec![]),
-        json!({"type": "audioMissing"})
+        json!({"type": "audioMissing"}),
+        "audio",
+        "encodedAudio",
     );
 }
 
 #[test]
 fn frame_count_mismatch_is_reported() {
     let result = run(expectation(11), timeline(), ten_frames(), Vec::new());
-    assert_eq!(
+    assert_integrity_issue(
         result,
-        json!({ "type": "frameCount", "found": 10, "expected": 11 })
+        json!({ "type": "frameCount", "found": 10, "expected": 11 }),
+        "sampleCount",
+        "encodedVideo",
     );
 }
 
@@ -317,7 +352,12 @@ fn repeated_frame_is_reported() {
         vec![0, 100_000, 100_000],
         Vec::new(),
     );
-    assert_eq!(result, json!({ "type": "repeatedFrame", "atUs": 100_000 }));
+    assert_integrity_issue(
+        result,
+        json!({ "type": "repeatedFrame", "atUs": 100_000 }),
+        "frameTiming",
+        "encodedVideo",
+    );
 }
 
 #[test]
@@ -330,7 +370,7 @@ fn frame_more_than_half_a_frame_off_grid_is_reported() {
         "offsetUs": 60_000,
         "frameUs": 50_000,
     });
-    assert_eq!(result, issue);
+    assert_integrity_issue(result, issue, "frameTiming", "encodedVideo");
 }
 
 #[test]
@@ -340,12 +380,17 @@ fn duration_drift_beyond_one_frame_is_reported() {
     let video = (0_i64..5).map(|index| index * FRAME_US).collect();
     let result = run(expected, timeline(), video, Vec::new());
     let issue = json!({ "type": "duration", "actualUs": 500_000, "plannedUs": 1_000_000 });
-    assert_eq!(result, issue);
+    assert_integrity_issue(result, issue, "duration", "encodedVideo");
 }
 
 #[test]
 fn expected_audio_without_samples_is_reported() {
-    assert_eq!(audio_run(Vec::new()), json!({ "type": "audioMissing" }));
+    assert_integrity_issue(
+        audio_run(Vec::new()),
+        json!({ "type": "audioMissing" }),
+        "audio",
+        "encodedAudio",
+    );
 }
 
 #[test]
@@ -357,16 +402,23 @@ fn raster_mismatch_is_reported() {
     let result = run(expected, actual, ten_frames(), Vec::new());
     let found = json!({ "width": 720, "height": 1280 });
     let wanted = json!({ "width": 1080, "height": 1920 });
-    assert_eq!(
+    assert_integrity_issue(
         result,
-        json!({ "type": "raster", "found": found, "expected": wanted })
+        json!({ "type": "raster", "found": found, "expected": wanted }),
+        "raster",
+        "encodedVideo",
     );
 }
 
 #[test]
 fn audio_offset_by_one_second_fails_with_equal_span() {
     let issue = json!({ "type": "audioStart", "offsetUs": 1_000_000, "limitUs": FRAME_US });
-    assert_eq!(audio_run(aac_stream(1_000_000, 47)), issue);
+    assert_integrity_issue(
+        audio_run(aac_stream(1_000_000, 47)),
+        issue,
+        "audioStart",
+        "encodedAudio",
+    );
 }
 
 #[test]
@@ -374,15 +426,30 @@ fn audio_starting_far_late_or_early_fails() {
     let late = json!({ "type": "audioStart", "offsetUs": 200_000, "limitUs": FRAME_US });
     let early_limit = FRAME_US + PRIMING_US;
     let early = json!({ "type": "audioStart", "offsetUs": -200_000, "limitUs": early_limit });
-    assert_eq!(audio_run(aac_stream(200_000, 47)), late);
-    assert_eq!(audio_run(aac_stream(-200_000, 47)), early);
+    assert_integrity_issue(
+        audio_run(aac_stream(200_000, 47)),
+        late,
+        "audioStart",
+        "encodedAudio",
+    );
+    assert_integrity_issue(
+        audio_run(aac_stream(-200_000, 47)),
+        early,
+        "audioStart",
+        "encodedAudio",
+    );
 }
 
 #[test]
 fn audio_ending_early_is_reported() {
     let offset_us = 23 * ACCESS_UNIT_US - 1_000_000;
     let issue = json!({ "type": "audioEnd", "offsetUs": offset_us, "limitUs": FRAME_US });
-    assert_eq!(audio_run(aac_stream(0, 23)), issue);
+    assert_integrity_issue(
+        audio_run(aac_stream(0, 23)),
+        issue,
+        "audioEnd",
+        "encodedAudio",
+    );
 }
 
 #[test]
@@ -393,16 +460,18 @@ fn audio_gap_is_reported() {
         .collect();
     let gap_at = 20 * ACCESS_UNIT_US;
     let issue = json!({ "type": "audioGap", "atUs": gap_at, "gapUs": ACCESS_UNIT_US });
-    assert_eq!(audio_run(audio), issue);
+    assert_integrity_issue(audio_run(audio), issue, "audioGap", "encodedAudio");
 }
 
 #[test]
 fn duplicate_audio_timestamp_is_reported() {
     let mut audio = aac_stream(0, 47);
     audio[2] = audio[1];
-    assert_eq!(
+    assert_integrity_issue(
         audio_run(audio),
-        json!({ "type": "audioOrder", "atUs": ACCESS_UNIT_US })
+        json!({ "type": "audioOrder", "atUs": ACCESS_UNIT_US }),
+        "audioOrder",
+        "encodedAudio",
     );
 }
 

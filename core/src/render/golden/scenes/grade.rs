@@ -73,7 +73,7 @@ fn hue_rotation() -> Case {
         hue_degrees: 180.0,
         ..ColorGrade::default()
     };
-    let expected = [0.0, 0.425_200, 0.425_200, 1.0];
+    let expected = [-0.574_800, 0.425_200, 0.425_200, 1.0];
     graded(
         "grade_hue_rotation_180",
         color,

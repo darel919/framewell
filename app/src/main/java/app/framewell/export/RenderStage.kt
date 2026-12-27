@@ -77,7 +77,8 @@ internal class RenderStage(
         val frames = expectedFrames(chunkRange.durationUs, preset.frameRate, offset)
         val expectation = OutputExpectation(
             preset.frameRate, chunkRange.durationUs, frames,
-            false, size, delivery?.wire, false, chunkRange, route.description, span.index,
+            false, size, delivery?.wire, false, chunkRange, route.description,
+            segment = span.index,
             renderDecision = route.renderDecision,
             sourceFacts = sourceFactsOf(project),
         )

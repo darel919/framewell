@@ -305,6 +305,7 @@ fn attach_external_output(monitor: &mut Monitor, scene_key: &str) {
         hdr_route: false,
         rate: None,
         gpu_draw: true,
+        identity: None,
     });
 }
 
@@ -343,6 +344,7 @@ fn attach_pq_output(monitor: &mut Monitor, scene_key: &str) -> i32 {
             hdr_route: true,
             rate: None,
             gpu_draw: true,
+            identity: None,
         })
         .hdr_request
 }

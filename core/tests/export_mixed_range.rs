@@ -58,7 +58,9 @@ fn an_off_range_clip_with_a_missing_conversion_lut_does_not_hold_the_range() {
     assert_eq!(in_range["unavailable"], false);
     let whole = call(request(false, "rec709", clips, media())).unwrap();
     assert_eq!(whole["unavailable"], true);
-    assert!(whole["problem"].as_str().unwrap().contains("LUT"));
+    assert_eq!(whole["problemCode"], "lutRecordInvalid");
+    assert_eq!(whole["problem"]["field"], "lutRecord");
+    assert_eq!(whole["problem"]["reason"], "failed");
 }
 
 #[test]
@@ -88,11 +90,11 @@ fn an_sdr_sequence_refuses_an_hdr_delivery_without_a_named_output_transform() {
     ))
     .unwrap();
     assert_eq!(route["unavailable"], true);
-    assert!(
-        route["problem"]
-            .as_str()
-            .unwrap()
-            .contains("explicit PQ or HLG")
+    assert_eq!(route["problemCode"], "sdrOverrideRequired");
+    assert_eq!(route["problem"]["field"], "hdrOutputTransform");
+    assert_eq!(
+        route["problem"]["expected"],
+        json!({"kind": "code", "value": "explicitTransform"})
     );
 }
 
@@ -128,9 +130,16 @@ fn an_ultra_hdr_still_is_named_and_held_for_an_hdr_delivery() {
         .unwrap()
         .extend(still.as_array().unwrap().clone());
     let route = call(request(true, "pq", clips, media)).unwrap();
+    let still = framewell_core::color::still::inspect_path(&path.to_string_lossy())
+        .expect("inspect the HDR still fixture");
     std::fs::remove_file(&path).ok();
+    assert!(still.gain_map);
     assert_eq!(route["unavailable"], true);
-    let problem = route["problem"].as_str().unwrap();
-    assert!(problem.starts_with("Photo.jpg"));
-    assert!(problem.contains("gain map"));
+    assert_eq!(route["problemCode"], "stillHdrLimitation");
+    assert_eq!(route["problem"]["field"], "stillHdr");
+    assert_eq!(route["problem"]["reason"], "unsupported");
+    assert_eq!(
+        route["problem"]["observed"],
+        json!({"kind": "text", "value": "Photo.jpg"})
+    );
 }

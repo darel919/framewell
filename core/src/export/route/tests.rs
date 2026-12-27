@@ -67,9 +67,9 @@ fn held_dissolve_frames_select_software_and_version_the_route_checkpoint() {
             "activeSequenceId": "main", "renderer": "openGlEs",
             "media": [
                 {"id": "out", "uri": "out.mp4", "kind": "video", "durationUs": 2000000,
-                 "colour": {"standard": "BT709", "transfer": "SDR"}},
+                 "colourEvidence": {"codec": [{"signal": {"primaries": 1, "transfer": 1, "matrix": 1, "fullRange": false}}]}},
                 {"id": "in", "uri": "in.mp4", "kind": "video", "durationUs": 10000000,
-                 "colour": {"standard": "BT709", "transfer": "SDR"}}
+                 "colourEvidence": {"codec": [{"signal": {"primaries": 1, "transfer": 1, "matrix": 1, "fullRange": false}}]}}
             ],
             "sequences": [{
                 "id": "main", "width": 1280, "height": 720, "fpsNum": 30, "fpsDen": 1,
@@ -91,6 +91,7 @@ fn held_dissolve_frames_select_software_and_version_the_route_checkpoint() {
     }))
     .expect("held dissolve route request");
     let route = super::choose(request).expect("route decision");
+    assert!(!route.unavailable, "{:?}", route.problem);
     assert_eq!(route.renderer, Renderer::Software);
     assert_eq!(
         route.video.as_ref().map(|video| video.renderer),

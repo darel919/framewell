@@ -52,33 +52,36 @@ fn request(lut: &Path) -> Value {
     })
 }
 
-fn problem_of(lut: &Path) -> Option<String> {
+fn problem_of(lut: &Path) -> Value {
     let route = call(request(lut)).expect("route");
-    (route["unavailable"] == true).then(|| route["problem"].as_str().unwrap_or_default().to_owned())
+    assert_eq!(route["unavailable"], !route["problem"].is_null());
+    if route["unavailable"] == true {
+        assert_eq!(route["problemCode"], "lutRecordInvalid");
+        assert_eq!(route["problem"]["field"], "lutRecord");
+        assert_eq!(route["problem"]["recovery"], "reviseSource");
+    }
+    route["problem"]["reason"].clone()
 }
 
 #[test]
 fn a_route_accepted_at_admission_holds_when_its_conversion_lut_changes_and_recovers_when_restored()
 {
     let (folder, lut) = imported_lut("changes");
-    assert_eq!(problem_of(&lut), None);
+    assert_eq!(problem_of(&lut), Value::Null);
 
     std::fs::write(&lut, CHANGED).expect("replace LUT at its path");
-    let replaced = problem_of(&lut).expect("replaced LUT holds the route");
-    assert!(replaced.contains("no longer matches"), "{replaced}");
+    assert_eq!(problem_of(&lut), "mismatch");
 
     std::fs::write(&lut, LOOK).expect("restore LUT");
-    assert_eq!(problem_of(&lut), None);
+    assert_eq!(problem_of(&lut), Value::Null);
 
     let moved = folder.0.join("moved.cube");
     std::fs::rename(&lut, &moved).expect("rename LUT away");
-    let renamed = problem_of(&lut).expect("renamed LUT holds the route");
-    assert!(renamed.contains("no longer matches"), "{renamed}");
+    assert_eq!(problem_of(&lut), "failed");
 
     std::fs::rename(&moved, &lut).expect("rename LUT back");
-    assert_eq!(problem_of(&lut), None);
+    assert_eq!(problem_of(&lut), Value::Null);
 
     std::fs::remove_file(folder.0.join("lut.json")).expect("remove LUT record");
-    let unrecorded = problem_of(&lut).expect("unrecorded LUT holds the route");
-    assert!(unrecorded.contains("no saved record"), "{unrecorded}");
+    assert_eq!(problem_of(&lut), "missing");
 }

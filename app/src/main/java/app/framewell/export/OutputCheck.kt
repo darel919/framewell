@@ -57,7 +57,7 @@ internal object OutputCheck {
             val range = hold.range ?: expectation.range
             val route = hold.route ?: expectation.route
             throw OutputRejected(
-                "${describe(context, finding, hold)} ${evidenceFacts(context, hold)} ${affected(context, range, route)} ${context.getString(R.string.check_retry)} ${recoveryAction(context, hold.recovery)}",
+                "${describe(context, finding)} ${evidenceFacts(context, hold)} ${affected(context, range, route)} ${context.getString(R.string.check_retry)} ${recoveryAction(context, hold.recovery)}",
             )
         }
         return when (report["lossy"]?.jsonObject?.get("verdict")?.jsonPrimitive?.contentOrNull) {
@@ -123,7 +123,7 @@ internal object OutputCheck {
         reportFile.writeAtomically { it.writeText(report.toString()) }
     }
 
-    private fun describe(context: Context, issue: IntegrityIssue, hold: IssueHold): String = when (issue) {
+    private fun describe(context: Context, issue: IntegrityIssue): String = when (issue) {
         is IntegrityIssue.FrameCount ->
             context.getString(R.string.check_frame_count, issue.found, issue.expected)
         is IntegrityIssue.RepeatedFrame ->
@@ -291,7 +291,7 @@ internal object OutputCheck {
         val content = (item["value"] as? JsonPrimitive)?.contentOrNull
             ?: return context.getString(R.string.check_value_unknown)
         return when (kind) {
-            "code" -> context.getString(valueResource(content) ?: R.string.check_value_unknown)
+            "code" -> context.getString(valueResource(content))
             "number", "text" -> content
             else -> context.getString(R.string.check_value_unknown)
         }

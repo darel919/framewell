@@ -10,7 +10,6 @@ import app.framewell.R
 import app.framewell.diagnostics.LogLevel
 import app.framewell.media.SurfaceDecoderQuirk
 import app.framewell.model.Project
-import app.framewell.monitor.MonitorGpuSink
 import app.framewell.model.Renderer
 import app.framewell.preview.FrameTiming
 import app.framewell.render.RenderOptions
@@ -69,7 +68,7 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
     val externalSoftwareActive: StateFlow<Boolean> = externalSoftwareState.asStateFlow()
     val softwareActive: StateFlow<Boolean> = softwareState.asStateFlow()
     val softwareFrame: StateFlow<SoftwareFrame?> = softwarePlayback.frame
-    internal fun monitorSoftware(sink: MonitorGpuSink?) = softwarePlayback.monitor(sink)
+    internal fun requestSoftwareHdr(request: Int) = softwarePlayback.requestHdr(request)
     val rendererFailure: StateFlow<RendererFailure?> = failureState.asStateFlow()
 
     init {

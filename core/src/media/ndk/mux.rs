@@ -3,10 +3,11 @@ use super::extractor::Extractor;
 use super::ffi::*;
 use super::format::{Key, MediaFormat};
 use crate::export::checkpoint::publish_gate;
+use crate::export::colour::{FieldValue, Finding, Source};
 use crate::export::delivery::DeliveryTarget;
 use crate::export::light::{Luminance, for_transfer};
 use crate::export::mp4::content_light;
-use crate::export::segments::{SegmentFormat, cross_segment_issue, describe, final_format_issue};
+use crate::export::segments::{SegmentFormat, cross_segment_issue, final_format_issue};
 use serde::Deserialize;
 use std::fs::File;
 use std::os::fd::AsRawFd;
@@ -160,6 +161,25 @@ impl Reader {
         self.extractor.advance();
         Ok(())
     }
+}
+
+fn describe(finding: &Finding) -> String {
+    let value = |field: &FieldValue| match field {
+        FieldValue::Code(code) => (*code).to_owned(),
+        FieldValue::Number(number) => number.to_string(),
+        FieldValue::Text(text) => text.clone(),
+    };
+    let source = match finding.source {
+        Source::Segment(number) => format!("segment {number}"),
+        _ => "Android media format".to_owned(),
+    };
+    format!(
+        "Export held: {} should be {}, but {} reports {}.",
+        finding.field,
+        value(&finding.expected),
+        source,
+        value(&finding.observed),
+    )
 }
 
 pub fn assemble(request: Assembly) -> Result<(), String> {

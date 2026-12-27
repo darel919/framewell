@@ -1,3 +1,4 @@
+use super::identity::FrameId;
 use super::measurements::Sample;
 use super::state::{Display, Ticket};
 use super::{FrameRate, Master, Picture, SdrViewing, Signal};
@@ -25,6 +26,8 @@ pub enum Event {
         hdr_route: bool,
         rate: Option<FrameRate>,
         gpu_draw: bool,
+        #[serde(skip)]
+        identity: Option<FrameId>,
     },
     Viewing {
         viewing: SdrViewing,

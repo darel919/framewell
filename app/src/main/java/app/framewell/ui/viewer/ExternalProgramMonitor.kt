@@ -36,7 +36,7 @@ internal fun ExternalProgramMonitor(
         val controller = ProgramMonitor(
             activity = activity,
             gpuSink = preview.openGl::monitor,
-            softwareSink = preview.monitorSoftware,
+            softwareHdr = preview.softwareHdrRequest,
             latestSoftwareFrame = { preview.softwareFrame.value },
             playheadUs = { preview.positionUs.value },
             localTiming = preview.frameTiming,

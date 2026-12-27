@@ -1,12 +1,13 @@
 use super::source::{body_after, split_top, strip_comments, take_attributes};
 
-const SERDE_KEYS: [&str; 7] = [
+const SERDE_KEYS: [&str; 8] = [
     "default",
     "rename_all",
     "rename_all_fields",
     "rename",
     "tag",
     "skip_serializing_if",
+    "deserialize_with",
     "try_from",
 ];
 

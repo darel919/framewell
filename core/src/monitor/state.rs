@@ -1,5 +1,7 @@
 use super::event::Event;
+use super::identity::FrameId;
 use super::measurements::{Measurements, Sample, TrialSummary};
+use super::memory::{self, MemoryReport};
 use super::{
     FrameRate, HdrTransfer, Master, ModePlan, OutputPath, Picture, SdrViewing, Signal, Viewport,
     effective_viewing, fit, output_path, plan_mode,
@@ -74,6 +76,8 @@ pub struct Snapshot<'a> {
     pub graphics_kib: Option<u64>,
     pub audio_drift_us: Option<i64>,
     pub audio_drift_worst_us: Option<u64>,
+    pub identity: Option<FrameId>,
+    pub memory: Option<MemoryReport>,
 }
 
 pub struct Monitor {
@@ -105,6 +109,7 @@ pub struct Monitor {
     rate: Option<FrameRate>,
     gpu_draw: bool,
     graphics_kib: Option<u64>,
+    identity: Option<FrameId>,
 }
 
 impl Monitor {
@@ -141,6 +146,7 @@ impl Monitor {
             rate: None,
             gpu_draw: false,
             graphics_kib: None,
+            identity: None,
         }
     }
 
@@ -169,8 +175,10 @@ impl Monitor {
                 hdr_route,
                 rate,
                 gpu_draw,
+                identity,
             } => {
                 self.sequence_rate(rate, gpu_draw);
+                self.identity = identity;
                 self.program(key, picture, master, signal, hdr_route);
             }
             Event::Viewing { viewing } if self.viewing != viewing => {
@@ -485,7 +493,26 @@ impl Monitor {
                 .measured()
                 .then(|| self.measurements.drift_worst())
                 .flatten(),
+            identity: self.presented_identity(),
+            memory: self.output_memory(),
         }
+    }
+
+    fn presented_identity(&self) -> Option<FrameId> {
+        let base = self.identity?;
+        let pts_us = self.last.map_or(0, |(_, pts)| pts);
+        Some(base.at(pts_us, self.ticket.surface))
+    }
+
+    fn output_memory(&self) -> Option<MemoryReport> {
+        memory::output_report(
+            self.size,
+            self.picture
+                .as_ref()
+                .map(|picture| (picture.width, picture.height)),
+            self.hdr_request().is_some(),
+            self.gpu_draw,
+        )
     }
 
     fn mode_plan(&self) -> ModePlan {

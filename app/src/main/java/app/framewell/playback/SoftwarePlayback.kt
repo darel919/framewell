@@ -9,7 +9,6 @@ import app.framewell.engine.NativeCore
 import app.framewell.engine.askCore
 import app.framewell.model.Project
 import app.framewell.model.TextStyle
-import app.framewell.monitor.MonitorGpuSink
 import app.framewell.render.visual.TextBitmapRenderer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -31,7 +30,10 @@ class SoftwareFrame(
     val timeUs: Long,
     internal val project: Project? = null,
     internal val matteUnavailable: Boolean = false,
+    internal val tail: SoftwareTail? = null,
 )
+
+internal class SoftwareTail(val hdr: Int, val pixels: IntArray, val offset: Int)
 
 @Serializable
 private data class SoftwareTitle(val style: TextStyle, val alpha: Float)
@@ -56,7 +58,7 @@ internal class SoftwarePlayback(
     private var project: Project? = null
     private var job: Job? = null
     private var requestedUs = 0L
-    @Volatile private var monitor: MonitorGpuSink? = null
+    @Volatile private var hdrRequest = 0
 
     val frame: StateFlow<SoftwareFrame?> = frameState.asStateFlow()
 
@@ -76,10 +78,10 @@ internal class SoftwarePlayback(
         job = scope.launch { follow(clock, ended, onEnd) }
     }
 
-    fun monitor(sink: MonitorGpuSink?) {
-        if (monitor === sink) return
-        monitor = sink
-        project?.let { show(it, requestedUs) }
+    fun requestHdr(request: Int) {
+        if (hdrRequest == request) return
+        hdrRequest = request
+        if (request != 0) project?.let { show(it, requestedUs) }
     }
 
     fun stop() {
@@ -150,18 +152,20 @@ internal class SoftwarePlayback(
             },
         )
         val matteUnavailable = BooleanArray(1)
-        val sink = monitor
-        val argb = NativeCore.softwareFrame(projectJson.toString(), timeUs, sources, files, matteUnavailable, sink?.hdr ?: 0)
+        val request = hdrRequest
+        val argb = NativeCore.softwareFrame(projectJson.toString(), timeUs, sources, files, matteUnavailable, request)
         val bitmap = Bitmap.createBitmap(plan.width, plan.height, Bitmap.Config.ARGB_8888)
         bitmap.setPixels(argb, 0, plan.width, 0, 0, plan.width, plan.height)
         drawTitles(bitmap, plan)
         val missingMatte = matteUnavailable.single()
-        if (sink != null) {
-            val offset = plan.width * plan.height
-            if (missingMatte || argb.size <= offset) sink.submit(next, timeUs, IntArray(0))
-            else sink.submit(next, timeUs, argb, offset = offset)
-        }
-        return SoftwareFrame(bitmap, timeUs, next, missingMatte)
+        val tail = if (request == 0) null else softwareTail(request, plan, argb, missingMatte)
+        return SoftwareFrame(bitmap, timeUs, next, missingMatte, tail)
+    }
+
+    private fun softwareTail(request: Int, plan: SoftwarePlan, argb: IntArray, missingMatte: Boolean): SoftwareTail {
+        val offset = plan.width * plan.height
+        return if (missingMatte || argb.size <= offset) SoftwareTail(request, IntArray(0), 0)
+        else SoftwareTail(request, argb, offset)
     }
 
     private fun drawTitles(target: Bitmap, plan: SoftwarePlan) {

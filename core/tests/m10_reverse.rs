@@ -236,10 +236,10 @@ fn m10_reverse_holds_without_a_native_delivery_route() {
     );
     assert_eq!(unsupported["unavailable"], true);
     assert!(unsupported["video"].is_null());
-    assert!(
-        unsupported["problem"]
-            .as_str()
-            .expect("hold reason")
-            .contains("Reverse playback")
+    assert_eq!(unsupported["problemCode"], "reverseNeedsNative");
+    assert_eq!(
+        unsupported["problem"]["expected"],
+        json!({"kind": "code", "value": "nativeVideoEncoder"})
     );
+    assert_eq!(unsupported["problem"]["source"], "encoderCatalog");
 }

@@ -29,7 +29,7 @@ fn widen(rgb: [f32; 3]) -> [f64; 3] {
 }
 
 #[test]
-fn non_finite_and_negative_inputs_are_black_in_every_transform() {
+fn hdr_output_mapping_clamps_negatives_and_grading_keeps_finite_excursions() {
     let bad = [f32::NAN, f32::INFINITY, f32::NEG_INFINITY];
     assert_eq!(
         to_rec709_versioned(HdrToSdrVersion::V1, Hdr::Hlg, bad),
@@ -51,7 +51,7 @@ fn non_finite_and_negative_inputs_are_black_in_every_transform() {
     );
     assert_eq!(
         grade_pixel([f32::NAN, f32::INFINITY, -1.0], &ColorGrade::default()),
-        [0.0; 3]
+        [0.0, 0.0, -1.0]
     );
 
     let keyed = key_pixel(

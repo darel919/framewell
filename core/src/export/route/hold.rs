@@ -1,4 +1,4 @@
-use crate::export::colour::{FieldValue, Source};
+use crate::export::colour::{FieldValue, Reason, Source};
 use crate::export::issue::{Hold, Recovery};
 use crate::export::range::ExportRange;
 
@@ -13,7 +13,7 @@ pub enum RouteProblem {
     DeliveryUnsupported,
     ContentUnsupported,
     MatteUnsupported,
-    LutRecordInvalid(String),
+    LutRecordInvalid(String, Reason),
     LutEightBitTexture(String),
     StillHdrLimitation(String),
     HeldHdrFrame(String),
@@ -45,7 +45,7 @@ impl RouteProblem {
             Self::DeliveryUnsupported => "deliveryUnsupported",
             Self::ContentUnsupported => "contentUnsupported",
             Self::MatteUnsupported => "matteUnsupported",
-            Self::LutRecordInvalid(_) => "lutRecordInvalid",
+            Self::LutRecordInvalid(..) => "lutRecordInvalid",
             Self::LutEightBitTexture(_) => "lutEightBitTexture",
             Self::StillHdrLimitation(_) => "stillHdrLimitation",
             Self::HeldHdrFrame(_) => "heldHdrFrame",
@@ -60,7 +60,7 @@ impl RouteProblem {
 
     pub fn hold(&self, range: Option<ExportRange>) -> Hold {
         let facts = self.facts();
-        Hold::new(
+        let mut hold = Hold::new(
             facts.field,
             facts.expected,
             facts.observed,
@@ -68,7 +68,13 @@ impl RouteProblem {
             range,
             None,
             facts.recovery,
-        )
+        );
+        hold.reason = match self {
+            Self::LutRecordInvalid(_, reason) => Some(*reason),
+            Self::StillHdrLimitation(_) => Some(Reason::Unsupported),
+            _ => None,
+        };
+        hold
     }
 
     fn facts(&self) -> Facts {
@@ -136,7 +142,7 @@ impl RouteProblem {
                 Source::Media,
                 Recovery::ReviseSource,
             ),
-            Self::LutRecordInvalid(element) => element_fact(
+            Self::LutRecordInvalid(element, _) => element_fact(
                 "lutRecord",
                 "valid",
                 element,

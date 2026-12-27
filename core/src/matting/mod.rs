@@ -5,7 +5,7 @@ mod pixels;
 #[cfg(target_os = "android")]
 pub(crate) use cache::{Writer, configure};
 #[cfg(target_os = "android")]
-pub(crate) use pixels::{ChannelOrder, input_order, model_input};
+pub(crate) use pixels::{input_order, model_input};
 
 use crate::compositor::Frame;
 use crate::model::{

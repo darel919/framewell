@@ -113,7 +113,7 @@ fn progress_estimate_and_notice_match_the_export_notification() {
     };
     assert_eq!(
         notice(Value::Null),
-        json!({ "percent": 50, "text": "50% · 2 min left · Encoding part 2 of 3" })
+        json!({ "percent": 50, "etaSeconds": 125, "note": "Encoding part 2 of 3" })
     );
     assert_eq!(notice(json!(50)), Value::Null);
     assert_eq!(
@@ -124,7 +124,7 @@ fn progress_estimate_and_notice_match_the_export_notification() {
             "note": null,
             "lastPercent": null,
         })),
-        json!({ "percent": 1, "text": "1%" })
+        json!({ "percent": 1, "etaSeconds": null, "note": null })
     );
 }
 

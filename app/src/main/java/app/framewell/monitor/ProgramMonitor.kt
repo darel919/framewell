@@ -25,7 +25,7 @@ import kotlinx.serialization.json.put
 internal class ProgramMonitor(
     private val activity: Activity,
     private val gpuSink: (MonitorGpuSink?) -> Unit,
-    private val softwareSink: (MonitorGpuSink?) -> Unit,
+    private val softwareHdr: (Int) -> Unit,
     private val latestSoftwareFrame: () -> SoftwareFrame?,
     private val playheadUs: () -> Long,
     val localTiming: StateFlow<FrameTiming>,
@@ -34,7 +34,7 @@ internal class ProgramMonitor(
 ) {
     private val main = Handler(Looper.getMainLooper())
     private val displays = MonitorDisplays(activity, main, ::discover)
-    private val output = MonitorOutput(main)
+    private val output = MonitorOutput(main) { mutableState.value?.identity }
     private val preferences = activity.getSharedPreferences("program_monitor", Context.MODE_PRIVATE)
     private val handle = MonitorCore.open(preferences.getBoolean(OFF, false))
     private val mutableState = MutableStateFlow<MonitorState?>(null)
@@ -92,10 +92,14 @@ internal class ProgramMonitor(
 
     fun softwareFrame(frame: SoftwareFrame?) {
         val current = target ?: return
-        if (!software || current.hdr != 0 || state.value?.feed != true || state.value?.pattern == true) return
+        if (!software || state.value?.feed != true || state.value?.pattern == true) return
         when {
             frame == null -> output.black(current)
-            frame.project == project -> output.bitmap(current, frame.timeUs, frame.bitmap)
+            frame.project != project -> Unit
+            current.hdr == 0 -> output.bitmap(current, frame.timeUs, frame.bitmap)
+            else -> frame.tail?.takeIf { it.hdr == current.hdr }?.let {
+                output.softwareHdr(current, frame.timeUs, it.pixels, it.offset)
+            }
         }
     }
 
@@ -248,21 +252,17 @@ internal class ProgramMonitor(
         when {
             !next.feed -> output.black(attached)
             next.pattern -> output.pattern(attached)
-            software -> if (next.hdrRequest == 0) {
+            software -> {
+                softwareHdr(next.hdrRequest)
                 softwareFrame(latestSoftwareFrame())
-            } else {
-                softwareSink(hdrSink(attached, next.hdrRequest, viewingCode(next.viewing)))
             }
-            gpu -> gpuSink(hdrSink(attached, next.hdrRequest, viewingCode(next.viewing), shared = true))
+            gpu -> gpuSink(glSink(attached, next.hdrRequest, viewingCode(next.viewing)))
         }
     }
 
-    private fun hdrSink(attached: MonitorOutput.Target, hdr: Int, viewing: Int, shared: Boolean = false) =
-        MonitorGpuSink(hdr, viewing) { rendered, timeUs, pixels, renderUs, offset ->
-            if (rendered == project) {
-                if (shared) output.shared(attached, timeUs, pixels, renderUs, viewing)
-                else output.softwareHdr(attached, timeUs, pixels, offset)
-            }
+    private fun glSink(attached: MonitorOutput.Target, hdr: Int, viewing: Int) =
+        MonitorGpuSink(hdr, viewing) { rendered, timeUs, pixels, renderUs ->
+            if (rendered == project) output.shared(attached, timeUs, pixels, renderUs, viewing)
         }
 
     private fun submitted(
@@ -283,8 +283,8 @@ internal class ProgramMonitor(
     private fun detachOutput() {
         target?.valid = false
         target = null
+        output.reset()
         gpuSink(null)
-        softwareSink(null)
     }
 
     private fun dismiss() {
@@ -294,6 +294,7 @@ internal class ProgramMonitor(
         surfaceSize = null
         surfaceReadyUs = null
         detachOutput()
+        softwareHdr(0)
         if (previous != null) output.closeHdr()
         previous?.dismiss()
     }
