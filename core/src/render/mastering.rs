@@ -5,6 +5,7 @@ use crate::compositor::Domain;
 use crate::model::{ColourTransfer, Project, Us};
 
 pub(crate) const HDR_GRAPHICS_MAPPING_REVISION: u8 = 2;
+pub(crate) const LINEAR_COMPOSITION_REVISION: u8 = 1;
 
 pub(crate) fn managed(project: &Project) -> bool {
     active_sequence(project).is_ok_and(|sequence| !sequence.colour_policy.legacy)
@@ -26,7 +27,11 @@ pub(super) fn delivery_domain(project: &Project, time: Us, transfer: ColourTrans
     };
     let hdr_target = matches!(transfer, ColourTransfer::Pq | ColourTransfer::Hlg);
     let window = (time, time.saturating_add(1));
-    if hdr_target || master.is_hdr() || has_hdr_contributor_within(project, Some(window)) {
+    if managed(project)
+        || hdr_target
+        || master.is_hdr()
+        || has_hdr_contributor_within(project, Some(window))
+    {
         Domain::Mastered(master)
     } else {
         Domain::Display

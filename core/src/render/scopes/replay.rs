@@ -1,12 +1,10 @@
 use crate::compositor::Frame;
 use crate::model::{Media, Project, TextStyle, Us};
-#[cfg(target_os = "android")]
 use crate::render::fault::{Intent, Session};
 use crate::render::output::active_sequence;
 use crate::render::software::plan::{SourceNeed, preview_size};
-#[cfg(target_os = "android")]
 use crate::render::software::render_delivery_observed;
-use crate::render::software::{FrameSource, SourceFrame, frame_from_argb, render_frame_at};
+use crate::render::software::{FrameSource, SourceFrame, frame_from_argb};
 use crate::render::sources::{Origin, Sources};
 use crate::render::{Lut3d, parse_cube};
 
@@ -26,12 +24,12 @@ pub fn composite(
     sources: &mut Sources,
     origin: &dyn Origin,
     titles: &dyn Titles,
+    signal: super::signal::Signal,
 ) -> Result<Frame, String> {
     let pixels = sources.pixels(origin, needs)?;
     let frames = decode(needs, &pixels)?;
     let size = preview_size(active_sequence(project)?);
-    let source = ReplaySource { frames, titles };
-    render_frame_at(project, time_us, size, &source)
+    composite_frames(project, time_us, size, frames, signal, titles)
 }
 
 pub fn source_frame(
@@ -44,7 +42,6 @@ pub fn source_frame(
         .ok_or_else(|| format!("source {} has no picture", need.media_id))
 }
 
-#[cfg(target_os = "android")]
 pub fn composite_frames(
     project: &Project,
     time_us: Us,

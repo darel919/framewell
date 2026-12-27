@@ -155,7 +155,7 @@ vec3 linear2020ToSdr(vec3 c) { return encode709(TO_709 * c / workingSdrWhite); }
 ";
 
 const SDR_LUT_MAPPING: &str = "
-vec3 lutDomain(vec3 c) { return clamp(lutEncode(sdrToLinear2020(c)), 0.0, 1.0); }
+vec3 lutDomain(vec3 c) { return lutEncode(sdrToLinear2020(c)); }
 vec3 lutResult(vec3 c, vec3 inputColor, vec3 outputColor) {
     vec3 light = sdrToLinear2020(c);
     vec3 adjusted = max(light + lutDecode(outputColor) - lutDecode(inputColor), vec3(0.0));
@@ -165,7 +165,7 @@ vec3 lutConvert(vec3 outputColor) { return clamp(linear2020ToSdr(lutDecode(outpu
 ";
 
 const HDR_LUT_MAPPING: &str = "
-vec3 lutDomain(vec3 c) { return clamp(lutEncode(displayLight(fromWorking(c))), 0.0, 1.0); }
+vec3 lutDomain(vec3 c) { return lutEncode(displayLight(fromWorking(c))); }
 vec3 lutResult(vec3 c, vec3 inputColor, vec3 outputColor) {
     vec3 light = displayLight(fromWorking(c));
     return toWorking(sceneLight(max(light + lutDecode(outputColor) - lutDecode(inputColor), vec3(0.0))));
@@ -226,14 +226,15 @@ fn working_constants() -> String {
 
 pub fn working_spaces(timeline: Option<Hdr>, lut_space: LutColourSpace) -> WorkingSpaces {
     let constants = working_constants();
-    let sdr = format!("{constants}{}", sdr_space(lut_space));
+    let lut_coordinates = include_str!("gles/shaders/lut_coordinates.glsl");
+    let sdr = format!("{constants}{lut_coordinates}{}", sdr_space(lut_space));
     let hdr = match timeline {
         Some(Hdr::Hlg) => format!(
-            "{constants}{HLG}{HDR_FUNCTIONS}{}{HDR_LUT_MAPPING}",
+            "{constants}{lut_coordinates}{HLG}{HDR_FUNCTIONS}{}{HDR_LUT_MAPPING}",
             hdr_lut_functions(lut_space)
         ),
         Some(Hdr::Pq) => format!(
-            "{constants}{PQ}{HDR_FUNCTIONS}{}{HDR_LUT_MAPPING}",
+            "{constants}{lut_coordinates}{PQ}{HDR_FUNCTIONS}{}{HDR_LUT_MAPPING}",
             hdr_lut_functions(lut_space)
         ),
         None => sdr.clone(),

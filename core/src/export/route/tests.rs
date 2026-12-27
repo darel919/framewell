@@ -48,3 +48,36 @@ fn a_lut_rewritten_in_place_changes_the_resume_checkpoint() {
     assert_ne!(before, after);
     assert_eq!(lut_checkpoint(&[&Clip::default()]), Ok(None));
 }
+
+#[test]
+fn sdr_to_hdr_resume_checkpoint_versions_the_graphics_mapping() {
+    let request: Request = serde_json::from_value(serde_json::json!({
+        "project": {"renderer": "software", "sequences": [{"id": "sequence-main", "colourPolicy": {"intent": "rec709"}, "tracks": []}]},
+        "software": true,
+        "preset": {"id": "hdr", "videoMime": "video/hevc", "videoBitrate": 12000000,
+            "frameRate": {"num": 30, "den": 1}, "hdr": true, "shortEdge": 1080},
+        "audioOnly": false, "hdrOverride": "hlg", "encoders": []
+    })).expect("request");
+    let route = super::choose(request).expect("route");
+    let revision = crate::render::mastering::HDR_GRAPHICS_MAPPING_REVISION;
+    assert!(
+        route
+            .checkpoint
+            .contains(&format!("|hdr-graphics-v{revision}:203"))
+    );
+}
+
+#[test]
+fn render_checkpoint_versions_compositing_before_native_or_media3_selection() {
+    for software in [true, false] {
+        let request: Request = serde_json::from_value(serde_json::json!({
+            "project": {"renderer": "openGlEs", "sequences": [{"id": "sequence-main", "colourPolicy": {"intent": "rec709"}, "tracks": []}]},
+            "software": software,
+            "preset": {"id": "sdr", "videoMime": "video/avc", "videoBitrate": 12000000,
+                "frameRate": {"num": 30, "den": 1}, "hdr": false, "shortEdge": 1080},
+            "audioOnly": false, "encoders": []
+        })).expect("request");
+        let route = super::choose(request).expect("route");
+        assert!(route.checkpoint.contains("|composite-v2"));
+    }
+}

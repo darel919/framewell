@@ -122,7 +122,7 @@ fn adjustments_of(layer: usize, track: &Track) -> Vec<Placement> {
         .clips
         .iter()
         .enumerate()
-        .filter(|(_, clip)| clip.kind == ClipKind::Adjustment)
+        .filter(|(_, clip)| clip.enabled && clip.kind == ClipKind::Adjustment)
         .map(|(clip_index, clip)| Placement {
             layer,
             clip_index,
@@ -167,5 +167,41 @@ fn span(segment: &Segment) -> (Us, Us) {
         | Segment::Gap {
             start_us, end_us, ..
         } => (start_us, end_us),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn media3_places_only_enabled_adjustments_and_keeps_original_clip_indices() {
+        let request = serde_json::from_value(json!({
+            "project": {
+                "activeSequenceId": "main",
+                "sequences": [{"id": "main", "tracks": [{"id": "v", "clips": [
+                    {"id": "disabled", "kind": "adjustment", "durationUs": 100, "enabled": false},
+                    {"id": "enabled", "kind": "adjustment", "startUs": 100, "durationUs": 100}
+                ]}]}]
+            },
+            "videoTrackIds": ["v"],
+            "windowStartUs": 0,
+            "windowEndUs": 200,
+            "effects": true
+        }))
+        .expect("adjustment plan request");
+        let plan = plan(request).expect("adjustment plan");
+        assert_eq!(
+            plan.composed,
+            vec![Placement {
+                layer: 0,
+                clip_index: 1,
+                start_us: 100,
+                end_us: 200,
+                straight_input: false,
+            }]
+        );
+        assert!(plan.per_layer.is_empty());
     }
 }

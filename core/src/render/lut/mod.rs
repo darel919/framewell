@@ -6,7 +6,7 @@ mod error;
 mod info;
 
 pub use atlas::Tiling;
-pub use cube::{parse_cube, parse_cube_with_domain};
+pub use cube::{parse_cube, parse_cube as parse_cube_with_domain};
 pub use domain::LutDomain;
 pub use error::LutError;
 

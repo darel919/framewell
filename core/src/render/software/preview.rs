@@ -135,6 +135,64 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    fn managed_sdr_dissolve_uses_the_same_linear_mix_for_sdr_and_pq_delivery() {
+        let mut project: Project = serde_json::from_value(json!({
+            "activeSequenceId": "main",
+            "media": [
+                {"id": "white", "kind": "video", "uri": "white.mp4", "durationUs": 1_000_000},
+                {"id": "black", "kind": "video", "uri": "black.mp4", "durationUs": 1_000_000}
+            ],
+            "sequences": [{
+                "id": "main", "width": 1, "height": 1, "colourPolicy": {"intent": "rec709"},
+                "tracks": [{"id": "v", "clips": [
+                    {"id": "a", "mediaId": "white", "durationUs": 1_000_000},
+                    {"id": "b", "mediaId": "black", "startUs": 1_000_000, "durationUs": 1_000_000,
+                        "transitionIn": {"kind": "crossDissolve", "durationUs": 1_000_000}}
+                ]}]
+            }]
+        }))
+        .expect("SDR dissolve fixture");
+        let time_us = 1_500_000;
+        let size = (1, 1);
+        let source = Decoded::new(vec![
+            (
+                "white".into(),
+                999_999,
+                false,
+                Frame::from_fn(1, 1, |_, _| [1.0; 4]),
+            ),
+            (
+                "black".into(),
+                500_000,
+                false,
+                Frame::from_fn(1, 1, |_, _| [0.0, 0.0, 0.0, 1.0]),
+            ),
+        ]);
+        let preview = render_preview_at(&project, time_us, size, &source).expect("preview");
+        let render = |transfer| {
+            render_delivery_observed(
+                &project,
+                time_us,
+                size,
+                &source,
+                &mut Session::new(Intent::Export),
+                transfer,
+            )
+            .expect("delivery")
+        };
+        assert_eq!(preview, render(ColourTransfer::Sdr));
+        assert!((preview.pixel(0, 0)[0] - 0.705_515).abs() < 1e-5);
+        assert!((render(ColourTransfer::Pq).pixel(0, 0)[0] - 0.509_573).abs() < 1e-5);
+        let gpu = crate::render::gles::frame_plan(&project, time_us, size, false, true)
+            .expect("GPU plan");
+        assert_eq!(gpu.output.domain, Domain::Mastered(Master::Sdr));
+        project.sequences[0].tracks[0].clips[0].enabled = false;
+        let preview =
+            render_preview_at(&project, time_us, size, &source).expect("disabled tail preview");
+        assert_eq!(preview.pixel(0, 0), [0.0, 0.0, 0.0, 1.0]);
+    }
+
+    #[test]
     fn managed_sdr_preview_matches_delivery_on_an_hdr_insert() {
         let project = serde_json::from_value(json!({
             "activeSequenceId": "main",

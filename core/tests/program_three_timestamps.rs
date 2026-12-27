@@ -58,6 +58,7 @@ fn project(stacked: bool) -> Project {
         "sequences": [{
             "id": "seq", "name": "Main", "fpsNum": 30, "fpsDen": 1,
             "width": SIZE.0, "height": SIZE.1,
+            "colourPolicy": {"legacy": true},
             "tracks": Value::Array(tracks)
         }]
     }))
@@ -159,6 +160,7 @@ fn out_dissolve_project() -> Project {
         "sequences": [{
             "id": "seq", "name": "Main", "fpsNum": 30, "fpsDen": 1,
             "width": SIZE.0, "height": SIZE.1,
+            "colourPolicy": {"legacy": true},
             "tracks": [{"id": "v1", "kind": "video", "clips": [{
                 "id": "base", "mediaId": "a", "startUs": 0, "durationUs": SECOND,
                 "sourceInUs": 0,

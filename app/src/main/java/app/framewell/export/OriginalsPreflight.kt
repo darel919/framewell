@@ -12,16 +12,22 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.put
 
-internal fun sourcesNeededBy(project: Project): List<PendingSource> {
-    val data = askCore("export", "neededSources") { putProject(project) }
+internal fun sourcesNeededBy(project: Project, range: ExportRange? = null, audioOnly: Boolean = false): List<PendingSource> {
+    val data = askCore("export", "neededSources") {
+        putProject(project)
+        range?.let { put("range", CoreJson.format.encodeToJsonElement(ExportRange.serializer(), it)) }
+        put("audioOnly", audioOnly)
+    }
     return CoreJson.format.decodeFromJsonElement(ListSerializer(PendingSource.serializer()), data)
 }
 
 internal class OriginalsPreflight(private val readable: suspend (String) -> Boolean) {
-    suspend fun missing(project: Project): List<PendingSource> {
-        val readableUris = sourcesNeededBy(project).map(PendingSource::uri).distinct().filter { uri -> readable(uri) }
+    suspend fun missing(project: Project, range: ExportRange? = null, audioOnly: Boolean = false): List<PendingSource> {
+        val readableUris = sourcesNeededBy(project, range, audioOnly).map(PendingSource::uri).distinct().filter { uri -> readable(uri) }
         val data = askCore("export", "missingSources") {
             putProject(project)
+            range?.let { put("range", CoreJson.format.encodeToJsonElement(ExportRange.serializer(), it)) }
+            put("audioOnly", audioOnly)
             put("readable", JsonArray(readableUris.map { uri -> JsonPrimitive(uri) }))
         }
         return CoreJson.format.decodeFromJsonElement(ListSerializer(PendingSource.serializer()), data)

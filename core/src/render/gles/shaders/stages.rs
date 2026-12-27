@@ -64,9 +64,14 @@ pub fn source(shader: Shader, constants: &str) -> String {
         Shader::Conversion => concat!(
             "#define CONVERSION\n",
             include_str!("contributor.glsl"),
+            include_str!("lut_coordinates.glsl"),
             include_str!("lut.glsl")
         ),
-        Shader::Look => concat!("#define LOOK\n", include_str!("lut.glsl")),
+        Shader::Look => concat!(
+            "#define LOOK\n",
+            include_str!("lut_coordinates.glsl"),
+            include_str!("lut.glsl")
+        ),
         Shader::Key => include_str!("key.glsl"),
         Shader::CreativeInput => concat!(
             include_str!("contributor.glsl"),

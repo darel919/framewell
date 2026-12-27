@@ -142,7 +142,7 @@ fn hlg_master_needs_a_display_that_reports_hlg() {
 }
 
 #[test]
-fn a_vulkan_or_software_route_never_requests_the_hdr_window() {
+fn vulkan_can_present_hdr_and_software_keeps_the_sdr_simulation() {
     let pq = project(&[Some("PQ"), None], "pq");
     let confirmed = DisplayFacts {
         surface_hdr: true,
@@ -151,7 +151,7 @@ fn a_vulkan_or_software_route_never_requests_the_hdr_window() {
     let vulkan = viewer_on(&pq, confirmed, Renderer::Vulkan);
     assert_eq!(
         (vulkan.transform, vulkan.reason, vulkan.wants_hdr_window),
-        (Transform::SdrSimulation, Some(Reason::SdrOutput), false)
+        (Transform::HdrPreview, None, true)
     );
     let software = viewer_status(
         &ViewerRequest {
@@ -246,7 +246,7 @@ fn native_sdr_output_simulates_the_master_even_on_an_hdr_display() {
             SequenceMaster::Pq,
             Transform::SdrSimulation,
             Some(Reason::SdrOutput),
-            false
+            true
         )
     );
     let mut request = ViewerRequest {
@@ -275,7 +275,7 @@ fn a_window_flag_alone_or_unresolved_input_never_claims_hdr_preview() {
     let flag_only = viewer(&hlg, facts(None, true));
     assert_eq!(
         (flag_only.transform, flag_only.reason),
-        (Transform::SdrSimulation, Some(Reason::SdrOutput))
+        (Transform::SdrSimulation, Some(Reason::DisplayUnreported))
     );
     assert!(!flag_only.wants_hdr_window);
     let mixed = project(&[Some("PQ"), None], "automatic");

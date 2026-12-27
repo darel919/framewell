@@ -78,7 +78,9 @@ fn active_tracks(project: &Project) -> &[Track] {
 fn visible_video(project: &Project) -> Vec<usize> {
     indexed_tracks(project)
         .filter(|(_, track)| {
-            track.kind == TrackKind::Video && !track.mute && !track.clips.is_empty()
+            track.kind == TrackKind::Video
+                && !track.mute
+                && track.clips.iter().any(|clip| clip.enabled)
         })
         .map(|(index, _)| index)
         .collect()

@@ -39,6 +39,7 @@ fn supports_software_composition(project: &Project) -> bool {
         .into_iter()
         .filter_map(|index| sequence.tracks.get(index))
         .flat_map(|track| &track.clips)
+        .filter(|clip| clip.enabled)
         .all(|clip| supported_clip(project, clip))
 }
 

@@ -8,15 +8,6 @@ pub(super) struct CubeFile {
 }
 
 pub fn parse_cube(text: &str) -> Result<Lut3d, LutError> {
-    let lut = parse_cube_file(text)?.lut;
-    if lut.domain == LutDomain::UNIT {
-        Ok(lut)
-    } else {
-        Ok(lut.resampled(lut.size, LutDomain::UNIT))
-    }
-}
-
-pub fn parse_cube_with_domain(text: &str) -> Result<Lut3d, LutError> {
     parse_cube_file(text).map(|file| file.lut)
 }
 

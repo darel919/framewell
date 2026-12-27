@@ -43,7 +43,7 @@ vec3 sourceCode(vec3 v) { return v; }
 vec4 renderPixel() {
     vec4 c = readPixel(previous);
     vec3 signal = declaredSignal(c.rgb);
-    vec3 p = clamp((signal - domainMin) / max(domainMax - domainMin, vec3(1e-6)), 0.0, 1.0) * float(lutSize - 1);
+    vec3 p = lutCoordinates(signal, domainMin, domainMax, float(lutSize - 1));
     ivec3 base = ivec3(floor(p));
     vec3 value = vec3(0.0);
     for (int i = 0; i < 8; i++) {

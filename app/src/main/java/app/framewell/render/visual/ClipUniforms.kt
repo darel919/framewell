@@ -89,6 +89,8 @@ internal fun GlProgram.bindGrade(grade: GradeSettings) {
     setFloatUniform("uLutColumns", (grade.lut?.columns ?: 1).toFloat())
     setFloatUniform("uLutWidth", (grade.lut?.texels?.width ?: 1).toFloat())
     setFloatUniform("uLutHeight", (grade.lut?.texels?.height ?: 1).toFloat())
+    setFloatsUniform("uLutDomainMin", grade.lut?.domainMin ?: FloatArray(3))
+    setFloatsUniform("uLutDomainMax", grade.lut?.domainMax ?: floatArrayOf(1f, 1f, 1f))
 }
 
 private fun GlProgram.bindAutoCorrection(auto: LiftGammaGain?) {

@@ -54,10 +54,13 @@ fn a_domain_whose_maximum_is_not_above_its_minimum_is_rejected() {
 }
 
 #[test]
-fn the_shipping_parse_resamples_a_declared_domain_over_unit_inputs() {
+fn the_shipping_parse_preserves_the_declared_domain_and_clamps_outside_it() {
     let lut = parse_cube(RAMP).expect("cube with domain parses");
+    assert_eq!(lut.domain.min, [-1.0; 3]);
+    assert_eq!(lut.domain.max, [1.0; 3]);
     assert_close3(lut.apply([0.0, 0.0, 0.0]), [0.5, 0.5, 0.5]);
     assert_close3(lut.apply([0.5, 0.0, 1.0]), [0.75, 0.5, 1.0]);
+    assert_close3(lut.apply([-2.0, 2.0, -0.5]), [0.0, 1.0, 0.25]);
 }
 
 fn grid_65() -> String {

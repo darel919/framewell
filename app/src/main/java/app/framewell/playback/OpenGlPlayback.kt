@@ -65,7 +65,9 @@ internal class OpenGlPlayback(
     val surfaceHdr: StateFlow<Boolean> = hdrPresented.asStateFlow()
 
     fun requestHdr(wanted: Boolean) {
+        if (hdrRequested.value == wanted) return
         hdrRequested.value = wanted
+        show(positionUs)
     }
 
     fun load(project: Project, options: RenderOptions, timeUs: Long): Boolean {

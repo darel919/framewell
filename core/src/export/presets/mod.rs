@@ -174,7 +174,7 @@ pub fn resolve(id: &str) -> Option<Preset> {
         .or_else(|| custom::short_edge_of(id).map(custom::preset))
 }
 
-fn all() -> Vec<Preset> {
+pub(crate) fn all() -> Vec<Preset> {
     let mut presets = generic::all();
     presets.extend(delivery::all());
     presets

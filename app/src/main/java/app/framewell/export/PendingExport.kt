@@ -21,6 +21,7 @@ internal data class PendingExport(
     val videoBitrate: Int? = null,
     val copyStarted: Boolean = false,
     val mediaUri: String? = null,
+    val folderPublishName: String? = null,
     val waiting: List<PendingSource> = emptyList(),
     val startUs: Long = 0L,
     val endUs: Long? = null,

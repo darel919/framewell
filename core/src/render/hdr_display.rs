@@ -174,11 +174,7 @@ pub fn window_clips(track: &Track, window: Option<(Us, Us)>) -> Vec<&Clip> {
         let dissolves_in_window = incoming.start_us < end
             && dissolve_end_us(incoming).is_some_and(|dissolve_end| dissolve_end > start);
         if dissolves_in_window {
-            clips.extend(
-                outgoing_of(track, incoming)
-                    .and_then(|index| track.clips.get(index))
-                    .filter(|clip| clip.enabled),
-            );
+            clips.extend(outgoing_of(track, incoming).and_then(|index| track.clips.get(index)));
         }
     }
     clips
@@ -262,7 +258,9 @@ fn managed_view(
         return (Transform::Approximate, None, false);
     }
     match master {
-        SequenceMaster::Pq | SequenceMaster::Hlg if !software && renderer == Renderer::OpenGlEs => {
+        SequenceMaster::Pq | SequenceMaster::Hlg
+            if !software && matches!(renderer, Renderer::OpenGlEs | Renderer::Vulkan) =>
+        {
             hdr_master(master, display)
         }
         SequenceMaster::Pq | SequenceMaster::Hlg => simulated(Reason::SdrOutput, false),

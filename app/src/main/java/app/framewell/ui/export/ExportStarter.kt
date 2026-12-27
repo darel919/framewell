@@ -3,7 +3,6 @@ package app.framewell.ui.export
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
-import android.media.MediaFormat
 import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -28,7 +27,6 @@ import app.framewell.export.ExportService
 import app.framewell.export.ExportState
 import app.framewell.export.ExportStatus
 import app.framewell.export.QueueRequest
-import app.framewell.model.Rate
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -51,6 +49,10 @@ fun rememberExportStarter(editor: EditorViewModel, projectDir: File, projectName
     val sequence = state.view
     val presets by produceState<List<ExportPreset>?>(initialValue = null, sequence.width, sequence.height) {
         value = withContext(Dispatchers.Default) { ExportPresets.available(sequence) }
+    }
+    val defaultPreset by produceState<ExportPreset?>(initialValue = null, sequence, presets) {
+        value = null
+        value = withContext(Dispatchers.Default) { ExportPresets.defaultFor(sequence, presets.orEmpty()) }
     }
     var pending by remember { mutableStateOf<ExportRequest?>(null) }
     val busyTitle = stringResource(R.string.export_busy_title)
@@ -88,7 +90,7 @@ fun rememberExportStarter(editor: EditorViewModel, projectDir: File, projectName
     }
     return ExportStarter(
         presets = presets,
-        defaultPreset = presets.orEmpty().defaultPreset(),
+        defaultPreset = defaultPreset,
         start = start,
         queue = queue,
     )
@@ -128,16 +130,6 @@ private suspend fun enqueueRequest(
         editor.post(UserMessage.Blocker(title, failure.message ?: context.getString(R.string.export_queue_unreadable)))
     }
 }
-
-private fun List<ExportPreset>.defaultPreset(): ExportPreset? =
-    firstOrNull { it.isDefault() } ?: firstOrNull()
-
-private fun ExportPreset.isDefault(): Boolean =
-    !hdr &&
-        delivery == null &&
-        videoMime == MediaFormat.MIMETYPE_VIDEO_AVC &&
-        shortEdge == DEFAULT_SHORT_EDGE &&
-        frameRate == Rate.whole(DEFAULT_FPS)
 
 private fun isRenderBusy(): Boolean {
     val state = ExportService.state.value
@@ -197,6 +189,3 @@ private fun dispatch(
         )
     }
 }
-
-private const val DEFAULT_SHORT_EDGE = 1080
-private const val DEFAULT_FPS = 30

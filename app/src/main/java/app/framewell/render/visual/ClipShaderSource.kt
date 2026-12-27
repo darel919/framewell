@@ -42,6 +42,8 @@ uniform float uLutSize;
 uniform float uLutColumns;
 uniform float uLutWidth;
 uniform float uLutHeight;
+uniform vec3 uLutDomainMin;
+uniform vec3 uLutDomainMax;
 uniform float uMaskEnabled;
 uniform vec2 uMaskCenter;
 uniform vec2 uMaskSize;
@@ -131,7 +133,7 @@ vec3 lutFetch(float r, float g, float b) {
 
 vec3 applyLut(vec3 c) {
     float top = uLutSize - 1.0;
-    vec3 p = c * top;
+    vec3 p = lutCoordinates(c, uLutDomainMin, uLutDomainMax, top);
     vec3 f = fract(p);
     vec3 lo = floor(p);
     vec3 hi = min(lo + 1.0, vec3(top));
@@ -187,7 +189,7 @@ void main() {
     vec3 unpremultiplied = texel.a > 0.0 ? texel.rgb / texel.a : vec3(0.0);
     vec3 source = toWorking(mix(unpremultiplied, texel.rgb, uStraightInput));
     if (uLogEnabled > 0.5) source = logToRec709(source);
-    if (uInputLut > 0.5) source = lutConvert(applyLut(clamp(lutDomain(source), 0.0, 1.0)));
+    if (uInputLut > 0.5) source = lutConvert(applyLut(lutDomain(source)));
     vec3 rgb = source;
     float alpha = texel.a * inside.x * inside.y;
 

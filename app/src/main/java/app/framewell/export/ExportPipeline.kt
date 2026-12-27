@@ -155,7 +155,7 @@ internal class ExportPipeline(
         }
         report(progress.snapshot("Saving to destination"))
         val published = try {
-            publish(plan, finished) { report(progress.snapshot(context.getString(R.string.publish_in_place))) }
+            publish(plan, finished)
         } catch (failure: OutputRejected) {
             return pause(plan, R.string.export_renderer_mux, failure)
         } catch (failure: PublishFailure) {
@@ -207,10 +207,10 @@ internal class ExportPipeline(
         }
     }
 
-    private suspend fun publish(plan: Plan, finished: File, onInPlace: () -> Unit): Uri = withContext(Dispatchers.IO) {
+    private suspend fun publish(plan: Plan, finished: File): Uri = withContext(Dispatchers.IO) {
         try {
             val folder = job.destination
-            if (folder == null) publishToGallery(plan, finished) else publishToFolder(plan, finished, Uri.parse(folder), onInPlace)
+            if (folder == null) publishToGallery(plan, finished) else publishToFolder(plan, finished, Uri.parse(folder))
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: OutputRejected) {
@@ -231,7 +231,7 @@ internal class ExportPipeline(
     private fun displayNameOf(plan: Plan): String = job.outputName
         ?: galleryFileName(plan.project.name).let { if (job.audioOnly) it.substringBeforeLast('.') + ".m4a" else it }
 
-    private suspend fun publishToFolder(plan: Plan, finished: File, destination: Uri, onInPlace: () -> Unit): Uri {
+    private suspend fun publishToFolder(plan: Plan, finished: File, destination: Uri): Uri {
         val prior = job.mediaUri?.let(Uri::parse)
         if (DocumentsContract.isTreeUri(destination)) {
             return FolderPublisher(resolver, destination).publish(
@@ -241,7 +241,12 @@ internal class ExportPipeline(
                     displayName = displayNameOf(plan),
                     mimeType = if (job.audioOnly) MIME_AUDIO else MIME_VIDEO,
                     prior = prior,
-                    onInPlace = onInPlace,
+                    plannedName = job.folderPublishName,
+                    recordName = { name ->
+                        val store = PendingExportStore(context)
+                        val current = store.load()?.takeIf { it.jobId == job.jobId } ?: job
+                        store.save(current.copy(folderPublishName = name))
+                    },
                     record = { uri -> persistJob(copyStarted = true, mediaUri = uri.toString()) },
                 ),
             )
@@ -264,7 +269,9 @@ internal class ExportPipeline(
     }
 
     private fun persistJob(copyStarted: Boolean = job.copyStarted, mediaUri: String? = job.mediaUri) {
-        PendingExportStore(context).save(job.copy(copyStarted = copyStarted, mediaUri = mediaUri, waiting = emptyList()))
+        val store = PendingExportStore(context)
+        val current = store.load()?.takeIf { it.jobId == job.jobId } ?: job
+        store.save(current.copy(copyStarted = copyStarted, mediaUri = mediaUri, waiting = emptyList()))
     }
 
     private suspend fun renderSources(plan: Plan, checkpoints: CheckpointStore): ExportProgress {
@@ -352,7 +359,7 @@ internal class ExportPipeline(
     }
 
     private suspend fun missingOriginals(project: Project): List<PendingSource> =
-        withContext(Dispatchers.IO) { OriginalsPreflight.forResolver(resolver).missing(project) }
+        withContext(Dispatchers.IO) { OriginalsPreflight.forResolver(resolver).missing(project, rangeOf(project), job.audioOnly) }
 
     private suspend fun originalsOnly(project: Project): Project = withContext(Dispatchers.IO) {
         val reply = askCore("export", "originalsOnly") { putProject(project) }
@@ -369,7 +376,7 @@ internal class ExportPipeline(
         val raster: OutputSize?,
         val route: RenderRoute,
     ) {
-        val sources: List<PendingSource> = sourcesNeededBy(project)
+        val sources: List<PendingSource> = sourcesNeededBy(project, range, route.target == null)
         val frames: Long get() = spans.sumOf { span ->
             val offset = if (route.video != null) span.startUs - range.startUs else 0L
             expectedFrames(span.endUs - span.startUs, preset.frameRate, offset)

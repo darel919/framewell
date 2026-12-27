@@ -37,7 +37,7 @@ pub fn render_frame_at(
         size,
         source,
         Intent::Diagnostic,
-        Domain::Display,
+        preview_domain(project, time_us),
     )
     .map(|(frame, _)| frame)
 }
@@ -49,15 +49,9 @@ pub fn render_frame_observed(
     source: &dyn FrameSource,
     session: &mut Session,
 ) -> Result<Frame, String> {
-    composite_observed(
-        project,
-        time_us,
-        size,
-        source,
-        session,
-        Domain::Display,
-        None,
-    )
+    let domain = preview_domain(project, time_us);
+    let composite = composite_observed(project, time_us, size, source, session, domain, None)?;
+    Ok(encode_preview(composite, domain))
 }
 
 pub fn render_delivery_observed(

@@ -118,7 +118,7 @@ fn tails_of<'a>(project: &'a Project, track: &'a Track) -> Vec<Tail<'a>> {
 fn tail_into<'a>(project: &'a Project, track: &'a Track, index: usize) -> Option<Tail<'a>> {
     let incoming = &track.clips[index];
     footage_of(project, track, index)?;
-    let end_us = dissolve_end_us(incoming)?.min(incoming.end_us());
+    let end_us = dissolve_end_us(incoming)?;
     if end_us <= incoming.start_us {
         return None;
     }

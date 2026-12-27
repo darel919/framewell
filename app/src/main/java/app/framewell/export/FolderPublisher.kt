@@ -18,7 +18,8 @@ internal class FolderPublish(
     val displayName: String,
     val mimeType: String,
     val prior: Uri?,
-    val onInPlace: () -> Unit,
+    val plannedName: String?,
+    val recordName: (String) -> Unit,
     val record: (Uri) -> Unit,
 )
 
@@ -33,23 +34,27 @@ internal class FolderPublisher(private val resolver: ContentResolver, private va
         request.prior?.let { recover(request.staged, it) }?.let { return it }
         val children = children()
         val names = folderNames(request.displayName, children.keys.toList(), request.jobId)
+        val name = request.plannedName ?: names.name.also(request.recordName)
+        if (request.plannedName != null) {
+            children[name]?.let { existing ->
+                copier.resumePublished(request.staged, existing)?.let { return it.also(request.record) }
+                throw OutputRejected("The planned export name is already in use. Choose another destination.")
+            }
+        }
         children[names.temp]?.let { remove(it) }
         val temp = treeUriOf(createDocument(request.mimeType, names.temp))
         return if (stageOf(temp) == "rename") {
-            renameInto(request, temp, names.name)
+            renameInto(request, temp, name)
         } else {
             remove(temp)
-            request.onInPlace()
-            writeNew(request, names.name)
+            throw OutputRejected("This folder cannot safely publish an export because it does not support renaming. Choose another folder or Gallery.")
         }
     }
 
     private suspend fun recover(staged: File, prior: Uri): Uri? {
         if (!exists(prior)) return null
         copier.resumePublished(staged, prior)?.let { return it }
-        copier.writeSynced(staged, prior)
-        copier.verify(staged, prior)
-        return prior
+        throw OutputRejected("The previous folder export could not be verified. Inspect or remove it before retrying.")
     }
 
     private suspend fun renameInto(request: FolderPublish, temp: Uri, name: String): Uri {
@@ -65,19 +70,6 @@ internal class FolderPublisher(private val resolver: ContentResolver, private va
         return treeUriOf(renamed).also(request.record)
     }
 
-    private suspend fun writeNew(request: FolderPublish, name: String): Uri {
-        val target = treeUriOf(createDocument(request.mimeType, name))
-        request.record(target)
-        try {
-            copier.write(request.staged, target)
-            copier.verify(request.staged, target)
-        } catch (failure: Throwable) {
-            runCatching { remove(target) }.onFailure { failure.addSuppressed(it) }
-            throw failure
-        }
-        return target
-    }
-
     private fun createDocument(mimeType: String, name: String): Uri =
         DocumentsContract.createDocument(resolver, parent, mimeType, name)
             ?: throw IOException("The folder did not create $name.")
@@ -85,7 +77,7 @@ internal class FolderPublisher(private val resolver: ContentResolver, private va
     private fun children(): Map<String, Uri> {
         val listing = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
         val columns = arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME)
-        val rows = resolver.query(listing, columns, null, null, null) ?: return emptyMap()
+        val rows = resolver.query(listing, columns, null, null, null) ?: throw IOException("The folder could not be listed.")
         return rows.use { cursor ->
             buildMap<String, Uri> {
                 while (cursor.moveToNext()) put(cursor.getString(1).orEmpty(), treeDocument(cursor.getString(0)))
@@ -113,14 +105,13 @@ internal class FolderPublisher(private val resolver: ContentResolver, private va
     }
 
     private fun exists(document: Uri): Boolean = try {
-        resolver.openFileDescriptor(document, "r")?.close()
-        true
+        resolver.openFileDescriptor(document, "r")?.use { true } ?: false
     } catch (missing: IOException) {
         false
     }
 
     private fun remove(document: Uri) {
-        DocumentsContract.deleteDocument(resolver, document)
+        if (!DocumentsContract.deleteDocument(resolver, document)) throw IOException("The folder could not remove the unfinished export.")
     }
 
     private fun treeDocument(documentId: String): Uri = DocumentsContract.buildDocumentUriUsingTree(tree, documentId)

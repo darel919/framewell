@@ -116,7 +116,10 @@ fn choose(request: Request) -> Result<Route, String> {
         renderer,
         requested: renderer,
         unavailable: false,
-        checkpoint: format!("{}|media3|delivery-v2", project.active_sequence_id),
+        checkpoint: format!(
+            "{}|media3|delivery-v2|composite-v2",
+            project.active_sequence_id
+        ),
         video: None,
         native_audio: false,
         compatibility: None,
@@ -180,7 +183,9 @@ fn choose(request: Request) -> Result<Route, String> {
     route
         .checkpoint
         .push_str(&serde_json::to_string(&target).map_err(|e| e.to_string())?);
-    if matches!(policy.master(), Some(ColourIntent::Pq | ColourIntent::Hlg)) {
+    if matches!(policy.master(), Some(ColourIntent::Pq | ColourIntent::Hlg))
+        || target.output_transform.is_some()
+    {
         let revision = crate::render::mastering::HDR_GRAPHICS_MAPPING_REVISION;
         route.checkpoint.push_str(&format!(
             "|hdr-graphics-v{revision}:{}",

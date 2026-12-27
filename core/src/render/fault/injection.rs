@@ -115,6 +115,18 @@ fn a_lost_mask_on_the_clip_visual_draw_is_a_gap() {
     assert!(verdict.halt.is_some_and(|reason| reason.contains("mask")));
 }
 
+#[test]
+fn a_media3_pass_omitted_during_planning_holds_only_if_it_has_required_stages() {
+    let omitted = |clip| request(clip, Intent::Export, FRAMES[0], "notScheduled", &[], false);
+    let verdict = media3_verdict(omitted(&masked_clip()));
+    assert!(
+        verdict
+            .halt
+            .is_some_and(|reason| reason.contains("grade was not scheduled"))
+    );
+    assert!(media3_verdict(omitted(&Clip::default())).halt.is_none());
+}
+
 fn resumed(clip: &Clip, time_us: i64, draw: &str, ledger: &Ledger) -> Media3Request {
     serde_json::from_value(json!({
         "clip": clip,

@@ -49,6 +49,7 @@ pub fn capture(
             sources,
             origin,
             titles,
+            encoding_signal(tap, &prepared.project, analysis),
         )?;
         let frame = simulate(tap, &prepared.project, frame);
         measure_codes(&frame, analysis, Sampling::CpuReplay)
@@ -64,7 +65,6 @@ fn simulate(tap: Tap, project: &Project, frame: Frame) -> Frame {
     }
 }
 
-#[cfg(any(target_os = "android", test))]
 fn encoding_signal(tap: Tap, project: &Project, analysis: Analysis) -> Signal {
     match (tap, timeline(project)) {
         (Tap::Simulation, Timeline::Hdr(signal)) => signal,

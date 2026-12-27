@@ -67,7 +67,7 @@ fn folder_names(display_name: &str, taken: &[String], job_id: &str) -> Value {
 }
 
 fn folder_stage(renamable: bool) -> &'static str {
-    if renamable { "rename" } else { "direct" }
+    if renamable { "rename" } else { "refuse" }
 }
 
 fn unique_name(display_name: &str, taken: &[String]) -> String {
@@ -131,8 +131,8 @@ mod tests {
     }
 
     #[test]
-    fn a_provider_that_cannot_rename_gets_the_direct_stage() {
+    fn a_provider_that_cannot_rename_is_refused() {
         assert_eq!(folder_stage(true), "rename");
-        assert_eq!(folder_stage(false), "direct");
+        assert_eq!(folder_stage(false), "refuse");
     }
 }

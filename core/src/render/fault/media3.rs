@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Draw {
+    NotScheduled,
     ClipVisual,
     GeometryOnly,
     Passthrough,
@@ -93,7 +94,7 @@ fn halt(session: &Session, span: Span) -> Option<String> {
 }
 
 fn scheduled(request: &Media3Request) -> Vec<&'static str> {
-    if request.failures.contains(&Failure::Program) {
+    if request.draw == Draw::NotScheduled || request.failures.contains(&Failure::Program) {
         return Vec::new();
     }
     passes(&request.clip, request.effects)
@@ -121,7 +122,7 @@ fn covered(draw: Draw, stage: &str) -> bool {
     match draw {
         Draw::ClipVisual => true,
         Draw::GeometryOnly => stage == GEOMETRY,
-        Draw::Passthrough => false,
+        Draw::Passthrough | Draw::NotScheduled => false,
     }
 }
 

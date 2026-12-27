@@ -1,6 +1,7 @@
 package app.framewell.render.visual
 
 import androidx.media3.common.Effect
+import androidx.media3.common.VideoFrameProcessingException
 import androidx.media3.effect.OverlayEffect
 import app.framewell.model.Track
 import app.framewell.render.RenderContext
@@ -35,7 +36,7 @@ internal class VisualEffectsFactory(
     fun effectsFor(track: Track, segment: Segment): List<Effect> {
         val own: List<Effect> = when (segment) {
             is ClipSegment -> clipEffects(segment)
-            is GeneratorSegment -> clipPassEffects(stages.clip(segment.clip))
+            is GeneratorSegment -> clipPassEffects(stages.clip(segment.clip), segment.startUs)
             is TitleSegment -> listOf(OverlayEffect(listOf(TimedTextOverlay(listOf(segment), context))))
             is GapSegment -> return emptyList()
         }
@@ -44,15 +45,22 @@ internal class VisualEffectsFactory(
     }
 
     fun heldEffects(track: Track, segment: ClipSegment): List<Effect> =
-        clipPassEffects(stages.clip(segment.clip)) + layers.beneath(track, segment, true).map { adjustmentEffect(it) }
+        clipPassEffects(stages.clip(segment.clip), segment.startUs) +
+            layers.beneath(track, segment, true).map { adjustmentEffect(it) }
 
     private fun clipEffects(segment: ClipSegment): List<Effect> {
         val settings = stages.clip(segment.clip)
-        return listOfNotNull(retimeEffect(settings.plan, segment)) + clipPassEffects(settings)
+        return listOfNotNull(retimeEffect(settings.plan, segment)) + clipPassEffects(settings, segment.startUs)
     }
 
-    private fun clipPassEffects(settings: VisualSettings): List<Effect> =
-        if (settings.plan.effectPass) listOf(ClipVisualEffect(settings)) else emptyList()
+    private fun clipPassEffects(settings: VisualSettings, startUs: Long): List<Effect> {
+        if (settings.plan.effectPass) return listOf(ClipVisualEffect(settings))
+        if (settings.intent == RenderIntent.export) {
+            val verdict = observeMedia3(settings, FrameReport("notScheduled", emptyList(), false), startUs)
+            verdict.halt?.let { throw VideoFrameProcessingException(it) }
+        }
+        return emptyList()
+    }
 
     private fun retimeEffect(plan: VisualPlan, segment: ClipSegment): Effect? {
         if (!plan.retime) return null

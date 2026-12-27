@@ -1,5 +1,6 @@
 uniform int mode;
 uniform float blendWhite;
+uniform bool adjustment;
 vec3 blend(vec3 b, vec3 s) {
     if (mode == 1) return min(b + s, vec3(blendWhite));
     if (mode == 2) return b * s / blendWhite;
@@ -14,6 +15,10 @@ vec3 blend(vec3 b, vec3 s) {
 vec4 renderPixel() {
     vec4 b = readPixel(referenceImage);
     vec4 s = readPixel(previous);
+    if (adjustment) {
+        if (b.a <= 0.0) return vec4(0.0);
+        return vec4(mix(b.rgb, s.rgb, clamp(s.a, 0.0, 1.0)), b.a);
+    }
     float kept = b.a * (1.0 - s.a);
     float alpha = s.a + kept;
     if (alpha <= 0.0) return vec4(0.0);

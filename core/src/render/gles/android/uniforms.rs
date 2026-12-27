@@ -67,6 +67,7 @@ impl Params<'_> {
                 );
             }
             Shader::Composite => {
+                p.integer(c"adjustment", self.adjustment as i32);
                 p.integer(c"mode", super::super::shaders::blend_index(clip.blend_mode));
                 p.scalar(c"blendWhite", self.output.blend_white() as f32);
             }

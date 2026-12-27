@@ -50,10 +50,16 @@ pub enum Request {
     },
     NeededSources {
         project: Box<Project>,
+        range: Option<range::ExportRange>,
+        #[serde(default)]
+        audio_only: bool,
     },
     MissingSources {
         project: Box<Project>,
         readable: Vec<String>,
+        range: Option<range::ExportRange>,
+        #[serde(default)]
+        audio_only: bool,
     },
     OriginalsOnly {
         project: Box<Project>,
@@ -114,9 +120,18 @@ pub fn call(request: Request) -> Result<Value, String> {
         )),
         Request::TimelineFacts { project } => json!(plan::facts(&project)),
         Request::NeededMediaIds { project } => json!(sources::needed_media_ids(&project)),
-        Request::NeededSources { project } => json!(sources::needed(&project)),
-        Request::MissingSources { project, readable } => {
-            json!(sources::missing(&project, &readable))
+        Request::NeededSources {
+            project,
+            range,
+            audio_only,
+        } => json!(sources::needed(&project, range, audio_only)),
+        Request::MissingSources {
+            project,
+            readable,
+            range,
+            audio_only,
+        } => {
+            json!(sources::missing(&project, &readable, range, audio_only))
         }
         Request::OriginalsOnly { mut project } => {
             originals::original_only(&mut project);

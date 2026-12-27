@@ -43,6 +43,8 @@ pub fn atlas(text: &str) -> Result<Value, String> {
         "height": texels.height,
         "size": tiling.size,
         "columns": tiling.columns,
+        "domainMin": lut.domain.min,
+        "domainMax": lut.domain.max,
         "rgba8": base64::encode(&texels.rgba8),
         "rgba16f": base64::encode(&texels.rgba16f),
     }))
@@ -114,5 +116,17 @@ mod tests {
         assert_eq!(record["inputGamut"], json!("rec2020"));
         assert_eq!(record["outputGamut"], json!("rec2020"));
         assert_eq!(record["processingStage"], json!("conversion"));
+    }
+
+    #[test]
+    fn the_media3_atlas_carries_the_per_channel_cube_domain() {
+        let text = format!("DOMAIN_MIN -1 0 0.25\nDOMAIN_MAX 2 1 0.75\n{ORIGINAL}");
+        let atlas = atlas(&text).expect("declared cube domain");
+        assert_eq!(atlas["domainMin"], json!([-1.0, 0.0, 0.25]));
+        assert_eq!(atlas["domainMax"], json!([2.0, 1.0, 0.75]));
+        assert_eq!(
+            atlas["rgba16f"],
+            self::atlas(ORIGINAL).expect("unit domain")["rgba16f"]
+        );
     }
 }

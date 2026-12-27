@@ -67,7 +67,10 @@ fn adjustments_above(tracks: &[Track], track_index: usize, start_us: Us, end_us:
         .filter(|track| track.kind == TrackKind::Video && !track.mute)
         .flat_map(|track| &track.clips)
         .filter(|clip| {
-            clip.kind == ClipKind::Adjustment && clip.start_us < end_us && clip.end_us() > start_us
+            clip.enabled
+                && clip.kind == ClipKind::Adjustment
+                && clip.start_us < end_us
+                && clip.end_us() > start_us
         })
         .cloned()
         .collect()
@@ -78,6 +81,7 @@ fn fault_spans(tracks: &[Track]) -> Vec<UnavailableSpan> {
         .iter()
         .filter(|track| track.kind == TrackKind::Video && !track.mute)
         .flat_map(|track| &track.clips)
+        .filter(|clip| clip.enabled)
         .filter_map(|clip| {
             let mut effects = faulted_stages(clip);
             if effects.is_empty() {

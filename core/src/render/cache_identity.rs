@@ -48,6 +48,8 @@ struct DerivedIdentity<'a> {
     sequence_policy: &'a crate::model::SequenceColourPolicy,
     #[serde(skip_serializing_if = "Option::is_none")]
     hdr_graphics_mapping_revision: Option<u8>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    linear_composition_revision: Option<u8>,
     tone_mapping_revision: u8,
     gamut_mapping_revision: u8,
     time_us: Us,
@@ -102,6 +104,8 @@ pub fn derived_key(
             Some(crate::model::ColourIntent::Pq | crate::model::ColourIntent::Hlg)
         )
         .then_some(super::mastering::HDR_GRAPHICS_MAPPING_REVISION),
+        linear_composition_revision: (!sequence.colour_policy.legacy)
+            .then_some(super::mastering::LINEAR_COMPOSITION_REVISION),
         tone_mapping_revision: TONE_MAPPING_REVISION,
         gamut_mapping_revision: GAMUT_MAPPING_REVISION,
         time_us,

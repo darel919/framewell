@@ -49,7 +49,15 @@ internal object ColorNative {
         require(texels.width == columns * size && texels.height == rows * size) {
             "Cube LUT atlas is ${texels.width}x${texels.height} for size $size"
         }
-        return CubeLut(texels, size, columns)
+        val domainMin = data.jsonObject.getValue("domainMin").jsonArray
+        val domainMax = data.jsonObject.getValue("domainMax").jsonArray
+        return CubeLut(
+            texels,
+            size,
+            columns,
+            domainMin.map { it.jsonPrimitive.float }.toFloatArray(),
+            domainMax.map { it.jsonPrimitive.float }.toFloatArray(),
+        )
     }
 
     private fun decodeTexels(type: String, fields: JsonObjectBuilder.() -> Unit): Texels =
