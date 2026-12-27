@@ -118,13 +118,15 @@ fn a_lost_mask_on_the_clip_visual_draw_is_a_gap() {
 #[test]
 fn a_media3_pass_omitted_during_planning_holds_only_if_it_has_required_stages() {
     let omitted = |clip| request(clip, Intent::Export, FRAMES[0], "notScheduled", &[], false);
-    let verdict = media3_verdict(omitted(&masked_clip()));
+    let masked = masked_clip();
+    let verdict = media3_verdict(omitted(&masked));
     assert!(
         verdict
             .halt
             .is_some_and(|reason| reason.contains("grade was not scheduled"))
     );
-    assert!(media3_verdict(omitted(&Clip::default())).halt.is_none());
+    let plain = Clip::default();
+    assert!(media3_verdict(omitted(&plain)).halt.is_none());
 }
 
 fn resumed(clip: &Clip, time_us: i64, draw: &str, ledger: &Ledger) -> Media3Request {

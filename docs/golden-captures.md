@@ -99,7 +99,7 @@ These are the PRD §7.2 gates for managed patches, preview against delivery, ide
 | HDR managed patches | PQ codes decoded to absolute nits, then mean ΔEITP ≤ 1 and maximum ≤ 3. | line 370 |
 | Preview against delivery | The same two gates on matched pre-encode frames of the same size. Both frames must be opaque, and a non-finite sample fails. Monitor adaptation is outside the comparison. | line 371 |
 | Identity | Maximum code error ≤ 1 at 8-bit and ≤ 2 at 10-bit. Each channel's minimum and maximum must match within the limit. A non-decreasing reference ramp must stay non-decreasing. | line 367 |
-| Lossy | Uniform pixels (all four neighbours identical in the reference) and edge pixels are measured separately. Budgets are keyed by codec, profile, bitrate and device. A route without a budget returns `Unmeasured`, not a pass. | line 372 |
+| Lossy | Uniform pixels (all four neighbours identical in the reference) and edge pixels are measured separately. Budgets are keyed by codec, profile, bitrate and device. A route without a budget returns `Unqualified`, not a pass. `Unmeasured` means a budget exists but a sample split is missing (`judge`, `core/tests/color_lossy_budget.rs`). | line 372 |
 
 The limits are the PRD's proposed targets. They have not been loosened.
 

@@ -379,7 +379,8 @@ fn verify_timestamp(
     observed: Option<i64>,
     source: Source,
 ) -> Option<Finding> {
-    let value = |sample| sample.map_or(FieldValue::Code("unavailable"), FieldValue::Number);
+    let value =
+        |sample: Option<i64>| sample.map_or(FieldValue::Code("unavailable"), FieldValue::Number);
     let expected = value(expected);
     let observed = value(observed);
     (expected != observed).then(|| finding(field, expected, observed, source, Reason::Mismatch))

@@ -141,7 +141,7 @@ pub(super) fn contributors<'a>(
             match clip.kind {
                 ClipKind::Media => {
                     let source = original(project, clip)?;
-                    let input = crate::interpretation::input::effective_input(source, clip).signal;
+                    let input = crate::interpretation::effective_input(source, clip).signal;
                     let transfer_override = has_transfer_override(source, clip);
                     if !media.iter().any(|known: &Contributor<'_>| {
                         known.media.id == source.id
@@ -202,7 +202,7 @@ fn original<'a>(project: &'a Project, clip: &crate::model::Clip) -> Result<&'a M
             super::content::element_name(clip, Some(source))
         ));
     }
-    let input = crate::interpretation::input::effective_input(source, clip).signal;
+    let input = crate::interpretation::effective_input(source, clip).signal;
     if hdr_of(input).is_none() && !clip.pre_mapping.is_default() {
         return Err(format!(
             "{}: the shared renderer cannot apply HDR pre-mapping to SDR input.",
@@ -292,7 +292,7 @@ pub(super) fn destination_path(tree_id: &str) -> Result<String, String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Depth, Options, Signal, contributors, hdr_of, plan};
+    use super::{Depth, Options, Signal, contributors, has_transfer_override, hdr_of, plan};
     use crate::model::{
         Clip, ClipKind, ColourIntent, ColourObservation, ColourSignal, InputOverride, Media,
         MediaKind, Project, SourceColorEvidence, Track, TrackKind,
@@ -370,7 +370,7 @@ mod tests {
             }),
             ..Clip::default()
         };
-        let input = crate::interpretation::input::effective_input(&media, &clip).signal;
+        let input = crate::interpretation::effective_input(&media, &clip).signal;
         assert_eq!(hdr_of(input), Some(crate::color::hdr::Hdr::Pq));
         assert!(has_transfer_override(&media, &clip));
     }
