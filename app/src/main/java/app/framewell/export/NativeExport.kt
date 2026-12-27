@@ -198,6 +198,7 @@ internal suspend fun assembleNative(
                     put("path", workspace.chunk(span.index).path)
                     put("offsetUs", span.startUs - originUs)
                     put("luminance", chunkLuminance(workspace, span.index))
+                    put("range", CoreJson.format.encodeToJsonElement(ExportRange.serializer(), ExportRange(span.startUs, span.endUs)))
                 }
             }
         }

@@ -19,6 +19,12 @@ pub enum Request {
     FolderStage {
         renamable: bool,
     },
+    DiscardUnverified {
+        source_present: bool,
+        existing_bytes: Option<i64>,
+        source_bytes: i64,
+        verified: bool,
+    },
 }
 
 pub(super) fn call(request: Request) -> Result<Value, String> {
@@ -35,6 +41,30 @@ pub(super) fn call(request: Request) -> Result<Value, String> {
             job_id,
         } => Ok(folder_names(&display_name, &taken, &job_id)),
         Request::FolderStage { renamable } => Ok(json!(folder_stage(renamable))),
+        Request::DiscardUnverified {
+            source_present,
+            existing_bytes,
+            source_bytes,
+            verified,
+        } => Ok(json!(discard_unverified(
+            source_present,
+            existing_bytes,
+            source_bytes,
+            verified
+        ))),
+    }
+}
+
+fn discard_unverified(
+    source_present: bool,
+    existing_bytes: Option<i64>,
+    source_bytes: i64,
+    verified: bool,
+) -> &'static str {
+    let matches = verified && existing_bytes == Some(source_bytes);
+    match existing_bytes {
+        Some(bytes) if source_present && bytes > 0 && !matches => "discard",
+        _ => "keep",
     }
 }
 
@@ -91,7 +121,16 @@ fn unique_name(display_name: &str, taken: &[String]) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{folder_names, folder_stage, plan, unique_name};
+    use super::{discard_unverified, folder_names, folder_stage, plan, unique_name};
+
+    #[test]
+    fn a_partial_document_is_discarded_only_when_its_source_is_known_and_it_does_not_verify() {
+        assert_eq!(discard_unverified(true, Some(10), 20, false), "discard");
+        assert_eq!(discard_unverified(true, Some(20), 20, false), "discard");
+        assert_eq!(discard_unverified(true, Some(20), 20, true), "keep");
+        assert_eq!(discard_unverified(true, Some(0), 20, false), "keep");
+        assert_eq!(discard_unverified(false, Some(10), 20, false), "keep");
+    }
 
     #[test]
     fn accepts_pending_rows_empty_new_documents_and_this_jobs_own_partial_copy() {

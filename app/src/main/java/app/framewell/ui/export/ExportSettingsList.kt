@@ -97,8 +97,12 @@ private fun LazyListScope.videoItems(starter: ExportStarter, state: ExportSettin
                 ChoiceChips(
                     options = listOf("pq", "hlg"),
                     selected = state.deliveryTransfer,
-                    labelOf = { if (it == "pq") stringResource(R.string.export_hdr_delivery_pq) else stringResource(R.string.export_hdr_delivery_hlg) },
+                    labelOf = { deliveryLabel(it) },
                     onSelect = { state.deliveryTransfer = it },
+                )
+                Text(
+                    stringResource(R.string.export_hdr_delivery_mismatch, deliveryLabel(state.deliveryTransfer)),
+                    style = MaterialTheme.typography.bodySmall,
                 )
             }
         }
@@ -291,6 +295,10 @@ private fun PresetRow(
         }
     }
 }
+
+@Composable
+private fun deliveryLabel(transfer: String): String =
+    stringResource(if (transfer == "pq") R.string.export_hdr_delivery_pq else R.string.export_hdr_delivery_hlg)
 
 @Composable
 private fun presetTitle(preset: ExportPreset): String =

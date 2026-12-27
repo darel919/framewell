@@ -208,6 +208,10 @@ fn configure_route(
         let problem = RouteProblem::SourceInterpretationUnresolved(element.clone());
         return route.hold(problem, request.range);
     }
+    if let Some(element) = &content.held_element {
+        let problem = RouteProblem::HeldSourceValue(element.clone());
+        return route.hold(problem, request.range);
+    }
     if let Some(element) = &content.unsupported_element {
         let problem = RouteProblem::SourceInterpretationUnsupported(element.clone());
         return route.hold(problem, request.range);

@@ -52,7 +52,7 @@ pub extern "system" fn Java_app_framewell_monitor_MonitorCore_openHdr(
     guarded(&mut env, (), |env| {
         EXTERNAL.set(None);
         WINDOW.set(None);
-        let transfer = HdrTransfer::from_request(hdr).ok_or("Invalid external HDR transfer")?;
+        let transfer = HdrTransfer::from_request(hdr).ok_or("external.invalidHdrTransfer")?;
         WINDOW.set(Some((
             0,
             ExternalWindow::open(env, &surface, Some(transfer))?,
@@ -77,7 +77,7 @@ pub extern "system" fn Java_app_framewell_monitor_MonitorCore_presentHdr(
         let start = offset
             .checked_add(HEADER)
             .filter(|_| offset >= 0)
-            .ok_or("Invalid HDR frame offset")?;
+            .ok_or("external.invalidHdrOffset")?;
         let mut extent = [0; 2];
         env.get_int_array_region(&frame, offset + 1, &mut extent)
             .map_err(|error| error.to_string())?;
@@ -86,13 +86,13 @@ pub extern "system" fn Java_app_framewell_monitor_MonitorCore_presentHdr(
         let count = (width.max(0) as usize)
             .checked_mul(height.max(0) as usize)
             .filter(|&count| count != 0)
-            .ok_or("Invalid external HDR frame dimensions")?;
+            .ok_or("external.invalidHdrSize")?;
         if env
             .get_array_length(&frame)
             .map_err(|error| error.to_string())? as usize
             != count + start as usize
         {
-            return Err("Unexpected external HDR frame length".into());
+            return Err("external.hdrFrameLength".into());
         }
         let mut data = Vec::new();
         data.try_reserve_exact(count)
@@ -100,7 +100,7 @@ pub extern "system" fn Java_app_framewell_monitor_MonitorCore_presentHdr(
         data.resize(count, 0);
         env.get_int_array_region(&frame, start, &mut data)
             .map_err(|error| error.to_string())?;
-        let transfer = HdrTransfer::from_request(hdr).ok_or("Invalid external HDR transfer")?;
+        let transfer = HdrTransfer::from_request(hdr).ok_or("external.invalidHdrTransfer")?;
         with_window(env, &surface, surface_key, Some(transfer), |window| {
             window.hdr((width, height), viewport, &data)
         })
@@ -172,7 +172,7 @@ fn with_window<T>(
             *slot = None;
             *slot = Some((surface_key, ExternalWindow::open(env, surface, transfer)?));
         }
-        let (key, window) = slot.as_mut().ok_or("External Program surface is closed")?;
+        let (key, window) = slot.as_mut().ok_or("external.closed")?;
         *key = surface_key;
         draw(window)
     })
@@ -221,7 +221,7 @@ pub extern "system" fn Java_app_framewell_monitor_MonitorCore_presentShared(
             surface_key,
             hdr: HdrTransfer::from_request(hdr),
             viewport: read_viewport(env, &viewport)?,
-            viewing: SdrViewing::from_request(viewing).ok_or("Invalid external SDR viewing")?,
+            viewing: SdrViewing::from_request(viewing).ok_or("external.invalidViewing")?,
         };
         EXTERNAL
             .with_borrow_mut(|external| shared::present(external, env, &surface, destination))

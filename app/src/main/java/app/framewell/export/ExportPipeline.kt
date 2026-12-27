@@ -9,6 +9,7 @@ import app.framewell.device.benchmark.RendererProbes
 import app.framewell.R
 import app.framewell.device.Pressure
 import app.framewell.device.installedVersionName
+import app.framewell.engine.CoreException
 import app.framewell.engine.CoreJson
 import app.framewell.engine.askCore
 import app.framewell.media.SourceMonitor
@@ -136,7 +137,10 @@ internal class ExportPipeline(
     private suspend fun render(plan: Plan): ExportState {
         if (plan.route.unavailable) {
             val cause = plan.route.problemCode?.let {
-                OutputRejected(OutputCheck.routeHoldMessage(context, it, plan.route.problem, plan.range, plan.route.renderer.toString()))
+                OutputRejected(
+                    OutputCheck.routeHoldMessage(context, it, plan.route.problem, plan.range, plan.route.renderer.toString()),
+                    OutputCheck.holdOf(plan.route.problem),
+                )
             }
             return pause(plan, R.string.export_renderer_unavailable, cause)
         }
@@ -167,7 +171,10 @@ internal class ExportPipeline(
                 plan,
                 R.string.export_renderer_unavailable,
                 recheck.problemCode?.let {
-                    OutputRejected(OutputCheck.routeHoldMessage(context, it, recheck.problem, plan.range, recheck.renderer.toString()))
+                    OutputRejected(
+                        OutputCheck.routeHoldMessage(context, it, recheck.problem, plan.range, recheck.renderer.toString()),
+                        OutputCheck.holdOf(recheck.problem),
+                    )
                 },
             )
         }
@@ -194,7 +201,13 @@ internal class ExportPipeline(
         Log.w("ExportPipeline", "Export paused on $renderer during ${context.getString(stage)}", cause)
         val title = context.getString(R.string.export_renderer_title, context.getString(rendererLabel(renderer)))
         val detail = if (cause is OutputRejected) cause.message.orEmpty() else context.getString(stage)
-        val failure = ExportFailure(renderer, title, detail, rendererFailureOffersSwitch(renderer))
+        val failure = ExportFailure(
+            renderer,
+            title,
+            detail,
+            rendererFailureOffersSwitch(renderer),
+            headline = (cause as? OutputRejected)?.hold?.let { OutputCheck.heldHeadline(context, it) },
+        )
         withContext(Dispatchers.IO) {
             val store = PendingExportStore(context)
             val current = store.load()?.takeIf { it.jobId == job.jobId } ?: job
@@ -207,7 +220,11 @@ internal class ExportPipeline(
         if (job.audioOnly) return plan.workspace.audio
         val target = DeliveryTarget(checkNotNull(plan.route.target))
         return if (plan.route.video != null) {
-            assembleNative(plan.workspace, plan.spans, plan.audioFile(), plan.range.startUs, target, plan.route.renderer.toString())
+            try {
+                assembleNative(plan.workspace, plan.spans, plan.audioFile(), plan.range.startUs, target, plan.route.renderer.toString())
+            } catch (failure: CoreException) {
+                throw (OutputCheck.assemblyRefusal(context, failure, plan.range, plan.route.description) ?: failure)
+            }
         } else {
             FinalMuxer.assemble(plan.workspace, plan.spans, plan.audioFile(), plan.range.startUs, target)
         }

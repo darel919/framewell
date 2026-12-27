@@ -9,6 +9,7 @@ import kotlinx.serialization.json.put
 internal data class MotionLevel(
     val divisor: Int,
     val step: Float,
+    val lumaStride: Float,
     val lumaWidth: Int,
     val lumaHeight: Int,
     val cellsWidth: Int,

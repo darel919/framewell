@@ -43,7 +43,9 @@ fn check_mastered(domain: Domain, transfer: HdrTransfer) -> Result<(), String> {
     match (domain, transfer) {
         (Domain::Mastered(Master::Pq), HdrTransfer::Pq)
         | (Domain::Mastered(Master::Hlg), HdrTransfer::Hlg) => Ok(()),
-        _ => Err("The Program composite does not match the requested HDR transfer".into()),
+        _ => Err(
+            "renderer.hdr: The Program composite does not match the requested HDR transfer".into(),
+        ),
     }
 }
 
@@ -51,7 +53,9 @@ fn draw_hdr(slot: &mut Option<Program>, body: &str, transfer: HdrTransfer) -> Re
     if slot.is_none() {
         *slot = Some(Program::link(&hdr_shader(body))?);
     }
-    let program = slot.as_ref().ok_or("Missing HDR shader")?;
+    let program = slot
+        .as_ref()
+        .ok_or("renderer.missing: Missing HDR shader")?;
     program.use_program();
     program.integer(c"previous", 0);
     program.integer(c"hdrTransfer", transfer as i32);
@@ -97,7 +101,7 @@ pub(super) fn viewport(
         || area.x.saturating_add(area.width) > width as u32
         || area.y.saturating_add(area.height) > height as u32
     {
-        return Err("The Program viewport exceeds the external surface".into());
+        return Err("renderer.limit: The Program viewport exceeds the external surface".into());
     }
     Ok((
         area.x as i32,

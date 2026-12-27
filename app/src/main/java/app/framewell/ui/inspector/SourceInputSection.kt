@@ -20,12 +20,14 @@ import app.framewell.engine.Command
 import app.framewell.engine.ProjectCommand
 import app.framewell.model.Clip
 import app.framewell.model.ColourIntent
+import app.framewell.model.HeldValue
 import app.framewell.model.InputOverride
 import app.framewell.model.Media
 import app.framewell.ui.controls.ChoiceChips
 import app.framewell.ui.controls.ValueSlider
 import app.framewell.ui.sequences.labelRes
 import app.framewell.ui.viewer.proxyWarningLabel
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.intOrNull
@@ -61,6 +63,7 @@ fun SourceInputSection(clip: Clip, media: Media, editor: EditorViewModel) {
                 ) { Text(stringResource(R.string.colour_use_for_master)) }
             }
             PreMappingSliders(clip, editor)
+            HeldValueNotes(clip, media, state.view.held)
             Text(stringResource(R.string.source_input_note), style = MaterialTheme.typography.bodySmall)
             if (report.dynamicMetadataUnsupported) {
                 Text(stringResource(R.string.mixed_range_dynamic_metadata), style = MaterialTheme.typography.bodySmall)
@@ -118,16 +121,36 @@ private fun FactRow(field: FactField, fact: FactReport) {
         style = MaterialTheme.typography.bodyMedium,
     )
     if (fact.observations.isNotEmpty()) {
-        Text(fact.observations.joinToString { observation ->
-            observation.joinToString(" · ") { (it as? JsonPrimitive)?.content.orEmpty() }
-        }, style = MaterialTheme.typography.bodySmall)
+        val observations = fact.observations.map { observationText(field, it) }
+        Text(observations.joinToString(), style = MaterialTheme.typography.bodySmall)
     }
+}
+
+@Composable
+private fun observationText(field: FactField, observation: List<JsonElement>): String {
+    val provenance = stringResource(provenanceLabel((observation.getOrNull(0) as? JsonPrimitive)?.content))
+    val value = observation.getOrNull(1) as? JsonPrimitive
+        ?: return stringResource(R.string.source_input_observation, provenance, stringResource(R.string.source_input_status_missing))
+    return stringResource(R.string.source_input_observation, provenance, valueText(field, value))
+}
+
+@StringRes
+private fun provenanceLabel(provenance: String?): Int = when (provenance) {
+    "container" -> R.string.source_input_provenance_container
+    "codec" -> R.string.source_input_provenance_codec
+    "androidFormat" -> R.string.source_input_provenance_android
+    else -> R.string.source_input_provenance_other
 }
 
 @Composable
 private fun factValueText(field: FactField, fact: FactReport): String {
     if (fact.status != CONSISTENT) return stringResource(statusLabel(fact.status))
     val primitive = fact.value as? JsonPrimitive ?: return stringResource(R.string.source_input_status_missing)
+    return valueText(field, primitive)
+}
+
+@Composable
+private fun valueText(field: FactField, primitive: JsonPrimitive): String {
     if (field == FactField.Range) {
         val full = primitive.booleanOrNull ?: return stringResource(R.string.source_input_status_unsupported)
         return stringResource(if (full) R.string.source_input_range_full else R.string.source_input_range_limited)
@@ -168,6 +191,25 @@ private fun codeLabel(field: FactField, code: Int): Int? = when (field) {
         else -> null
     }
     FactField.Range -> null
+}
+
+@Composable
+private fun HeldValueNotes(clip: Clip, media: Media, held: List<HeldValue>) {
+    held.filter { it.owner == clip.id || it.owner == media.id }.forEach { entry ->
+        Text(
+            stringResource(R.string.source_input_held, stringResource(heldFieldLabel(entry.field)), entry.raw),
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
+}
+
+@StringRes
+private fun heldFieldLabel(field: String): Int = when (field) {
+    "sourceProfile" -> R.string.source_input_held_source_profile
+    "lutKind" -> R.string.source_input_held_lut_kind
+    "lutColourSpace" -> R.string.source_input_held_lut_space
+    "dynamicHdr" -> R.string.source_input_held_hdr
+    else -> R.string.source_input_held_other
 }
 
 @StringRes

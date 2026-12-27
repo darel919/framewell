@@ -34,6 +34,7 @@
     <string name="grade_scope_sampling_gles">GLES render-plan readback · preview resolution</string>
     <string name="grade_scope_sampling_cpu">CPU render-plan replay · preview resolution</string>
     <string name="grade_scope_sampling_source">Decoded source pixels</string>
+    <string name="grade_scope_sampling_fallback">Software fallback: GPU scope readback unavailable · preview resolution</string>
     <string name="grade_scope_excursions">Below 0: luma %1$d, RGB %3$d · above 1: luma %2$d, RGB %4$d</string>
     <string name="grade_scope_marker_legal_black">Legal black %1$d</string>
     <string name="grade_scope_marker_legal_white">Legal white %1$d</string>

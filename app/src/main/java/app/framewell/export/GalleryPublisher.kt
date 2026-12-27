@@ -10,6 +10,7 @@ import app.framewell.engine.CoreJson
 import app.framewell.engine.askCore
 import java.io.File
 import java.io.IOException
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.put
 
 private const val TAG = "GalleryPublisher"
@@ -42,7 +43,7 @@ internal class GalleryPublisher(private val context: Context) {
         val row = previous?.takeIf { rowState(it) != RowState.Missing } ?: createPending(displayName, audioOnly)
         val copier = DestinationCopier(context)
         if (rowState(row) == RowState.Published) {
-            copier.verify(staged, row)
+            verifyPublished(copier, staged, row)
             return row
         }
         try {
@@ -53,8 +54,23 @@ internal class GalleryPublisher(private val context: Context) {
         }
     }
 
+    private suspend fun verifyPublished(copier: DestinationCopier, staged: File, row: Uri) {
+        try {
+            copier.verify(staged, row)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            runCatching { removeRow(row) }.onFailure { failure.addSuppressed(it) }
+            throw failure
+        }
+    }
+
     fun discardPending(row: Uri?) {
         if (row == null || rowState(row) != RowState.Pending) return
+        removeRow(row)
+    }
+
+    private fun removeRow(row: Uri) {
         check(resolver.delete(row, null, null) == 1) { "The gallery entry could not be removed." }
     }
 

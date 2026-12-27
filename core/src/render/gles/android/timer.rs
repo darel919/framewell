@@ -11,8 +11,9 @@ const TIME_ELAPSED: u32 = 0x88BF;
 const GPU_DISJOINT: u32 = 0x8FBB;
 const QUERY_RESULT: u32 = 0x8866;
 const QUERY_RESULT_AVAILABLE: u32 = 0x8867;
-const UNAVAILABLE: &str = "GL_EXT_disjoint_timer_query is not exposed by this OpenGL ES context";
-const CREATE_FAILED: &str = "GPU timer queries could not be created";
+const UNAVAILABLE: &str =
+    "renderer.unavailable: GL_EXT_disjoint_timer_query is not exposed by this OpenGL ES context";
+const CREATE_FAILED: &str = "renderer.unavailable: GPU timer queries could not be created";
 
 type QueryResult = unsafe extern "C" fn(u32, u32, *mut u64);
 

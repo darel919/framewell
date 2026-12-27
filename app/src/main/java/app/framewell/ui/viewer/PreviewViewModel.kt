@@ -72,6 +72,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     internal val layerUnavailableSpans = controller.layerUnavailableSpans
     internal val externalSoftwareActive = controller.externalSoftwareActive
     val softwareActive: StateFlow<Boolean> = controller.softwareActive
+    val softwareFallback: StateFlow<String?> = controller.softwareFallback
     val softwareFrame: StateFlow<SoftwareFrame?> = controller.softwareFrame
     val rendererFailure: StateFlow<RendererFailure?> = controller.rendererFailure
     private val mutableUnavailable = MutableStateFlow<List<UnavailableSpan>>(emptyList())

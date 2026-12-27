@@ -27,6 +27,7 @@ pub struct Content {
     pub unknown_transfer_element: Option<String>,
     pub unresolved_element: Option<String>,
     pub unsupported_element: Option<String>,
+    pub held_element: Option<String>,
     pub native_interpretation: bool,
 }
 
@@ -55,6 +56,10 @@ impl Content {
         }
         let media = media_of(project, clip)
             .ok_or_else(|| format!("{} has unresolved media.", element_name(clip, None)))?;
+        if project.held_on(clip).is_some() {
+            self.held_element
+                .get_or_insert_with(|| element_name(clip, Some(media)));
+        }
         match media.kind {
             MediaKind::Image => Ok(()),
             MediaKind::Video => {

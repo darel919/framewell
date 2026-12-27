@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="native_error_core_internal">The editing core stopped this action. Restart the app if it happens again.</string>
+    <string name="native_error_core_buffer">The editing core received a buffer of the wrong size.</string>
+    <string name="native_error_preview_closed">The preview surface is closed. Reopen the viewer.</string>
+    <string name="native_error_preview_size">The preview size is not valid.</string>
+    <string name="native_error_preview_hardware_layer">Hardware preview needs one managed video layer with no reverse or frame blending. Use Software preview for this timeline.</string>
+    <string name="native_error_preview_program">The Program picture is not available on the GPU. Use Software preview.</string>
+    <string name="native_error_preview_no_gpu">No GPU renderer is selected.</string>
+    <string name="native_error_external_closed">The external monitor surface is closed.</string>
+    <string name="native_error_external_viewing">The external monitor viewing setting is not valid.</string>
+    <string name="native_error_external_hdr_transfer">The external HDR transfer is not valid.</string>
+    <string name="native_error_external_hdr_offset">The external HDR frame offset is not valid.</string>
+    <string name="native_error_external_hdr_size">The external HDR frame size is not valid.</string>
+    <string name="native_error_external_hdr_length">The external HDR frame has the wrong length.</string>
+    <string name="native_error_matting_mask">The person mask could not be used. Try again or choose another frame.</string>
+    <string name="native_error_matting_picture">The source has no picture to mask.</string>
+    <string name="native_error_origin">The original media cannot be opened.</string>
+    <string name="native_error_backup_missing">The selected backup no longer exists.</string>
+    <string name="native_error_scope_channel">This scope channel is not supported.</string>
+    <string name="native_error_project_newer">This project was saved by a newer version of Framewell and is read-only.</string>
+    <string name="native_error_interchange_reverse">Timeline interchange cannot export reverse clips. Render a video or remove the reverse edits first.</string>
+    <string name="native_error_renderer_missing">The renderer is missing a resource it needs. Retry, or switch to Software rendering.</string>
+    <string name="native_error_renderer_incomplete">The renderer could not set up a drawing target. Retry, or switch to Software rendering.</string>
+    <string name="native_error_renderer_invalid">The renderer received a size or value it cannot use.</string>
+    <string name="native_error_renderer_timeout">The renderer timed out while reading back a scope. Retry.</string>
+    <string name="native_error_renderer_failed">The GPU renderer failed. Retry, or switch to Software rendering.</string>
+    <string name="native_error_renderer_hdr">The display or GPU did not confirm the HDR output this project needs.</string>
+    <string name="native_error_renderer_limit">The frame is larger than this GPU can process. Use a smaller preview or Software rendering.</string>
+    <string name="native_error_renderer_busy">The renderer is still busy with the previous frame. Wait a moment, then retry.</string>
+    <string name="native_error_renderer_fallback">A slower fallback path is in use for this frame.</string>
+    <string name="native_error_renderer_unavailable">This GPU feature is not available on this device.</string>
+    <string name="native_error_renderer_unsupported">This GPU path does not support the requested format or layout on this device.</string>
+</resources>

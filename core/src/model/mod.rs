@@ -3,6 +3,7 @@ mod clip;
 mod colour;
 mod colour_evidence;
 mod ease;
+mod held;
 mod integrity;
 mod legacy_fades;
 mod lut_kind;
@@ -21,6 +22,7 @@ pub use clip::*;
 pub use colour::*;
 pub use colour_evidence::*;
 pub use ease::*;
+pub use held::*;
 pub use integrity::validate;
 pub use lut_kind::*;
 pub use mask::*;
@@ -53,6 +55,8 @@ pub struct Project {
     pub next_id: u64,
     #[serde(default, skip_serializing_if = "Renderer::is_auto")]
     pub renderer: Renderer,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub held: Vec<HeldValue>,
 }
 
 impl Default for Project {
@@ -71,6 +75,7 @@ impl Default for Project {
             }],
             next_id: 1,
             renderer: Renderer::Auto,
+            held: Vec::new(),
         }
     }
 }

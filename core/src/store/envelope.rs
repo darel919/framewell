@@ -7,6 +7,7 @@ use crate::model::{FORMAT_VERSION, Project, validate};
 
 use super::error::StoreError;
 use super::file;
+use super::held;
 use super::migrate::migrate;
 
 pub struct Envelope {
@@ -22,7 +23,9 @@ pub fn load(path: &Path) -> Result<Envelope, StoreError> {
 pub fn encode(project: &Project) -> Result<Vec<u8>, StoreError> {
     validate(project).map_err(StoreError::Invalid)?;
     let mut value = serde_json::to_value(project)?;
+    held::restore(&mut value, project);
     if let Value::Object(fields) = &mut value {
+        fields.remove("held");
         fields.insert("formatVersion".into(), Value::from(FORMAT_VERSION));
     }
     let body = serde_json::to_vec(&value)?;
@@ -47,8 +50,10 @@ struct Header {
 
 fn decode(bytes: Vec<u8>) -> Result<Envelope, StoreError> {
     let (format_version, value) = split(&bytes)?;
-    let project: Project =
-        serde_json::from_value(migrate(value, format_version)).map_err(StoreError::Schema)?;
+    let mut value = migrate(value, format_version);
+    let held = held::extract(&mut value);
+    let mut project: Project = serde_json::from_value(value).map_err(StoreError::Schema)?;
+    project.held = held;
     ensure_valid(&project, format_version)?;
     Ok(Envelope {
         bytes,

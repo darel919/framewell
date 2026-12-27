@@ -125,7 +125,7 @@ fn log(id: u32, read: unsafe extern "C" fn(u32, i32, *mut i32, *mut c_char)) -> 
         )
     };
     format!(
-        "OpenGL ES shader failed: {}",
+        "renderer.failed: OpenGL ES shader failed: {}",
         String::from_utf8_lossy(&bytes[..length as usize])
     )
 }

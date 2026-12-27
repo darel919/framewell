@@ -34,8 +34,9 @@ internal fun ViewerStatusLine(
     modifier: Modifier = Modifier,
     @StringRes headlineRes: Int? = null,
     proxyWarning: ProxyStatus? = null,
+    headlineOverride: String? = null,
 ) {
-    val headlineText = headlineRes?.let { stringResource(it) } ?: headline(status)
+    val headlineText = headlineOverride ?: headlineRes?.let { stringResource(it) } ?: headline(status)
     val details = detailIds(status).map { stringResource(it) }
     Surface(
         modifier = modifier
@@ -124,6 +125,7 @@ private fun detailIds(status: ViewerStatus): List<Int> = buildList {
     status.reason?.let { add(reasonLabel(it)) }
     if (status.proxy) add(R.string.viewer_status_proxy_detail)
     if (status.gradeLutEightBit) add(R.string.viewer_status_lut_eight_bit_detail)
+    decoderVerdictLabel(status.decoder)?.let { add(it) }
 }
 
 @StringRes

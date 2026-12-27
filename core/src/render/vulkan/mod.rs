@@ -64,7 +64,7 @@ fn frame_buffers(
         .0
         .checked_mul(size.1)
         .filter(|&n| n > 0 && n <= (1 << 23))
-        .ok_or("Vulkan frame exceeds core buffer limits")?;
+        .ok_or("renderer.limit: Vulkan frame exceeds core buffer limits")?;
     let output = Buffer::new(device, count as u64 * 4, 33, true)?;
     let hdr_output = Buffer::new(device, count as u64 * 4, 33, true)?;
     let targets: Vec<Buffer> = (0..4)
@@ -175,7 +175,7 @@ impl Renderer {
     ) -> Result<bool, String> {
         self.program_index = None;
         if self.size != (plan.output.width, plan.output.height) {
-            return Err("Vulkan frame dimensions changed".into());
+            return Err("renderer.busy: Vulkan frame dimensions changed".into());
         }
         if matches!(plan.output.domain, Domain::Mastered(_)) && self.targets.len() == 4 {
             let bytes = self.targets[0].info().range_;
@@ -244,7 +244,7 @@ impl Renderer {
         let sample = self
             .surface_sample
             .as_ref()
-            .ok_or("Missing imported decoder buffer")?;
+            .ok_or("renderer.missing: Missing imported decoder buffer")?;
         sample.ownership(self.batch.command(), self.device.adapter.family, true);
         surface::compose::compose(self, plan, session)
     }
@@ -307,13 +307,13 @@ impl Backend for Renderer {
         params.set(&values, shader, &mut self.assets)?;
         let next = (0..self.targets.len())
             .find(|i| !stack.protected().contains(i))
-            .ok_or("No free Vulkan target")?;
+            .ok_or("renderer.unavailable: No free Vulkan target")?;
         let buffers = [stack.current, stack.reference(shader), next].map(|i| &self.targets[i]);
         if let Some(sample) = sample {
             let program = self
                 .surface_program
                 .as_ref()
-                .ok_or("Missing decoder sampler pipeline")?;
+                .ok_or("renderer.missing: Missing decoder sampler pipeline")?;
             sample.uniforms(&values);
             self.batch.dispatch(
                 &program.pipelines,

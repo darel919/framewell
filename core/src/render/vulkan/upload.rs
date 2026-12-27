@@ -17,7 +17,7 @@ pub struct Pixels {
 impl Texture for Pixels {
     fn source(size: (usize, usize), pixels: &[i32]) -> Result<Self, String> {
         if size.0.checked_mul(size.1) != Some(pixels.len()) {
-            return Err("Invalid Vulkan image input size".into());
+            return Err("renderer.invalid: Invalid Vulkan image input size".into());
         }
         Ok(Self {
             size,
@@ -63,7 +63,7 @@ impl Texture for Pixels {
 
     fn lut(lut: &Lut3d) -> Result<Self, String> {
         if !(2..=65).contains(&lut.size) || lut.rgb.len() != lut.size.pow(3) * 3 {
-            return Err("Invalid LUT dimensions".into());
+            return Err("renderer.invalid: Invalid LUT dimensions".into());
         }
         let tiling = Tiling::of(lut.size);
         let words = lut

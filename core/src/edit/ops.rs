@@ -11,6 +11,7 @@ use crate::model::{Project, Sequence};
 pub fn apply(project: &mut Project, command: Command) -> Result<(), EditError> {
     let mut next = project.clone();
     dispatch(&mut next, command)?;
+    next.prune_held();
     *project = next;
     Ok(())
 }
@@ -200,12 +201,15 @@ fn timeline_edit(
             conform::set_clip_conform(project, sequence, &clip_id, mode)
         }
         TimelineEdit::SetSourceProfile { clip_id, profile } => {
+            project.release_held(&clip_id, crate::model::SOURCE_PROFILE);
             source_profile::set(project, sequence, &clip_id, profile)
         }
         TimelineEdit::SetLutKind { clip_id, kind } => {
+            project.release_held(&clip_id, crate::model::LUT_KIND);
             lut_kind::set(project, sequence, &clip_id, kind)
         }
         TimelineEdit::SetLutColourSpace { clip_id, space } => {
+            project.release_held(&clip_id, crate::model::LUT_COLOUR_SPACE);
             lut_kind::set_colour_space(project, sequence, &clip_id, space)
         }
         TimelineEdit::SetClipEnabled { clip_id, enabled } => {

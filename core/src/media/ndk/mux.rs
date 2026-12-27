@@ -6,6 +6,7 @@ use crate::export::checkpoint::publish_gate;
 use crate::export::delivery::DeliveryTarget;
 use crate::export::light::{Luminance, for_transfer};
 use crate::export::mp4::content_light;
+use crate::export::range::ExportRange;
 use crate::export::segments::{
     SegmentFormat, cross_segment_issue, delivery_hold_json, final_format_issue,
 };
@@ -92,6 +93,8 @@ pub struct Segment {
     offset_us: i64,
     #[serde(default)]
     luminance: Option<Luminance>,
+    #[serde(default)]
+    range: Option<ExportRange>,
 }
 
 #[derive(Deserialize)]
@@ -189,7 +192,7 @@ pub fn assemble(request: Assembly) -> Result<(), String> {
     {
         return reject_final(
             &request.manifest,
-            delivery_hold_json(finding, request.route.as_deref()),
+            delivery_hold_json(finding, None, request.route.as_deref()),
         );
     }
     let picture = mux.track(&video.format)?;
@@ -209,11 +212,12 @@ pub fn assemble(request: Assembly) -> Result<(), String> {
         }
         let Some(part) = parts.next() else { break };
         segment += 1;
+        let affected = part.range;
         let next = Reader::open(part, "video/")?;
         if let Some(finding) = cross_segment_issue(&first, &segment_format(&next.format), segment) {
             return reject_final(
                 &request.manifest,
-                delivery_hold_json(finding, request.route.as_deref()),
+                delivery_hold_json(finding, affected, request.route.as_deref()),
             );
         }
         video = next;

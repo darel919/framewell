@@ -52,7 +52,7 @@ impl Texture {
 impl Image for Texture {
     fn source(size: (usize, usize), pixels: &[i32]) -> Result<Self, String> {
         if size.0.checked_mul(size.1) != Some(pixels.len()) {
-            return Err("Wrong number of preview pixels".into());
+            return Err("renderer.failed: Wrong number of preview pixels".into());
         }
         Self::allocate(size, (RGBA8, RGBA, UNSIGNED_BYTE), pixels.as_ptr().cast())
     }
@@ -71,12 +71,14 @@ impl Image for Texture {
 
     fn lut(lut: &Lut3d) -> Result<Self, String> {
         if !(2..=65).contains(&lut.size) || lut.rgb.len() != lut.size.pow(3) * 3 {
-            return Err("Invalid LUT dimensions".into());
+            return Err("renderer.invalid: Invalid LUT dimensions".into());
         }
         let mut limit = 0;
         unsafe { glGetIntegerv(0x0D33, &mut limit) };
-        let tiling = single_texture(lut.size, usize::try_from(limit).unwrap_or(0))
-            .map_err(|reason| format!("LUT atlas exceeds GLES limit {limit}px: {reason}"))?;
+        let tiling =
+            single_texture(lut.size, usize::try_from(limit).unwrap_or(0)).map_err(|reason| {
+                format!("renderer.limit: LUT atlas exceeds GLES limit {limit}px: {reason}")
+            })?;
         let texels = lut.tiled_rgb();
         Self::allocate(
             (tiling.width(), tiling.height()),
@@ -142,7 +144,7 @@ impl Targets {
     pub fn target(&mut self, protected: &[usize]) -> Result<usize, String> {
         let index = (0..=self.textures.len())
             .find(|i| !protected.contains(i))
-            .ok_or("No free preview texture")?;
+            .ok_or("renderer.unavailable: No free preview texture")?;
         if index == self.textures.len() {
             let texture =
                 Texture::allocate(self.size, (RGBA32UI, RGBA_INTEGER, UNSIGNED_INT), null())?;
@@ -157,7 +159,7 @@ impl Targets {
                 0,
             );
             if glCheckFramebufferStatus(FRAMEBUFFER) != FRAMEBUFFER_COMPLETE {
-                return Err("Incomplete OpenGL ES preview framebuffer".into());
+                return Err("renderer.incomplete: Incomplete OpenGL ES preview framebuffer".into());
             }
         }
         check("bind preview framebuffer")?;
@@ -170,7 +172,10 @@ impl Targets {
         target: u32,
         framebuffer: u32,
     ) -> Result<(), String> {
-        let source = self.textures.get(index).ok_or("Missing Program texture")?;
+        let source = self
+            .textures
+            .get(index)
+            .ok_or("renderer.missing: Missing Program texture")?;
         let (width, height) = (self.size.0 as i32, self.size.1 as i32);
         unsafe {
             glBindFramebuffer(READ_FRAMEBUFFER, self.framebuffer);
@@ -194,7 +199,7 @@ impl Targets {
             }
             glBindFramebuffer(FRAMEBUFFER, 0);
             if !complete {
-                return Err("Incomplete shared Program framebuffer".into());
+                return Err("renderer.incomplete: Incomplete shared Program framebuffer".into());
             }
         }
         check("copy Program texture for external output")
@@ -205,9 +210,14 @@ impl Targets {
             .size
             .0
             .checked_mul(self.size.1)
-            .ok_or("Invalid scope readback dimensions")?;
-        let words = count.checked_mul(4).ok_or("Invalid scope readback size")?;
-        let texture = self.textures.get(index).ok_or("Missing scope texture")?;
+            .ok_or("renderer.invalid: Invalid scope readback dimensions")?;
+        let words = count
+            .checked_mul(4)
+            .ok_or("renderer.invalid: Invalid scope readback size")?;
+        let texture = self
+            .textures
+            .get(index)
+            .ok_or("renderer.missing: Missing scope texture")?;
         let width = i32::try_from(self.size.0).map_err(|error| error.to_string())?;
         let height = i32::try_from(self.size.1).map_err(|error| error.to_string())?;
         unsafe {
@@ -215,7 +225,7 @@ impl Targets {
             glFramebufferTexture2D(FRAMEBUFFER, COLOR_ATTACHMENT0, TEXTURE_2D, texture.0, 0);
             glViewport(0, 0, width, height);
             if glCheckFramebufferStatus(FRAMEBUFFER) != FRAMEBUFFER_COMPLETE {
-                return Err("Incomplete scope framebuffer".into());
+                return Err("renderer.incomplete: Incomplete scope framebuffer".into());
             }
         }
         check("bind scope framebuffer")?;
@@ -240,7 +250,7 @@ impl Targets {
 fn read_scope_pixels(width: i32, height: i32, words: usize) -> Result<Vec<u32>, String> {
     let bytes = words
         .checked_mul(std::mem::size_of::<u32>())
-        .ok_or("Invalid scope readback size")?;
+        .ok_or("renderer.invalid: Invalid scope readback size")?;
     let bytes = isize::try_from(bytes).map_err(|error| error.to_string())?;
     let buffer = PixelPackBuffer::new(bytes)?;
     unsafe {
@@ -266,7 +276,7 @@ fn copy_scope_pixels(bytes: isize, words: usize) -> Result<Vec<u32>, String> {
     let mapped = unsafe { glMapBufferRange(PIXEL_PACK_BUFFER, 0, bytes, MAP_READ_BIT) };
     if mapped.is_null() {
         check("map mastered scope pixel readback")?;
-        return Err("Could not map mastered scope pixel readback".into());
+        return Err("renderer.failed: Could not map mastered scope pixel readback".into());
     }
     let data = unsafe { std::slice::from_raw_parts(mapped.cast::<u32>(), words) };
     let mut pixels = Vec::new();
@@ -281,7 +291,7 @@ fn copy_scope_pixels(bytes: isize, words: usize) -> Result<Vec<u32>, String> {
     check("unmap mastered scope pixel readback")?;
     copy?;
     if unmapped == 0 {
-        return Err("Mastered scope pixel readback was corrupted".into());
+        return Err("renderer.failed: Mastered scope pixel readback was corrupted".into());
     }
     Ok(pixels)
 }
@@ -290,14 +300,16 @@ fn scope_frame(size: (usize, usize), words: Vec<u32>) -> Result<Vec<[f32; 4]>, S
     let count = size
         .0
         .checked_mul(size.1)
-        .ok_or("Invalid scope readback dimensions")?;
-    let expected = count.checked_mul(4).ok_or("Invalid scope readback size")?;
+        .ok_or("renderer.invalid: Invalid scope readback dimensions")?;
+    let expected = count
+        .checked_mul(4)
+        .ok_or("renderer.invalid: Invalid scope readback size")?;
     let row_words = size
         .0
         .checked_mul(4)
-        .ok_or("Invalid scope readback row size")?;
+        .ok_or("renderer.invalid: Invalid scope readback row size")?;
     if size.0 == 0 || size.1 == 0 || words.len() != expected {
-        return Err("Invalid scope pixel data".into());
+        return Err("renderer.invalid: Invalid scope pixel data".into());
     }
     let mut frame = Vec::<[f32; 4]>::new();
     frame
@@ -305,7 +317,9 @@ fn scope_frame(size: (usize, usize), words: Vec<u32>) -> Result<Vec<[f32; 4]>, S
         .map_err(|error| error.to_string())?;
     for row in words.chunks_exact(row_words).rev() {
         for pixel in row.chunks_exact(4) {
-            let pixel: [u32; 4] = pixel.try_into().map_err(|_| "Invalid scope pixel data")?;
+            let pixel: [u32; 4] = pixel
+                .try_into()
+                .map_err(|_| "renderer.invalid: Invalid scope pixel data")?;
             frame.push(pixel.map(f32::from_bits));
         }
     }
@@ -319,7 +333,7 @@ impl PixelPackBuffer {
         let mut name = 0;
         unsafe { glGenBuffers(1, &mut name) };
         if name == 0 {
-            return Err("Could not create mastered scope pixel buffer".into());
+            return Err("renderer.failed: Could not create mastered scope pixel buffer".into());
         }
         let mut buffer = Self(name, None);
         unsafe {
@@ -347,7 +361,7 @@ impl Fence {
     fn new() -> Result<Self, String> {
         let sync = unsafe { glFenceSync(SYNC_GPU_COMMANDS_COMPLETE, 0) };
         if sync.is_null() {
-            return Err("Could not create mastered scope readback fence".into());
+            return Err("renderer.failed: Could not create mastered scope readback fence".into());
         }
         let fence = Self(sync);
         check("create mastered scope readback fence")?;
@@ -359,16 +373,20 @@ impl Fence {
         loop {
             let remaining = SCOPE_READBACK_WAIT.saturating_sub(start.elapsed());
             if remaining.is_zero() {
-                return Err("Mastered scope pixel readback timed out".into());
+                return Err("renderer.timeout: Mastered scope pixel readback timed out".into());
             }
             let timeout = remaining.min(SCOPE_READBACK_SLICE).as_nanos() as u64;
             match unsafe { glClientWaitSync(self.0, 0, timeout) } {
                 ALREADY_SIGNALED | CONDITION_SATISFIED => return Ok(()),
                 TIMEOUT_EXPIRED => {}
-                WAIT_FAILED => return Err("Mastered scope pixel readback fence failed".into()),
+                WAIT_FAILED => {
+                    return Err(
+                        "renderer.failed: Mastered scope pixel readback fence failed".into(),
+                    );
+                }
                 _ => {
                     return Err(
-                        "Mastered scope pixel readback returned an unknown fence status".into(),
+                        "renderer.failed: Mastered scope pixel readback returned an unknown fence status".into(),
                     );
                 }
             }

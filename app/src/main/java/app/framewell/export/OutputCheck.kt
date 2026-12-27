@@ -2,6 +2,7 @@ package app.framewell.export
 
 import android.content.Context
 import app.framewell.R
+import app.framewell.engine.CoreException
 import app.framewell.engine.CoreJson
 import app.framewell.media.writeAtomically
 import app.framewell.model.Project
@@ -22,7 +23,7 @@ import kotlinx.serialization.json.put
 private const val US_PER_SECOND = 1_000_000.0
 private const val US_PER_MILLI = 1_000.0
 
-internal class OutputRejected(message: String) : Exception(message)
+internal class OutputRejected(message: String, val hold: IssueHold? = null) : Exception(message)
 
 internal object OutputCheck {
     suspend fun requireValid(
@@ -56,7 +57,7 @@ internal object OutputCheck {
             val hold = CoreJson.format.decodeFromJsonElement(IssueHold.serializer(), issue.jsonObject.getValue("hold"))
             val range = hold.range ?: expectation.range
             val route = hold.route ?: expectation.route
-            throw OutputRejected(issueText(context, finding, hold, range, route))
+            throw OutputRejected(issueText(context, finding, hold, range, route), hold)
         }
         return when (report["lossy"]?.jsonObject?.get("verdict")?.jsonPrimitive?.contentOrNull) {
             "unqualified" -> context.getString(R.string.check_lossy_unqualified)
@@ -347,6 +348,25 @@ internal object OutputCheck {
         else -> R.string.check_value_unknown
     }
 
+    fun holdOf(element: JsonElement?): IssueHold? = element?.let {
+        runCatching { CoreJson.format.decodeFromJsonElement(IssueHold.serializer(), it) }.getOrNull()
+    }
+
+    fun assemblyRefusal(context: Context, failure: CoreException, range: ExportRange, route: String): OutputRejected? {
+        val reported = runCatching { CoreJson.format.parseToJsonElement(failure.message.orEmpty()).jsonObject }.getOrNull()
+            ?: return null
+        if (reported["type"]?.jsonPrimitive?.contentOrNull != "delivery") return null
+        val hold = holdOf(reported["hold"]) ?: return null
+        return OutputRejected(issueText(context, IntegrityIssue.Delivery, hold, hold.range ?: range, hold.route ?: route), hold)
+    }
+
+    fun heldHeadline(context: Context, hold: IssueHold): String = context.getString(
+        R.string.export_held_fields,
+        fieldLabel(context, hold.field),
+        valueLabel(context, hold.expected),
+        valueLabel(context, hold.observed),
+    )
+
     fun nativeHoldMessage(context: Context, held: JsonObject, range: ExportRange, route: String): String {
         val code = held.getValue("code").jsonPrimitive.content
         val issue = held["issue"]?.let { CoreJson.format.decodeFromJsonElement(IntegrityIssue.serializer(), it) }
@@ -396,6 +416,7 @@ internal object OutputCheck {
         "stillHdrLimitation" -> R.string.export_route_still_hdr
         "sourceInterpretationUnresolved" -> R.string.export_route_interpretation_unresolved
         "sourceInterpretationUnsupported" -> R.string.export_route_interpretation_unsupported
+        "heldSourceValue" -> R.string.export_route_held_source_value
         "rendererUnavailable" -> R.string.export_route_renderer_unavailable
         "reverseNeedsNative" -> R.string.export_route_reverse_native
         "noEncoderForProfile" -> R.string.export_route_no_encoder

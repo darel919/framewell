@@ -52,6 +52,8 @@
     <string name="export_hdr_delivery_note">The sequence master remains SDR. Choose the output transfer for this export.</string>
     <string name="export_hdr_delivery_pq">PQ</string>
     <string name="export_hdr_delivery_hlg">HLG</string>
+    <string name="export_hdr_delivery_mismatch">Explicit %1$s delivery differs from the sequence master (Rec.709 SDR). The SDR picture is mapped to %1$s. Re-encoding does not restore HDR detail.</string>
+    <string name="export_held_fields">Export held: %1$s requested %2$s, observed %3$s.</string>
     <string name="export_target_unresolved">Choose an explicit delivery target before exporting this sequence.</string>
     <string name="export_route_changed">The export route changed while the parts were rendering. Your existing file is unchanged. Retry the export.</string>
     <string name="export_route_unavailable">The selected export route cannot meet this sequence and delivery target. Choose a compatible renderer or delivery target, then retry.</string>
@@ -94,6 +96,7 @@
     <string name="export_route_held_hdr">%1$s needs an HDR frame held for a transition. An 8-bit hold would lose its HDR precision, so export is held. Choose SDR delivery or remove the transition.</string>
     <string name="export_route_interpretation_unresolved">Resolve the source colour interpretation for %1$s before exporting this sequence.</string>
     <string name="export_route_interpretation_unsupported">The export renderer cannot apply the selected source interpretation for %1$s.</string>
+    <string name="export_route_held_source_value">A source setting this version cannot read is held. Choose a value to export.</string>
     <string name="export_route_renderer_unavailable">The requested renderer is unavailable.</string>
     <string name="export_route_reverse_native">Reverse playback requires a native video encoder route. Choose Software or a compatible delivery preset.</string>
     <string name="export_route_no_encoder">No encoder supports the requested delivery profile and input layout. Choose a compatible delivery preset.</string>

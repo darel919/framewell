@@ -90,14 +90,18 @@ impl Window {
     ) -> Result<Self, String> {
         let native = unsafe { ANativeWindow_fromSurface(env.get_raw(), surface.as_raw()) };
         if native.is_null() {
-            return Err("Could not acquire the external presentation surface".into());
+            return Err(
+                "renderer.unavailable: Could not acquire the external presentation surface".into(),
+            );
         }
         Self::initialize(native, false, None, Some(transfer), null_mut())
     }
 
     pub fn acquire(native: *mut NativeWindow, recordable: bool) -> Result<Self, String> {
         if native.is_null() {
-            return Err("Could not acquire the Android preview surface".into());
+            return Err(
+                "renderer.unavailable: Could not acquire the Android preview surface".into(),
+            );
         }
         Self::initialize(native, recordable, None, None, null_mut())
     }
@@ -138,7 +142,9 @@ impl Window {
     ) -> Result<Self, String> {
         let native = unsafe { ANativeWindow_fromSurface(env.get_raw(), surface.as_raw()) };
         if native.is_null() {
-            return Err("Could not acquire the external presentation surface".into());
+            return Err(
+                "renderer.unavailable: Could not acquire the external presentation surface".into(),
+            );
         }
         Self::initialize(native, false, None, hdr, share.context as Handle)
     }
@@ -217,7 +223,7 @@ impl Window {
                 .split(|&byte| byte == b' ')
                 .any(|extension| extension == name)
         {
-            return Err("EGL does not support the requested HDR colorspace".into());
+            return Err("renderer.hdr: EGL does not support the requested HDR colorspace".into());
         }
         Ok(())
     }
@@ -233,7 +239,7 @@ impl Window {
         };
         if !exact {
             return Err(
-                "External surface did not confirm the requested HDR dataspace and depth".into(),
+                "renderer.hdr: External surface did not confirm the requested HDR dataspace and depth".into(),
             );
         }
         Ok(())
@@ -256,7 +262,7 @@ impl Window {
         type Stamp = unsafe extern "C" fn(Handle, Handle, i64) -> u32;
         let address = unsafe { eglGetProcAddress(c"eglPresentationTimeANDROID".as_ptr()) };
         if address.is_null() {
-            return Err("EGL presentation timestamps are unavailable".into());
+            return Err("renderer.unavailable: EGL presentation timestamps are unavailable".into());
         }
         let stamp = unsafe { std::mem::transmute::<*const c_void, Stamp>(address) };
         if unsafe { stamp(self.display, self.surface, time_us * 1000) } == 0 {
@@ -338,7 +344,7 @@ fn choose_config(
         .into_iter()
         .take(count.max(0) as usize)
         .find(|&config| !config.is_null() && (!hdr || is_rgb10(display, config)))
-        .ok_or_else(|| "No matching window pixel configuration".into())
+        .ok_or_else(|| "renderer.unavailable: No matching window pixel configuration".into())
 }
 
 fn is_rgb10(display: Handle, config: Handle) -> bool {
@@ -359,7 +365,9 @@ fn is_rgb10(display: Handle, config: Handle) -> bool {
 }
 
 fn retain_display() -> Result<Handle, String> {
-    let mut users = EGL_USERS.lock().map_err(|_| "EGL display is unavailable")?;
+    let mut users = EGL_USERS
+        .lock()
+        .map_err(|_| "renderer.unavailable: EGL display is unavailable")?;
     let display = unsafe { eglGetDisplay(null_mut()) };
     if display.is_null()
         || (*users == 0 && unsafe { eglInitialize(display, null_mut(), null_mut()) } == 0)
@@ -387,7 +395,9 @@ fn egl_colourspace(transfer: HdrTransfer) -> i32 {
 }
 
 pub(super) fn error(action: &str) -> String {
-    format!("Could not {action} (EGL {:#x})", unsafe { eglGetError() })
+    format!("renderer.failed: Could not {action} (EGL {:#x})", unsafe {
+        eglGetError()
+    })
 }
 
 pub fn proc_address(name: &CStr) -> *const c_void {

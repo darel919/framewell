@@ -63,6 +63,7 @@ internal fun ExportPreviewPane(
             status,
             headlineRes = held?.let { R.string.export_held_title },
             proxyWarning = proxyWarning,
+            headlineOverride = held?.failure?.headline,
         )
         if (proofTimeUs != null) {
             DeliveryProofPreview(proofTimeUs, proofTransfer)

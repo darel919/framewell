@@ -13,6 +13,7 @@ data class EditorState(
     val view: Project = Project(),
     val offlineIds: Set<String> = emptySet(),
     val proxyWarnings: ProxyWarnings = ProxyWarnings(),
+    val proxyRevision: String = "",
     val selectedClipId: String? = null,
     val selectedTrackId: String? = null,
     val busy: Boolean = false,

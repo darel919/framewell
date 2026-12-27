@@ -38,7 +38,7 @@ impl Hardware {
         requested: bool,
     ) -> Result<Option<bool>, String> {
         reap();
-        let active = renderer.as_deref_mut().ok_or("Vulkan preview is closed")?;
+        let active = renderer.as_deref_mut().ok_or("preview.closed")?;
         if !active.can_import_decoder() {
             self.source = None;
             return Ok(None);
@@ -47,9 +47,7 @@ impl Hardware {
             self.source = None;
             if !std::mem::replace(&mut self.ineligible, true) {
                 self.copy_warning = true;
-                trace::decode_fallback(
-                    "Hardware preview requires one managed video layer without reverse or frame blending",
-                );
+                trace::decode_fallback("preview.hardwareLayer");
             }
             return Ok(None);
         };

@@ -2,6 +2,7 @@ mod backup;
 mod envelope;
 mod error;
 mod file;
+mod held;
 mod migrate;
 pub mod relink;
 

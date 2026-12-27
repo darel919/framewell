@@ -21,7 +21,10 @@ pub(crate) struct Export<'a> {
 impl Renderer {
     pub(crate) fn shared_identity(&self) -> Result<([u8; 16], [u8; 16]), String> {
         if !self.device.shared_memory {
-            return Err("Vulkan external memory and semaphore FDs are unavailable".into());
+            return Err(
+                "renderer.unavailable: Vulkan external memory and semaphore FDs are unavailable"
+                    .into(),
+            );
         }
         let identity = identity(self.device.adapter.physical);
         Ok((identity.device, identity.driver))
@@ -34,7 +37,7 @@ impl Renderer {
         let source = self
             .program_index
             .and_then(|index| self.targets.get(index))
-            .ok_or("No completed Vulkan Program frame")?;
+            .ok_or("renderer.unavailable: No completed Vulkan Program frame")?;
         let frame = Export::new(&self.device, source.info().range_)?;
         frame.copy(&self.batch, source)?;
         receive(&frame)
@@ -44,7 +47,7 @@ impl Renderer {
 impl<'a> Export<'a> {
     fn new(device: &'a Device, bytes: u64) -> Result<Self, String> {
         if !device.shared_memory {
-            return Err("Vulkan shared Program memory is unavailable".into());
+            return Err("renderer.unavailable: Vulkan shared Program memory is unavailable".into());
         }
         check_buffer(device.adapter.physical)?;
         let mut frame = Self {
@@ -213,7 +216,7 @@ impl<'a> Export<'a> {
     fn fd(&self, name: &std::ffi::CStr, s_type: u32, object: Handle) -> Result<OwnedFd, String> {
         let address = unsafe { vkGetDeviceProcAddr(self.device.raw, name.as_ptr().cast()) };
         if address.is_null() {
-            return Err("Vulkan Program FD export is unavailable".into());
+            return Err("renderer.unavailable: Vulkan Program FD export is unavailable".into());
         }
         let export = unsafe { std::mem::transmute::<*const std::ffi::c_void, GetFd>(address) };
         let info = FdInfo {
@@ -228,7 +231,7 @@ impl<'a> Export<'a> {
             "export Program FD",
         )?;
         if fd < 0 {
-            return Err("Vulkan exported an invalid Program FD".into());
+            return Err("renderer.failed: Vulkan exported an invalid Program FD".into());
         }
         Ok(unsafe { OwnedFd::from_raw_fd(fd) })
     }

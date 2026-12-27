@@ -33,7 +33,7 @@ impl Renderer {
     pub fn open_export(size: (usize, usize), window: &Window) -> Result<Self, String> {
         let device = Device::open_presenting(false)?;
         if !device.display_timing {
-            return Err("Vulkan encoder presentation needs display timing".into());
+            return Err("renderer.failed: Vulkan encoder presentation needs display timing".into());
         }
         let mut renderer = Self::create(device, size, true)?;
         renderer.presentation = Some(Presentation::open(&renderer.device, window, size, None)?);
@@ -45,7 +45,7 @@ impl Renderer {
         let requested = decode && !HARDWARE_DISABLED.load(Ordering::Acquire);
         if decode && !requested {
             crate::trace::decode_fallback(
-                "Decoder-buffer submissions were disabled for this process",
+                "renderer.unsupported: Decoder-buffer submissions were disabled for this process",
             );
         }
         let device = if present {
@@ -102,7 +102,7 @@ impl Renderer {
         };
         self.presentation
             .as_mut()
-            .ok_or("Vulkan window presentation is unavailable")?
+            .ok_or("renderer.unavailable: Vulkan window presentation is unavailable")?
             .present(window, &self.batch, &self.device, source, Delivery::Display)
     }
 
@@ -117,7 +117,7 @@ impl Renderer {
         self.dispatch(plan, Some(pixels), session, None)?;
         self.presentation
             .as_mut()
-            .ok_or("Vulkan export surface is unavailable")?
+            .ok_or("renderer.unavailable: Vulkan export surface is unavailable")?
             .present(
                 window,
                 &self.batch,
@@ -166,9 +166,9 @@ impl Renderer {
     ) -> Result<bool, String> {
         let _flight = HARDWARE_FLIGHT
             .try_lock()
-            .map_err(|_| "Another hardware decoder frame is in flight")?;
+            .map_err(|_| "renderer.busy: Another hardware decoder frame is in flight")?;
         if !self.can_import_decoder() {
-            return Err("Vulkan decoder-buffer import is unavailable".into());
+            return Err("renderer.unavailable: Vulkan decoder-buffer import is unavailable".into());
         }
         self.surface_sample = Some(Sample::import(
             &self.device,
@@ -189,7 +189,7 @@ impl Renderer {
         let source = self
             .program_index
             .and_then(|index| self.targets.get(index))
-            .ok_or("No completed Vulkan Program frame")?;
+            .ok_or("renderer.unavailable: No completed Vulkan Program frame")?;
         if self.program_readback.is_none() {
             self.program_readback = Some(super::super::Buffer::new(
                 &self.device,
@@ -201,7 +201,7 @@ impl Renderer {
         let readback = self
             .program_readback
             .as_mut()
-            .ok_or("Missing Program copy buffer")?;
+            .ok_or("renderer.missing: Missing Program copy buffer")?;
         self.batch.begin_commands()?;
         self.batch.copy_program(source, readback);
         self.batch.submit(self.device.queue)?;

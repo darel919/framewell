@@ -27,6 +27,7 @@ import app.framewell.diagnostics.LogLevel
 import app.framewell.editor.EditorViewModel
 import app.framewell.engine.Command
 import app.framewell.ml.InferenceRoute
+import app.framewell.ui.feedback.userMessage
 import app.framewell.ml.matting.MattingPhase
 import app.framewell.ml.matting.MattingProgress
 import app.framewell.ml.matting.MattingResult
@@ -133,7 +134,7 @@ private suspend fun runMatting(
         throw cancelled
     } catch (failure: Exception) {
         diagnostics.record(LogLevel.ERROR, "matting", failure.message.orEmpty())
-        MattingDialogState.Failed(failure.message ?: failure.javaClass.simpleName)
+        MattingDialogState.Failed(failure.userMessage(context))
     } catch (failure: LinkageError) {
         diagnostics.record(LogLevel.ERROR, "matting", failure.message.orEmpty())
         MattingDialogState.Failed(context.getString(R.string.matting_runtime_unavailable))

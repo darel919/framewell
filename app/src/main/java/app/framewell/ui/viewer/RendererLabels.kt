@@ -29,5 +29,6 @@ fun rendererReason(reason: String): Int = when (reason) {
     "probeDecode" -> R.string.renderer_probe_decode
     "probeMismatch" -> R.string.renderer_probe_mismatch
     "unsupportedComposition" -> R.string.renderer_unsupported_composition
+    "softwareRequired" -> R.string.renderer_software_required
     else -> R.string.renderer_probe_failed
 }

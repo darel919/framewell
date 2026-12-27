@@ -2,7 +2,7 @@ use super::axis::markers;
 use super::bins::{BINS, DISPLAY};
 use super::identity::Identity;
 use super::layout::{LEN, flatten};
-use super::measurement::measure;
+use super::measurement::{Sampling, measure, measure_iter_with_sampling};
 use super::route::{Analysis, Reason, Route, Subject, Target, Timeline, decide};
 use super::signal::{Depth, Signal};
 use super::tap::Tap;
@@ -170,6 +170,21 @@ fn flattened_result_has_the_documented_length_and_header() {
     assert_eq!(values[5], 4);
     assert_eq!(values[15], super::measurement::Sampling::CpuReplay.code());
     assert_eq!(frame_index(2_000_000, (30, 1)), 60);
+}
+
+#[test]
+fn a_software_fallback_is_flagged_in_the_sampling_slot_the_viewer_reads() {
+    let rgb = [[0.5_f32; 3]; 4];
+    let measured = measure_iter_with_sampling(
+        2,
+        2,
+        Signal::Sdr,
+        Depth::Eight,
+        Sampling::SoftwareFallback,
+        rgb,
+    )
+    .expect("four pixels");
+    assert_eq!(flatten(&measured)[15], 3);
 }
 
 #[test]

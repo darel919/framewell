@@ -7,7 +7,9 @@ import app.framewell.media.SourceMonitor
 import app.framewell.media.proxy.ProxyLayout
 import app.framewell.media.proxy.ProxyVerdict
 import app.framewell.media.proxy.ProxyVerifier
+import app.framewell.media.source.EdgeHasher
 import app.framewell.media.source.mediaFingerprint
+import app.framewell.media.source.readSourceInfo
 import app.framewell.model.MediaColour
 import app.framewell.model.Media
 import app.framewell.model.MediaKind
@@ -30,7 +32,12 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.put
 
+internal data class SourceMeasure(val sizeBytes: Long, val modifiedMs: Long, val edgeHash: String) {
+    val fingerprint: String get() = mediaFingerprint(edgeHash, modifiedMs)
+}
+
 class SourceOverlay(context: Context) {
+    private val appContext = context.applicationContext
     private val proxyRoot = File(context.cacheDir, "proxies")
     private val verifier = ProxyVerifier(ProxyLayout(context.cacheDir))
     private val monitor = SourceMonitor(context)
@@ -57,6 +64,13 @@ class SourceOverlay(context: Context) {
         val usable = file.isFile && verifier.verdict(item.id, item.edgeHash, sourceOf(item))?.usable == true
         if (usable) item.id to file.path else null
     }.toMap()
+
+    internal suspend fun proxyRevision(proxies: Map<String, String>): String = withContext(Dispatchers.IO) {
+        proxies.entries.sortedBy { it.key }.joinToString(";") { (mediaId, path) ->
+            val file = File(path)
+            "$mediaId|$path|${file.length()}|${file.lastModified()}"
+        }
+    }
 
     internal suspend fun proxyVerdicts(media: List<Media>): Map<String, ProxyVerdict> = media.mapNotNull { item ->
         if (!proxyFile(item.id).isFile) return@mapNotNull null
@@ -90,23 +104,42 @@ class SourceOverlay(context: Context) {
         }
     }
 
+    internal suspend fun measuredSources(media: List<Media>): Map<String, SourceMeasure> =
+        withContext(Dispatchers.IO) {
+            media.filter { it.kind == MediaKind.video && !it.offline }.mapNotNull { item ->
+                measure(item)?.let { item.id to it }
+            }.toMap()
+        }
+
+    private fun measure(item: Media): SourceMeasure? = runCatching {
+        val uri = Uri.parse(item.uri)
+        val source = readSourceInfo(appContext, uri)
+        if (source.virtual) {
+            null
+        } else {
+            SourceMeasure(source.sizeBytes, source.modifiedMs, EdgeHasher.hash(appContext, uri, source.sizeBytes))
+        }
+    }.getOrNull()
+
     internal fun proxiesToReprobe(
         media: List<Media>,
         probed: Map<String, String>,
         current: Map<String, String>,
+        measured: Map<String, SourceMeasure>,
     ): Set<String> = askCore("media", "proxyReprobe") {
-        put("media", JsonArray(media.map { reprobeCandidate(it, probed[it.id], current[it.id]) }))
+        put("media", JsonArray(media.map { reprobeCandidate(it, probed[it.id], current[it.id], measured[it.id]) }))
     }.jsonArray.map { CoreJson.string(it) }.toSet()
 
-    private fun reprobeCandidate(item: Media, probed: String?, current: String?): JsonObject = buildJsonObject {
-        put("id", item.id)
-        put("kind", CoreJson.format.encodeToJsonElement(MediaKind.serializer(), item.kind))
-        put("offline", item.offline)
-        put("probedProxy", probed)
-        put("currentProxy", current)
-        put("probedFingerprint", item.probedFingerprint)
-        put("currentFingerprint", mediaFingerprint(item.edgeHash, item.modifiedMs))
-    }
+    private fun reprobeCandidate(item: Media, probed: String?, current: String?, measured: SourceMeasure?): JsonObject =
+        buildJsonObject {
+            put("id", item.id)
+            put("kind", CoreJson.format.encodeToJsonElement(MediaKind.serializer(), item.kind))
+            put("offline", item.offline)
+            put("probedProxy", probed)
+            put("currentProxy", current)
+            put("probedFingerprint", item.probedFingerprint)
+            put("currentFingerprint", measured?.fingerprint)
+        }
 
     private fun sourceOf(item: Media): JsonElement? =
         item.colour?.let { CoreJson.format.encodeToJsonElement(MediaColour.serializer(), it) }

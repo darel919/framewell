@@ -99,7 +99,10 @@ internal class RenderStage(
         withContext(Dispatchers.IO) {
             if (held != null) {
                 OutputCheck.recordFailure(reportFile, expectation, encoder)
-                throw OutputRejected(OutputCheck.nativeHoldMessage(context, held, chunkRange, route.description))
+                throw OutputRejected(
+                    OutputCheck.nativeHoldMessage(context, held, chunkRange, route.description),
+                    OutputCheck.holdOf(held["hold"]),
+                )
             }
             val refusals = if (nativeRoute) JsonArray(emptyList()) else deliveryRefusals(checkpoints.ledger(), chunkRange)
             OutputCheck.requireValid(

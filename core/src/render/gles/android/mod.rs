@@ -184,7 +184,7 @@ impl Renderer {
         let share = self
             .sharing
             .as_mut()
-            .ok_or("Program sharing is unavailable")?;
+            .ok_or("renderer.unavailable: Program sharing is unavailable")?;
         let size = (plan.output.width, plan.output.height);
         share
             .publish(&self.targets, index, size, plan.output.domain)
@@ -263,7 +263,9 @@ impl Renderer {
 
 fn read_words(plan: &FramePlan, action: &str) -> Result<Vec<i32>, String> {
     let (w, h) = (plan.output.width, plan.output.height);
-    let size = w.checked_mul(h).ok_or("Invalid readback dimensions")?;
+    let size = w
+        .checked_mul(h)
+        .ok_or("renderer.invalid: Invalid readback dimensions")?;
     let mut data = Vec::<i32>::new();
     data.try_reserve_exact(size)
         .map_err(|error| error.to_string())?;

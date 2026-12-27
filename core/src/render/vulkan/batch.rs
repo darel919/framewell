@@ -111,7 +111,7 @@ impl Batch {
         sampled_per_set: u32,
     ) -> Result<(), String> {
         if self.pending != 0 {
-            return Err("A decoder frame is still in use by Vulkan".into());
+            return Err("renderer.busy: A decoder frame is still in use by Vulkan".into());
         }
         self.reserve(device, count, sampled_per_set)?;
         self.used = 0;
@@ -128,7 +128,7 @@ impl Batch {
 
     pub fn begin_commands(&self) -> Result<(), String> {
         if self.pending() {
-            return Err("Vulkan commands are still in flight".into());
+            return Err("renderer.busy: Vulkan commands are still in flight".into());
         }
         check(
             unsafe { vkResetCommandPool(self.device, self.pool, 0) },
@@ -163,7 +163,10 @@ impl Batch {
     ) -> Result<(), String> {
         let index = self.upload_index;
         self.upload(device, pixels)?;
-        let upload = self.uploads.get(index).ok_or("Missing Vulkan upload")?;
+        let upload = self
+            .uploads
+            .get(index)
+            .ok_or("renderer.missing: Missing Vulkan upload")?;
         upload.copy_out(self.cmd, out);
         Ok(())
     }
@@ -185,7 +188,7 @@ impl Batch {
         values: Values,
     ) -> Result<(Handle, DescriptorBufferInfo), String> {
         if self.used >= self.capacity {
-            return Err("Vulkan pass count exceeded".into());
+            return Err("renderer.limit: Vulkan pass count exceeded".into());
         }
         let mut set = 0;
         let info = DescriptorSetAllocateInfo {
@@ -201,7 +204,10 @@ impl Batch {
         )?;
         let offset = self.used as usize * 64;
         self.used += 1;
-        let uniform = self.uniforms.as_mut().ok_or("Missing uniform buffer")?;
+        let uniform = self
+            .uniforms
+            .as_mut()
+            .ok_or("renderer.missing: Missing uniform buffer")?;
         uniform.words()[offset..offset + 64].copy_from_slice(&values.words());
         let binding = DescriptorBufferInfo {
             buffer: uniform.raw,

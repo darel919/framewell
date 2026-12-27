@@ -3,6 +3,8 @@ use super::delivery::DeliveryTarget;
 #[cfg(any(test, target_os = "android"))]
 use super::issue::Reported;
 use super::issue::{Hold, Issue};
+#[cfg(any(test, target_os = "android"))]
+use super::range::ExportRange;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -93,9 +95,13 @@ pub fn hold(finding: Finding) -> Hold {
 }
 
 #[cfg(any(test, target_os = "android"))]
-pub(crate) fn delivery_hold_json(finding: Finding, route: Option<&str>) -> Result<String, String> {
+pub(crate) fn delivery_hold_json(
+    finding: Finding,
+    range: Option<ExportRange>,
+    route: Option<&str>,
+) -> Result<String, String> {
     let issue = Issue::Delivery { finding };
-    serde_json::to_string(&Reported::of(&issue, None, route)).map_err(|error| error.to_string())
+    serde_json::to_string(&Reported::of(&issue, range, route)).map_err(|error| error.to_string())
 }
 
 fn explicit(value: Option<i32>) -> Option<i32> {
@@ -115,12 +121,33 @@ mod tests {
             Source::AndroidMediaFormat,
             Reason::Mismatch,
         );
-        let json = delivery_hold_json(dropped, Some("media3")).expect("hold serializes");
+        let json = delivery_hold_json(dropped, None, Some("media3")).expect("hold serializes");
         let value: serde_json::Value = serde_json::from_str(&json).expect("hold parses");
         assert_eq!(value["type"], "delivery");
         assert_eq!(value["hold"]["field"], "transfer");
         assert_eq!(value["hold"]["expected"]["value"], "pq");
         assert_eq!(value["hold"]["observed"]["value"], "unspecified");
         assert_eq!(value["hold"]["route"], "media3");
+    }
+
+    #[test]
+    fn a_mismatched_segment_reports_its_own_time_range() {
+        let mismatch = finding(
+            "transfer",
+            "pq",
+            "hlg",
+            Source::Segment(2),
+            Reason::Mismatch,
+        );
+        let range = ExportRange {
+            start_us: 2_000_000,
+            end_us: 4_000_000,
+        };
+        let json =
+            delivery_hold_json(mismatch, Some(range), Some("opengles")).expect("hold serializes");
+        let value: serde_json::Value = serde_json::from_str(&json).expect("hold parses");
+        assert_eq!(value["hold"]["range"]["startUs"], 2_000_000);
+        assert_eq!(value["hold"]["range"]["endUs"], 4_000_000);
+        assert_eq!(value["hold"]["source"]["segment"], 2);
     }
 }

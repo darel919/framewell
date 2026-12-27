@@ -21,7 +21,7 @@ fun reportFailure(
 ) {
     val key = context.resources.getResourceEntryName(title)
     (context.applicationContext as FramewellApp).diagnostics.record(LogLevel.ERROR, "ui", "$key: $error")
-    val cause = error.message ?: context.getString(R.string.error_unexpected)
+    val cause = error.userMessage(context)
     val detail = context.getString(R.string.failure_detail, cause, context.getString(nextStep))
     editor.post(UserMessage.Blocker(context.getString(title), detail))
 }

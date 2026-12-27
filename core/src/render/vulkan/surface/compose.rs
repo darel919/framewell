@@ -12,13 +12,15 @@ pub fn compose(
     session: &mut Session,
 ) -> Result<(usize, bool), String> {
     let ([layer], Some(sample)) = (plan.layers.as_slice(), renderer.surface_sample.as_ref()) else {
-        return Err("Hardware decode requires a single video layer".into());
+        return Err("renderer.unsupported: Hardware decode requires a single video layer".into());
     };
     let Input::Picture(need) = &layer.input else {
-        return Err("Missing hardware video source".into());
+        return Err("renderer.missing: Missing hardware video source".into());
     };
     if !(1..=16384).contains(&need.width) || !(1..=16384).contains(&need.height) {
-        return Err("Hardware source sampling dimensions exceed engine limits".into());
+        return Err(
+            "renderer.limit: Hardware source sampling dimensions exceed engine limits".into(),
+        );
     }
     let contributor = video_contributor(layer, Some(sample.picture.signal.tags));
     if matches!(plan.output.domain, Domain::Mastered(_))
@@ -26,7 +28,7 @@ pub fn compose(
         && need.hdr.is_none()
     {
         return Err(
-            "The HDR input interpretation requires confirmed high-precision video decoding".into(),
+            "renderer.hdr: The HDR input interpretation requires confirmed high-precision video decoding".into(),
         );
     }
     let params = Params {

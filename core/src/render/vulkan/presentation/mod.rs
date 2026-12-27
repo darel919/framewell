@@ -113,7 +113,9 @@ impl Presentation {
             "presentation support",
         )?;
         if supported == 0 {
-            return Err("Vulkan compute queue cannot present to this window".into());
+            return Err(
+                "renderer.unsupported: Vulkan compute queue cannot present to this window".into(),
+            );
         }
         let mut caps = unsafe { zeroed() };
         check(
@@ -135,7 +137,7 @@ impl Presentation {
             || !(caps.min.height..=caps.max.height).contains(&height)
         {
             return Err(
-                "Vulkan window cannot present the preview geometry and opaque output".into(),
+                "renderer.unsupported: Vulkan window cannot present the preview geometry and opaque output".into(),
             );
         }
         Ok(())
@@ -151,14 +153,14 @@ impl Presentation {
                     format: RGBA8_UNORM,
                     colour_space: SRGB_NONLINEAR,
                 },
-                "Vulkan window cannot present RGBA8 with the sRGB transfer",
+                "renderer.unsupported: Vulkan window cannot present RGBA8 with the sRGB transfer",
             ),
             Some(transfer) => (
                 Format {
                     format: A2B10G10R10_UNORM,
                     colour_space: colour_space(transfer),
                 },
-                "Vulkan window cannot present 10-bit BT.2020 HDR",
+                "renderer.hdr: Vulkan window cannot present 10-bit BT.2020 HDR",
             ),
         };
         formats
@@ -209,10 +211,10 @@ impl Presentation {
         delivery: Delivery,
     ) -> Result<(), String> {
         if self.stale {
-            return Err("Vulkan window geometry changed".into());
+            return Err("renderer.busy: Vulkan window geometry changed".into());
         }
         if matches!(delivery, Delivery::Encoder { .. }) && !self.timing {
-            return Err("Vulkan encoder presentation needs display timing".into());
+            return Err("renderer.failed: Vulkan encoder presentation needs display timing".into());
         }
         let mut index = 0;
         let status = unsafe {
@@ -228,9 +230,9 @@ impl Presentation {
         if matches!(status, NOT_READY | TIMEOUT) {
             return match delivery {
                 Delivery::Display => Ok(()),
-                Delivery::Encoder { .. } => {
-                    Err("Vulkan encoder surface did not release a buffer".into())
-                }
+                Delivery::Encoder { .. } => Err(
+                    "renderer.unsupported: Vulkan encoder surface did not release a buffer".into(),
+                ),
             };
         }
         if status != SUBOPTIMAL {
@@ -239,7 +241,7 @@ impl Presentation {
         let image = *self
             .images
             .get(index as usize)
-            .ok_or("Invalid Vulkan window image")?;
+            .ok_or("renderer.invalid: Invalid Vulkan window image")?;
         transfer::copy(batch, device, output, image, self.extent, self.acquired)?;
         self.queue(window, device, index, status, delivery)
     }
@@ -309,7 +311,7 @@ fn entries<T: Copy + Default>(query: impl Fn(*mut u32, *mut T) -> i32) -> Result
     let mut count = 0;
     check(query(&mut count, null_mut()), "count surface entries")?;
     if !(1..=4096).contains(&count) {
-        return Err("Invalid Vulkan surface entry count".into());
+        return Err("renderer.invalid: Invalid Vulkan surface entry count".into());
     }
     let mut values = vec![T::default(); count as usize];
     check(

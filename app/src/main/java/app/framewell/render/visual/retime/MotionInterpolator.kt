@@ -6,12 +6,13 @@ import androidx.media3.common.util.GlProgram
 internal class MotionInterpolator {
     private val textures = TexturePool()
     private val quad = QuadPass()
+    private val shaders by lazy { motionShaders() }
     private var motion: GlTextureInfo? = null
     private var sized: SizedLevels? = null
 
     fun copy(source: GlTextureInfo): GlTextureInfo {
         val target = textures.acquire(source.width, source.height)
-        quad.draw(MotionShaders.COPY, target) { setSamplerTexIdUniform("uSource", source.texId, 0) }
+        quad.draw(shaders.copy, target) { setSamplerTexIdUniform("uSource", source.texId, 0) }
         return target
     }
 
@@ -29,7 +30,7 @@ internal class MotionInterpolator {
     fun interpolate(from: GlTextureInfo, to: GlTextureInfo, mix: Float): GlTextureInfo {
         val field = checkNotNull(motion) { "Motion must be estimated before interpolating" }
         val target = textures.acquire(from.width, from.height)
-        quad.draw(MotionShaders.WARP, target) {
+        quad.draw(shaders.warp, target) {
             setSamplerTexIdUniform("uFrom", from.texId, 0)
             setSamplerTexIdUniform("uTo", to.texId, 1)
             setSamplerTexIdUniform("uMotion", field.texId, 2)
@@ -56,7 +57,7 @@ internal class MotionInterpolator {
 
     private fun smooth(field: GlTextureInfo): GlTextureInfo {
         val target = textures.acquire(field.width, field.height)
-        quad.draw(MotionShaders.MEDIAN, target) {
+        quad.draw(shaders.median, target) {
             setSamplerTexIdUniform("uMotion", field.texId, 0)
             setTexel("uCellTexel", field)
         }
@@ -81,7 +82,7 @@ internal class MotionInterpolator {
         val small = luma(from, level)
         val other = luma(to, level)
         val target = textures.acquire(level.cellsWidth, level.cellsHeight)
-        quad.draw(MotionShaders.SEARCH, target) {
+        quad.draw(shaders.search, target) {
             setSamplerTexIdUniform("uFrom", small.texId, 0)
             setSamplerTexIdUniform("uTo", other.texId, 1)
             setSamplerTexIdUniform("uGuess", (guess ?: small).texId, 2)
@@ -96,10 +97,9 @@ internal class MotionInterpolator {
 
     private fun luma(source: GlTextureInfo, level: MotionLevel): GlTextureInfo {
         val target = textures.acquire(level.lumaWidth, level.lumaHeight)
-        quad.draw(MotionShaders.LUMA, target) {
+        quad.draw(shaders.luma, target) {
             setSamplerTexIdUniform("uSource", source.texId, 0)
-            val texelStride = level.divisor / 4f
-            setFloatsUniform("uSourceTexel", floatArrayOf(texelStride / source.width, texelStride / source.height))
+            setFloatsUniform("uSourceTexel", floatArrayOf(level.lumaStride / source.width, level.lumaStride / source.height))
         }
         return target
     }

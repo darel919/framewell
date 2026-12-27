@@ -51,6 +51,7 @@ internal data class ViewerStatus(
     val proxy: Boolean = false,
     val gradeUnavailable: Boolean = false,
     val gradeLutEightBit: Boolean = false,
+    val decoder: DecoderVerdict = DecoderVerdict.NotNeeded,
 )
 
 @Serializable
@@ -89,7 +90,8 @@ internal fun viewerStatus(project: Project, input: ViewerInput, lutEightBit: Boo
             },
         )
     }
-    return CoreJson.format.decodeFromJsonElement(RouteReply.serializer(), reply).viewer
+    val status = CoreJson.format.decodeFromJsonElement(RouteReply.serializer(), reply).viewer
+    return status.copy(decoder = decoderVerdict(project))
 }
 
 @Composable

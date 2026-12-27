@@ -22,5 +22,8 @@
     <string name="viewer_status_approximate_detail">Media3 menggunakan pemrosesan warna perangkat. Gambar dapat berbeda dari hasil ekspor.</string>
     <string name="viewer_status_reason_sdr_output">Permukaan pratinjau menampilkan SDR. Master sekuens tetap HDR. Periksa nilai sinyal di skop Program.</string>
     <string name="viewer_status_lut_eight_bit_detail">LUT tampilan disimpan dengan 8 bit di perangkat ini, sehingga presisi penilaian warna berkurang.</string>
+    <string name="viewer_status_decoder_hardware_ten_bit">Dekoder melaporkan dekode perangkat keras 10-bit untuk sumber HDR.</string>
+    <string name="viewer_status_decoder_no_hardware_ten_bit">Dekoder tidak melaporkan dekode perangkat keras 10-bit untuk sumber HDR. Pemutaran mungkin memakai dekode perangkat lunak.</string>
+    <string name="viewer_status_decoder_unavailable">Dukungan dekoder tidak tersedia.</string>
     <string name="viewer_warning_icon">Peringatan</string>
 </resources>

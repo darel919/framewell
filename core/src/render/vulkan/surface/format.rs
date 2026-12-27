@@ -39,7 +39,7 @@ impl Format {
                 external: reported.external_format,
             });
         }
-        Err("Hardware buffer has no confirmed sampleable 4:2:0 format at the expected depth".into())
+        Err("renderer.failed: Hardware buffer has no confirmed sampleable 4:2:0 format at the expected depth".into())
     }
 
     pub fn chain(self) -> Option<ExternalFormatANDROID> {
@@ -63,7 +63,10 @@ fn descriptors(device: &Device, format: u32, extent: Extent3D) -> Result<u32, St
     let mut support: FormatProperties = unsafe { zeroed() };
     unsafe { vkGetPhysicalDeviceFormatProperties(device.adapter.physical, format, &mut support) };
     if support.optimal_tiling_features & SAMPLE_MIDPOINT != SAMPLE_MIDPOINT {
-        return Err("Vulkan cannot sample midpoint chroma in the decoder format".into());
+        return Err(
+            "renderer.unsupported: Vulkan cannot sample midpoint chroma in the decoder format"
+                .into(),
+        );
     }
     let handle = ExternalImageFormatInfo {
         s_type: 1_000_071_000,
@@ -108,7 +111,10 @@ fn descriptors(device: &Device, format: u32, extent: Extent3D) -> Result<u32, St
         || props.max_extent.height < extent.height
         || !(1..=32).contains(&conversion.descriptor_count)
     {
-        return Err("Vulkan cannot import and sample the decoder format at this size".into());
+        return Err(
+            "renderer.unsupported: Vulkan cannot import and sample the decoder format at this size"
+                .into(),
+        );
     }
     Ok(conversion.descriptor_count)
 }

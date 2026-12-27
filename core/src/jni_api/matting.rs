@@ -76,9 +76,7 @@ pub extern "system" fn Java_app_framewell_engine_NativeCore_mattingInput(
             );
             let origin = FileOrigin::new(&mut *env, origin);
             let frames = job.sources.frames(&origin, [&need])?;
-            let frame = frames
-                .first()
-                .ok_or("The source produced no picture for matting")?;
+            let frame = frames.first().ok_or("matting.noPicture")?;
             Ok::<_, String>(matting::model_input(frame, order))
         })??;
         new_floats(env, &tensor)
@@ -97,7 +95,7 @@ pub extern "system" fn Java_app_framewell_engine_NativeCore_appendMatting(
             .get_array_length(&mask)
             .map_err(|error| error.to_string())?;
         if length as usize != MODEL_SIDE * MODEL_SIDE {
-            return Err("LiteRT produced an invalid person mask".into());
+            return Err("matting.invalidMask".into());
         }
         let mask = read_floats(env, &mask)?;
         JOBS.with(handle, |job| job.writer.append(&mask))?

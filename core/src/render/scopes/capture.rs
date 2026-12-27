@@ -150,7 +150,14 @@ fn capture_composite(
 
     if crate::matting::has_visible(&prepared.project) {
         let frames = sources.frames(origin, &prepared.needs)?;
-        return measure_replay(prepared, analysis, &prepared.needs, frames, titles);
+        return measure_replay(
+            prepared,
+            analysis,
+            &prepared.needs,
+            frames,
+            titles,
+            Sampling::CpuReplay,
+        );
     }
     let mut plan = frame_plan(
         &prepared.project,
@@ -182,8 +189,8 @@ fn capture_composite(
         } else {
             Err("the active renderer does not expose a scope readback".to_owned())
         };
-    if let Ok(pixels) = rendered {
-        return measure_linear(
+    match rendered {
+        Ok(pixels) => measure_linear(
             prepared.size,
             &prepared.project,
             prepared.time_us,
@@ -191,9 +198,16 @@ fn capture_composite(
             analysis,
             Sampling::GlesReadback,
             pixels,
-        );
+        ),
+        Err(_) => measure_replay(
+            prepared,
+            analysis,
+            &needs,
+            frames,
+            titles,
+            Sampling::SoftwareFallback,
+        ),
     }
-    measure_replay(prepared, analysis, &needs, frames, titles)
 }
 
 #[cfg(target_os = "android")]
@@ -203,6 +217,7 @@ fn measure_replay(
     needs: &[crate::render::software::plan::SourceNeed],
     frames: Vec<Frame>,
     titles: &dyn Titles,
+    sampling: Sampling,
 ) -> Result<Measurement, String> {
     let frame = super::replay::composite_frames(
         &prepared.project,
@@ -225,7 +240,7 @@ fn measure_replay(
         titles,
     )?;
     let frame = simulate(prepared.tap, &prepared.project, frame);
-    measure_codes(&frame, analysis, Sampling::CpuReplay)
+    measure_codes(&frame, analysis, sampling)
 }
 
 #[cfg(test)]

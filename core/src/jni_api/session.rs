@@ -133,7 +133,7 @@ impl Session {
 
     fn ensure_writable(&self) -> Result<(), String> {
         if self.report.read_only {
-            return Err("This project was saved by a newer version and is read-only".into());
+            return Err("project.newerVersion".into());
         }
         Ok(())
     }
@@ -146,7 +146,7 @@ impl Session {
             .flat_map(|track| &track.clips)
             .any(|clip| clip.reversed)
         {
-            return Err("Timeline interchange cannot export reverse clips. Render a video or remove the reverse edits before exporting the timeline.".into());
+            return Err("interchange.reverseClips".into());
         }
         Ok(match format {
             Format::Edl => to_edl(&self.project, sequence),

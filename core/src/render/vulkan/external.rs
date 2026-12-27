@@ -49,7 +49,23 @@ impl ZeroCopyError {
     }
 }
 
+const ITU_FULL: u32 = 0;
+const ITU_NARROW: u32 = 1;
+
+pub(super) fn effective_range(suggested: u32, source_full_range: Option<bool>) -> u32 {
+    match source_full_range {
+        Some(true) => ITU_FULL,
+        Some(false) => ITU_NARROW,
+        None => suggested,
+    }
+}
+
 pub fn probe(adapter: &Adapter) -> Result<(), ZeroCopyError> {
+    probe_range(adapter, Some(true))?;
+    probe_range(adapter, Some(false))
+}
+
+fn probe_range(adapter: &Adapter, full_range: Option<bool>) -> Result<(), ZeroCopyError> {
     let (device, _) = optional_device(adapter, &[])?;
     let mut trial = Trial {
         device,
@@ -75,7 +91,7 @@ pub fn probe(adapter: &Adapter) -> Result<(), ZeroCopyError> {
     let (properties, format) = properties(trial.device, trial.buffer)?;
     if format.external_format == 0 {
         return Err(ZeroCopyError::Absent(
-            "no external YCbCr format for the buffer",
+            "renderer.unsupported: no external YCbCr format for the buffer",
         ));
     }
     let external = ExternalFormatANDROID {
@@ -98,7 +114,7 @@ pub fn probe(adapter: &Adapter) -> Result<(), ZeroCopyError> {
     )
     .map_err(ZeroCopyError::Failed)?;
     trial
-        .sample(&mut image, format, &external)
+        .sample(&mut image, format, &external, full_range)
         .map_err(ZeroCopyError::Failed)
 }
 
@@ -173,7 +189,7 @@ pub(super) fn optional_device(
     };
     if !advertised(EXTENSION) || !advertised(FOREIGN) {
         return Err(ZeroCopyError::Absent(
-            "hardware buffer or foreign queue extension absent",
+            "renderer.unsupported: hardware buffer or foreign queue extension absent",
         ));
     }
     let mut yuv = PhysicalDeviceSamplerYcbcrConversionFeatures {
@@ -188,7 +204,9 @@ pub(super) fn optional_device(
     };
     unsafe { vkGetPhysicalDeviceFeatures2(gpu, &mut features) };
     if yuv.sampler_ycbcr_conversion == 0 {
-        return Err(ZeroCopyError::Absent("YCbCr sampler conversion absent"));
+        return Err(ZeroCopyError::Absent(
+            "renderer.unsupported: YCbCr sampler conversion absent",
+        ));
     }
     let descriptor_limit = if advertised(c"VK_KHR_maintenance6") {
         external_descriptors(gpu)
@@ -236,7 +254,9 @@ pub(super) fn properties(
     let name = c"vkGetAndroidHardwareBufferPropertiesANDROID";
     let address = unsafe { vkGetDeviceProcAddr(device, name.as_ptr().cast()) };
     if address.is_null() {
-        return Err(ZeroCopyError::Absent("hardware buffer query absent"));
+        return Err(ZeroCopyError::Absent(
+            "renderer.unsupported: hardware buffer query absent",
+        ));
     }
     let query = unsafe { std::mem::transmute::<*const c_void, PropertiesFn>(address) };
     let mut format = AndroidHardwareBufferFormatPropertiesANDROID {
@@ -256,7 +276,7 @@ pub(super) fn properties(
     .map_err(ZeroCopyError::Failed)?;
     if props.memory_type_bits == 0 || props.allocation_size == 0 {
         return Err(ZeroCopyError::Absent(
-            "no compatible hardware buffer memory",
+            "renderer.unsupported: no compatible hardware buffer memory",
         ));
     }
     props.p_next = null_mut();
@@ -310,13 +330,14 @@ impl Trial {
         image: &mut Image,
         format: AndroidHardwareBufferFormatPropertiesANDROID,
         external: &ExternalFormatANDROID,
+        full_range: Option<bool>,
     ) -> Result<(), String> {
         unsafe {
             let conversion = SamplerYcbcrConversionCreateInfo {
                 s_type: 1000156000,
                 p_next: from_ref(external).cast(),
                 ycbcr_model: format.suggested_ycbcr_model,
-                ycbcr_range: format.suggested_ycbcr_range,
+                ycbcr_range: effective_range(format.suggested_ycbcr_range, full_range),
                 x_chroma_offset: format.suggested_xchroma_offset,
                 y_chroma_offset: format.suggested_ychroma_offset,
                 components: format.sampler_ycbcr_conversion_components,

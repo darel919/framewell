@@ -164,7 +164,9 @@ fn describe(buffer: *const c_void, picture: &Picture) -> Result<Description, Str
         || !valid_extent(desc.width, crop.right)
         || !valid_extent(desc.height, crop.bottom)
     {
-        return Err("Unsupported decoder hardware buffer geometry or usage".into());
+        return Err(
+            "renderer.unsupported: Unsupported decoder hardware buffer geometry or usage".into(),
+        );
     }
     Ok(desc)
 }

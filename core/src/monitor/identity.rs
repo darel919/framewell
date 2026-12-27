@@ -53,6 +53,7 @@ struct Key {
     sequence: String,
     revision: u64,
     luts: Vec<LutStamp>,
+    proxies: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -91,13 +92,29 @@ impl Key {
                 .filter_map(|clip| clip.lut_path.as_deref())
                 .map(LutStamp::of)
                 .collect::<Result<Vec<_>, String>>()?,
+            proxies: proxy_digest(project)?,
         })
     }
 }
 
+fn proxy_digest(project: &Project) -> Result<String, String> {
+    let sequence = active_sequence(project)?;
+    let stamps = sequence
+        .tracks
+        .iter()
+        .flat_map(|track| &track.clips)
+        .filter_map(|clip| clip.media_id.as_deref())
+        .filter_map(|media_id| project.media.iter().find(|media| media.id == media_id))
+        .filter_map(|media| media.proxy_path.as_deref())
+        .map(|path| format!("{path}@{}", frame_evidence::file_stamp(path)))
+        .collect::<Vec<_>>();
+    Ok(stamps.join(","))
+}
+
 pub fn program_identity(project: &Project) -> Result<FrameId, String> {
     let lut_digest = frame_evidence::lut_contents(project)?;
-    let plan_hash = frame_evidence::plan_hash(project, &lut_digest)?;
+    let contents = format!("{lut_digest}|{}", proxy_digest(project)?);
+    let plan_hash = frame_evidence::plan_hash(project, &contents)?;
     let evidence = FrameEvidence::describe(
         project,
         FrameFacts {
@@ -123,7 +140,7 @@ pub fn program_identity(project: &Project) -> Result<FrameId, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{Clip, Sequence, Track};
+    use crate::model::{Clip, Media, Sequence, Track};
 
     fn project(name: &str, revision: u64) -> Project {
         Project {
@@ -177,6 +194,43 @@ mod tests {
             .expect("identity");
         let _ = std::fs::remove_file(&path);
         assert_eq!(again, first);
+    }
+
+    fn project_with_proxy(revision: u64, proxy_path: &str) -> Project {
+        let mut project = project("draft", revision);
+        project.media = vec![Media {
+            id: "media-1".into(),
+            proxy_path: Some(proxy_path.into()),
+            ..Media::default()
+        }];
+        project.sequences[0].tracks = vec![Track {
+            clips: vec![Clip {
+                media_id: Some("media-1".into()),
+                ..Clip::default()
+            }],
+            ..Track::default()
+        }];
+        project
+    }
+
+    #[test]
+    fn a_proxy_replaced_at_the_same_path_refreshes_the_identity() {
+        let path = std::env::temp_dir().join(format!(
+            "framewell-identity-proxy-{}.mp4",
+            std::process::id()
+        ));
+        let path_text = path.to_str().expect("UTF-8 temporary path").to_owned();
+        std::fs::write(&path, b"proxy-one").expect("write the proxy");
+        let mut cache = IdentityCache::default();
+        let original = cache
+            .of(&project_with_proxy(7, &path_text))
+            .expect("identity");
+        std::fs::write(&path, b"proxy-two, longer").expect("replace the proxy");
+        let replaced = cache
+            .of(&project_with_proxy(7, &path_text))
+            .expect("identity");
+        let _ = std::fs::remove_file(&path);
+        assert_ne!(replaced.plan_hash, original.plan_hash);
     }
 
     #[test]

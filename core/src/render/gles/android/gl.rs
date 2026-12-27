@@ -150,5 +150,7 @@ pub fn check(action: &str) -> Result<(), String> {
             break;
         }
     }
-    Err(format!("Could not {action} (OpenGL ES {code:#x})"))
+    Err(format!(
+        "renderer.failed: Could not {action} (OpenGL ES {code:#x})"
+    ))
 }

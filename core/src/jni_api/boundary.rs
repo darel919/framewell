@@ -6,7 +6,7 @@ use std::any::Any;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 const EXCEPTION: &str = "app/framewell/engine/CoreException";
-const INTERNAL_ERROR: &str = "The editing core hit an internal error";
+const INTERNAL_ERROR: &str = "core.internalError";
 const UNNAMED_PANIC: &str = "the panic carried no message";
 const MAX_PANIC_DETAIL_CHARS: usize = 256;
 
@@ -102,7 +102,7 @@ fn expect_length(actual: i32, expected: usize) -> Result<(), String> {
         Ok(())
     } else {
         Err(format!(
-            "expected a buffer of {expected} values but it holds {actual}"
+            "core.bufferLength: expected {expected} values, holds {actual}"
         ))
     }
 }
@@ -130,7 +130,7 @@ mod tests {
         let payload = payload_of(|| panic!("index table is corrupt"));
         assert_eq!(
             panic_message(payload.as_ref()),
-            "The editing core hit an internal error: index table is corrupt",
+            "core.internalError: index table is corrupt",
         );
     }
 
@@ -139,7 +139,7 @@ mod tests {
         let payload = payload_of(|| panic!("clip {} has no media", 7));
         assert_eq!(
             panic_message(payload.as_ref()),
-            "The editing core hit an internal error: clip 7 has no media",
+            "core.internalError: clip 7 has no media",
         );
     }
 
@@ -148,7 +148,7 @@ mod tests {
         let payload = payload_of(|| std::panic::panic_any(42_u32));
         assert_eq!(
             panic_message(payload.as_ref()),
-            "The editing core hit an internal error: the panic carried no message",
+            "core.internalError: the panic carried no message",
         );
     }
 
@@ -156,7 +156,7 @@ mod tests {
     fn oversized_multi_line_panic_message_is_flattened_and_bounded() {
         let text = format!("line one\nline two\t{}", "x".repeat(10_000));
         let payload = payload_of(move || panic!("{text}"));
-        let prefix = "The editing core hit an internal error: ";
+        let prefix = "core.internalError: ";
         let lead = "line one line two ";
         let expected = format!(
             "{prefix}{lead}{}",

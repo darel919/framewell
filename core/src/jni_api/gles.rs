@@ -82,12 +82,12 @@ thread_local! {
 }
 
 fn with_preview<T>(run: impl FnOnce(&mut Preview) -> Result<T, String>) -> Result<T, String> {
-    PREVIEW.with_borrow_mut(|slot| run(slot.as_mut().ok_or("Preview surface is closed")?))
+    PREVIEW.with_borrow_mut(|slot| run(slot.as_mut().ok_or("preview.closed")?))
 }
 
 fn preview_size(width: jint, height: jint) -> Result<(usize, usize), String> {
     if width <= 0 || height <= 0 {
-        return Err("Invalid preview size".into());
+        return Err("preview.invalidSize".into());
     }
     Ok((width as usize, height as usize))
 }

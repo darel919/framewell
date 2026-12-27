@@ -51,6 +51,7 @@ fun ColorPanel(editor: EditorViewModel, preview: PreviewViewModel, modifier: Mod
                 project = state.view,
                 playheadUs = playheadUs,
                 playing = playing,
+                proxyRevision = state.proxyRevision,
             )
         }
     }
@@ -64,6 +65,7 @@ private fun GradeEditor(
     project: Project,
     playheadUs: Long,
     playing: Boolean,
+    proxyRevision: String,
 ) {
     val edit: ((ColorGrade) -> ColorGrade) -> Unit = { change ->
         editor.editClip(clip.id) { it.copy(color = change(it.color)) }
@@ -77,7 +79,13 @@ private fun GradeEditor(
     ColorCurveEditor(curve = grade.curve, onCommit = { points -> edit { it.copy(curve = points) } })
     LutSection(clip = clip, directory = directory, editor = editor)
     GradeMaskSection(clip = clip, editor = editor)
-    ScopesSection(project = project, clipId = clip.id, playheadUs = playheadUs, playing = playing)
+    ScopesSection(
+        project = project,
+        clipId = clip.id,
+        playheadUs = playheadUs,
+        playing = playing,
+        proxyRevision = proxyRevision,
+    )
     TextButton(onClick = { edit { ColorGrade() } }) {
         Text(stringResource(R.string.grade_reset_all))
     }

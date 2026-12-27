@@ -33,6 +33,8 @@ pub struct Preview {
     #[serde(flatten)]
     pub effective: Effective,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub fallback: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub viewer: Option<ViewerStatus>,
 }
 
@@ -128,14 +130,11 @@ pub fn preview(request: RendererRequest) -> Preview {
         .project
         .as_deref()
         .or_else(|| request.viewer.as_deref().map(|viewer| &*viewer.project));
-    let effective = if request.native_video == Some(false)
-        && request.project.as_deref().is_some_and(|project| {
-            crate::matting::has_visible(project)
-                || crate::retime::has_reverse_picture(project)
-                || requires_mastered_video(project)
-                || crate::playback::dissolve::requires_native_hold(project, None)
-                || crate::reference::timeline::source::needs_native_interpretation(project)
-        }) {
+    let software_only = request.native_video == Some(false)
+        && request.project.as_deref().is_some_and(needs_software);
+    let explicit_gpu = matches!(request.renderer, Renderer::Vulkan | Renderer::OpenGlEs);
+    let fallback = (software_only && explicit_gpu).then_some(SOFTWARE_REQUIRED);
+    let effective = if software_only {
         effective(Renderer::Software)
     } else {
         let choice = compose(
@@ -155,7 +154,21 @@ pub fn preview(request: RendererRequest) -> Preview {
     let viewer = request
         .viewer
         .map(|viewer| viewer_status(&viewer, effective.renderer));
-    Preview { effective, viewer }
+    Preview {
+        effective,
+        fallback,
+        viewer,
+    }
+}
+
+const SOFTWARE_REQUIRED: &str = "softwareRequired";
+
+fn needs_software(project: &Project) -> bool {
+    crate::matting::has_visible(project)
+        || crate::retime::has_reverse_picture(project)
+        || requires_mastered_video(project)
+        || crate::playback::dissolve::requires_native_hold(project, None)
+        || crate::reference::timeline::source::needs_native_interpretation(project)
 }
 
 fn requires_mastered_video(project: &Project) -> bool {
@@ -284,7 +297,20 @@ mod media3_graphics_white_tests {
                 viewer: None,
             });
             assert_eq!(choice.effective.renderer, Renderer::Software);
+            assert_eq!(choice.fallback, Some("softwareRequired"));
         }
+    }
+
+    #[test]
+    fn auto_moves_to_software_without_a_fallback_notice() {
+        let choice = preview(RendererRequest {
+            renderer: Renderer::Auto,
+            native_video: Some(false),
+            project: Some(Box::new(pq_project(json!({"intent": "pq"})))),
+            viewer: None,
+        });
+        assert_eq!(choice.effective.renderer, Renderer::Software);
+        assert_eq!(choice.fallback, None);
     }
 
     #[test]

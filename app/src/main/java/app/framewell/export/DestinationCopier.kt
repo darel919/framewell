@@ -76,6 +76,20 @@ internal class DestinationCopier(private val context: Context) {
         return destination.takeIf { readsBack(source, it) }
     }
 
+    suspend fun discardUnverified(source: File, destination: Uri) {
+        val existing = runCatching { sizeOf(destination) }.getOrNull()
+        val verified = source.isFile && existing == source.length() && readsBack(source, destination)
+        val decision = CoreJson.string(
+            askCore("export", "discardUnverified") {
+                put("sourcePresent", source.isFile)
+                put("existingBytes", existing)
+                put("sourceBytes", source.length())
+                put("verified", verified)
+            },
+        )
+        if (decision == "discard") discard(destination)
+    }
+
     private suspend fun readsBack(source: File, destination: Uri): Boolean = try {
         verify(source, destination)
         true

@@ -22,5 +22,8 @@
     <string name="viewer_status_approximate_detail">Media3 uses device colour processing. The picture can differ from export.</string>
     <string name="viewer_status_reason_sdr_output">The preview surface displays SDR. The sequence master remains HDR. Check signal values on the Program scopes.</string>
     <string name="viewer_status_lut_eight_bit_detail">The look LUT is stored at 8 bits on this device, so grading precision is reduced.</string>
+    <string name="viewer_status_decoder_hardware_ten_bit">Decoder reports 10-bit hardware decode for HDR sources.</string>
+    <string name="viewer_status_decoder_no_hardware_ten_bit">Decoder reports no 10-bit hardware decode for an HDR source. Playback may decode in software.</string>
+    <string name="viewer_status_decoder_unavailable">Decoder support unavailable.</string>
     <string name="viewer_warning_icon">Warning</string>
 </resources>

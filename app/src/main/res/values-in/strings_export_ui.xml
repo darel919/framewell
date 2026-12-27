@@ -51,6 +51,8 @@
     <string name="export_hdr_delivery_note">Master sekuens tetap SDR. Pilih transfer keluaran untuk ekspor ini.</string>
     <string name="export_hdr_delivery_pq">PQ</string>
     <string name="export_hdr_delivery_hlg">HLG</string>
+    <string name="export_hdr_delivery_mismatch">Target %1$s yang dipilih berbeda dari master sekuens (Rec.709 SDR). Gambar SDR dipetakan ke %1$s. Mengenkode ulang tidak mengembalikan detail HDR.</string>
+    <string name="export_held_fields">Ekspor ditahan: %1$s diminta %2$s, diamati %3$s.</string>
     <string name="export_target_unresolved">Pilih target pengiriman yang eksplisit sebelum mengekspor urutan ini.</string>
     <string name="export_route_changed">Rute ekspor berubah saat bagian dirender. File yang ada tidak berubah. Coba ekspor lagi.</string>
     <string name="export_route_unavailable">Rute ekspor yang dipilih tidak dapat memenuhi urutan dan target pengiriman ini. Pilih renderer atau target pengiriman yang sesuai, lalu coba lagi.</string>
@@ -93,6 +95,7 @@
     <string name="export_route_held_hdr">%1$s memerlukan frame HDR yang ditahan untuk transisi. Penahanan 8-bit akan kehilangan presisi HDR, jadi ekspor ditahan. Pilih pengiriman SDR atau hapus transisi.</string>
     <string name="export_route_interpretation_unresolved">Tentukan interpretasi warna sumber untuk %1$s sebelum mengekspor sekuens ini.</string>
     <string name="export_route_interpretation_unsupported">Renderer ekspor tidak dapat menerapkan interpretasi sumber yang dipilih untuk %1$s.</string>
+    <string name="export_route_held_source_value">Pengaturan sumber yang tidak dapat dibaca versi ini ditahan. Pilih nilai untuk mengekspor.</string>
     <string name="export_route_renderer_unavailable">Renderer yang diminta tidak tersedia.</string>
     <string name="export_route_reverse_native">Pemutaran mundur memerlukan rute enkoder video native. Pilih Software atau preset pengiriman yang kompatibel.</string>
     <string name="export_route_no_encoder">Tidak ada enkoder yang mendukung profil pengiriman dan tata letak input yang diminta. Pilih preset pengiriman yang kompatibel.</string>

@@ -15,6 +15,7 @@
     <string name="renderer_probe_decode">Perangkat tidak dapat mendekode klip uji.</string>
     <string name="renderer_probe_mismatch">Gambar uji berbeda dari acuan perender perangkat lunak.</string>
     <string name="renderer_unsupported_composition">Perender ini tidak dapat menampilkan pratinjau semua klip dalam sekuens ini.</string>
+    <string name="renderer_software_required">Perangkat lunak dipakai karena proyek ini memiliki efek yang belum dapat ditampilkan oleh pratinjau GPU.</string>
     <string name="renderer_probe_failed">Perender tidak lulus pengujian perangkat.</string>
     <string name="renderer_failed_title">Pratinjau %1$s berhenti</string>
     <string name="renderer_failed_detail">%1$s\n\nProyek tersimpan dan tidak berubah. Penanda posisi tetap di tempatnya.</string>

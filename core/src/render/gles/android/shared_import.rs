@@ -33,7 +33,10 @@ macro_rules! load {
     ($name:literal, $ty:ty) => {{
         let address = proc_address($name);
         if address.is_null() {
-            return Err("OpenGL external Program memory entry point is unavailable".into());
+            return Err(
+                "renderer.unavailable: OpenGL external Program memory entry point is unavailable"
+                    .into(),
+            );
         }
         unsafe { std::mem::transmute::<*const c_void, $ty>(address) }
     }};
@@ -43,13 +46,13 @@ impl Api {
     pub fn load(device: [u8; 16], driver: [u8; 16]) -> Result<Self, String> {
         let extensions = unsafe { glGetString(0x1F03) };
         if extensions.is_null() {
-            return Err("Missing OpenGL extensions".into());
+            return Err("renderer.missing: Missing OpenGL extensions".into());
         }
         let extensions = unsafe { CStr::from_ptr(extensions) }.to_string_lossy();
         for required in ["GL_EXT_memory_object_fd", "GL_EXT_semaphore_fd"] {
             if !extensions.split_whitespace().any(|name| name == required) {
                 return Err(format!(
-                    "Shared Vulkan Program needs {required}; using float32 copy"
+                    "renderer.fallback: Shared Vulkan Program needs {required}; using float32 copy"
                 ));
             }
         }
@@ -72,7 +75,7 @@ impl Api {
         check("query shared Program device identity")?;
         if !matches || observed_driver != driver || driver == [0; 16] {
             return Err(
-                "Vulkan and OpenGL Program devices or drivers differ; using float32 copy".into(),
+                "renderer.fallback: Vulkan and OpenGL Program devices or drivers differ; using float32 copy".into(),
             );
         }
         Ok(Self {

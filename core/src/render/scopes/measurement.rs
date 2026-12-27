@@ -28,6 +28,7 @@ pub enum Sampling {
     GlesReadback,
     CpuReplay,
     SourceDecode,
+    SoftwareFallback,
 }
 
 impl Sampling {
@@ -36,6 +37,7 @@ impl Sampling {
             Self::GlesReadback => 0,
             Self::CpuReplay => 1,
             Self::SourceDecode => 2,
+            Self::SoftwareFallback => 3,
         }
     }
 }

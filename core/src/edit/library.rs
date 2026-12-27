@@ -22,7 +22,8 @@ pub(super) fn update_media(project: &mut Project, mut media: Media) -> Result<()
         &previous.edge_hash,
     ) != (media.size_bytes, media.modified_ms, &media.edge_hash);
     let original_changed = fingerprint_changed || previous.uri != media.uri;
-    let source_changed = original_changed || previous.colour_evidence != media.colour_evidence;
+    let evidence_changed = previous.colour_evidence != media.colour_evidence;
+    let source_changed = original_changed || evidence_changed;
     media.input_override = previous.input_override.clone();
     media.accepted_input = if original_changed {
         None
@@ -39,7 +40,11 @@ pub(super) fn update_media(project: &mut Project, mut media: Media) -> Result<()
     {
         mark_source_changed(project, &media.id);
     }
+    let media_id = media.id.clone();
     project.media[slot] = media;
+    if evidence_changed {
+        project.release_held(&media_id, crate::model::DYNAMIC_HDR);
+    }
     Ok(())
 }
 

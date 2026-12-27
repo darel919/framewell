@@ -5,8 +5,8 @@ use std::ffi::c_void;
 use std::mem::size_of;
 use std::ptr::null;
 
-const UNSUPPORTED: &str = "The Vulkan compute queue records no timestamps";
-const CREATE_FAILED: &str = "Vulkan timestamp queries could not be created";
+const UNSUPPORTED: &str = "renderer.unavailable: The Vulkan compute queue records no timestamps";
+const CREATE_FAILED: &str = "renderer.unavailable: Vulkan timestamp queries could not be created";
 const STAMPS: u32 = 2;
 const QUERY_POOL_CREATE_INFO: u32 = 11;
 const QUERY_TYPE_TIMESTAMP: u32 = 2;

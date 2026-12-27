@@ -8,6 +8,7 @@ import android.content.pm.ServiceInfo
 import android.net.Uri
 import android.os.Build
 import android.os.IBinder
+import android.provider.DocumentsContract
 import android.util.Log
 import app.framewell.FramewellApp
 import app.framewell.R
@@ -194,7 +195,7 @@ class ExportService : Service() {
         }
     }
 
-    private fun cancelRunning(all: Boolean): CancelOutcome {
+    private suspend fun cancelRunning(all: Boolean): CancelOutcome {
         val job = pendingStore.load()
         if (job?.imageDepth != null) {
             val state = ExportState.Paused(getString(R.string.export_image_paused), imageSequence = true)
@@ -243,11 +244,14 @@ class ExportService : Service() {
         }
     }
 
-    private fun discardPending() {
+    private suspend fun discardPending() {
         val job = pendingStore.load()
         val plan = cancelPlanOf(hasJob = job != null, unpublishedOutput = job?.mediaUri != null)
         job?.let { FolderTempDocuments(this).removeForJob(it.jobId) }
-        if (job != null && plan.discardsOutput) discardUnpublishedOutput(job)
+        if (job != null && plan.discardsOutput) {
+            discardUnpublishedOutput(job)
+            discardUnverifiedDocument(job)
+        }
         if (job != null && plan.deletesWorkspace) deleteWorkspaceOf(this, job)
         pendingStore.clear()
     }
@@ -256,6 +260,15 @@ class ExportService : Service() {
         runCatching {
             GalleryPublisher(this).discardPending(job.mediaUri?.let(Uri::parse))
         }.onFailure { Log.w(TAG, "Could not remove the unpublished output", it) }
+    }
+
+    private suspend fun discardUnverifiedDocument(job: PendingExport) {
+        val destination = job.destination?.takeIf { it == job.mediaUri }?.let(Uri::parse) ?: return
+        if (DocumentsContract.isTreeUri(destination)) return
+        val workspace = ExportWorkspace(workspaceRoot(this), job.workspaceKey ?: return)
+        val staged = if (job.audioOnly) workspace.audio else workspace.assembled
+        runCatching { DestinationCopier(this).discardUnverified(staged, destination) }
+            .onFailure { Log.w(TAG, "Could not remove the unverified document", it) }
     }
 
     private fun promoteToForeground() {

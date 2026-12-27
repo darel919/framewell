@@ -24,10 +24,10 @@ import app.framewell.media.ProjectMediaCopier
 import app.framewell.media.ProxyService
 import app.framewell.media.proxy.ProxyVerdict
 import app.framewell.media.removePartials
-import app.framewell.media.source.mediaFingerprint
 import app.framewell.media.source.reprobeColourEvidence
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
+import app.framewell.ui.feedback.userMessage
 import app.framewell.ui.mix.VOICEOVER_DIR
 import app.framewell.media.Relinker
 import app.framewell.model.Clip
@@ -270,6 +270,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
             viewModelScope.launch {
                 combine(opened.state, overlay.offline, ::Pair).collect { (snapshot, offline) ->
                     verifiedProxies = overlay.verifiedProxies(snapshot.project.media)
+                    proxyRevision = overlay.proxyRevision(verifiedProxies)
                     proxyVerdicts = overlay.proxyVerdicts(snapshot.project.media)
                     requeueRegenerations(snapshot.project.media)
                     publish(snapshot, offline)
@@ -277,6 +278,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
                 }
             },
             viewModelScope.launch { overlay.watch { opened.state.value.project.media } },
+            viewModelScope.launch { reprobeOnOpen(opened) },
             viewModelScope.launch {
                 opened.state.drop(1).collect { diagnostics.projectAcknowledged(it.project.sequenceId) }
             },
@@ -287,6 +289,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private var verifiedProxies = emptyMap<String, String>()
+    private var proxyRevision = ""
     private var proxyVerdicts = emptyMap<String, ProxyVerdict>()
 
     private suspend fun removePartialFiles(directory: File) = withContext(Dispatchers.IO) {
@@ -300,6 +303,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
             session = snapshot,
             view = view,
             offlineIds = offline,
+            proxyRevision = proxyRevision,
             selectedClipId = it.selectedClipId?.takeIf { id -> !switched && view.clipById(id) != null },
             selectedTrackId = it.selectedTrackId.takeUnless { switched },
         )
@@ -314,10 +318,12 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
 
     private suspend fun refreshProxies() {
         val previous = verifiedProxies
-        verifiedProxies = overlay.verifiedProxies(state.value.session.project.media)
-        proxyVerdicts = overlay.proxyVerdicts(state.value.session.project.media)
-        requeueRegenerations(state.value.session.project.media)
-        reprobeReplacedProxies(previous)
+        val media = state.value.session.project.media
+        verifiedProxies = overlay.verifiedProxies(media)
+        proxyRevision = overlay.proxyRevision(verifiedProxies)
+        proxyVerdicts = overlay.proxyVerdicts(media)
+        requeueRegenerations(media)
+        session?.let { reprobeChangedSources(it, media, previous, verifiedProxies) }
         refreshView()
         publishWarnings()
     }
@@ -327,21 +333,36 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         overlay.regenerations(media, proxyVerdicts).forEach { ProxyService.enqueue(getApplication(), directory, it) }
     }
 
-    private suspend fun reprobeReplacedProxies(previous: Map<String, String>) {
-        val target = session ?: return
+    private suspend fun reprobeOnOpen(target: ProjectSession) {
         val media = target.state.value.project.media
-        val stale = overlay.proxiesToReprobe(media, previous, verifiedProxies)
-        media.filter { it.id in stale }
-            .forEach { item ->
-                val evidence = withContext(Dispatchers.IO) {
-                    reprobeColourEvidence(getApplication(), Uri.parse(item.uri), item.colourEvidence?.mime)
-                } ?: return@forEach
-                val probed = item.copy(
-                    colourEvidence = evidence,
-                    probedFingerprint = mediaFingerprint(item.edgeHash, item.modifiedMs),
-                )
-                if (probed != item) target.applyProject(ProjectCommand.UpdateMedia(probed))
-            }
+        reprobeChangedSources(target, media, emptyMap(), overlay.verifiedProxies(media))
+    }
+
+    private suspend fun reprobeChangedSources(
+        target: ProjectSession,
+        media: List<Media>,
+        previous: Map<String, String>,
+        current: Map<String, String>,
+    ) {
+        val measured = overlay.measuredSources(media)
+        val stale = overlay.proxiesToReprobe(media.filter { it.id in measured }, previous, current, measured)
+        media.filter { it.id in stale }.forEach { item ->
+            val source = measured.getValue(item.id)
+            val changed = item.probedFingerprint != null && item.probedFingerprint != source.fingerprint
+            val evidence = withContext(Dispatchers.IO) {
+                reprobeColourEvidence(getApplication(), Uri.parse(item.uri), item.colourEvidence?.mime)
+            } ?: return@forEach
+            val probed = item.copy(
+                sizeBytes = source.sizeBytes,
+                modifiedMs = source.modifiedMs,
+                edgeHash = source.edgeHash,
+                colourEvidence = evidence,
+                probedFingerprint = source.fingerprint,
+            )
+            if (probed == item) return@forEach
+            target.applyProject(ProjectCommand.UpdateMedia(probed))
+            if (changed) post(UserMessage.Toast(localized(R.string.editor_source_changed, item.name)))
+        }
     }
 
     suspend fun refreshProjects() {
@@ -369,7 +390,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         } catch (error: Exception) {
             val key = getApplication<Application>().resources.getResourceEntryName(title)
             diagnostics.record(LogLevel.ERROR, "editor", "$key: $error")
-            post(UserMessage.Blocker(localized(title), error.message ?: localized(R.string.error_unexpected)))
+            post(UserMessage.Blocker(localized(title), error.userMessage(getApplication())))
         }
     }
 

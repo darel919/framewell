@@ -10,6 +10,7 @@ data class ExportFailure(
     val title: String,
     val detail: String,
     val offersSwitch: Boolean,
+    val headline: String? = null,
 )
 
 sealed interface ExportState {

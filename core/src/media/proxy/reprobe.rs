@@ -29,12 +29,16 @@ pub fn stale_ids(query: &Query) -> Vec<String> {
 }
 
 fn needs_probe(candidate: &Candidate) -> bool {
-    let Some(current) = candidate.current_proxy.as_deref() else {
-        return false;
-    };
     candidate.kind == MediaKind::Video
         && !candidate.offline
-        && (candidate.probed_proxy.as_deref() != Some(current) || fingerprint_changed(candidate))
+        && (proxy_changed(candidate) || fingerprint_changed(candidate))
+}
+
+fn proxy_changed(candidate: &Candidate) -> bool {
+    candidate
+        .current_proxy
+        .as_deref()
+        .is_some_and(|current| candidate.probed_proxy.as_deref() != Some(current))
 }
 
 fn fingerprint_changed(candidate: &Candidate) -> bool {
@@ -95,7 +99,18 @@ mod tests {
     }
 
     #[test]
-    fn offline_audio_and_proxyless_media_are_never_reprobed() {
+    fn an_in_place_edit_is_reprobed_even_without_a_proxy() {
+        let mut edited = candidate("edited", None, None);
+        edited.probed_fingerprint = Some("hash-a|100".into());
+        edited.current_fingerprint = Some("hash-b|200".into());
+        let query = Query {
+            media: vec![edited],
+        };
+        assert_eq!(stale_ids(&query), ["edited"]);
+    }
+
+    #[test]
+    fn offline_audio_and_removed_proxies_without_an_edit_are_not_reprobed() {
         let mut offline = candidate("offline", None, Some("proxy.mp4"));
         offline.offline = true;
         let mut audio = candidate("audio", None, Some("proxy.mp4"));

@@ -98,7 +98,9 @@ pub fn check_buffer(physical: Handle) -> Result<(), String> {
     };
     unsafe { vkGetPhysicalDeviceExternalBufferProperties(physical, &info, &mut props) };
     if props.features & 2 == 0 || props.compatible & OPAQUE_FD == 0 {
-        return Err("Vulkan cannot export a full-precision Program buffer".into());
+        return Err(
+            "renderer.unsupported: Vulkan cannot export a full-precision Program buffer".into(),
+        );
     }
     Ok(())
 }

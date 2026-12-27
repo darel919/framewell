@@ -33,6 +33,17 @@
     <string name="source_input_status_unspecified">Unspecified</string>
     <string name="source_input_status_unsupported">Unsupported</string>
     <string name="source_input_status_contradictory">Conflicting tags</string>
+    <string name="source_input_provenance_container">Container</string>
+    <string name="source_input_provenance_codec">Codec</string>
+    <string name="source_input_provenance_android">Android decoder</string>
+    <string name="source_input_provenance_other">Other source</string>
+    <string name="source_input_observation">%1$s: %2$s</string>
+    <string name="source_input_held">%1$s is held. This version does not recognise its value %2$s. Choose a value to continue.</string>
+    <string name="source_input_held_source_profile">Source profile</string>
+    <string name="source_input_held_lut_kind">LUT kind</string>
+    <string name="source_input_held_lut_space">LUT colour space</string>
+    <string name="source_input_held_hdr">HDR metadata</string>
+    <string name="source_input_held_other">Source setting</string>
     <string name="source_input_code">Code %1$d</string>
     <string name="source_input_bt601">BT.601</string>
     <string name="source_input_bt709">BT.709</string>

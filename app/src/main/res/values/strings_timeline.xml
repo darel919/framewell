@@ -181,6 +181,9 @@
     <string name="mix_voiceover">Voiceover</string>
     <string name="mix_voiceover_offset_estimate">Measured capture offset unavailable. Placement uses a device benchmark estimate when available.</string>
     <string name="mix_voiceover_clipping">Input is clipping. Lower the input level.</string>
+    <string name="mix_meter_level_normal">Level normal</string>
+    <string name="mix_meter_level_warn">Level near the limit</string>
+    <string name="mix_meter_level_hot">Level hot, near clipping</string>
     <string name="mix_voiceover_empty">The take is too short to add to the timeline.</string>
     <string name="mix_voiceover_failed">Could not record the voiceover</string>
     <string name="mix_voiceover_no_project">Open a project before recording.</string>

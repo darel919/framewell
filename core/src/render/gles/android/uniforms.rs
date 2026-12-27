@@ -108,7 +108,11 @@ impl Params<'_> {
     }
 
     fn key(&self, p: &impl Uniforms) -> Result<(), String> {
-        let key = self.clip.chroma_key.as_ref().ok_or("Missing chroma key")?;
+        let key = self
+            .clip
+            .chroma_key
+            .as_ref()
+            .ok_or("renderer.missing: Missing chroma key")?;
         p.triple(c"keyColor", key.color);
         p.triple(c"keyParams", [key.similarity, key.smoothness, key.spill]);
         Ok(())
@@ -116,7 +120,12 @@ impl Params<'_> {
 
     fn mask(&self, p: &impl Uniforms) -> Result<(), String> {
         self.geometry(p);
-        let mask = mask_plan(self.clip.mask.as_ref().ok_or("Missing mask")?);
+        let mask = mask_plan(
+            self.clip
+                .mask
+                .as_ref()
+                .ok_or("renderer.missing: Missing mask")?,
+        );
         let (sin, cos) = mask.rotation.sin_cos();
         p.scalar(c"aspect", self.source.0 as f32 / self.source.1 as f32);
         p.pair(c"center", mask.center);
@@ -144,7 +153,8 @@ impl Params<'_> {
     }
 
     fn apple_log(&self, p: &impl Uniforms) -> Result<(), String> {
-        let t = shader_transform(self.clip.source_profile).ok_or("Missing input transform")?;
+        let t = shader_transform(self.clip.source_profile)
+            .ok_or("renderer.missing: Missing input transform")?;
         p.quad(
             c"transfer",
             [t.r0, t.sigma, t.beta, t.gamma].map(|x| x as f32),
@@ -161,7 +171,7 @@ impl Params<'_> {
 
     fn grain(&self, p: &impl Uniforms, assets: &mut Assets<impl Image>) -> Result<(), String> {
         let plan = grain_plan(self.clip.film_grain.as_ref(), self.output.height as Us)
-            .ok_or("Missing grain plan")?;
+            .ok_or("renderer.missing: Missing grain plan")?;
         p.triple(
             c"params",
             [plan.strength, plan.pixels_per_texel, plan.chroma],

@@ -9,7 +9,9 @@ pub fn check(code: i32, operation: &str) -> Result<(), String> {
     if code == 0 {
         Ok(())
     } else {
-        Err(format!("Vulkan {operation} failed ({code})"))
+        Err(format!(
+            "renderer.failed: Vulkan {operation} failed ({code})"
+        ))
     }
 }
 
@@ -85,7 +87,7 @@ impl Adapter {
                 }
             }
         }
-        Err("No Vulkan 1.1 compute device".into())
+        Err("renderer.unavailable: No Vulkan 1.1 compute device".into())
     }
 
     pub fn create(&self, extensions: &[*const i8], chain: *const c_void) -> Result<Handle, String> {
@@ -266,7 +268,7 @@ impl Device {
             || properties.sample_counts & 1 == 0
         {
             return Err(format!(
-                "Vulkan texture {}×{} exceeds the format's device limit {}×{}; use the Software renderer",
+                "renderer.limit: Vulkan texture {}×{} exceeds the format's device limit {}×{}; use the Software renderer",
                 size.0, size.1, properties.max_extent.width, properties.max_extent.height,
             ));
         }
@@ -288,7 +290,7 @@ impl Device {
                 req.memory_type_bits & (1 << i) != 0
                     && self.memory.memory_types[i as usize].property_flags & flags == flags
             })
-            .ok_or("No compatible Vulkan memory type")?;
+            .ok_or("renderer.unavailable: No compatible Vulkan memory type")?;
         let info = MemoryAllocateInfo {
             s_type: 5,
             p_next: chain,

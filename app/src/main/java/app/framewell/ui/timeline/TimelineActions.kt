@@ -152,8 +152,7 @@ class TimelineActions(
             editor.post(UserMessage.Toast(context.getString(R.string.timeline_attributes_no_clip)))
             return
         }
-        val legacy = editor.state.value.view.activeSequence.colourPolicy.legacyGradeDomain
-        ts.attributeClipboard = AttributeClipboard(clip, legacy)
+        ts.attributeClipboard = AttributeClipboard(clip)
         editor.post(UserMessage.Toast(context.getString(R.string.timeline_attributes_copied, clip.name)))
     }
 

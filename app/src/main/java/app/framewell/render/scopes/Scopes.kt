@@ -1,7 +1,7 @@
 package app.framewell.render.scopes
 
 internal enum class ScopeSignal { SDR, HLG, PQ }
-internal enum class ScopeSampling { GlesReadback, CpuReplay, SourceDecode }
+internal enum class ScopeSampling { GlesReadback, CpuReplay, SourceDecode, SoftwareFallback }
 
 internal class Scopes(
     val signal: ScopeSignal,
@@ -66,6 +66,7 @@ internal object ScopeLayout {
         0 -> ScopeSampling.GlesReadback
         1 -> ScopeSampling.CpuReplay
         2 -> ScopeSampling.SourceDecode
+        3 -> ScopeSampling.SoftwareFallback
         else -> null
     }
 }

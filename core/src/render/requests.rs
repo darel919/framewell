@@ -37,6 +37,7 @@ enum Request {
     DuckingSources(ducking::sources::SourcesRequest),
     DuckingCurve(ducking::curve::CurveRequest),
     MotionPlan(retime::PlanRequest),
+    MotionShaders,
     TransitionChoice(crate::edit::transition::ChoiceRequest),
     FaultHold(super::fault::HoldRequest),
     BeginMedia3Obligations(super::fault::ObligationPlan),
@@ -101,6 +102,7 @@ pub fn call(request: Value) -> Result<Value, String> {
         Request::DuckingSources(request) => json!(ducking::sources::sources(request)?),
         Request::DuckingCurve(request) => json!(ducking::curve::curve(request)),
         Request::MotionPlan(request) => json!(retime::motion_plan(request)),
+        Request::MotionShaders => json!(retime::motion_shaders()),
         Request::TransitionChoice(request) => json!(crate::edit::transition::chosen(request)),
         Request::FaultHold(request) => json!(super::fault::hold(request)),
         Request::BeginMedia3Obligations(request) => {

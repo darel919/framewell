@@ -41,6 +41,7 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
     private var engine: PreviewEngine = compositionEngine(layered = false)
     private val playerState = MutableStateFlow(engine.player)
     private val softwareState = MutableStateFlow(false)
+    private val softwareFallbackState = MutableStateFlow<String?>(null)
     private val failureState = MutableStateFlow<RendererFailure?>(null)
     private val softwarePlayback = SoftwarePlayback(appContext, scope, ::failSoftware)
     private val audio = NativeAudio(appContext, scope, playingState, ::clockStopped) { failComposition(it, true) }
@@ -67,6 +68,7 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
     val frameTiming: StateFlow<FrameTiming> = metrics.frameTiming
     val externalSoftwareActive: StateFlow<Boolean> = externalSoftwareState.asStateFlow()
     val softwareActive: StateFlow<Boolean> = softwareState.asStateFlow()
+    val softwareFallback: StateFlow<String?> = softwareFallbackState.asStateFlow()
     val softwareFrame: StateFlow<SoftwareFrame?> = softwarePlayback.frame
     internal fun requestSoftwareHdr(request: Int) = softwarePlayback.requestHdr(request)
     val rendererFailure: StateFlow<RendererFailure?> = failureState.asStateFlow()
@@ -100,6 +102,7 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
     private fun applyAt(next: PreviewContent, previousProject: Project?, positionUs: Long, resume: Boolean): Boolean {
         val choice = effectiveRenderer(rendererOverride ?: next.project.renderer, next.nativeVideo, next.project)
         activeRenderer = choice.renderer
+        softwareFallbackState.value = choice.fallback
         choice.reason?.let { reason ->
             failRenderer(choice.renderer, appContext.getString(rendererReason(reason)), null, resume)
             return false
@@ -251,6 +254,7 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
         unload()
         softwarePlayback.clear()
         softwareState.value = false
+        softwareFallbackState.value = null
         audio.clear()
         content = null
         positionState.value = 0L

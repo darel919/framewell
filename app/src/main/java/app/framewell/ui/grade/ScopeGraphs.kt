@@ -68,6 +68,7 @@ private fun samplingLabel(sampling: ScopeSampling): Int = when (sampling) {
     ScopeSampling.GlesReadback -> R.string.grade_scope_sampling_gles
     ScopeSampling.CpuReplay -> R.string.grade_scope_sampling_cpu
     ScopeSampling.SourceDecode -> R.string.grade_scope_sampling_source
+    ScopeSampling.SoftwareFallback -> R.string.grade_scope_sampling_fallback
 }
 
 @Composable

@@ -61,7 +61,7 @@ internal fun pausesOnFocusChange(change: Int): Boolean = askCore("playback", "pa
 }.jsonPrimitive.boolean
 
 @Serializable
-internal data class EffectiveRenderer(val renderer: Renderer, val reason: String? = null)
+internal data class EffectiveRenderer(val renderer: Renderer, val reason: String? = null, val fallback: String? = null)
 
 @Serializable
 internal data class RendererChoice(val renderer: Renderer, val available: Boolean, val reason: String? = null)

@@ -125,7 +125,7 @@ impl Producer {
         let entry = self
             .textures
             .get_mut(slot)
-            .ok_or("Invalid shared Program slot")?;
+            .ok_or("renderer.invalid: Invalid shared Program slot")?;
         if let Some((name, same_size)) = entry.take() {
             if size == same_size {
                 *entry = Some((name, size));
@@ -187,7 +187,9 @@ impl Upload {
         domain: Domain,
     ) -> Result<Option<u64>, String> {
         if self.copy_only {
-            return Err("Vulkan Program is using the float32 copy fallback".into());
+            return Err(
+                "renderer.fallback: Vulkan Program is using the float32 copy fallback".into(),
+            );
         }
         let result = (|| {
             if self.import.is_none() {
@@ -197,7 +199,7 @@ impl Upload {
             let api = self
                 .import
                 .as_ref()
-                .ok_or("Shared Program import is unavailable")?;
+                .ok_or("renderer.unavailable: Shared Program import is unavailable")?;
             self.producer.publish_texture(size, domain, |texture| {
                 renderer.share_program(|frame| api.copy(frame, texture, size))
             })
@@ -215,7 +217,7 @@ impl Upload {
         words: &[u32],
     ) -> Result<Option<u64>, String> {
         if size.0.checked_mul(size.1).and_then(|n| n.checked_mul(4)) != Some(words.len()) {
-            return Err("Invalid Vulkan Program composite size".into());
+            return Err("renderer.invalid: Invalid Vulkan Program composite size".into());
         }
         self.producer.publish_texture(size, domain, |texture| {
             unsafe {
@@ -285,7 +287,7 @@ pub(crate) fn present(
 ) -> Result<u64, String> {
     let frame = PENDING
         .lock()
-        .map_err(|_| "Shared Program frame is unavailable")?
+        .map_err(|_| "renderer.unavailable: Shared Program frame is unavailable")?
         .take_if(|frame| frame.token == destination.token);
     let Some(frame) = frame else { return Ok(0) };
     if !frame.fence.ready(FENCE_WAIT_NS)? {
@@ -300,7 +302,7 @@ pub(crate) fn present(
     }
     let sink = external
         .as_mut()
-        .ok_or("Shared Program surface is unavailable")?;
+        .ok_or("renderer.unavailable: Shared Program surface is unavailable")?;
     let drawn = sink.draw(&frame, &destination);
     unsafe {
         glFinish();
@@ -364,7 +366,7 @@ impl External {
                 let program = self
                     .sdr_program
                     .as_ref()
-                    .ok_or("Missing SDR presentation shader")?;
+                    .ok_or("renderer.missing: Missing SDR presentation shader")?;
                 program.use_program();
                 program.integer(c"previous", 0);
                 super::colour::present(program, frame.domain, Intent::Interactive);

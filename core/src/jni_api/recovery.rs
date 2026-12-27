@@ -40,7 +40,7 @@ fn list(directory: &Path) -> Result<Value, String> {
 }
 
 fn restore(directory: &Path, id: jlong) -> Result<Value, String> {
-    let id = u64::try_from(id).map_err(|_| "The selected backup does not exist".to_owned())?;
+    let id = u64::try_from(id).map_err(|_| "recovery.backupMissing".to_owned())?;
     restore_backup(directory, id).map_err(|error| error.to_string())?;
     Ok(Value::Null)
 }

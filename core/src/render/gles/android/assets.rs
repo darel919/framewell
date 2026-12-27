@@ -90,7 +90,10 @@ impl<T: Image> Assets<T> {
     }
 
     pub fn lut(&mut self, program: &impl Uniforms, clip: &Clip) -> Result<(), String> {
-        let path = clip.lut_path.as_deref().ok_or("Missing LUT path")?;
+        let path = clip
+            .lut_path
+            .as_deref()
+            .ok_or("renderer.missing: Missing LUT path")?;
         let current = if path.is_empty() {
             None
         } else {

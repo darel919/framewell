@@ -1,5 +1,9 @@
 use serde::{Deserialize, Serialize};
 
+mod shaders;
+
+pub use shaders::motion_shaders;
+
 const PYRAMID_DIVISORS: [u32; 4] = [16, 8, 4, 4];
 const SEARCH_STEPS: [f32; 4] = [16.0, 6.0, 3.0, 1.0];
 const FLOW_BLOCK: u32 = 2;
@@ -16,6 +20,7 @@ pub struct PlanRequest {
 pub struct Level {
     pub divisor: u32,
     pub step: f32,
+    pub luma_stride: f32,
     pub luma_width: u32,
     pub luma_height: u32,
     pub cells_width: u32,
@@ -46,6 +51,7 @@ fn level(width: u32, height: u32, divisor: u32, step: f32) -> Level {
     Level {
         divisor,
         step,
+        luma_stride: divisor as f32 / 4.0,
         luma_width: (width / divisor).max(1),
         luma_height: (height / divisor).max(1),
         cells_width: cells(width, divisor),

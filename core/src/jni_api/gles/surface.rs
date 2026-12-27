@@ -49,7 +49,7 @@ impl Surface {
                 };
                 Ok(Self::Gles(Box::new(renderer), local))
             }
-            _ => Err("No GPU renderer selected".into()),
+            _ => Err("preview.noGpuRenderer".into()),
         }
     }
 
@@ -122,7 +122,7 @@ impl Surface {
                 copy_warning,
                 ..
             } => {
-                let active = renderer.as_deref_mut().ok_or("Vulkan preview is closed")?;
+                let active = renderer.as_deref_mut().ok_or("preview.closed")?;
                 active.resize(size)?;
                 let Some(window) = window else {
                     return Ok(());
@@ -175,7 +175,7 @@ impl Surface {
             *copy_warning |= hardware.take_copy_warning();
             if let Some(fault) = result {
                 sources.release();
-                let active = renderer.as_deref_mut().ok_or("Vulkan preview is closed")?;
+                let active = renderer.as_deref_mut().ok_or("preview.closed")?;
                 return present(
                     active,
                     plan,
@@ -225,7 +225,7 @@ impl Surface {
                 upload,
                 ..
             } => {
-                let active = renderer.as_deref_mut().ok_or("Vulkan preview is closed")?;
+                let active = renderer.as_deref_mut().ok_or("preview.closed")?;
                 let transfer = active.presentation_hdr();
                 let fault = active.draw_preview(plan, pixels, session, transfer)?;
                 present(
@@ -280,9 +280,7 @@ fn publish_program(
     if upload.is_none() {
         *upload = Some(Upload::new()?);
     }
-    let upload = upload
-        .as_mut()
-        .ok_or("Vulkan Program upload is unavailable")?;
+    let upload = upload.as_mut().ok_or("preview.programUnavailable")?;
     let size = (plan.output.width, plan.output.height);
     if upload.gpu_available() {
         match upload.publish_vulkan(active, size, plan.output.domain) {

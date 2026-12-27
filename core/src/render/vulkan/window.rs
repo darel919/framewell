@@ -38,14 +38,14 @@ impl Window {
     pub fn open(env: &jni::JNIEnv, surface: &JObject) -> Result<Self, String> {
         let raw = unsafe { ANativeWindow_fromSurface(env.get_raw(), surface.as_raw()) };
         if raw.is_null() {
-            return Err("Missing Vulkan preview surface".into());
+            return Err("renderer.missing: Missing Vulkan preview surface".into());
         }
         Ok(Self(raw))
     }
 
     pub fn encoder(native: *mut c_void) -> Result<Self, String> {
         if native.is_null() {
-            return Err("Missing encoder input surface".into());
+            return Err("renderer.missing: Missing encoder input surface".into());
         }
         Ok(Self(native))
     }
@@ -57,7 +57,7 @@ impl Window {
     pub fn resize(&self, size: (usize, usize)) -> Result<(), String> {
         if unsafe { ANativeWindow_setBuffersGeometry(self.0, size.0 as i32, size.1 as i32, 1) } != 0
         {
-            return Err("Could not size the Vulkan preview surface".into());
+            return Err("renderer.failed: Could not size the Vulkan preview surface".into());
         }
         Ok(())
     }
@@ -66,7 +66,10 @@ impl Window {
         let set = unsafe { ANativeWindow_setBuffersDataSpace(self.0, data_space) };
         let confirmed = unsafe { ANativeWindow_getBuffersDataSpace(self.0) };
         if set != 0 || confirmed != data_space {
-            return Err("The encoder surface did not accept the requested colour dataspace".into());
+            return Err(
+                "renderer.hdr: The encoder surface did not accept the requested colour dataspace"
+                    .into(),
+            );
         }
         Ok(())
     }
@@ -74,7 +77,7 @@ impl Window {
     pub fn confirm_hdr(&self, transfer: HdrTransfer) -> Result<(), String> {
         if unsafe { ANativeWindow_getBuffersDataSpace(self.0) } != transfer.dataspace() {
             return Err(
-                "The Vulkan preview surface did not confirm the requested HDR dataspace".into(),
+                "renderer.hdr: The Vulkan preview surface did not confirm the requested HDR dataspace".into(),
             );
         }
         Ok(())
@@ -82,12 +85,12 @@ impl Window {
 
     pub fn present(&self, (w, h): (usize, usize), pixels: &[u32]) -> Result<(), String> {
         if w == 0 || h == 0 || w.checked_mul(h) != Some(pixels.len()) {
-            return Err("Invalid Vulkan presentation size".into());
+            return Err("renderer.invalid: Invalid Vulkan presentation size".into());
         }
         unsafe {
             let mut buffer = std::mem::zeroed();
             if ANativeWindow_lock(self.0, &mut buffer, null_mut()) != 0 {
-                return Err("Could not lock the Vulkan preview surface".into());
+                return Err("renderer.failed: Could not lock the Vulkan preview surface".into());
             }
             let valid = buffer.width == w as i32
                 && buffer.height == h as i32
@@ -101,7 +104,7 @@ impl Window {
                 }
             }
             if ANativeWindow_unlockAndPost(self.0) != 0 || !valid {
-                return Err("Could not present the Vulkan preview".into());
+                return Err("renderer.failed: Could not present the Vulkan preview".into());
             }
         }
         Ok(())

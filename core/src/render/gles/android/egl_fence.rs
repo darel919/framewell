@@ -20,7 +20,7 @@ impl SyncApi {
         let wait = proc_address(c"eglClientWaitSyncKHR");
         let destroy = proc_address(c"eglDestroySyncKHR");
         if create.is_null() || wait.is_null() || destroy.is_null() {
-            return Err("EGL frame fences are unavailable".into());
+            return Err("renderer.unavailable: EGL frame fences are unavailable".into());
         }
         Ok(unsafe {
             Self {

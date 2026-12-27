@@ -38,7 +38,7 @@ pub extern "system" fn Java_app_framewell_render_scopes_ScopeNative_analyzeTap(
         let project: Project =
             serde_json::from_str(&read_string(env, &project_json)?).map_err(|e| e.to_string())?;
         let tap_name = read_string(env, &tap_name)?;
-        let tap = Tap::parse(&tap_name).ok_or_else(|| format!("unknown scope tap {tap_name}"))?;
+        let tap = Tap::parse(&tap_name).ok_or_else(|| format!("scope.unknownTap: {tap_name}"))?;
         let clip_id = Some(read_string(env, &clip_id)?).filter(|id| !id.is_empty());
         let measured = SOURCES.with(sources, |held| {
             let files = FileOrigin::new(&mut *env, origin);

@@ -1,7 +1,7 @@
 use super::gate::checkpoint;
 use super::ledger::{Ledger, Substitution};
 use super::session::{Frame, Session};
-use super::stage::{CONVERSION_LUT, GEOMETRY, LUT, MASK};
+use super::stage::{APPLE_LOG2, CONVERSION_LUT, GEOMETRY, LUT, MASK};
 use super::vocabulary::{Backend, GradeStatus, Intent, Span};
 use crate::model::{Clip, Us};
 use crate::render::gles::{intended_stages, passes};
@@ -23,6 +23,7 @@ pub enum Failure {
     ClipVisual,
     GeometryOnly,
     ConversionLut,
+    AppleLog2,
     Lut,
 }
 
@@ -154,6 +155,7 @@ fn failed(failure: Failure, stage: &str) -> bool {
         Failure::Program | Failure::ClipVisual => stage != GEOMETRY,
         Failure::GeometryOnly => stage == GEOMETRY,
         Failure::ConversionLut => stage == CONVERSION_LUT,
+        Failure::AppleLog2 => stage == APPLE_LOG2,
         Failure::Lut => stage == LUT,
     }
 }

@@ -106,7 +106,7 @@ pub fn open_file(env: &mut JNIEnv, target: &JObject, uri: &str) -> Result<(i32, 
         .map_err(|e| e.to_string())?;
     let [fd, offset, length] = file;
     if fd < 0 {
-        return Err("Cannot open the original media".into());
+        return Err("origin.unavailable".into());
     }
     Ok((
         fd as i32,

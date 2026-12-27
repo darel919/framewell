@@ -93,7 +93,7 @@ pub(crate) trait Backend {
             self.layer(params, texture.as_ref(), &mut stack, plan.effects, session)?;
         }
         if !pixels.is_empty() {
-            return Err("Unexpected extra source pixels".into());
+            return Err("renderer.failed: Unexpected extra source pixels".into());
         }
         Ok(stack.outcome())
     }
@@ -236,17 +236,17 @@ fn upload<'a, T: Image>(
             Pictures::Argb(pixels) => {
                 if matches!(output.domain, Domain::Mastered(_)) && need.hdr.is_some() {
                     return Err(
-                        "Mastered HDR requires decoded P010 pixels; this route supplied RGBA8"
+                        "renderer.hdr: Mastered HDR requires decoded P010 pixels; this route supplied RGBA8"
                             .into(),
                     );
                 }
                 let count = need
                     .width
                     .checked_mul(need.height)
-                    .ok_or("Frame too large")?;
+                    .ok_or("renderer.limit: Frame too large")?;
                 let (data, rest) = pixels
                     .split_at_checked(count)
-                    .ok_or("Missing source pixels")?;
+                    .ok_or("renderer.missing: Missing source pixels")?;
                 *pixels = rest;
                 let size = (need.width, need.height);
                 (size, Some(T::source(size, data)?))
@@ -254,7 +254,7 @@ fn upload<'a, T: Image>(
             Pictures::Decoded(pictures) => {
                 let (frame, rest) = pictures
                     .split_first()
-                    .ok_or("Missing decoded source picture")?;
+                    .ok_or("renderer.missing: Missing decoded source picture")?;
                 *pictures = rest;
                 native_rgba = true;
                 contributor = frame_contributor(layer, frame, still, hdr);
@@ -262,7 +262,7 @@ fn upload<'a, T: Image>(
                     && contributor.is_hdr()
                     && need.hdr.is_none()
                 {
-                    return Err("The HDR input interpretation requires confirmed high-precision video decoding".into());
+                    return Err("renderer.hdr: The HDR input interpretation requires confirmed high-precision video decoding".into());
                 }
                 ((frame.width(), frame.height()), Some(T::decoded(frame)?))
             }

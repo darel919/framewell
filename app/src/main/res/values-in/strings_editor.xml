@@ -21,6 +21,7 @@
     <string name="editor_relink_wrong_type_audio">Pilih file audio untuk menggantikan %1$s.</string>
     <string name="editor_relink_wrong_type_image">Pilih file gambar untuk menggantikan %1$s.</string>
     <string name="editor_relink_different_file">File lain ditautkan ke %1$s. Periksa klipnya.</string>
+    <string name="editor_source_changed">%1$s berubah di disk. Framewell memeriksanya ulang.</string>
     <string name="editor_restored_title">Proyek dipulihkan</string>
     <string name="editor_restored_detail">File proyek rusak, jadi versi terakhir yang baik telah dipulihkan.</string>
     <string name="editor_read_only_banner">Hanya baca. Proyek ini disimpan oleh versi Framewell yang lebih baru.</string>

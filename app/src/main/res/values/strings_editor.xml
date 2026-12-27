@@ -21,6 +21,7 @@
     <string name="editor_relink_wrong_type_audio">Choose an audio file to replace %1$s.</string>
     <string name="editor_relink_wrong_type_image">Choose an image file to replace %1$s.</string>
     <string name="editor_relink_different_file">Linked a different file to %1$s. Check the clips.</string>
+    <string name="editor_source_changed">%1$s changed on disk. Framewell checked it again.</string>
     <string name="editor_restored_title">Project restored</string>
     <string name="editor_restored_detail">The project file was damaged, so the last good version was restored.</string>
     <string name="editor_read_only_banner">Read-only. This project was saved by a newer version of Framewell.</string>

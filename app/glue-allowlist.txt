@@ -57,6 +57,7 @@ app/src/main/java/app/framewell/media/proxy/NativeSegmentEncoder.kt
 app/src/main/java/app/framewell/media/proxy/ProxyNotifier.kt
 app/src/main/java/app/framewell/media/proxy/ProxyVerifier.kt
 app/src/main/java/app/framewell/media/source/DecoderColourProbe.kt
+app/src/main/java/app/framewell/media/source/DecoderSupportProbe.kt
 app/src/main/java/app/framewell/media/source/EdgeHasher.kt
 app/src/main/java/app/framewell/media/source/ImageProbe.kt
 app/src/main/java/app/framewell/media/source/RemovableVolume.kt

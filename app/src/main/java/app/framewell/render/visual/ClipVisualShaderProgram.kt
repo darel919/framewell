@@ -48,14 +48,8 @@ internal class ClipVisualShaderProgram(
     private val passLog = EffectPassLog(settings.clip.id, settings.stageId)
     private val faults by lazy { EffectFaults(settings.clip) }
     private val geometryOnly by lazy { settings.geometryOnly() }
-    private val inputTransform by lazy {
-        if (settings.adjustment || (settings.plan.input != InputStage.builtIn &&
-                !(settings.plan.input == InputStage.conversionLut && settings.grade.lut == null))) {
-            null
-        } else {
-            InputTransform.of(settings.clip.sourceProfile)
-        }
-    }
+    private val appleLogNeeded = !settings.adjustment && settings.plan.input == InputStage.builtIn
+    private var inputTransform: InputTransform? = null
     private var lastReport: FrameReport? = null
 
     override fun configure(inputWidth: Int, inputHeight: Int): Size {
@@ -90,7 +84,7 @@ internal class ClipVisualShaderProgram(
         if (settings.plan.input == InputStage.conversionLut && settings.grade.lut == null) {
             failures += CONVERSION_LUT_STAGE
             faults.guard(CONVERSION_LUT_STAGE) { error(clipFailureMessage(appContext, CONVERSION_LUT_STAGE)) }
-        } else {
+        } else if (appleLogReady(failures)) {
             val stages = drawStage(built, settings, inputTexId, presentationTimeUs)
             if (stages != null) {
                 bound += stages
@@ -101,6 +95,15 @@ internal class ClipVisualShaderProgram(
             failures += CLIP_VISUAL_STAGE
         }
         return drawGeometryOnly(built, inputTexId, presentationTimeUs, failures)
+    }
+
+    private fun appleLogReady(failures: MutableList<String>): Boolean {
+        if (!appleLogNeeded || inputTransform != null) return true
+        inputTransform = faults.guard(APPLE_LOG2_STAGE) {
+            checkNotNull(InputTransform.of(settings.clip.sourceProfile)) { "The Apple Log 2 transform is unavailable" }
+        }
+        if (inputTransform == null) failures += APPLE_LOG2_STAGE
+        return inputTransform != null
     }
 
     private fun drawGeometryOnly(

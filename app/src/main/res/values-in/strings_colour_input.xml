@@ -33,6 +33,17 @@
     <string name="source_input_status_unspecified">Tidak ditentukan</string>
     <string name="source_input_status_unsupported">Tidak didukung</string>
     <string name="source_input_status_contradictory">Tag bertentangan</string>
+    <string name="source_input_provenance_container">Kontainer</string>
+    <string name="source_input_provenance_codec">Codec</string>
+    <string name="source_input_provenance_android">Decoder Android</string>
+    <string name="source_input_provenance_other">Sumber lain</string>
+    <string name="source_input_observation">%1$s: %2$s</string>
+    <string name="source_input_held">%1$s ditahan. Versi ini tidak mengenali nilainya %2$s. Pilih nilai untuk melanjutkan.</string>
+    <string name="source_input_held_source_profile">Profil sumber</string>
+    <string name="source_input_held_lut_kind">Jenis LUT</string>
+    <string name="source_input_held_lut_space">Ruang warna LUT</string>
+    <string name="source_input_held_hdr">Metadata HDR</string>
+    <string name="source_input_held_other">Pengaturan sumber</string>
     <string name="source_input_code">Kode %1$d</string>
     <string name="source_input_bt601">BT.601</string>
     <string name="source_input_bt709">BT.709</string>

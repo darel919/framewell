@@ -90,7 +90,7 @@ impl ExternalWindow {
             .zip(usize::try_from(extent.1).ok())
             .and_then(|(width, height)| width.checked_mul(height));
         if pixels.is_empty() || count != Some(pixels.len()) {
-            return Err("Invalid external HDR frame dimensions".into());
+            return Err("external.invalidHdrSize".into());
         }
         let frame = Upload {
             extent,
@@ -193,7 +193,7 @@ fn bind<'a>(slot: &'a mut Option<Program>, shader: &str) -> Result<&'a Program, 
     }
     let program = slot
         .as_ref()
-        .ok_or("Missing external presentation shader")?;
+        .ok_or("renderer.missing: Missing external presentation shader")?;
     program.use_program();
     Ok(program)
 }
@@ -278,12 +278,15 @@ impl Bitmap {
             || info.height == 0
             || info.stride / 4 < info.width
         {
-            return Err("External SDR Program requires an RGBA8 software bitmap".into());
+            return Err(
+                "renderer.unsupported: External SDR Program requires an RGBA8 software bitmap"
+                    .into(),
+            );
         }
         let height = i32::try_from(info.height).map_err(|error| error.to_string())?;
         let mut pixels = null_mut();
         if unsafe { AndroidBitmap_lockPixels(env, bitmap, &mut pixels) } != 0 {
-            return Err("Could not lock external Program bitmap".into());
+            return Err("renderer.failed: Could not lock external Program bitmap".into());
         }
         let locked = Self {
             env,
@@ -294,7 +297,7 @@ impl Bitmap {
             stride: (info.stride / 4) as i32,
         };
         if locked.pixels.is_null() {
-            return Err("External Program bitmap has no pixels".into());
+            return Err("renderer.failed: External Program bitmap has no pixels".into());
         }
         Ok(locked)
     }

@@ -1,4 +1,5 @@
 pub mod decode;
+pub mod decoder_support;
 pub mod ndk;
 pub mod proxy;
 pub mod source;
@@ -31,6 +32,7 @@ enum Request {
     ProxyWarnings(status::Query),
     ProxyReprobe(reprobe::Query),
     ProxyRequeue(status::RequeueQuery),
+    DecoderSupport(decoder_support::Query),
 }
 
 pub fn call(request: Value) -> Result<Value, String> {
@@ -56,5 +58,6 @@ pub fn call(request: Value) -> Result<Value, String> {
         Request::ProxyWarnings(query) => json!(status::warnings(&query)),
         Request::ProxyReprobe(query) => json!(reprobe::stale_ids(&query)),
         Request::ProxyRequeue(query) => json!(status::requeue_ids(&query)),
+        Request::DecoderSupport(query) => json!(decoder_support::verdict(&query)),
     })
 }

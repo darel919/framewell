@@ -446,6 +446,8 @@ fn motion_plan_follows_the_pyramid_schedule() {
     assert_eq!(levels[3]["divisor"], json!(4));
     assert_eq!(levels[3]["cellsWidth"], json!(240));
     assert_eq!(levels[3]["cellsHeight"], json!(135));
+    assert_eq!(levels[0]["lumaStride"], json!(4.0));
+    assert_eq!(levels[3]["lumaStride"], json!(1.0));
 }
 
 fn pq_project(offline: bool, proxy: Option<&str>) -> Project {
