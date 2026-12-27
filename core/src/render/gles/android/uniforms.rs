@@ -7,6 +7,7 @@ use crate::compositor::{Output, fade_gain, progress_at};
 use crate::model::{Clip, Transform, Transition, Us};
 use crate::render::gles::shaders::Shader;
 use crate::render::grain::frame_layers;
+use crate::render::plan::colour::sdr_rendition_grade;
 use crate::render::plan::{grain::grain_plan, kind_mode, mask::mask_plan};
 use std::ffi::CStr;
 
@@ -39,7 +40,12 @@ impl Params<'_> {
             Shader::AppleLog2 => self.apple_log(p)?,
             Shader::Key => self.key(p)?,
             Shader::CreativeInput | Shader::Linearize => {
-                colour::input(p, self.output.domain, self.contributor, clip.pre_mapping);
+                colour::input(
+                    p,
+                    self.hdr_master_operand(),
+                    self.contributor,
+                    clip.pre_mapping,
+                );
                 self.graphics_white(p);
             }
             Shader::Grade => self.grade(p),
@@ -74,6 +80,11 @@ impl Params<'_> {
             Shader::Present | Shader::PresentHdr => {}
         }
         Ok(())
+    }
+
+    fn hdr_master_operand(&self) -> bool {
+        colour::hdr_master(self.output.domain)
+            && !sdr_rendition_grade(self.clip, self.contributor, self.output.domain)
     }
 
     fn graphics_white(&self, p: &impl Uniforms) {

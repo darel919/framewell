@@ -344,6 +344,7 @@
                     ]
                   }
                 },
+                "gradeDomain": "legacy",
                 "lutPath": "luts/look.cube",
                 "lutIntensity": 0.75,
                 "filmGrain": {
@@ -562,6 +563,7 @@
                   ],
                   "auto": null
                 },
+                "gradeDomain": "managed",
                 "lutPath": null,
                 "lutColourSpace": "pq",
                 "lutIntensity": 1.0,

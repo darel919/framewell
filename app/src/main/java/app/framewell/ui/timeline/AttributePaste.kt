@@ -10,7 +10,7 @@ import app.framewell.model.Project
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
-internal data class AttributeClipboard(val clip: Clip)
+internal data class AttributeClipboard(val clip: Clip, val legacyGradeDomain: Boolean)
 
 internal fun attributePasteCommands(
     project: Project,
@@ -23,6 +23,7 @@ internal fun attributePasteCommands(
     put("linked", linked)
     put("source", buildJsonObject {
         put("clip", CoreJson.format.encodeToJsonElement(Clip.serializer(), source.clip))
+        put("legacyGradeDomain", source.legacyGradeDomain)
     })
     putIds("groups", groups.map { it.name })
 }.commandList()

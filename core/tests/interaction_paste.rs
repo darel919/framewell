@@ -1,8 +1,11 @@
+use framewell_core::color::master::Master;
+use framewell_core::compositor::{Domain, Frame, Layer, Output, compose};
 use framewell_core::interaction::call;
 use framewell_core::model::{
-    Clip, ClipKind, ColorGrade, ColourIntent, Keyframe, LutColourSpace, LutKind, Project, Track,
-    TrackKind, Transform,
+    Clip, ClipKind, ColorGrade, ColourIntent, DEFAULT_GRAPHICS_WHITE_NITS, GradeDomain, Keyframe,
+    LutColourSpace, LutKind, Project, SourceProfile, Track, TrackKind, Transform,
 };
+use framewell_core::render::grain::GrainAtlas;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
@@ -32,12 +35,22 @@ fn document(tracks: Vec<Track>) -> Value {
 }
 
 fn paste(doc: &Value, selected: &[&str], source: &Clip, groups: Value) -> Value {
+    paste_from(doc, selected, source, false, groups)
+}
+
+fn paste_from(
+    doc: &Value,
+    selected: &[&str],
+    source: &Clip,
+    legacy_grade_domain: bool,
+    groups: Value,
+) -> Value {
     call(json!({
         "op": "pasteAttributes",
         "project": doc,
         "selectedIds": selected,
         "linked": false,
-        "source": {"clip": source},
+        "source": {"clip": source, "legacyGradeDomain": legacy_grade_domain},
         "groups": groups,
     }))
     .expect("paste request succeeds")
@@ -184,7 +197,7 @@ fn a_grade_and_lut_pasted_from_another_sequence_keep_their_authored_domain() {
 }
 
 #[test]
-fn a_pasted_grade_sets_the_colour_only_and_leaves_unselected_clips_alone() {
+fn a_grade_copied_from_a_legacy_sequence_keeps_its_domain_and_leaves_unselected_clips_alone() {
     let source = Clip {
         id: "source".into(),
         kind: ClipKind::Media,
@@ -199,12 +212,68 @@ fn a_pasted_grade_sets_the_colour_only_and_leaves_unselected_clips_alone() {
         false,
         vec![clip("dst", ClipKind::Media), clip("other", ClipKind::Media)],
     )]);
-    let edits = paste(&doc, &["dst"], &source, json!(["Color"]));
+    let edits = paste_from(&doc, &["dst"], &source, true, json!(["Color"]));
     let updated = edit_for(&edits, "updateClip", "dst").expect("dst updated");
     let pasted: Clip =
         serde_json::from_value(updated["clip"].clone()).expect("pasted clip deserializes");
+    assert_eq!(pasted.grade_domain, Some(GradeDomain::Legacy));
     assert_eq!(pasted.color.saturation, 0.5);
     assert!(edit_for(&edits, "updateClip", "other").is_none());
+}
+
+fn pq_peak_render(atlas: &GrainAtlas, clip: &Clip) -> f32 {
+    let source = Frame::new(1, 1, vec![[1.0; 4]]).expect("non-empty frame");
+    let layers = [Layer {
+        source: &source,
+        clip,
+        lut: None,
+        transition: None,
+    }];
+    let output = Output {
+        width: 1,
+        height: 1,
+        time_us: 0,
+        domain: Domain::Mastered(Master::Pq),
+        graphics_white_nits: DEFAULT_GRAPHICS_WHITE_NITS,
+    };
+    compose(&layers, output, atlas).pixel(0, 0)[0]
+}
+
+#[test]
+fn m11_a_grade_pasted_from_an_sdr_sequence_renders_in_its_authored_domain_in_a_pq_sequence() {
+    let shared = Clip {
+        id: "shared".into(),
+        kind: ClipKind::Media,
+        source_profile: SourceProfile::Pq,
+        color: ColorGrade {
+            saturation: 0.5,
+            ..ColorGrade::default()
+        },
+        ..Clip::default()
+    };
+    let destination = Clip {
+        source_profile: SourceProfile::Pq,
+        ..clip("dst", ClipKind::Media)
+    };
+    let mut project = Project::default();
+    project.sequences[0].colour_policy.intent = ColourIntent::Pq;
+    project.sequences[0].tracks = vec![track("video", false, vec![destination])];
+    let doc = serde_json::to_value(&project).expect("project serializes");
+    let edits = paste_from(&doc, &["dst"], &shared, true, json!(["Color"]));
+    let updated = edit_for(&edits, "updateClip", "dst").expect("dst updated");
+    let pasted: Clip =
+        serde_json::from_value(updated["clip"].clone()).expect("pasted clip deserializes");
+    assert_eq!(pasted.grade_domain, Some(GradeDomain::Legacy));
+
+    let atlas = GrainAtlas::generate();
+    let managed = Clip {
+        grade_domain: None,
+        ..pasted.clone()
+    };
+    let legacy_pixel = pq_peak_render(&atlas, &pasted);
+    let managed_pixel = pq_peak_render(&atlas, &managed);
+    assert!(managed_pixel > 1.0);
+    assert!(legacy_pixel > 0.19 && legacy_pixel <= 0.203 + 1e-4);
 }
 
 #[test]

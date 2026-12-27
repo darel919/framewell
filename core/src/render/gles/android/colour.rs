@@ -15,9 +15,14 @@ pub(super) fn contributor_index(contributor: Contributor) -> i32 {
     }
 }
 
-pub(super) fn input(program: &impl Uniforms, domain: Domain, source: Contributor, pre: PreMapping) {
+pub(super) fn input(
+    program: &impl Uniforms,
+    mastered_hdr: bool,
+    source: Contributor,
+    pre: PreMapping,
+) {
     program.integer(c"contributor", contributor_index(source));
-    program.integer(c"hdrMaster", hdr_master(domain).into());
+    program.integer(c"hdrMaster", mastered_hdr.into());
     program.pair(
         c"preMapping",
         [

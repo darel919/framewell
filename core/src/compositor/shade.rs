@@ -10,6 +10,7 @@ use crate::color::input::to_rec709;
 use crate::color::master::{Contributor, Master, convert_in_space, look_in_space, to_composite};
 use crate::color::rec709::{eotf, oetf, srgb_eotf};
 use crate::color::source::resolve;
+use crate::color::transfer_constants::{SDR_WHITE_NITS, WORKING_WHITE_NITS};
 use crate::model::{BlendMode, Clip, ClipKind, SourceProfile, Transform, Us};
 use crate::render::Lut3d;
 use crate::render::fault::stage::{
@@ -19,7 +20,7 @@ use crate::render::fault::stage::{
 use crate::render::grade::{grade_with_curve, prepared_curve};
 use crate::render::grain::GrainAtlas;
 use crate::render::key::key_pixel;
-use crate::render::plan::colour::{InputStage, input_stage, look_intensity};
+use crate::render::plan::colour::{InputStage, input_stage, look_intensity, sdr_rendition_grade};
 use crate::render::plan::grain::{GrainPlan, grain_plan};
 use crate::render::plan::mask::coverage;
 use crate::render::transform::{Canvas, output_to_source};
@@ -44,6 +45,7 @@ pub struct Prepared<'a> {
     domain: Domain,
     source_contributor: Contributor,
     contributor: Contributor,
+    rendition: bool,
     graphics_white_scale: f64,
     look_white_nits: f64,
 }
@@ -59,6 +61,7 @@ impl<'a> Prepared<'a> {
         let input = input_stage(layer.clip);
         let source_contributor = contributor_of(output.domain, profile, &layer);
         let contributor = output_contributor(source_contributor, input, &layer);
+        let rendition = sdr_rendition_grade(layer.clip, contributor, output.domain);
         let graphics_white_scale = output.graphics_white_scale(contributor);
         let look_white_nits = output.look_white_nits(contributor);
         let look = look_intensity(layer.clip.lut_kind, layer.clip.lut_intensity);
@@ -78,6 +81,7 @@ impl<'a> Prepared<'a> {
             domain: output.domain,
             source_contributor,
             contributor,
+            rendition,
             graphics_white_scale,
             look_white_nits,
         }
@@ -269,25 +273,30 @@ fn creative_input(prepared: &Prepared<'_>, keyed: [f32; 4]) -> [f32; 3] {
     let rgb = [keyed[0], keyed[1], keyed[2]];
     match (prepared.domain, prepared.contributor) {
         (Domain::Mastered(master), Contributor::Pq | Contributor::Hlg) => {
+            let (master, scale) = if prepared.rendition {
+                (Master::Sdr, SDR_WHITE_NITS / WORKING_WHITE_NITS)
+            } else {
+                (master, prepared.graphics_white_scale)
+            };
             let composite = to_composite(
                 prepared.contributor,
                 master,
                 rgb,
                 prepared.layer.clip.pre_mapping,
             );
-            creative_from_linear709(creative_linear(prepared, composite))
+            creative_from_linear709(creative_linear(scale, composite))
         }
-        (Domain::Mastered(_), Contributor::Composite) => {
-            creative_from_linear709(creative_linear(prepared, rgb.map(f64::from)))
-        }
+        (Domain::Mastered(_), Contributor::Composite) => creative_from_linear709(creative_linear(
+            prepared.graphics_white_scale,
+            rgb.map(f64::from),
+        )),
         (_, Contributor::DisplayP3) => creative_from_linear709(p3_to_rec709(rgb)),
         (_, Contributor::Srgb) => creative_from_linear709(rgb.map(|v| srgb_eotf(f64::from(v)))),
         _ => rgb,
     }
 }
 
-fn creative_linear(prepared: &Prepared<'_>, composite: Rgb) -> Rgb {
-    let scale = prepared.graphics_white_scale;
+fn creative_linear(scale: f64, composite: Rgb) -> Rgb {
     apply(rec2020_to_rec709(), composite).map(|channel| channel / scale)
 }
 
