@@ -7,7 +7,7 @@ use super::sources::SOURCES;
 use crate::model::{Project, Us};
 use crate::monitor::{HdrTransfer, Viewport};
 use crate::render::fault::{GradeStatus, Intent, Session};
-use crate::render::gles::android::monitor::HdrWindow;
+use crate::render::gles::android::monitor::{HdrWindow, monotonic_us};
 use crate::render::gles::{FramePlan, frame_plan};
 use crate::render::gpu_timing::{self, FrameGpuTime};
 use crate::render::sources::Sources;

@@ -234,6 +234,11 @@
                 "durationUs": 4000000,
                 "sourceInUs": 500000,
                 "speed": 2.0,
+                "reversed": true,
+                "backgroundMatte": {
+                  "sourceKey": "matte-source",
+                  "maskDigest": "matte-digest"
+                },
                 "conformMode": "interpretAtSequenceRate",
                 "speedBeforeConform": 1.0,
                 "smoothRetime": true,
@@ -734,6 +739,7 @@
                   },
                   {
                     "type": "denoise",
+                    "broadband": 0.5,
                     "tonalHz": 50.0,
                     "rumbleCutoffHz": 80.0
                   },
