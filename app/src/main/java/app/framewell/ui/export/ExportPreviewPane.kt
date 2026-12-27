@@ -81,11 +81,12 @@ internal fun ExportPreviewPane(
                     style = MaterialTheme.typography.bodyMedium,
                     textAlign = TextAlign.Center,
                 )
+                running.imageSequence -> Text(stringResource(R.string.export_image_no_preview), textAlign = TextAlign.Center)
                 !running.previewAvailable -> Text(running.note.orEmpty(), textAlign = TextAlign.Center)
                 else -> FrameSurface(Modifier.aspectRatio(aspectRatio))
             }
         }
-        running?.let { Playhead(it) }
+        running?.takeUnless { it.imageSequence }?.let { Playhead(it) }
     }
 }
 

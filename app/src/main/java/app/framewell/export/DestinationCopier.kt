@@ -80,9 +80,14 @@ internal class DestinationCopier(private val resolver: ContentResolver) {
             ?.use { if (it.moveToFirst()) it.getInt(0) else null }
 
     private suspend fun write(source: File, destination: Uri) {
+        val coroutine = currentCoroutineContext()
+        writeSynced(source, destination) { coroutine.ensureActive() }
+    }
+
+    fun writeSynced(source: File, destination: Uri, checkActive: () -> Unit = {}) {
         val descriptor = resolver.openFileDescriptor(destination, "wt") ?: throw IOException("Destination is not writable.")
         ParcelFileDescriptor.AutoCloseOutputStream(descriptor).use { sink ->
-            source.inputStream().use { input -> copyChunks(input, sink) }
+            source.inputStream().use { input -> copyChunks(input, sink, checkActive) }
             sink.fd.sync()
         }
     }
@@ -105,10 +110,10 @@ internal class DestinationCopier(private val resolver: ContentResolver) {
         }
     }
 
-    private suspend fun copyChunks(input: InputStream, output: OutputStream) {
+    private fun copyChunks(input: InputStream, output: OutputStream, checkActive: () -> Unit) {
         val buffer = ByteArray(BUFFER_BYTES)
         while (true) {
-            currentCoroutineContext().ensureActive()
+            checkActive()
             val read = input.read(buffer)
             if (read == -1) return
             output.write(buffer, 0, read)

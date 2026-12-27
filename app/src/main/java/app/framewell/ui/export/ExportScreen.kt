@@ -40,7 +40,7 @@ fun ExportScreen(
     val status = rememberViewerStatus(timeline, ViewerInput())
     val settingsState = rememberExportSettings(starter, timeline)
     val proofTime = if (
-        settingsState.selected?.hdr == true && settingsState.canStart && !settingsState.audioOnly &&
+        !settingsState.images && settingsState.selected?.hdr == true && settingsState.canStart && !settingsState.audioOnly &&
         status.master == SequenceMaster.Sdr && !timeline.activeSequence.colourPolicy.legacy &&
         exportState !is ExportState.Running && (exportState as? ExportState.Paused)?.held != true
     ) {

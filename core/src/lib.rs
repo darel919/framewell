@@ -12,6 +12,7 @@ pub mod interaction;
 pub mod interchange;
 pub mod interpretation;
 pub mod jni_api;
+pub mod matting;
 pub mod media;
 pub mod model;
 pub mod monitor;

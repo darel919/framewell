@@ -53,8 +53,13 @@ pub fn open_video(
     file: (i32, i64, i64),
     start_us: Us,
     hdr: Option<Hdr>,
+    reversed: bool,
 ) -> Result<Box<dyn Stream + Send>, String> {
-    let decoder = video::Decoder::open(file, start_us, hdr.is_some())?;
+    let decoder = if reversed {
+        video::Decoder::open_managed(file, start_us, hdr)?
+    } else {
+        video::Decoder::open(file, start_us, hdr.is_some())?
+    };
     Ok(Box::new(decoder.tone_mapped(hdr)))
 }
 
@@ -97,6 +102,7 @@ pub fn open_video(
     _file: (i32, i64, i64),
     _start_us: Us,
     _hdr: Option<Hdr>,
+    _reversed: bool,
 ) -> Result<Box<dyn Stream + Send>, String> {
     Err(UNAVAILABLE.to_owned())
 }
@@ -114,3 +120,8 @@ pub(crate) mod mux;
 pub(crate) mod video;
 #[cfg(target_os = "android")]
 mod yuv;
+
+#[cfg(target_os = "android")]
+pub(crate) mod surface_video;
+#[cfg(any(target_os = "android", test))]
+mod yuv_signal;

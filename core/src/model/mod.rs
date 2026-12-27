@@ -14,6 +14,7 @@ mod sequence;
 mod sequence_colour;
 mod source_profile;
 mod track;
+mod voiceover;
 
 pub use audio::*;
 pub use clip::*;
@@ -30,6 +31,7 @@ pub use sequence::*;
 pub use sequence_colour::*;
 pub use source_profile::*;
 pub use track::*;
+pub use voiceover::*;
 
 use serde::{Deserialize, Serialize};
 

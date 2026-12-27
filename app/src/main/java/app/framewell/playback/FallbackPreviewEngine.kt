@@ -20,6 +20,7 @@ internal class FallbackPreviewEngine(
     context: Context,
     metrics: PlaybackMetrics,
     private val onFailure: (Throwable) -> Unit,
+    private val onLayerUnavailable: (List<LayerUnavailableSpan>) -> Unit,
 ) : PreviewEngine {
     private val gapFiles = GapImageFiles(context)
     private val exoPlayer = ExoPlayer.Builder(context).setSeekParameters(SeekParameters.EXACT).build()
@@ -61,6 +62,7 @@ internal class FallbackPreviewEngine(
         val context = RenderContext.of(project, options, gapFiles)
         val nextGeneration = generation + 1
         val plan = FallbackPlaylist.build(context, nextGeneration)
+        onLayerUnavailable(plan.layerUnavailableSpans)
         generation = nextGeneration
         playlist = plan
         val index = plan.timeline.indexAt(positionUs)

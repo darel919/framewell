@@ -213,6 +213,7 @@ fn idle() -> PressureInput {
         battery_pct: 100.0,
         charging: true,
         gpu: SignalReading::default(),
+        gpu_frame_share: SignalReading::default(),
         npu: SignalReading::default(),
     }
 }

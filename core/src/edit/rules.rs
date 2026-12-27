@@ -178,6 +178,9 @@ pub fn validate_clip(media: &[Media], track: &Track, clip: &Clip) -> Result<(), 
     ensure_speed(clip.speed)?;
     ensure_speed_keys(clip)?;
     ensure_conform_kind(clip)?;
+    if clip.reversed && clip.kind != ClipKind::Media {
+        return Err(EditError::Invalid("Reverse needs a video or audio clip."));
+    }
     if let Some(mask) = &clip.mask {
         ensure_grade_mask(mask)?;
     }
@@ -202,6 +205,9 @@ fn validate_media_clip(media: &[Media], track: &Track, clip: &Clip) -> Result<()
         .iter()
         .find(|m| m.id == media_id)
         .ok_or_else(|| not_found("media", media_id))?;
+    if clip.reversed && !crate::retime::can_reverse(clip, Some(item)) {
+        return Err(EditError::Invalid("Reverse needs a video or audio clip."));
+    }
     ensure_interpretable(clip, item)?;
     check_media_fit(track, clip, item)
 }
@@ -264,7 +270,12 @@ pub fn check_media_fit(track: &Track, clip: &Clip, media: &Media) -> Result<(), 
         _ => {}
     }
     let bounded = media.kind != MediaKind::Image;
-    if bounded && clip.source_in_us + source_span(clip, clip.duration_us) > media.duration_us {
+    if bounded
+        && clip
+            .source_in_us
+            .saturating_add(source_span(clip, clip.duration_us))
+            > media.duration_us
+    {
         return Err(EditError::SourceOutOfRange {
             clip_id: clip.id.clone(),
         });

@@ -57,6 +57,8 @@
     <string name="crop_bottom">Crop bottom</string>
     <string name="speed_label">Speed</string>
     <string name="audio_own_sound">Play this clip\'s own sound</string>
+    <string name="speed_reverse">Reverse playback</string>
+    <string name="speed_reverse_audio_muted">Audio from reversed clips is muted in preview and export.</string>
     <string name="speed_smooth_retime">Smooth retime</string>
     <string name="speed_at_playhead">Speed at playhead</string>
     <string name="speed_key_add">Add speed key</string>
@@ -179,7 +181,7 @@
     <string name="benchmark_h264_decode">H.264 decode</string>
     <string name="benchmark_fill_rate">Fill rate</string>
     <string name="benchmark_storage_speed">Storage read speed</string>
-    <string name="benchmark_recording_latency">Recording latency</string>
+    <string name="benchmark_recording_latency">Estimated recording latency</string>
     <string name="benchmark_preview_height">Max preview height</string>
     <string name="benchmark_video_tracks">Max video tracks</string>
     <string name="benchmark_codec_instances">Codec instances</string>

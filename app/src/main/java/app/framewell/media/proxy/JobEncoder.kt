@@ -3,6 +3,7 @@ package app.framewell.media.proxy
 import android.util.Log
 import app.framewell.device.Pressure
 import app.framewell.device.PressureLevel
+import app.framewell.device.response.policy.PressureResponse
 import app.framewell.media.publishFrom
 import app.framewell.media.tempSibling
 import java.io.File
@@ -22,6 +23,7 @@ internal class JobEncoder(
     private val transcoder: ProxyTranscoder,
     private val layout: ProxyLayout,
     private val pressure: StateFlow<Pressure>,
+    private val responses: StateFlow<Set<PressureResponse>>,
     private val report: (ProxyProgress) -> Unit,
 ) {
     private val verifier = ProxyVerifier(layout)
@@ -118,9 +120,10 @@ internal class JobEncoder(
     }
 
     private suspend fun awaitUnpaused(job: ProxyJob, count: Int, segment: Segment) {
-        if (pressure.value.level != PressureLevel.Pause) return
+        if (pressure.value.level != PressureLevel.Pause && PressureResponse.SlowBackgroundWork !in responses.value) return
         report(ProxyProgress(job.name, fraction(count, segment, 0), paused = true))
         pressure.first { it.level != PressureLevel.Pause }
+        responses.first { PressureResponse.SlowBackgroundWork !in it }
     }
 
     private suspend fun reportEvery(job: ProxyJob, count: Int, segment: Segment) {

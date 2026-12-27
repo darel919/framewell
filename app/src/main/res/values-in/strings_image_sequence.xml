@@ -1,0 +1,22 @@
+<resources>
+    <string name="export_image_title">Urutan gambar PNG</string>
+    <string name="export_image_depth_toggle">PNG 16-bit</string>
+    <string name="export_image_folder">Pilih folder di Pictures</string>
+    <string name="export_image_signal">%1$s · RGB %2$d-bit rentang penuh</string>
+    <string name="export_image_rec709">BT.709 SDR</string>
+    <string name="export_image_pq">BT.2020 PQ</string>
+    <string name="export_image_hlg">BT.2020 HLG</string>
+    <string name="export_image_unavailable">Tidak tersedia</string>
+    <string name="export_image_geometry">%1$d × %2$d · %3$d bingkai pada %4$s fps</string>
+    <string name="export_image_space">Perkiraan ruang penyimpanan: %1$s</string>
+    <string name="export_image_progress">%1$d dari %2$d bingkai terverifikasi</string>
+    <string name="export_image_pause">Jeda setelah bingkai ini</string>
+    <string name="export_image_paused">Ekspor urutan gambar dijeda. Bingkai terverifikasi disimpan. Lanjutkan untuk meneruskan ekspor.</string>
+    <string name="export_image_done">%1$d bingkai PNG telah diekspor dan diverifikasi.</string>
+    <string name="export_image_discard">Buang ekspor</string>
+    <string name="export_image_discard_detail">Progres ekspor dan file sementara akan dihapus. Bingkai PNG yang telah diterbitkan tetap ada di folder yang dipilih.</string>
+    <string name="export_image_keep">Simpan ekspor</string>
+    <string name="export_image_release_hold">Ekspor PNG ditahan pada versi rilis hingga pemeriksaan perangkat selesai.</string>
+    <string name="export_image_discard_failed">Framewell tidak dapat menghapus ekspor gambar yang dijeda.</string>
+    <string name="export_image_no_preview">Pratinjau langsung tidak tersedia selama ekspor PNG.</string>
+</resources>

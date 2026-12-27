@@ -23,6 +23,8 @@ pub struct SourceNeed {
     #[serde(skip)]
     pub blend: Option<TimedBlend>,
     #[serde(skip)]
+    pub reversed: bool,
+    #[serde(skip)]
     pub hdr: Option<Hdr>,
     #[serde(skip)]
     pub source_revision: Option<u64>,
@@ -38,7 +40,8 @@ pub struct PlanRequest {
 pub fn plan_json(request: PlanRequest) -> Result<Value, String> {
     let sequence = active_sequence(&request.project)?;
     let size = preview_size(sequence);
-    let titles = if sequence.colour_policy.legacy {
+    let titles = if sequence.colour_policy.legacy && !crate::matting::has_visible(&request.project)
+    {
         titles(&request.project, request.time_us)?
     } else {
         Vec::new()
@@ -91,13 +94,13 @@ pub fn needs(
     for index in track_list(project, TrackList::VisibleVideo) {
         for cover in covers_at(project, &sequence.tracks[index], time_us)? {
             if let Cover::Picture {
+                clip,
                 media,
                 source_us,
                 blend,
-                ..
             } = cover
             {
-                found.extend(picture_needs(media, source_us, blend, size));
+                found.extend(picture_needs(media, source_us, blend, size, clip.reversed));
             }
         }
     }
@@ -109,17 +112,21 @@ fn picture_needs(
     source_us: Us,
     blend: Option<TimedBlend>,
     size: (usize, usize),
+    reversed: bool,
 ) -> Vec<SourceNeed> {
+    let input = |time| SourceNeed {
+        reversed,
+        ..need(media, time, size, false)
+    };
     match blend {
-        Some(blend) => [blend.lower_us, blend.upper_us]
-            .map(|time| need(media, time, size, false))
-            .into(),
-        None => vec![need(media, source_us, size, false)],
+        Some(blend) => [blend.lower_us, blend.upper_us].map(input).into(),
+        None => vec![input(source_us)],
     }
 }
 
 pub(crate) fn blended_need(
     media: &Media,
+    reversed: bool,
     source_us: Us,
     blend: Option<TimedBlend>,
     size: (usize, usize),
@@ -128,6 +135,7 @@ pub(crate) fn blended_need(
     let time = blend.map_or(source_us, |blend| blend.lower_us);
     SourceNeed {
         blend,
+        reversed,
         ..need(media, time, size, use_proxies)
     }
 }
@@ -149,6 +157,7 @@ pub(crate) fn need(
         still: media.kind == MediaKind::Image,
         source_revision: media.source_revision,
         blend: None,
+        reversed: false,
         hdr: if choice.is_proxy() {
             None
         } else {

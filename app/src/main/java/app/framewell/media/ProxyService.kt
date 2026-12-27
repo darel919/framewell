@@ -83,6 +83,7 @@ class ProxyService : Service() {
                 transcoder = ProxyTranscoder(applicationContext, height),
                 layout = layout,
                 pressure = sampler.pressure,
+                responses = sampler.activeResponses,
                 report = notifier::update,
             ),
             notifier = notifier,

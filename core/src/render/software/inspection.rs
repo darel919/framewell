@@ -160,6 +160,7 @@ mod tests {
         let source = Decoded::new(vec![(
             "sdr".to_owned(),
             0,
+            false,
             Frame::from_fn(1, 1, |_, _| [1.0; 4]),
         )]);
         let mut export = Session::new(Intent::Export);

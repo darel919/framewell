@@ -1,4 +1,5 @@
 use framewell_core::base64;
+use framewell_core::model::Clip;
 use framewell_core::stabilise::call;
 use serde_json::{Value, json};
 
@@ -16,6 +17,78 @@ fn correction_moves_less_between_frames_than_the_shaky_source() {
         after < before,
         "motion after correction ({after}) is not below the source ({before})"
     );
+}
+
+#[test]
+fn readable_gopro_camera_orientation_metadata_assists_visual_stabilisation() {
+    let mut frames = shaky_frames(5);
+    for (index, frame) in frames.iter_mut().enumerate() {
+        frame["sourceUs"] = json!(100_000 + index as i64 * FRAME_STEP_US);
+    }
+    let report = call(json!({
+        "op": "analyse",
+        "frames": frames,
+        "motionTracks": gopro_orientation_track(),
+    }))
+    .expect("metadata-assisted analysis");
+    assert_eq!(report["motionSource"], json!("goProGpmf"));
+    let corrections = report["corrections"].as_array().expect("corrections");
+    assert!(corrections.iter().any(|sample| {
+        sample["rotation"]
+            .as_f64()
+            .is_some_and(|value| value.abs() > 0.1)
+    }));
+}
+
+#[test]
+fn unsupported_motion_payloads_report_visual_analysis() {
+    let report = call(json!({
+        "op": "analyse",
+        "frames": shaky_frames(5),
+        "motionTracks": [{
+            "samples": [
+                { "timeUs": 0, "data": base64::encode(b"unknown") },
+                { "timeUs": 1_000_000, "data": base64::encode(b"unknown") },
+            ]
+        }],
+    }))
+    .expect("visual fallback analysis");
+    assert_eq!(report["motionSource"], json!("visual"));
+}
+
+#[test]
+fn metadata_rotation_is_applied_and_removed_with_the_other_stabilisation_keys() {
+    let mut clip = Clip::default();
+    clip.id = "clip".into();
+    clip.duration_us = 1_000_000;
+    let edits = call(json!({
+        "op": "apply",
+        "clip": clip,
+        "analysis": {
+            "inputAspect": 16.0 / 9.0,
+            "zoom": 1.0,
+            "meanMotionBefore": 0.0,
+            "meanMotionAfter": 0.0,
+            "motionSource": "goProGpmf",
+            "corrections": [
+                { "timeUs": 0, "x": 0.0, "y": 0.0, "rotation": 3.0 },
+                { "timeUs": 1_000_000, "x": 0.0, "y": 0.0, "rotation": -3.0 },
+            ],
+        },
+        "outputAspect": 16.0 / 9.0,
+    }))
+    .expect("stabilisation apply");
+    let updated = edits[0]["clip"].clone();
+    let rotations = updated["keyframes"]["rotation"]
+        .as_array()
+        .expect("rotation keyframes");
+    assert!(
+        rotations
+            .iter()
+            .any(|key| { key["value"].as_f64().is_some_and(|value| value.abs() > 0.1) })
+    );
+    let removed = call(json!({ "op": "remove", "clip": updated })).expect("stabilisation remove");
+    assert!(removed[0]["clip"]["keyframes"]["rotation"].is_null());
 }
 
 #[test]
@@ -63,6 +136,46 @@ fn texture(x: i64, y: i64) -> u8 {
     hash ^= hash >> 29;
     hash = hash.wrapping_mul(0xBF58_476D_1CE4_E5B9);
     (hash >> 56) as u8
+}
+
+fn gopro_orientation_track() -> Value {
+    json!([{
+        "samples": [
+            { "timeUs": 0, "data": base64::encode(&orientation_payload([0.0, 15.0, 30.0])) },
+            { "timeUs": 600_000, "data": base64::encode(&orientation_payload([45.0, 30.0, 15.0])) },
+        ]
+    }])
+}
+
+fn orientation_payload(degrees: [f32; 3]) -> Vec<u8> {
+    let mut scales = Vec::new();
+    scales.extend(32_767_u32.to_be_bytes());
+    let scale = klv(b"SCAL", b'L', 4, 1, &scales);
+    let mut quaternions = Vec::new();
+    for roll in degrees {
+        let half = roll.to_radians() / 2.0;
+        for component in [half.cos(), 0.0, 0.0, half.sin()] {
+            let encoded = (component * 32_767.0).round() as i16;
+            quaternions.extend(encoded.to_be_bytes());
+        }
+    }
+    let orientation = klv(b"CORI", b's', 8, 3, &quaternions);
+    let stream = [scale, orientation].concat();
+    let stream = klv(b"STRM", b'\0', 1, stream.len(), &stream);
+    klv(b"DEVC", b'\0', 1, stream.len(), &stream)
+}
+
+fn klv(key: &[u8; 4], kind: u8, size: u8, count: usize, value: &[u8]) -> Vec<u8> {
+    let mut entry = Vec::new();
+    entry.extend(key);
+    entry.push(kind);
+    entry.push(size);
+    entry.extend(u16::try_from(count).expect("GPMF count fits").to_be_bytes());
+    entry.extend(value);
+    while entry.len() % 4 != 0 {
+        entry.push(0);
+    }
+    entry
 }
 
 #[test]

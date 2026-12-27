@@ -132,6 +132,7 @@
     <string name="mix_delay_feedback">Umpan balik</string>
     <string name="mix_delay_time">Waktu (md)</string>
     <string name="mix_denoise_rumble">Batas bawah rumble (Hz)</string>
+    <string name="mix_denoise_broadband">Pengurangan derau pita lebar</string>
     <string name="mix_denoise_tonal">Frekuensi tonal (Hz)</string>
     <string name="mix_distortion_drive">Drive</string>
     <string name="mix_ducking">Ducking</string>
@@ -178,11 +179,11 @@
     <string name="mix_track_pan">Pan trek</string>
     <string name="mix_tracks">Trek</string>
     <string name="mix_voiceover">Voice-over</string>
+    <string name="mix_voiceover_offset_estimate">Pengukuran offset perekaman tidak tersedia. Penempatan menggunakan perkiraan benchmark perangkat jika tersedia.</string>
     <string name="mix_voiceover_clipping">Input terdistorsi. Turunkan level input.</string>
     <string name="mix_voiceover_empty">Take ini terlalu pendek untuk ditambahkan ke linimasa.</string>
     <string name="mix_voiceover_failed">Voice-over tidak dapat direkam</string>
     <string name="mix_voiceover_no_project">Buka proyek sebelum merekam.</string>
-    <string name="mix_voiceover_permission_denied">Izin mikrofon diperlukan untuk merekam.</string>
     <string name="mix_voiceover_record">Rekam voice-over</string>
     <string name="mix_voiceover_stop">Hentikan rekaman</string>
     <string name="mix_wet">Campuran</string>

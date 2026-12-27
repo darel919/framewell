@@ -6,6 +6,7 @@ import android.media.AudioRecord
 import app.framewell.device.recording.AudioRecorderFactory
 import app.framewell.device.recording.AudioRoute
 import app.framewell.device.recording.CaptureSession
+import app.framewell.device.recording.CaptureTiming
 import app.framewell.device.recording.HeadphoneMonitor
 import app.framewell.device.recording.LevelMeter
 import app.framewell.device.recording.LevelReading
@@ -24,6 +25,7 @@ class VoiceoverRecorder(context: Context) {
 
     @Volatile private var monitoring = false
     @Volatile private var session: CaptureSession? = null
+    private var closed = false
 
     val levelDb: StateFlow<Float> = mutableLevelDb.asStateFlow()
     val clipping: StateFlow<Boolean> = mutableClipping.asStateFlow()
@@ -34,6 +36,7 @@ class VoiceoverRecorder(context: Context) {
 
     @Synchronized
     fun start(file: File) {
+        check(!closed)
         requireInternal(file)
         check(session == null) { "A voiceover recording is already running" }
         val recorder = recorderFactory.create()
@@ -41,8 +44,13 @@ class VoiceoverRecorder(context: Context) {
             recorder.release()
             throw error
         }
-        session = started
-        started.begin()
+        try {
+            started.begin()
+            session = started
+        } catch (error: Exception) {
+            runCatching { started.release() }.exceptionOrNull()?.let(error::addSuppressed)
+            throw error
+        }
     }
 
     @Synchronized
@@ -56,6 +64,14 @@ class VoiceoverRecorder(context: Context) {
             mutableClipping.value = false
         }
     }
+
+    @Synchronized
+    fun close() {
+        closed = true
+        stop()
+    }
+
+    fun timing(): CaptureTiming? = session?.let { runCatching { it.timing() }.getOrNull() }
 
     fun inputName(): String = route.inputName(session?.routedDevice())
 

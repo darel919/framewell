@@ -24,6 +24,10 @@ enum Request {
         clip: Box<Clip>,
         media: Option<Box<Media>>,
     },
+    CanReverse {
+        clip: Box<Clip>,
+        media: Option<Box<Media>>,
+    },
     PlaybackSpeed {
         clip: Box<Clip>,
     },
@@ -71,6 +75,7 @@ pub fn call(request: Value) -> Result<Value, String> {
         Request::PlaysSound { clip, media } => {
             json!(selection::plays_sound(&clip, media.as_deref()))
         }
+        Request::CanReverse { clip, media } => json!(retime::can_reverse(&clip, media.as_deref())),
         Request::PlaybackSpeed { clip } => json!(source::playback_speed(&clip)),
         Request::SourceTime { clip, timeline_us } => {
             json!(source::source_time(&clip, timeline_us))

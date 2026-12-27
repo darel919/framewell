@@ -34,6 +34,7 @@ const SOFTWARE_HDR_DELIVERY: &str =
     "HDR delivery uses Software because the GPU encoder paths output RGBA8 SDR.";
 const SOFTWARE_LEGACY_COMPOSITION: &str =
     "This legacy sequence uses Software for mixed or HDR signals.";
+const REVERSE_NEEDS_NATIVE: &str = "Reverse playback requires a native video encoder route. Choose Software or a compatible delivery preset.";
 const SOFTWARE_SDR_ENCODER: &str =
     "This GPU route has no compatible SDR encoder input. The same SDR target uses Software.";
 
@@ -108,16 +109,33 @@ pub fn route(request: Request) -> Result<Route, String> {
         problem: None,
         target: None,
     };
+    let sequence = active_sequence(project)?;
+    let reversed_ids: Vec<_> = sequence
+        .tracks
+        .iter()
+        .flat_map(|track| &track.clips)
+        .filter(|clip| clip.reversed)
+        .map(|clip| clip.id.as_str())
+        .collect();
+    if !reversed_ids.is_empty() {
+        let directions = serde_json::to_string(&reversed_ids).map_err(|error| error.to_string())?;
+        route.checkpoint.push_str("|reverse-v1:");
+        route
+            .checkpoint
+            .push_str(&super::digest::of_text(&directions));
+    }
     if request.audio_only {
         return Ok(route);
     }
-    let sequence = active_sequence(project)?;
     let visible = track_list(project, TrackList::VisibleVideo);
     let policy = &sequence.colour_policy;
     if !policy.legacy && policy.master().is_none() {
         return Ok(route.hold(UNRESOLVED_TARGET));
     }
     let window = request.range.map(|range| (range.start_us, range.end_us));
+    if let Some(problem) = crate::matting::export_problem(project, window) {
+        return Ok(route.hold(problem));
+    }
     let clips: Vec<&Clip> = visible
         .iter()
         .filter_map(|&i| sequence.tracks.get(i))
@@ -149,7 +167,10 @@ pub fn route(request: Request) -> Result<Route, String> {
         ));
     }
     route.target = Some(target.clone());
-    Ok(configure_route(route, &request, &content, &target))
+    let reversed = clips.iter().any(|clip| clip.reversed);
+    Ok(configure_route(
+        route, &request, &content, &target, reversed,
+    ))
 }
 
 fn lut_problem(project: &Project, clips: &[&Clip]) -> Option<String> {
@@ -265,6 +286,7 @@ fn configure_route(
     request: &Request,
     content: &Content,
     target: &DeliveryTarget,
+    reversed: bool,
 ) -> Route {
     let renderer = route.renderer;
     if let Some(element) = &content.unresolved_element {
@@ -278,14 +300,27 @@ fn configure_route(
         ));
     }
     let managed = crate::render::mastering::managed(&request.project);
-    let (native_renderer, compatibility) =
-        composing_renderer(renderer, request, content, target, managed);
+    let window = request.range.map(|range| (range.start_us, range.end_us));
+    let mut mattes = crate::matting::visible_clips(&request.project, window).peekable();
+    let (native_renderer, compatibility) = if mattes.peek().is_some() {
+        route.checkpoint.push_str("|background-matte-v1");
+        for matte in mattes.filter_map(|clip| clip.background_matte.as_ref()) {
+            route.checkpoint.push('|');
+            route.checkpoint.push_str(&matte.mask_digest);
+        }
+        (
+            Renderer::Software,
+            Some("Background matting uses the shared Software compositor."),
+        )
+    } else {
+        composing_renderer(renderer, request, content, target, managed)
+    };
     route.compatibility = compatibility;
     if unavailable_reason(native_renderer).is_some() {
         return route.hold("The requested renderer is unavailable.");
     }
     let video = video_plan(&request.encoders, native_renderer, target).or_else(|reason| {
-        if managed && native_renderer != Renderer::Software && target.depth == 8 {
+        if (managed || reversed) && native_renderer != Renderer::Software && target.depth == 8 {
             let video = video_plan(&request.encoders, Renderer::Software, target)?;
             route.compatibility = Some(SOFTWARE_SDR_ENCODER);
             Ok(video)
@@ -297,7 +332,7 @@ fn configure_route(
         Ok(video) => {
             route.renderer = video.renderer;
             route.checkpoint.push_str(&format!(
-                "|{:?}|{}|{}",
+                "|native-grid-v1|{:?}|{}|{}",
                 video.renderer, video.name, video.format
             ));
             if managed && video.renderer != Renderer::Software {
@@ -306,6 +341,7 @@ fn configure_route(
             route.video = Some(video);
             route.native_audio = engine_mixes_all(&request.project);
         }
+        Err(reason) if reversed => return route.hold(format!("{REVERSE_NEEDS_NATIVE} {reason}")),
         Err(reason)
             if !managed
                 && target.depth == 8

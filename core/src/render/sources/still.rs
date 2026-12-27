@@ -18,7 +18,12 @@ impl Still {
 }
 
 impl Stream for Still {
-    fn argb(&mut self, _time_us: Us, _size: (usize, usize)) -> Result<Vec<i32>, String> {
+    fn argb(
+        &mut self,
+        _time_us: Us,
+        _size: (usize, usize),
+        _reversed: bool,
+    ) -> Result<Vec<i32>, String> {
         trace::cpu_copy("still-reuse", &self.media_id, self.pixels.len() * 4);
         Ok(self.pixels.clone())
     }

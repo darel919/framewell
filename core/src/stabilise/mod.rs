@@ -1,6 +1,7 @@
 mod analysis;
 mod apply;
 mod frames;
+mod metadata;
 mod motion;
 mod path;
 mod plan;
@@ -22,6 +23,8 @@ enum Request {
     },
     Analyse {
         frames: Vec<FrameInput>,
+        #[serde(default)]
+        motion_tracks: Vec<metadata::MotionTrackInput>,
     },
     Apply {
         clip: Box<Clip>,
@@ -41,7 +44,10 @@ pub fn call(request: Value) -> Result<Value, String> {
             media_width,
             media_height,
         } => json!(plan::plan(&clip, media_width, media_height)?),
-        Request::Analyse { frames } => json!(analysis::analyse(&frames)?),
+        Request::Analyse {
+            frames,
+            motion_tracks,
+        } => json!(analysis::analyse(&frames, &motion_tracks)?),
         Request::Apply {
             clip,
             analysis,

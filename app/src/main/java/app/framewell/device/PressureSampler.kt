@@ -27,9 +27,14 @@ class PressureSampler(context: Context) {
     private val lock = Any()
     private var holders = 0
     private var job: Job? = null
+    @Volatile private var timelineFps: Float? = null
 
     val pressure: StateFlow<Pressure> = mutablePressure.asStateFlow()
     internal val activeResponses: StateFlow<Set<PressureResponse>> = responseTracker.active
+
+    fun setTimelineFrameRate(fps: Float?) {
+        timelineFps = fps
+    }
 
     fun start(scope: CoroutineScope) {
         synchronized(lock) {
@@ -64,7 +69,7 @@ class PressureSampler(context: Context) {
     }
 
     private fun sample(sensors: PressureSensors) {
-        val snapshot = sensors.read()
+        val snapshot = sensors.read(timelineFps)
         val estimates = history.snapshot().takeLast(CONFIDENCE_WINDOW).map { it.pressure.minutesToFailure }
         val core = PressureCore.evaluate(snapshot)
         val pressure = core.copy(

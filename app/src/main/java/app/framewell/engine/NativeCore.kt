@@ -27,7 +27,15 @@ object NativeCore {
     external fun drawOpenGl(timeUs: Long, sources: Long, origin: PreviewFiles): Boolean
     external fun closeOpenGl()
     external fun gradeUnavailable(): String
-    external fun softwareFrame(projectJson: String, timeUs: Long, sources: Long, origin: PreviewFiles): IntArray
+    external fun softwareFrame(
+        projectJson: String, timeUs: Long, sources: Long, origin: PreviewFiles, matteUnavailable: BooleanArray,
+    ): IntArray
+    external fun configureMatting(directory: String)
+    external fun openMatting(mediaJson: String): LongArray
+    external fun mattingInput(handle: Long, origin: PreviewFiles): FloatArray
+    external fun appendMatting(handle: Long, mask: FloatArray)
+    external fun finishMatting(handle: Long): String
+    external fun closeMatting(handle: Long)
     external fun inspectSoftwareFrame(projectJson: String, timeUs: Long, inspectionJson: String, sources: Long, origin: PreviewFiles): IntArray
     external fun masterComparisonFrame(projectJson: String, timeUs: Long, requestJson: String, sources: Long, origin: PreviewFiles): IntArray
     external fun openAudioTransport(projectJson: String, origin: AudioFiles): Long

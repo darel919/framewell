@@ -2,6 +2,7 @@ package app.framewell.device.pressure
 
 import android.content.Context
 import android.os.SystemClock
+import app.framewell.device.Reading
 
 internal class PressureSensors(context: Context) {
     private val thermal = ThermalReader(context)
@@ -10,7 +11,7 @@ internal class PressureSensors(context: Context) {
     private val cpu = CpuLoadMeter()
     private val gpu = GpuLoadReader()
 
-    fun read(): PressureSnapshot {
+    fun read(timelineFps: Float? = null): PressureSnapshot {
         val memoryReading = memory.read()
         val batteryReading = battery.read()
         val input = PressureInput(
@@ -26,7 +27,14 @@ internal class PressureSensors(context: Context) {
         return PressureSnapshot(
             input = input,
             gpu = gpu.read(),
+            gpuFrameShare = frameShare(timelineFps),
             npu = NpuUseReader.read(selection = null, timing = null, nowMs = SystemClock.elapsedRealtime()),
         )
+    }
+
+    private fun frameShare(timelineFps: Float?): Reading<Float> = when (val reading = timelineFps?.let(GpuFrameShare::read)) {
+        is Reading.Available -> Reading.Available(reading.value.toFloat())
+        is Reading.Unavailable -> reading
+        null -> Reading.Unavailable("GPU frame timing is unavailable")
     }
 }

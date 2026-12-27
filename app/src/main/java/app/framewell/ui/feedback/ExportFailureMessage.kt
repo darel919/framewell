@@ -14,6 +14,11 @@ fun exportFailureMessage(context: Context, state: ExportState): UserMessage.Bloc
         title = context.getString(R.string.export_blocked_title),
         detail = blockedDetail(context, state.missing),
     )
+    is ExportState.Paused -> if (state.imageSequence && state.held) {
+        UserMessage.Blocker(context.getString(R.string.export_paused_title), state.reason)
+    } else {
+        null
+    }
     else -> null
 }
 

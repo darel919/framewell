@@ -27,6 +27,7 @@ import kotlinx.serialization.json.put
 internal class FallbackPlaylist private constructor(
     val items: List<MediaItem>,
     val timeline: PlaybackTimeline,
+    val layerUnavailableSpans: List<LayerUnavailableSpan>,
     private val effects: List<List<Effect>>,
     private val silent: BooleanArray,
 ) {
@@ -36,10 +37,12 @@ internal class FallbackPlaylist private constructor(
 
     companion object {
         fun build(context: RenderContext, generation: Int): FallbackPlaylist {
-            val entries = FallbackTimeline.segments(context).flatMap { toEntries(context, it) }
+            val plan = FallbackTimeline.segments(context)
+            val entries = plan.segments.flatMap { toEntries(context, it) }
             return FallbackPlaylist(
                 items = entries.map { it.item.buildUpon().setTag(generation).build() },
                 timeline = PlaybackTimeline(LongArray(entries.size) { entries[it].startUs }, entries.map { it.rate }),
+                layerUnavailableSpans = plan.layerUnavailableSpans,
                 effects = entries.map { it.effects },
                 silent = BooleanArray(entries.size) { entries[it].silent },
             )

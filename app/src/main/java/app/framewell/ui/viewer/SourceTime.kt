@@ -1,6 +1,11 @@
 package app.framewell.ui.viewer
 
+import app.framewell.engine.CoreJson
+import app.framewell.engine.askCore
 import app.framewell.model.Clip
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
+import kotlinx.serialization.json.put
 import kotlin.math.abs
 import kotlin.math.roundToLong
 
@@ -8,10 +13,10 @@ private const val MICROS_PER_SECOND = 1_000_000.0
 
 fun Clip.covers(timelineUs: Long): Boolean = timelineUs >= startUs && timelineUs < endUs
 
-fun Clip.sourceTimeAt(timelineUs: Long): Long {
-    val local = (timelineUs - startUs).coerceIn(0L, durationUs)
-    return sourceInUs + (local * speed).toLong()
-}
+fun Clip.sourceTimeAt(timelineUs: Long): Long = askCore("reference", "sourceTime") {
+    put("clip", CoreJson.format.encodeToJsonElement(Clip.serializer(), this@sourceTimeAt))
+    put("timelineUs", timelineUs.coerceIn(startUs, endUs))
+}.jsonPrimitive.long
 
 data class SourceMarks(val inUs: Long? = null, val outUs: Long? = null) {
     fun inOr(): Long = inUs ?: 0L

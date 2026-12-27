@@ -14,6 +14,8 @@ pub enum Request {
     PlanChunks {
         range: range::ExportRange,
         rate: Rate,
+        #[serde(default)]
+        native: bool,
     },
     PendingChunks {
         spans: Vec<chunks::ChunkSpan>,
@@ -25,6 +27,8 @@ pub enum Request {
     },
     ExpectedFrames {
         duration_us: i64,
+        #[serde(default)]
+        start_offset_us: i64,
         rate: Rate,
     },
 }
@@ -36,14 +40,29 @@ pub fn call(request: Request) -> Result<Value, String> {
             rate,
             sequence_duration_us,
         } => json!(range.snapped_to(rate, sequence_duration_us)),
-        Request::PlanChunks { range, rate } => json!(chunks::plan(range, rate)?),
+        Request::PlanChunks {
+            range,
+            rate,
+            native,
+        } => json!(if native {
+            chunks::plan_native(range, rate)?
+        } else {
+            chunks::plan(range, rate)?
+        }),
         Request::PendingChunks {
             spans,
             checkpointed,
         } => json!(chunks::pending(spans, &checkpointed)),
         Request::ChunkPlayhead { span, fraction } => json!(span.playhead_at(fraction)),
-        Request::ExpectedFrames { duration_us, rate } => {
-            json!(timing::index_at_or_after(rate, duration_us))
+        Request::ExpectedFrames {
+            duration_us,
+            start_offset_us,
+            rate,
+        } => {
+            json!(
+                timing::index_at_or_after(rate, start_offset_us.saturating_add(duration_us))
+                    - timing::index_at_or_after(rate, start_offset_us)
+            )
         }
     })
 }

@@ -20,8 +20,26 @@ fn input(thermal_status: u8, gpu: SignalReading, npu: SignalReading) -> Pressure
         battery_pct: 100.0,
         charging: true,
         gpu,
+        gpu_frame_share: SignalReading::default(),
         npu,
     }
+}
+
+#[test]
+fn frame_share_contributes_only_when_the_busy_counter_is_unavailable() {
+    let mut sample = input(0, unavailable(GPU_REASON), unavailable(NPU_REASON));
+    let without = PressureMonitor::default().update(sample.clone()).score;
+    sample.gpu_frame_share = SignalReading::Available(100.0);
+    let fallback = PressureMonitor::default().update(sample.clone());
+    assert!(fallback.score > without);
+    assert!(
+        fallback
+            .unavailable
+            .iter()
+            .any(|entry| entry.signal == Signal::Gpu)
+    );
+    sample.gpu = SignalReading::Available(0.0);
+    assert_eq!(PressureMonitor::default().update(sample).score, 0.0);
 }
 
 #[test]

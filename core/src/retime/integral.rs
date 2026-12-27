@@ -15,7 +15,7 @@ impl SpeedCurve {
             return (offset_us as f64 * f64::from(self.default_speed)).floor() as Us;
         }
         if offset_us < 0 {
-            -self.source_at(-offset_us)
+            self.source_at(offset_us.saturating_neg()).saturating_neg()
         } else {
             self.source_at(offset_us)
         }
@@ -66,7 +66,8 @@ impl SpeedCurve {
         }
         let weighted: f64 = (0..=SAMPLES)
             .map(|index| {
-                let at = (from + span * index / SAMPLES).min(to - 1);
+                let offset = span / SAMPLES * index + span % SAMPLES * index / SAMPLES;
+                let at = (from + offset).min(to - 1);
                 simpson_weight(index) * f64::from(self.speed_at(at))
             })
             .sum();

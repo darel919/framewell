@@ -6,6 +6,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.framewell.editor.EditorState
 import app.framewell.editor.EditorViewModel
+import app.framewell.device.PressureSampler
+import app.framewell.device.response.policy.PressureResponse
 import app.framewell.engine.CaptionMode
 import app.framewell.engine.CaptionPlanRequest
 import app.framewell.engine.SubtitleCue
@@ -24,7 +26,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 
 internal data class SpeechSource(val sequenceId: String, val uri: Uri, val clip: SpeechClip)
@@ -32,7 +36,7 @@ internal data class SpeechSource(val sequenceId: String, val uri: Uri, val clip:
 internal sealed interface SpeechCaptionState {
     data object Idle : SpeechCaptionState
 
-    data class Running(val phase: SpeechPhase, val fraction: Float) : SpeechCaptionState
+    data class Running(val phase: SpeechPhase, val fraction: Float, val paused: Boolean = false) : SpeechCaptionState
 
     data class Done(
         val added: Int,
@@ -46,8 +50,18 @@ internal sealed interface SpeechCaptionState {
 
 internal class SpeechCaptionViewModel(application: Application) : AndroidViewModel(application) {
     private val mutableState = MutableStateFlow<SpeechCaptionState>(SpeechCaptionState.Idle)
+    private val sampler = PressureSampler(application)
     val state: StateFlow<SpeechCaptionState> = mutableState.asStateFlow()
     private var source: SpeechSource? = null
+
+    init {
+        sampler.start(viewModelScope)
+    }
+
+    override fun onCleared() {
+        sampler.stop()
+        super.onCleared()
+    }
 
     fun start(editor: EditorViewModel, next: SpeechSource) {
         source = next
@@ -67,7 +81,17 @@ internal class SpeechCaptionViewModel(application: Application) : AndroidViewMod
         viewModelScope.launch {
             try {
                 val transcript = withContext(Dispatchers.IO) {
-                    SpeechTranscriber(getApplication<Application>(), progressListener()).transcribe(request.uri, request.clip)
+                    val context = coroutineContext
+                    SpeechTranscriber(getApplication<Application>(), progressListener()) {
+                        if (PressureResponse.PauseMlJobs in sampler.activeResponses.value) {
+                            val running = mutableState.value as? SpeechCaptionState.Running
+                            if (running != null) mutableState.value = running.copy(paused = true)
+                            runBlocking(context) {
+                                sampler.activeResponses.first { PressureResponse.PauseMlJobs !in it }
+                            }
+                            if (running != null) mutableState.value = running.copy(paused = false)
+                        }
+                    }.transcribe(request.uri, request.clip)
                 }
                 val added = applyCaptions(editor, request.sequenceId, transcript.cues)
                 mutableState.value = SpeechCaptionState.Done(added, transcript.route, transcript.skipped, transcript.languages)

@@ -102,6 +102,7 @@ private fun AudioEffect.Distortion.distortionParams(): List<EffectParam> = listO
 private fun AudioEffect.Denoise.denoiseParams(): List<EffectParam> = listOf(
     EffectParam(R.string.mix_denoise_tonal, 0f..200f, tonalHz) { copy(tonalHz = it) },
     EffectParam(R.string.mix_denoise_rumble, 20f..200f, rumbleCutoffHz) { copy(rumbleCutoffHz = it) },
+    EffectParam(R.string.mix_denoise_broadband, UNIT_RANGE, broadband) { copy(broadband = it) },
 )
 
 private fun AudioEffect.Limiter.limiterParams(): List<EffectParam> = listOf(

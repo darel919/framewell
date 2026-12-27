@@ -1,0 +1,20 @@
+<resources>
+    <string name="mix_voiceover_offset_measured">Measured capture offset: %1$.1f ms</string>
+    <string name="mix_voiceover_calibrate">Measure capture offset</string>
+    <string name="mix_voiceover_calibration_instructions">Use the device speaker and microphone in a quiet room. Disconnect headphones and Bluetooth audio, set media volume to a comfortable level, and stay quiet while Framewell plays and records a short test tone. Measure again after changing audio routes.</string>
+    <string name="mix_voiceover_calibration_start">Play test tone</string>
+    <string name="mix_voiceover_calibration_failed">Capture offset could not be measured</string>
+    <string name="mix_voiceover_calibration_retry">The test tone was unclear or the audio route changed. Check the speaker volume and microphone access, then try again.</string>
+    <string name="mix_voiceover_permission_title">Microphone access is required</string>
+    <string name="mix_voiceover_permission_denied">Allow microphone access for Framewell in Android settings, then try again.</string>
+    <string name="mix_voiceover_project_changed">The project changed during recording. Reopen the original project to import the WAV from its voiceover folder.</string>
+    <string name="mix_voiceover_takes">Voiceover takes</string>
+    <string name="mix_voiceover_takes_at">Voiceover at %1$s (%2$d)</string>
+    <string name="mix_voiceover_retake">Record another take</string>
+    <string name="mix_voiceover_take_selected">Take %1$d · Selected</string>
+    <string name="mix_voiceover_take_choose">Use take %1$d</string>
+    <string name="mix_voiceover_take_delete">Delete take %1$d</string>
+    <string name="mix_voiceover_timestamp_unavailable">This take used the benchmark estimate because the microphone timestamp was unavailable.</string>
+    <string name="mix_voiceover_calibrating">Measuring capture offset…</string>
+    <string name="mix_voiceover_take_done">Done</string>
+</resources>

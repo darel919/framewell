@@ -29,5 +29,7 @@ pub struct PressureInput {
     #[serde(default)]
     pub gpu: SignalReading,
     #[serde(default)]
+    pub gpu_frame_share: SignalReading,
+    #[serde(default)]
     pub npu: SignalReading,
 }

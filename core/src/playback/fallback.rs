@@ -11,6 +11,8 @@ use super::tracks::active_tracks;
 #[serde(rename_all = "camelCase")]
 pub struct Cover {
     pub track_index: Option<usize>,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub hidden_layer_count: usize,
     #[serde(flatten)]
     pub segment: Segment,
 }
@@ -43,6 +45,9 @@ pub fn playback_covers(
     window_end_us: Us,
     with_tail: bool,
 ) -> Result<Vec<Cover>, String> {
+    if crate::retime::has_reverse_picture(project) {
+        return Err("This playback route cannot render reverse video.".to_owned());
+    }
     covers(
         project,
         window_start_us,
@@ -80,18 +85,26 @@ fn collect_layers(
 }
 
 fn topmost(layers: &[Layer], from_us: Us, to_us: Us) -> Cover {
-    layers
+    let hidden_layer_count = layers
+        .iter()
+        .filter(|layer| covering(layer, from_us, to_us).is_some())
+        .count()
+        .saturating_sub(1);
+    let mut cover = layers
         .iter()
         .rev()
         .find_map(|layer| covering(layer, from_us, to_us))
         .unwrap_or(Cover {
             track_index: None,
+            hidden_layer_count: 0,
             segment: Segment::Gap {
                 start_us: from_us,
                 end_us: to_us,
                 black: true,
             },
-        })
+        });
+    cover.hidden_layer_count = hidden_layer_count;
+    cover
 }
 
 fn covering(layer: &Layer, from_us: Us, to_us: Us) -> Option<Cover> {
@@ -101,8 +114,13 @@ fn covering(layer: &Layer, from_us: Us, to_us: Us) -> Option<Cover> {
         .find(|&&segment| spans(segment, from_us, to_us))
         .map(|&segment| Cover {
             track_index: Some(layer.track_index),
+            hidden_layer_count: 0,
             segment: retimed(segment, from_us, to_us),
         })
+}
+
+fn is_zero(value: &usize) -> bool {
+    *value == 0
 }
 
 fn spans(segment: Segment, from_us: Us, to_us: Us) -> bool {

@@ -68,6 +68,8 @@ pub enum AudioEffect {
     Denoise {
         tonal_hz: f32,
         rumble_cutoff_hz: f32,
+        #[serde(default, skip_serializing_if = "is_zero")]
+        broadband: f32,
     },
     Limiter {
         ceiling_db: f32,
@@ -76,6 +78,10 @@ pub enum AudioEffect {
     StereoWidth {
         width: f32,
     },
+}
+
+fn is_zero(value: &f32) -> bool {
+    *value == 0.0
 }
 
 impl AudioEffect {

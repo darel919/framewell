@@ -34,14 +34,16 @@ impl Codec {
     }
 
     pub fn configure(&mut self, format: &MediaFormat) -> Result<(), String> {
+        self.configure_window(format, std::ptr::null_mut())
+    }
+
+    pub fn configure_window(
+        &mut self,
+        format: &MediaFormat,
+        window: *mut ffi::ANativeWindow,
+    ) -> Result<(), String> {
         let status = unsafe {
-            ffi::codec_configure(
-                self.raw,
-                format.as_ptr(),
-                std::ptr::null_mut(),
-                std::ptr::null_mut(),
-                0,
-            )
+            ffi::codec_configure(self.raw, format.as_ptr(), window, std::ptr::null_mut(), 0)
         };
         check(status, "configure the decoder")
     }
@@ -125,6 +127,13 @@ impl Codec {
         check(
             unsafe { ffi::AMediaCodec_flush(self.raw) },
             "flush the decoder",
+        )
+    }
+
+    pub fn render_output(&self, index: usize, timestamp_ns: i64) -> Result<(), String> {
+        check(
+            unsafe { ffi::AMediaCodec_releaseOutputBufferAtTime(self.raw, index, timestamp_ns) },
+            "render a decoder buffer",
         )
     }
 

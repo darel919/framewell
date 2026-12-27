@@ -1,5 +1,5 @@
 use super::range::ExportRange;
-use super::timing::{nominal, time_us};
+use super::timing::{index_at_or_after, nominal, time_us};
 use crate::model::Rate;
 use serde::{Deserialize, Serialize};
 
@@ -33,6 +33,28 @@ pub fn plan(range: ExportRange, rate: Rate) -> Result<Vec<ChunkSpan>, String> {
                 start_us,
                 end_us: (start_us + chunk_us).min(range.end_us),
             }
+        })
+        .collect())
+}
+
+pub fn plan_native(range: ExportRange, rate: Rate) -> Result<Vec<ChunkSpan>, String> {
+    let frames_per_chunk = CHUNK_SECONDS * nominal(rate);
+    let step = usize::try_from(frames_per_chunk)
+        .ok()
+        .filter(|step| *step > 0)
+        .ok_or("invalid native chunk length")?;
+    let end = index_at_or_after(rate, range.end_us.saturating_sub(range.start_us));
+    Ok((0..end)
+        .step_by(step)
+        .enumerate()
+        .map(|(index, first)| ChunkSpan {
+            index,
+            start_us: range.start_us + time_us(rate, first),
+            end_us: if end - first <= frames_per_chunk {
+                range.end_us
+            } else {
+                range.start_us + time_us(rate, first + frames_per_chunk)
+            },
         })
         .collect())
 }

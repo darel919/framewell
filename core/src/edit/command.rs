@@ -1,7 +1,8 @@
 use super::history::Scope;
 use crate::model::{
-    Bin, Clip, ColourIntent, ConformMode, EasePreset, InputOverride, LutColourSpace, LutKind,
-    Marker, Media, PreMapping, Renderer, SourceProfile, Track, TrackKind, Us,
+    BackgroundMatte, Bin, Clip, ColourIntent, ConformMode, EasePreset, InputOverride,
+    LutColourSpace, LutKind, Marker, Media, PreMapping, Renderer, SourceProfile, Track, TrackKind,
+    Us,
 };
 use serde::{Deserialize, Serialize};
 
@@ -178,6 +179,22 @@ pub enum TimelineEdit {
     Batch {
         commands: Vec<TimelineEdit>,
     },
+    RecordVoiceover {
+        clip_id: Option<String>,
+        anchor_us: Us,
+        measured_us: Option<Us>,
+        estimated_us: Us,
+        track_name: String,
+        media: Box<Media>,
+    },
+    SelectVoiceoverTake {
+        clip_id: String,
+        media_id: String,
+    },
+    DeleteVoiceoverTake {
+        clip_id: String,
+        media_id: String,
+    },
     UpdateClip {
         clip: Clip,
     },
@@ -222,6 +239,14 @@ pub enum TimelineEdit {
     SetSpeed {
         clip_id: String,
         speed: f32,
+    },
+    SetClipReverse {
+        clip_id: String,
+        reversed: bool,
+    },
+    SetBackgroundMatte {
+        clip_id: String,
+        matte: Option<BackgroundMatte>,
     },
     SetSpeedKey {
         clip_id: String,

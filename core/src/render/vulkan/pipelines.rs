@@ -9,7 +9,7 @@ use std::ptr::null;
 
 const BINDINGS: [u32; 5] = [7, 7, 7, 6, 1];
 
-fn kernel(shader: Shader) -> (&'static [u8], &'static [&'static str]) {
+fn kernel(shader: Shader, surface: bool) -> (&'static [u8], &'static [&'static str]) {
     include!(concat!(env!("OUT_DIR"), "/kernels.rs"))
 }
 
@@ -20,8 +20,12 @@ pub struct Values {
 
 impl Values {
     pub fn new(shader: Shader, size: (usize, usize)) -> Self {
+        Self::for_input(shader, size, false)
+    }
+
+    pub fn for_input(shader: Shader, size: (usize, usize), surface: bool) -> Self {
         let values = Self {
-            names: kernel(shader).1,
+            names: kernel(shader, surface).1,
             words: Cell::new([0; 64]),
         };
         values.pair(c"resolution", [size.0 as f32, size.1 as f32]);
@@ -92,7 +96,7 @@ impl Pipelines {
             sampler: 0,
             stages: [0; ALL.len()],
         };
-        programs.layouts()?;
+        programs.layouts(null())?;
         unsafe {
             let sampler = SamplerCreateInfo {
                 s_type: 31,
@@ -104,18 +108,33 @@ impl Pipelines {
             )?;
         }
         for shader in ALL {
-            programs.stages[shader as usize] = programs.compile(shader)?;
+            programs.stages[shader as usize] = programs.compile(shader, false)?;
         }
         Ok(programs)
     }
 
-    fn layouts(&mut self) -> Result<(), String> {
+    pub fn for_surface(device: Handle, sampler: &Handle) -> Result<Self, String> {
+        let mut programs = Self {
+            device,
+            layout: 0,
+            descriptors: 0,
+            sampler: 0,
+            stages: [0; ALL.len()],
+        };
+        programs.layouts(sampler)?;
+        for shader in [Shader::Fit, Shader::Geometry] {
+            programs.stages[shader as usize] = programs.compile(shader, true)?;
+        }
+        Ok(programs)
+    }
+
+    fn layouts(&mut self, immutable: *const Handle) -> Result<(), String> {
         let bindings = [0, 1, 2, 3, 4].map(|binding| DescriptorSetLayoutBinding {
             binding,
             descriptor_type: BINDINGS[binding as usize],
             descriptor_count: 1,
             stage_flags: 32,
-            p_immutable_samplers: null(),
+            p_immutable_samplers: if binding == 4 { immutable } else { null() },
         });
         unsafe {
             let sets = DescriptorSetLayoutCreateInfo {
@@ -141,8 +160,8 @@ impl Pipelines {
         }
     }
 
-    fn compile(&self, shader: Shader) -> Result<Handle, String> {
-        let code = kernel(shader).0;
+    fn compile(&self, shader: Shader, surface: bool) -> Result<Handle, String> {
+        let code = kernel(shader, surface).0;
         let words: Vec<_> = code
             .chunks_exact(4)
             .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))

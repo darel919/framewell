@@ -95,6 +95,24 @@ pub fn probe(
     })
 }
 
+pub fn colour_matrix(path: &Path, start: u64, length: Option<u64>, mime: &str) -> Option<u16> {
+    let description = probe(path, start, length, None, mime)?;
+    let mut matrices = description
+        .container_colour
+        .iter()
+        .filter_map(|signal| signal.matrix)
+        .chain(
+            description
+                .headers
+                .iter()
+                .filter_map(|header| header.signal.matrix),
+        );
+    let matrix = matrices.next()?;
+    matrices
+        .all(|observed| observed == matrix)
+        .then_some(matrix)
+}
+
 fn select_track(tracks: Vec<TrackEntry>, track_id: Option<u32>) -> Option<TrackEntry> {
     let mut videos = tracks.into_iter().filter(|track| track.video);
     match track_id {

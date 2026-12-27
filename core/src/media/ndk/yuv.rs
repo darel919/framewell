@@ -1,4 +1,5 @@
 use super::format::{Key, MediaFormat};
+use super::yuv_signal::Matrix;
 use crate::compositor::Frame;
 use crate::export::route::{P010, PLANAR, SEMIPLANAR};
 
@@ -56,7 +57,11 @@ impl Layout {
             top: top as usize,
             rotation,
             format,
-            matrix: Matrix::new(media, format),
+            matrix: Matrix::new(
+                media.get_i32(Key::ColorStandard),
+                media.get_i32(Key::ColorRange),
+                format == P010,
+            ),
         })
     }
 
@@ -164,54 +169,6 @@ impl Layout {
         } else {
             bytes[index] = value.round() as u8;
         }
-    }
-}
-
-#[derive(Clone, Copy)]
-struct Matrix {
-    red: f32,
-    blue: f32,
-    black: f32,
-    white: f32,
-    center: f32,
-    chroma: f32,
-}
-
-impl Matrix {
-    fn new(media: &MediaFormat, format: i32) -> Self {
-        let (red, blue) = match media.get_i32(Key::ColorStandard) {
-            Some(6) => (0.2627, 0.0593),
-            Some(2 | 4) => (0.299, 0.114),
-            _ => (0.2126, 0.0722),
-        };
-        let full = media.get_i32(Key::ColorRange) == Some(1);
-        let scale = if format == P010 { 4.0 } else { 1.0 };
-        let peak = scale * 256.0 - 1.0;
-        Self {
-            red,
-            blue,
-            black: if full { 0.0 } else { 16.0 * scale },
-            white: if full { peak } else { 219.0 * scale },
-            center: 128.0 * scale,
-            chroma: if full { peak } else { 224.0 * scale },
-        }
-    }
-
-    fn rgb(self, y: f32, u: f32, v: f32) -> [f32; 4] {
-        let l = (y - self.black) / self.white;
-        let r = l + (v - self.center) * 2.0 * (1.0 - self.red) / self.chroma;
-        let b = l + (u - self.center) * 2.0 * (1.0 - self.blue) / self.chroma;
-        let g = (l - self.red * r - self.blue * b) / (1.0 - self.red - self.blue);
-        [r, g, b, 1.0]
-    }
-
-    fn yuv(self, [r, g, b]: [f32; 3]) -> [f32; 3] {
-        let l = self.red * r + (1.0 - self.red - self.blue) * g + self.blue * b;
-        [
-            self.black + l * self.white,
-            self.center + (b - l) * self.chroma / (2.0 - 2.0 * self.blue),
-            self.center + (r - l) * self.chroma / (2.0 - 2.0 * self.red),
-        ]
     }
 }
 

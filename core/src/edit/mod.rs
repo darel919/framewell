@@ -9,11 +9,13 @@ mod library;
 mod linked;
 mod lut_kind;
 mod marker;
+mod matting;
 mod ops;
 mod overwrite;
 mod placement;
 mod rate;
 mod renderer;
+mod reverse;
 mod rules;
 mod sequence;
 mod slide;
@@ -21,7 +23,9 @@ mod source_profile;
 mod speed_keys;
 mod track;
 pub mod transition;
-mod trim;
+pub(crate) mod trim;
+mod voiceover;
+mod voiceover_history;
 
 use std::fmt;
 

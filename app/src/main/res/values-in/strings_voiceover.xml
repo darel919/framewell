@@ -1,0 +1,20 @@
+<resources>
+    <string name="mix_voiceover_offset_measured">Offset perekaman terukur: %1$.1f md</string>
+    <string name="mix_voiceover_calibrate">Ukur offset perekaman</string>
+    <string name="mix_voiceover_calibration_instructions">Gunakan speaker dan mikrofon perangkat di ruangan yang tenang. Putuskan sambungan headphone dan audio Bluetooth, atur volume media ke tingkat yang nyaman, dan tetap diam saat Framewell memutar dan merekam nada uji singkat. Ukur kembali setelah mengganti rute audio.</string>
+    <string name="mix_voiceover_calibration_start">Putar nada uji</string>
+    <string name="mix_voiceover_calibration_failed">Offset perekaman tidak dapat diukur</string>
+    <string name="mix_voiceover_calibration_retry">Nada uji kurang jelas atau rute audio berubah. Periksa volume speaker dan akses mikrofon, lalu coba lagi.</string>
+    <string name="mix_voiceover_permission_title">Akses mikrofon diperlukan</string>
+    <string name="mix_voiceover_permission_denied">Izinkan akses mikrofon untuk Framewell di setelan Android, lalu coba lagi.</string>
+    <string name="mix_voiceover_project_changed">Proyek berubah saat perekaman. Buka kembali proyek awal untuk mengimpor WAV dari folder voiceover.</string>
+    <string name="mix_voiceover_takes">Take narasi</string>
+    <string name="mix_voiceover_takes_at">Narasi di %1$s (%2$d)</string>
+    <string name="mix_voiceover_retake">Rekam take lain</string>
+    <string name="mix_voiceover_take_selected">Take %1$d · Dipilih</string>
+    <string name="mix_voiceover_take_choose">Gunakan take %1$d</string>
+    <string name="mix_voiceover_take_delete">Hapus take %1$d</string>
+    <string name="mix_voiceover_timestamp_unavailable">Take ini menggunakan perkiraan benchmark karena waktu perekaman mikrofon tidak tersedia.</string>
+    <string name="mix_voiceover_calibrating">Mengukur offset perekaman…</string>
+    <string name="mix_voiceover_take_done">Selesai</string>
+</resources>

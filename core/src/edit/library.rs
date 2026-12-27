@@ -73,9 +73,9 @@ fn ensure_clips_fit(project: &Project, media: &Media) -> Result<(), EditError> {
 pub(super) fn remove_media(project: &mut Project, media_id: &str) -> Result<(), EditError> {
     let slot = position_of(&project.media, "media", media_id, |m| m.id.as_str())?;
     let in_use = project
-        .all_tracks()
-        .flat_map(|t| &t.clips)
-        .any(|c| c.media_id.as_deref() == Some(media_id));
+        .sequences
+        .iter()
+        .any(|sequence| super::voiceover_history::uses_media(sequence, media_id));
     if in_use {
         return Err(EditError::MediaInUse {
             media_id: media_id.to_owned(),

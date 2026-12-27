@@ -93,12 +93,12 @@ pub fn effective(requested: Renderer) -> Effective {
 }
 
 pub fn preview(request: RendererRequest) -> Preview {
-    let effective = if request.native_video == Some(false)
-        && request
-            .project
-            .as_deref()
-            .is_some_and(requires_mastered_video)
-    {
+    let effective = if request.project.as_deref().is_some_and(|project| {
+        crate::matting::has_visible(project)
+            || (request.native_video == Some(false)
+                && (crate::retime::has_reverse_picture(project)
+                    || requires_mastered_video(project)))
+    }) {
         effective(Renderer::Software)
     } else {
         compose(

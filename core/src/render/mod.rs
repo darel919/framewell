@@ -41,3 +41,7 @@ pub(crate) mod probe;
 pub(crate) mod vulkan;
 #[cfg(any(target_os = "android", test))]
 mod vulkan_features;
+
+#[cfg(any(target_os = "android", test))]
+#[path = "vulkan/surface_policy.rs"]
+pub(crate) mod surface_policy;

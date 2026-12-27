@@ -2,8 +2,14 @@ use crate::compositor::Frame;
 use crate::model::{Media, Us};
 use crate::render::Lut3d;
 
+pub(crate) type SourceFrame = (String, Us, bool, Frame);
+
 pub trait FrameSource {
     fn frame(&self, media: &Media, source_time_us: Us) -> Result<Frame, String>;
+
+    fn reversed_frame(&self, _media: &Media, _source_us: Us) -> Result<Frame, String> {
+        Err("This frame source cannot decode reverse video.".to_owned())
+    }
 
     fn text(
         &self,

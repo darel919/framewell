@@ -209,6 +209,12 @@ fn report(transfer: Option<i64>, standard: Option<i64>, range: Option<i64>) -> F
     serde_json::from_value(probe_json(transfer, standard, range)).expect("probe parses")
 }
 
+fn report_with_matrix(matrix: Option<i64>) -> FileReport {
+    let mut probe = probe_json(Some(SDR_TRANSFER), Some(BT709), Some(LIMITED));
+    probe["video"]["colourMatrix"] = matrix.map_or(Value::Null, |value| json!(value));
+    serde_json::from_value(probe).expect("probe with matrix parses")
+}
+
 fn sdr_file() -> FileReport {
     report(Some(SDR_TRANSFER), Some(BT709), Some(LIMITED))
 }
@@ -263,6 +269,45 @@ fn an_older_manifest_version_alone_migrates_instead_of_regenerating() {
     manifest["version"] = json!(0);
     let verdict = judge(sdr_file(), sdr_source(), Some(manifest));
     assert!(matches!(verdict, Verdict::Migrate { .. }), "{verdict:?}");
+}
+
+#[test]
+fn a_proxy_manifest_records_and_compares_its_colour_matrix() {
+    let manifest = recorded(&report_with_matrix(Some(BT709)), FINGERPRINT, sdr_source());
+    assert_eq!(manifest["signal"]["matrix"], json!(BT709));
+    assert_eq!(
+        judge(
+            report_with_matrix(Some(BT709)),
+            sdr_source(),
+            Some(manifest.clone())
+        ),
+        Verdict::Reuse
+    );
+    assert_eq!(
+        judge(
+            report_with_matrix(Some(BT2020)),
+            sdr_source(),
+            Some(manifest)
+        ),
+        Verdict::Regenerate {
+            cause: Cause::MatrixChanged
+        }
+    );
+}
+
+#[test]
+fn an_old_manifest_without_a_matrix_loads_and_migrates_with_measured_matrix() {
+    let mut legacy = recorded(&report_with_matrix(None), FINGERPRINT, sdr_source());
+    legacy["version"] = json!(VERSION - 1);
+    legacy["signal"]
+        .as_object_mut()
+        .expect("signal object")
+        .remove("matrix");
+    let migrated = match judge(report_with_matrix(Some(BT709)), sdr_source(), Some(legacy)) {
+        Verdict::Migrate { manifest } => manifest,
+        other => panic!("expected matrix migration, got {other:?}"),
+    };
+    assert_eq!(migrated.signal.matrix, Some(BT709 as i32));
 }
 
 #[test]

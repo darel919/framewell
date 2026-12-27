@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -18,6 +19,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
@@ -47,7 +52,7 @@ fun ExportStatusPanel(
         is ExportState.Paused -> PausedStatus(state, onCancel, modifier)
         is ExportState.Blocked -> BlockedStatus(state.missing, onCancel, modifier)
         is ExportState.Failed -> FailedStatus(state.message, modifier)
-        is ExportState.Done -> DoneStatus(state.uri, onOpen, onShare, modifier)
+        is ExportState.Done -> DoneStatus(state, onOpen, onShare, modifier)
     }
 }
 
@@ -57,9 +62,18 @@ private fun RunningStatus(state: ExportState.Running, onCancel: () -> Unit, modi
         StatusTitle(stringResource(R.string.export_running_title))
         LinearProgressIndicator(progress = { state.progress }, modifier = Modifier.fillMaxWidth())
         Text(progressLine(state))
-        state.note?.let { Text(it) }
-        PressureBadge()
-        CancelAction(onCancel)
+        state.note?.let { note ->
+            val announcement = if (state.imageSequence) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier
+            Text(note, modifier = announcement)
+        }
+        if (state.imageSequence) {
+            TextButton(onClick = onCancel, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(stringResource(R.string.export_image_pause))
+            }
+        } else {
+            PressureBadge()
+            CancelAction(onCancel)
+        }
     }
 }
 
@@ -81,7 +95,11 @@ private fun PausedStatus(state: ExportState.Paused, onCancel: () -> Unit, modifi
                 }
             }
         }
-        CancelAction(onCancel)
+        if (state.imageSequence) {
+            DiscardImageAction()
+        } else {
+            CancelAction(onCancel)
+        }
     }
 }
 
@@ -107,11 +125,46 @@ private fun FailedStatus(message: String, modifier: Modifier) {
 }
 
 @Composable
-private fun DoneStatus(uri: Uri, onOpen: (Uri) -> Unit, onShare: (Uri) -> Unit, modifier: Modifier) {
+private fun DoneStatus(state: ExportState.Done, onOpen: (Uri) -> Unit, onShare: (Uri) -> Unit, modifier: Modifier) {
     StatusSurface(modifier) {
         StatusTitle(stringResource(R.string.export_done_title))
-        Button(onClick = { onOpen(uri) }) { Text(openLabel(uri)) }
-        OutlinedButton(onClick = { onShare(uri) }) { Text(stringResource(R.string.publish_share)) }
+        val count = state.frameCount
+        if (count != null) {
+            Text(stringResource(R.string.export_image_done, count))
+        } else {
+            Button(onClick = { onOpen(state.uri) }) { Text(openLabel(state.uri)) }
+            OutlinedButton(onClick = { onShare(state.uri) }) { Text(stringResource(R.string.publish_share)) }
+        }
+    }
+}
+
+@Composable
+private fun DiscardImageAction() {
+    val context = LocalContext.current
+    var confirming by remember { mutableStateOf(false) }
+    TextButton(onClick = { confirming = true }, modifier = Modifier.heightIn(min = 48.dp)) {
+        Text(stringResource(R.string.export_image_discard))
+    }
+    if (confirming) {
+        AlertDialog(
+            onDismissRequest = { confirming = false },
+            title = { Text(stringResource(R.string.export_image_discard)) },
+            text = { Text(stringResource(R.string.export_image_discard_detail)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirming = false
+                        ExportService.discardImages(context)
+                    },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) { Text(stringResource(R.string.export_image_discard)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirming = false }, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(stringResource(R.string.export_image_keep))
+                }
+            },
+        )
     }
 }
 
@@ -134,7 +187,7 @@ private fun CancelAction(onCancel: () -> Unit) {
 @Composable
 private fun ResumeAction() {
     val context = LocalContext.current
-    Button(onClick = { ExportService.resumePending(context) }) { Text(stringResource(R.string.export_resume)) }
+    Button(onClick = { ExportService.resumePending(context) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.export_resume)) }
 }
 
 @Composable

@@ -106,6 +106,11 @@ unsafe extern "C" {
     ) -> isize;
     #[link_name = "AMediaCodec_getOutputBuffer"]
     pub fn codec_output_buffer(codec: *mut AMediaCodec, index: usize, size: *mut usize) -> *mut u8;
+    pub fn AMediaCodec_releaseOutputBufferAtTime(
+        codec: *mut AMediaCodec,
+        index: usize,
+        timestamp_ns: i64,
+    ) -> i32;
     #[link_name = "AMediaCodec_releaseOutputBuffer"]
     pub fn codec_release_output(codec: *mut AMediaCodec, index: usize, render: bool) -> i32;
     #[link_name = "AMediaCodec_getOutputFormat"]

@@ -17,7 +17,8 @@ pub struct PreviewRequest {
 impl PreviewRequest {
     pub fn supported(&self) -> bool {
         let project = &self.project;
-        (crate::render::mastering::managed(project) || !has_hdr_contributor(project))
+        !crate::matting::has_visible(project)
+            && (crate::render::mastering::managed(project) || !has_hdr_contributor(project))
             && matches!(
                 crate::render::renderer::effective(project.renderer).renderer,
                 Renderer::Vulkan | Renderer::OpenGlEs
@@ -120,10 +121,13 @@ pub fn frame_plan(
                     source_us,
                     blend,
                 } => {
-                    let need = blended_need(media, source_us, blend, size, proxies);
+                    let need = blended_need(media, clip.reversed, source_us, blend, size, proxies);
                     (clip, Input::Picture(need))
                 }
             };
+            if clip.background_matte.is_some() {
+                return Err("Background matting uses the shared Software compositor.".into());
+            }
             layers.push(Layer { clip, input });
         }
         let scale = height as f32 / sequence.height.max(1) as f32;

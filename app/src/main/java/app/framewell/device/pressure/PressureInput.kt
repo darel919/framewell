@@ -18,5 +18,6 @@ data class PressureInput(
 internal data class PressureSnapshot(
     val input: PressureInput,
     val gpu: Reading<Float>,
+    val gpuFrameShare: Reading<Float> = Reading.Unavailable("GPU frame timing is unavailable"),
     val npu: Reading<Float>,
 )

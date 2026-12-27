@@ -27,7 +27,7 @@ internal suspend fun decodeStabiliseFrames(
         val frames = ArrayList<JsonElement>(plan.frames.size)
         for ((index, frame) in plan.frames.withIndex()) {
             val bitmap = withContext(Dispatchers.IO) { scaledFrame(retriever, plan, frame) } ?: return null
-            frames += withContext(Dispatchers.Default) { argbFrame(bitmap, frame.timeUs) }
+            frames += withContext(Dispatchers.Default) { argbFrame(bitmap, frame.timeUs, frame.sourceUs) }
             onProgress((index + 1f) / plan.frames.size)
         }
         return JsonArray(frames)
@@ -42,13 +42,14 @@ private fun scaledFrame(retriever: MediaMetadataRetriever, plan: StabilisePlan, 
     null
 }
 
-private fun argbFrame(bitmap: Bitmap, timeUs: Long): JsonElement {
+private fun argbFrame(bitmap: Bitmap, timeUs: Long, sourceUs: Long): JsonElement {
     val pixels = IntArray(bitmap.width * bitmap.height)
     bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
     val bytes = ByteBuffer.allocate(pixels.size * Int.SIZE_BYTES).order(ByteOrder.LITTLE_ENDIAN)
     bytes.asIntBuffer().put(pixels)
     return buildJsonObject {
         put("timeUs", timeUs)
+        put("sourceUs", sourceUs)
         put("width", bitmap.width)
         put("height", bitmap.height)
         put("argb", Base64.encodeToString(bytes.array(), Base64.NO_WRAP))

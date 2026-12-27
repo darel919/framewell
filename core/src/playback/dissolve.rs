@@ -157,7 +157,7 @@ fn footage(
     if media.kind == MediaKind::Image {
         return vec![live(end_us)];
     }
-    let last_us = (media.duration_us - 1).max(0);
+    let last_us = tail_limit(tail.outgoing, media);
     let held_us = snapped(
         held_from_us(tail.outgoing, last_us, start_us, end_us),
         (start_us, end_us),
@@ -185,11 +185,20 @@ fn footage(
     pieces
 }
 
+pub(crate) fn tail_limit(clip: &Clip, media: &Media) -> Us {
+    if clip.reversed {
+        0
+    } else {
+        media.duration_us.saturating_sub(1).max(0)
+    }
+}
+
 fn held_from_us(clip: &Clip, last_us: Us, start_us: Us, end_us: Us) -> Us {
     let (mut low, mut high) = (start_us, end_us);
     while low < high {
         let middle = low + (high - low) / 2;
-        if source_time(clip, middle) >= last_us {
+        let source = source_time(clip, middle);
+        if (clip.reversed && source <= last_us) || (!clip.reversed && source >= last_us) {
             high = middle;
         } else {
             low = middle + 1;

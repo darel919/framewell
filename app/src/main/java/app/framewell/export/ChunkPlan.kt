@@ -18,8 +18,9 @@ internal data class ChunkSpan(val index: Int, val startUs: Long, val endUs: Long
     }.jsonPrimitive.long
 }
 
-internal fun planChunks(range: ExportRange, rate: Rate): List<ChunkSpan> {
+internal fun planChunks(range: ExportRange, rate: Rate, native: Boolean = false): List<ChunkSpan> {
     val data = askCore("export", "planChunks") {
+        put("native", native)
         put("range", CoreJson.format.encodeToJsonElement(ExportRange.serializer(), range))
         put("rate", CoreJson.format.encodeToJsonElement(Rate.serializer(), rate))
     }

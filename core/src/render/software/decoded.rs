@@ -1,4 +1,4 @@
-use super::source::FrameSource;
+use super::source::{FrameSource, SourceFrame};
 use crate::compositor::Frame;
 use crate::model::{Media, Us};
 use crate::render::{Lut3d, parse_cube};
@@ -38,23 +38,33 @@ pub(super) type TextRaster<'a> =
     dyn Fn(&crate::model::TextStyle, (usize, usize), f32) -> Result<Vec<i32>, String> + 'a;
 
 pub(super) struct Decoded<'a> {
-    pub(super) frames: Vec<(String, Us, Frame)>,
+    pub(super) frames: Vec<SourceFrame>,
     pub(super) text: Option<&'a TextRaster<'a>>,
 }
 
 impl Decoded<'_> {
-    pub fn new(frames: Vec<(String, Us, Frame)>) -> Self {
+    pub fn new(frames: Vec<SourceFrame>) -> Self {
         Self { frames, text: None }
+    }
+
+    fn picture(&self, media: &Media, source_us: Us, reversed: bool) -> Result<Frame, String> {
+        self.frames
+            .iter()
+            .find(|(id, time, reverse, _)| {
+                *id == media.id && *time == source_us && *reverse == reversed
+            })
+            .map(|(_, _, _, frame)| frame.clone())
+            .ok_or_else(|| format!("no decoded frame for {} at {source_us} us", media.id))
     }
 }
 
 impl FrameSource for Decoded<'_> {
-    fn frame(&self, media: &Media, source_time_us: Us) -> Result<Frame, String> {
-        self.frames
-            .iter()
-            .find(|(id, time, _)| *id == media.id && *time == source_time_us)
-            .map(|(_, _, frame)| frame.clone())
-            .ok_or_else(|| format!("no decoded frame for {} at {source_time_us} us", media.id))
+    fn frame(&self, media: &Media, source_us: Us) -> Result<Frame, String> {
+        self.picture(media, source_us, false)
+    }
+
+    fn reversed_frame(&self, media: &Media, source_us: Us) -> Result<Frame, String> {
+        self.picture(media, source_us, true)
     }
 
     fn text(

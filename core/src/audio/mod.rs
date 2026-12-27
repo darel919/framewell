@@ -1,6 +1,7 @@
 mod analysis;
 mod dsp;
 mod effects;
+pub mod loopback;
 pub mod mixdown;
 
 pub use analysis::{

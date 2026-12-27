@@ -1,3 +1,13 @@
+#[cfg(target_os = "android")]
+pub fn hardware_decode() {
+    write("decode-input=hardware-buffer");
+}
+
+#[cfg(target_os = "android")]
+pub fn decode_fallback(reason: &str) {
+    write(&format!("decode-input=cpu-copy reason={reason}"));
+}
+
 pub fn cpu_copy(stage: &str, source: &str, bytes: usize) {
     write(&format!(
         "cpu-copy stage={stage} source={source} bytes={bytes}"

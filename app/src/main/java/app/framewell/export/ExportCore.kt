@@ -6,6 +6,7 @@ internal object ExportCore {
     }
 
     external fun renderPart(request: String, callbacks: ExportCallbacks): String
+    external fun imageSequence(request: String, callbacks: ImageSequenceCallbacks): String
     external fun assemble(request: String)
     external fun firstOutputIssue(request: String, videoUs: LongArray, audioUs: LongArray): String
 }

@@ -28,3 +28,4 @@ pub use frame::{
 #[cfg(target_os = "android")]
 pub(crate) use program_words::program_words;
 pub use source::FrameSource;
+pub(crate) use source::SourceFrame;

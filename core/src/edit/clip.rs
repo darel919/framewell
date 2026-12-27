@@ -87,8 +87,7 @@ pub fn slip(
     delta_us: Us,
 ) -> Result<(), EditError> {
     revise(project, sequence, clip_id, |clip| {
-        let span = source_span(clip, delta_us);
-        clip.source_in_us += span;
+        clip.source_in_us = crate::retime::slipped_source(clip, delta_us);
     })
 }
 
@@ -193,8 +192,22 @@ fn divide(clip: Clip, offset: Us, right_id: String) -> (Clip, Clip) {
     let (early_speed, late_speed) = split_keys(&clip.speed_keys, offset);
     let (early_record, late_record) = split_record(clip.stabilisation.as_ref(), offset);
     let source_before_split = source_span(&clip, offset);
+    let (left_in, right_in) = if clip.reversed {
+        let source_after_split =
+            source_span(&clip, clip.duration_us).saturating_sub(source_before_split);
+        (
+            clip.source_in_us.saturating_add(source_after_split),
+            clip.source_in_us,
+        )
+    } else {
+        (
+            clip.source_in_us,
+            clip.source_in_us.saturating_add(source_before_split),
+        )
+    };
     let mut left = Clip {
         duration_us: offset,
+        source_in_us: left_in,
         fade_out_us: 0,
         transition_out: None,
         keyframes: early_keys,
@@ -206,7 +219,7 @@ fn divide(clip: Clip, offset: Us, right_id: String) -> (Clip, Clip) {
         id: right_id,
         start_us: clip.start_us + offset,
         duration_us: clip.duration_us - offset,
-        source_in_us: clip.source_in_us + source_before_split,
+        source_in_us: right_in,
         fade_in_us: 0,
         transition_in: None,
         link_id: clip

@@ -26,6 +26,7 @@ fn still(location: &str) -> SourceNeed {
         height: 2,
         still: true,
         blend: None,
+        reversed: false,
         hdr: None,
         source_revision: None,
     }

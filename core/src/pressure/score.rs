@@ -42,7 +42,11 @@ pub fn weighted_shares(input: &PressureInput) -> Vec<Weighted> {
         weighted(Signal::Cpu, CPU_WEIGHT, unit(input.cpu_load)),
         weighted(Signal::Battery, BATTERY_WEIGHT, battery_share(input)),
     ];
-    shares.extend(reported_share(Signal::Gpu, GPU_WEIGHT, &input.gpu));
+    let gpu = match &input.gpu {
+        SignalReading::Available(_) => &input.gpu,
+        SignalReading::Unavailable(_) => &input.gpu_frame_share,
+    };
+    shares.extend(reported_share(Signal::Gpu, GPU_WEIGHT, gpu));
     shares.extend(reported_share(Signal::Npu, NPU_WEIGHT, &input.npu));
     shares
 }

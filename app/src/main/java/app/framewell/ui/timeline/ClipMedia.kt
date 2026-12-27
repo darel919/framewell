@@ -8,6 +8,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -23,6 +24,7 @@ import app.framewell.model.Media
 import app.framewell.ui.viewer.logFailure
 import app.framewell.ui.viewer.peakIndexAt
 import app.framewell.ui.viewer.rememberPeaks
+import app.framewell.ui.viewer.sourceTimeAt
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -33,10 +35,14 @@ private const val WAVEFORM_STROKE_PX = 1f
 @Composable
 fun ClipThumbnails(clip: Clip, media: Media, widthPx: Float, modifier: Modifier = Modifier) {
     val count = (widthPx / THUMBNAIL_WIDTH_PX).roundToInt().coerceIn(1, MAX_THUMBNAILS)
-    val span = (clip.durationUs * clip.speed).toLong()
+    val times = remember(clip, count) {
+        List(count) { index ->
+            val offset = clip.durationUs * (2 * index + 1) / (2 * count)
+            clip.sourceTimeAt(clip.startUs + offset)
+        }
+    }
     Row(modifier) {
-        repeat(count) { index ->
-            val timeUs = clip.sourceInUs + span * (2 * index + 1) / (2 * count)
+        for (timeUs in times) {
             ThumbnailTile(media, timeUs, Modifier.weight(1f).fillMaxHeight())
         }
     }
@@ -57,6 +63,7 @@ private fun ThumbnailTile(media: Media, timeUs: Long, modifier: Modifier) {
 
 @Composable
 fun ClipWaveform(clip: Clip, media: Media, modifier: Modifier = Modifier) {
+    if (clip.reversed) return
     val peaks = rememberPeaks(media) ?: return
     val color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.7f)
     Canvas(modifier) { drawWaveform(peaks, clip, color) }

@@ -6,6 +6,7 @@ import app.framewell.device.LaunchBenchmark
 import app.framewell.device.response.cache.CacheRelease
 import app.framewell.diagnostics.Diagnostics
 import app.framewell.diagnostics.ExportPhase
+import app.framewell.engine.NativeCore
 import app.framewell.export.ExportService
 import app.framewell.export.ExportState
 import kotlinx.coroutines.CoroutineScope
@@ -25,6 +26,7 @@ class FramewellApp : Application() {
     override fun onCreate() {
         super.onCreate()
         if (Application.getProcessName() != packageName) return
+        NativeCore.configureMatting(cacheDir.path)
         diagnostics.start(ExportService.state.map { it.phase() })
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             RendererProbes.start(this@FramewellApp)

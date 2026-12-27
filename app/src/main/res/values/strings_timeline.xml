@@ -132,6 +132,7 @@
     <string name="mix_delay_feedback">Feedback</string>
     <string name="mix_delay_time">Time (ms)</string>
     <string name="mix_denoise_rumble">Rumble cutoff (Hz)</string>
+    <string name="mix_denoise_broadband">Broadband noise reduction</string>
     <string name="mix_denoise_tonal">Tonal frequency (Hz)</string>
     <string name="mix_distortion_drive">Drive</string>
     <string name="mix_ducking">Ducking</string>
@@ -178,11 +179,11 @@
     <string name="mix_track_pan">Track pan</string>
     <string name="mix_tracks">Tracks</string>
     <string name="mix_voiceover">Voiceover</string>
+    <string name="mix_voiceover_offset_estimate">Measured capture offset unavailable. Placement uses a device benchmark estimate when available.</string>
     <string name="mix_voiceover_clipping">Input is clipping. Lower the input level.</string>
     <string name="mix_voiceover_empty">The take is too short to add to the timeline.</string>
     <string name="mix_voiceover_failed">Could not record the voiceover</string>
     <string name="mix_voiceover_no_project">Open a project before recording.</string>
-    <string name="mix_voiceover_permission_denied">Microphone permission is needed to record.</string>
     <string name="mix_voiceover_record">Record voiceover</string>
     <string name="mix_voiceover_stop">Stop recording</string>
     <string name="mix_wet">Mix</string>

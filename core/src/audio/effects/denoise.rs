@@ -1,4 +1,5 @@
 use super::effect::Effect;
+use super::noise_gate::NoiseGate;
 use crate::audio::dsp::biquad::StereoBiquad;
 use crate::audio::dsp::cookbook::{self, MAX_FREQUENCY_FRACTION};
 use std::f64::consts::FRAC_1_SQRT_2;
@@ -8,10 +9,11 @@ const NOTCH_Q: f64 = 10.0;
 
 pub struct Denoise {
     filters: Vec<StereoBiquad>,
+    gate: NoiseGate,
 }
 
 impl Denoise {
-    pub fn new(tonal_hz: f32, rumble_cutoff_hz: f32, sample_rate: f64) -> Self {
+    pub fn new(tonal_hz: f32, rumble_cutoff_hz: f32, broadband: f32, sample_rate: f64) -> Self {
         let mut filters = Vec::new();
         if let Some(cutoff) = positive_frequency(rumble_cutoff_hz, sample_rate) {
             filters.push(StereoBiquad::new(cookbook::high_pass(
@@ -26,7 +28,10 @@ impl Denoise {
                     .map(|freq| StereoBiquad::new(cookbook::notch(freq, NOTCH_Q, sample_rate))),
             );
         }
-        Self { filters }
+        Self {
+            filters,
+            gate: NoiseGate::new(broadband, sample_rate),
+        }
     }
 }
 
@@ -35,6 +40,7 @@ impl Effect for Denoise {
         for filter in &mut self.filters {
             filter.process(buf);
         }
+        self.gate.process(buf);
     }
 }
 

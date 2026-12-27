@@ -19,7 +19,7 @@ const EFFECT_DEFAULTS: [(&str, &[&str]); 10] = [
     ("Chorus", &["1.2f", "6f", "0.4f"]),
     ("Flanger", &["0.4f", "2f", "0.4f", "0.5f"]),
     ("Distortion", &["4f", "0.5f"]),
-    ("Denoise", &["50f", "80f"]),
+    ("Denoise", &["50f", "80f", "0f"]),
     ("Limiter", &["-1f", "50f"]),
     ("StereoWidth", &["1f"]),
 ];

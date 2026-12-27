@@ -43,7 +43,7 @@ pub fn track_states(project: &Project) -> Vec<TrackState> {
 }
 
 pub fn plays_sound(clip: &Clip, media: Option<&Media>) -> bool {
-    !clip.detached_audio && carries_sound(media)
+    !clip.reversed && !clip.detached_audio && carries_sound(media)
 }
 
 pub fn media_of<'a>(project: &'a Project, clip: &Clip) -> Option<&'a Media> {

@@ -1,0 +1,18 @@
+<resources>
+    <string name="matting_title">Background removal</string>
+    <string name="matting_generate">Remove background</string>
+    <string name="matting_regenerate">Regenerate masks</string>
+    <string name="matting_remove">Clear background removal</string>
+    <string name="matting_missing">Masks are unavailable. Regenerate them to preview and export the effect.</string>
+    <string name="matting_source_limit">Use an online Rec.709 SDR video up to five minutes long.</string>
+    <string name="matting_consent">Framewell may download Google’s MediaPipe Selfie Segmenter (250 KB, Apache 2.0). The clip is processed on this device.</string>
+    <string name="matting_start">Continue</string>
+    <string name="matting_downloading">Downloading the person segmentation model…</string>
+    <string name="matting_analysing">Finding the person in the clip…</string>
+    <string name="matting_paused">Paused while the device is under load…</string>
+    <string name="matting_done">Background removal applied. Inference used %1$s.</string>
+    <string name="matting_failed">Background removal could not finish. %1$s</string>
+    <string name="matting_clip_changed">The target clip or its source changed. Select the clip and try again.</string>
+    <string name="matting_runtime_unavailable">LiteRT is unavailable on this device.</string>
+    <string name="matting_preview_unavailable">Preview without background removal</string>
+</resources>

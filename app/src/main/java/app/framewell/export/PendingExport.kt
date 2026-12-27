@@ -27,6 +27,9 @@ internal data class PendingExport(
     val software: Boolean = false,
     val failure: ExportFailure? = null,
     val retryRenderer: Renderer? = null,
+    val imageDepth: ImageDepth? = null,
+    val imageHold: String? = null,
+    val imageHeld: Boolean = false,
 )
 
 @Serializable
@@ -49,7 +52,5 @@ internal class PendingExportStore(context: Context) {
         file.writeAtomically { temp -> temp.writeText(json) }
     }
 
-    fun clear() {
-        file.delete()
-    }
+    fun clear(): Boolean = !file.exists() || file.delete()
 }

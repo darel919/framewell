@@ -21,6 +21,7 @@ internal data class StabiliseReport(
     val zoom: Float = 1f,
     val meanMotionBefore: Float = 0f,
     val meanMotionAfter: Float = 0f,
+    val motionSource: String = "visual",
 )
 
 internal fun stabilisePlan(clip: Clip, mediaWidth: Int, mediaHeight: Int): StabilisePlan {
@@ -32,8 +33,11 @@ internal fun stabilisePlan(clip: Clip, mediaWidth: Int, mediaHeight: Int): Stabi
     return CoreJson.format.decodeFromJsonElement(StabilisePlan.serializer(), reply)
 }
 
-internal fun stabiliseAnalysis(frames: JsonArray): JsonElement =
-    askCore("stabilise", "analyse") { put("frames", frames) }
+internal fun stabiliseAnalysis(frames: JsonArray, motionTracks: JsonArray): JsonElement =
+    askCore("stabilise", "analyse") {
+        put("frames", frames)
+        put("motionTracks", motionTracks)
+    }
 
 internal fun stabiliseReport(analysis: JsonElement): StabiliseReport =
     CoreJson.format.decodeFromJsonElement(StabiliseReport.serializer(), analysis)

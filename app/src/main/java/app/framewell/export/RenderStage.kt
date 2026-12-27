@@ -33,7 +33,7 @@ internal class RenderStage(
     private val transformer by lazy {
         TimelineRenderer(context, project, preset, buildTransformer(context, preset, delivery), delivery)
     }
-    private val native by lazy { NativeExport(context, project, preset, checkNotNull(size), delivery) }
+    private val native by lazy { NativeExport(context, project, preset, checkNotNull(size), delivery, range.startUs) }
 
     suspend fun renderVideo(spans: List<ChunkSpan>) {
         val pending = withContext(Dispatchers.IO) { spans.withoutCheckpoints(checkpoints::hasChunk) }
@@ -63,12 +63,14 @@ internal class RenderStage(
         }
         val file = workspace.chunk(span.index)
         val chunkRange = ExportRange(span.startUs, span.endUs)
+        val nativeRoute = route.video != null
+        val offset = if (nativeRoute) chunkRange.startUs - range.startUs else 0L
+        val frames = expectedFrames(chunkRange.durationUs, preset.frameRate, offset)
         val expectation = OutputExpectation(
-            preset.frameRate, chunkRange.durationUs, expectedFrames(chunkRange.durationUs, preset.frameRate),
+            preset.frameRate, chunkRange.durationUs, frames,
             false, size, delivery?.wire, false, chunkRange, route.description, span.index,
         )
         val reportFile = workspace.chunkEvidence(span.index)
-        val nativeRoute = route.video != null
         val encoder = try {
             if (nativeRoute) renderNativeChunk(chunkRange, file, update)
             else renderTransformerChunk(span, file, update)

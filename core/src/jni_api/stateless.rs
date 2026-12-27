@@ -65,6 +65,7 @@ enum Call {
     Interpretation(Value),
     Stabilise(Value),
     Speech(Value),
+    Matting(Value),
 }
 
 pub fn call(request: &str) -> Result<Value, String> {
@@ -119,6 +120,7 @@ pub fn call(request: &str) -> Result<Value, String> {
             Call::Interaction(request) => crate::interaction::call(request)?,
             Call::Stabilise(request) => crate::stabilise::call(request)?,
             Call::Speech(request) => crate::speech::call(request)?,
+            Call::Matting(request) => crate::matting::call(request)?,
             Call::GrainAtlas => {
                 let atlas = GrainAtlas::generate();
                 json!({

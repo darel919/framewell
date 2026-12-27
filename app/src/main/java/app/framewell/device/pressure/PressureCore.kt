@@ -22,7 +22,11 @@ internal object PressureCore {
 
     internal fun wireInput(snapshot: PressureSnapshot): JsonObject {
         val fields = CoreJson.format.encodeToJsonElement(PressureInput.serializer(), snapshot.input).jsonObject
-        return JsonObject(fields + mapOf("gpu" to snapshot.gpu.toWire(), "npu" to snapshot.npu.toWire()))
+        return JsonObject(fields + mapOf(
+            "gpu" to snapshot.gpu.toWire(),
+            "gpuFrameShare" to snapshot.gpuFrameShare.toWire(),
+            "npu" to snapshot.npu.toWire(),
+        ))
     }
 }
 

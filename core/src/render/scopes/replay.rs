@@ -6,7 +6,7 @@ use crate::render::output::active_sequence;
 use crate::render::software::plan::{SourceNeed, preview_size};
 #[cfg(target_os = "android")]
 use crate::render::software::render_delivery_observed;
-use crate::render::software::{FrameSource, frame_from_argb, render_frame_at};
+use crate::render::software::{FrameSource, SourceFrame, frame_from_argb, render_frame_at};
 use crate::render::sources::{Origin, Sources};
 use crate::render::{Lut3d, parse_cube};
 
@@ -49,7 +49,7 @@ pub fn composite_frames(
     project: &Project,
     time_us: Us,
     size: (usize, usize),
-    frames: Vec<(String, Us, Frame)>,
+    frames: Vec<SourceFrame>,
     signal: super::signal::Signal,
     titles: &dyn Titles,
 ) -> Result<Frame, String> {
@@ -77,17 +77,29 @@ pub fn frame_rgb(frame: &Frame) -> Vec<[f32; 3]> {
 }
 
 struct ReplaySource<'a> {
-    frames: Vec<(String, Us, Frame)>,
+    frames: Vec<SourceFrame>,
     titles: &'a dyn Titles,
 }
 
-impl FrameSource for ReplaySource<'_> {
-    fn frame(&self, media: &Media, source_time_us: Us) -> Result<Frame, String> {
+impl ReplaySource<'_> {
+    fn picture(&self, media: &Media, source_time_us: Us, reversed: bool) -> Result<Frame, String> {
         self.frames
             .iter()
-            .find(|(id, time, _)| *id == media.id && *time == source_time_us)
-            .map(|(_, _, frame)| frame.clone())
+            .find(|(id, time, reverse, _)| {
+                *id == media.id && *time == source_time_us && *reverse == reversed
+            })
+            .map(|(_, _, _, frame)| frame.clone())
             .ok_or_else(|| format!("no decoded frame for {} at {source_time_us} us", media.id))
+    }
+}
+
+impl FrameSource for ReplaySource<'_> {
+    fn frame(&self, media: &Media, source_us: Us) -> Result<Frame, String> {
+        self.picture(media, source_us, false)
+    }
+
+    fn reversed_frame(&self, media: &Media, source_us: Us) -> Result<Frame, String> {
+        self.picture(media, source_us, true)
     }
 
     fn text(
@@ -109,7 +121,7 @@ impl FrameSource for ReplaySource<'_> {
     }
 }
 
-fn decode(needs: &[SourceNeed], pixels: &[i32]) -> Result<Vec<(String, Us, Frame)>, String> {
+fn decode(needs: &[SourceNeed], pixels: &[i32]) -> Result<Vec<SourceFrame>, String> {
     let expected: usize = needs.iter().map(|need| need.width * need.height).sum();
     if pixels.len() != expected {
         return Err(format!(
@@ -127,7 +139,7 @@ fn decode(needs: &[SourceNeed], pixels: &[i32]) -> Result<Vec<(String, Us, Frame
                 .ok_or_else(|| "the source pixels are short".to_owned())?;
             offset += count;
             frame_from_argb(need.width, need.height, slice)
-                .map(|frame| (need.media_id.clone(), need.source_us, frame))
+                .map(|frame| (need.media_id.clone(), need.source_us, need.reversed, frame))
                 .ok_or_else(|| format!("source {} has no picture", need.media_id))
         })
         .collect()

@@ -6,12 +6,15 @@ use crate::model::Rate;
 
 pub fn read_probe(fd: i32, offset: i64, length: i64) -> Result<Option<Probe>, String> {
     let extractor = Extractor::open(fd, offset, length)?;
-    let tracks = (0..extractor.track_count())
+    let mut tracks = (0..extractor.track_count())
         .map(|index| read_track(&extractor, index))
         .collect::<Result<Vec<Track>, String>>()?;
     let video = tracks
         .iter()
         .position(|track| track.mime.starts_with("video/"));
+    if let Some(index) = video {
+        tracks[index].colour.matrix = container_matrix(fd, offset, length, &tracks[index].mime);
+    }
     let frame_rate = match video {
         Some(index) => measure_frame_rate(&extractor, index)?,
         None => None,
@@ -37,7 +40,15 @@ fn read_colour(format: &MediaFormat) -> Colour {
         standard: format.get_i32(Key::ColorStandard),
         transfer: format.get_i32(Key::ColorTransfer),
         range: format.get_i32(Key::ColorRange),
+        matrix: None,
     }
+}
+
+fn container_matrix(fd: i32, offset: i64, length: i64, mime: &str) -> Option<i32> {
+    let start = u64::try_from(offset).ok()?;
+    let length = u64::try_from(length).ok()?;
+    let path = std::path::PathBuf::from(format!("/proc/self/fd/{fd}"));
+    crate::export::mp4::colour_matrix(&path, start, Some(length), mime).map(i32::from)
 }
 
 fn measure_frame_rate(extractor: &Extractor, index: usize) -> Result<Option<Rate>, String> {

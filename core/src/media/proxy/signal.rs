@@ -12,6 +12,8 @@ pub struct Signal {
     pub standard: Option<i32>,
     pub transfer: Option<i32>,
     pub range: Option<i32>,
+    #[serde(default)]
+    pub matrix: Option<i32>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -3,6 +3,7 @@ package app.framewell.ui.viewer
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -47,6 +48,7 @@ fun ViewerPanel(
     val playhead by preview.positionUs.collectAsStateWithLifecycle()
     val frameTiming by preview.frameTiming.collectAsStateWithLifecycle()
     val simplified by preview.simplified.collectAsStateWithLifecycle()
+    val layerUnavailable by preview.layerUnavailableSpans.collectAsStateWithLifecycle()
     val unavailable by preview.unavailableSpans.collectAsStateWithLifecycle()
     val graded by GradeUnavailable.unavailableClipIds.collectAsStateWithLifecycle()
     val guides by preview.guides.collectAsStateWithLifecycle()
@@ -147,7 +149,17 @@ fun ViewerPanel(
                     Modifier.align(Alignment.BottomStart).padding(8.dp),
                 )
             }
-            if (isEffectsUnavailableAt(unavailable, playhead)) EffectsUnavailableNotice(Modifier.align(Alignment.BottomEnd).padding(8.dp))
+            val matteUnavailable = software && softwareFrame?.takeIf { it.project == project }?.matteUnavailable == true
+            if (matteUnavailable || isEffectsUnavailableAt(unavailable, playhead) || isLayerUnavailableAt(layerUnavailable, playhead)) {
+                Column(
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    if (matteUnavailable) EffectsUnavailableNotice(label = R.string.matting_preview_unavailable)
+                    if (isEffectsUnavailableAt(unavailable, playhead)) EffectsUnavailableNotice()
+                    if (isLayerUnavailableAt(layerUnavailable, playhead)) LayerUnavailableNotice()
+                }
+            }
             if (frameTiming.dropping) DroppingFramesDot(Modifier.align(Alignment.TopEnd).padding(12.dp))
         }
         ViewerTransport(

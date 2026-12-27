@@ -15,6 +15,9 @@ pub struct Batch {
     sets: Handle,
     cmd: Handle,
     capacity: u32,
+    sampled_per_set: u32,
+    pending: Handle,
+    pub decoder_device_lost: bool,
     used: u32,
     uniforms: Option<Buffer>,
     uploads: Vec<Upload>,
@@ -30,6 +33,9 @@ impl Batch {
             sets: 0,
             cmd: 0,
             capacity: 0,
+            sampled_per_set: 0,
+            pending: 0,
+            decoder_device_lost: false,
             used: 0,
             uniforms: None,
             uploads: Vec::new(),
@@ -59,14 +65,14 @@ impl Batch {
         Ok(batch)
     }
 
-    fn reserve(&mut self, device: &Device, count: u32) -> Result<(), String> {
-        if count <= self.capacity {
+    fn reserve(&mut self, device: &Device, count: u32, sampled_per_set: u32) -> Result<(), String> {
+        if count <= self.capacity && sampled_per_set <= self.sampled_per_set {
             return check(
                 unsafe { vkResetDescriptorPool(self.device, self.sets, 0) },
                 "reset sets",
             );
         }
-        let sizes = [(7, 3), (6, 1), (1, 1)].map(|(type_, n)| DescriptorPoolSize {
+        let sizes = [(7, 3), (6, 1), (1, sampled_per_set)].map(|(type_, n)| DescriptorPoolSize {
             type_,
             descriptor_count: count * n,
         });
@@ -88,6 +94,7 @@ impl Batch {
             self.sets = sets;
         }
         self.capacity = count;
+        self.sampled_per_set = sampled_per_set;
         Ok(())
     }
 
@@ -101,8 +108,12 @@ impl Batch {
         count: u32,
         first: &Buffer,
         timing: &Timer,
+        sampled_per_set: u32,
     ) -> Result<(), String> {
-        self.reserve(device, count)?;
+        if self.pending != 0 {
+            return Err("A decoder frame is still in use by Vulkan".into());
+        }
+        self.reserve(device, count, sampled_per_set)?;
         self.used = 0;
         self.upload_index = 0;
         unsafe {
@@ -232,20 +243,64 @@ impl Batch {
         }
     }
 
-    pub fn submit(&mut self, queue: Handle) -> Result<(), String> {
+    fn queue(&mut self, queue: Handle, fence: Handle) -> Result<(), String> {
         self.uploads.truncate(self.upload_index);
         self.barrier(0x800, 0x40, 0x4000, 0x2000);
-        unsafe {
-            check(vkEndCommandBuffer(self.cmd), "finish recording")?;
-            let submit = SubmitInfo {
-                s_type: 4,
-                command_buffer_count: 1,
-                p_command_buffers: &self.cmd,
-                ..zeroed()
-            };
-            check(vkQueueSubmit(queue, 1, &submit, 0), "submit")?;
-            check(vkQueueWaitIdle(queue), "wait for frame")
+        check(unsafe { vkEndCommandBuffer(self.cmd) }, "finish recording")?;
+        let submit = SubmitInfo {
+            s_type: 4,
+            command_buffer_count: 1,
+            p_command_buffers: &self.cmd,
+            ..unsafe { zeroed() }
+        };
+        let status = unsafe { vkQueueSubmit(queue, 1, &submit, fence) };
+        if fence != 0 && status == -4 {
+            self.decoder_device_lost = true;
         }
+        check(status, "submit")
+    }
+
+    pub fn submit(&mut self, queue: Handle) -> Result<(), String> {
+        self.queue(queue, 0)?;
+        check(unsafe { vkQueueWaitIdle(queue) }, "wait for frame")
+    }
+
+    pub fn submit_surface(&mut self, queue: Handle) -> Result<(), String> {
+        let info = FenceCreateInfo {
+            s_type: 8,
+            p_next: null(),
+            flags: 0,
+        };
+        let mut fence = 0;
+        check(
+            unsafe { vkCreateFence(self.device, &info, null(), &mut fence) },
+            "create decoder fence",
+        )?;
+        if let Err(error) = self.queue(queue, fence) {
+            unsafe { vkDestroyFence(self.device, fence, null()) };
+            return Err(error);
+        }
+        self.pending = fence;
+        self.finish_surface(150_000_000)
+    }
+
+    pub fn pending(&self) -> bool {
+        self.pending != 0
+    }
+
+    pub fn finish_surface(&mut self, timeout_ns: u64) -> Result<(), String> {
+        if self.pending == 0 {
+            return Ok(());
+        }
+        let result = unsafe { vkWaitForFences(self.device, 1, &self.pending, 1, timeout_ns) };
+        if result == -4 {
+            self.decoder_device_lost = true;
+        }
+        if matches!(result, 0 | -4) {
+            unsafe { vkDestroyFence(self.device, self.pending, null()) };
+            self.pending = 0;
+        }
+        check(result, "wait for the decoder-buffer submission")
     }
 }
 

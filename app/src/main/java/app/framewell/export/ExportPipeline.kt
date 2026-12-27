@@ -75,7 +75,7 @@ internal class ExportPipeline(
             )?.let { problem -> return ExportState.Failed(messageOf(problem)) }
         }
         if (route.compatibility != null) GradeAssets.preload(GradeAssets.uncached(project))
-        val spans = if (job.audioOnly) emptyList() else planChunks(range, ready.frameRate)
+        val spans = if (job.audioOnly) emptyList() else planChunks(range, ready.frameRate, native = route.video != null)
         val plan = Plan(project, ready, snapshot.workspace, range, spans, timeline.hasAudio, raster, route)
         return render(plan)
     }
@@ -338,7 +338,10 @@ internal class ExportPipeline(
         val route: RenderRoute,
     ) {
         val sources: List<PendingSource> = sourcesNeededBy(project)
-        val frames: Long get() = spans.sumOf { expectedFrames(it.endUs - it.startUs, preset.frameRate) }
+        val frames: Long get() = spans.sumOf { span ->
+            val offset = if (route.video != null) span.startUs - range.startUs else 0L
+            expectedFrames(span.endUs - span.startUs, preset.frameRate, offset)
+        }
         val units: Int get() = spans.size + (if (audioNeeded) 1 else 0) + 1
 
         fun audioFile(): File? = if (audioNeeded) workspace.audio else null

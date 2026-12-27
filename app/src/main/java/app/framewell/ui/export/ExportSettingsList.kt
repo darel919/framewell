@@ -41,41 +41,54 @@ internal fun ExportSettingsList(
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        startItem(canStart = state.canStart, onStart = { state.request()?.let(starter.start) })
-        state.selected?.let { preset ->
-            bitrateItem(
-                preset = preset,
-                bitrate = state.bitrateOf(preset),
-                durationUs = state.span?.durationUs ?: sequence.durationUs,
-                audioOnly = state.audioOnly,
-                onBitrate = state::overrideBitrate,
-            )
+        item(key = "export-images") {
+            SwitchRow(stringResource(R.string.export_image_title), state.images) { state.images = it }
         }
-        state.selected?.takeIf { it.hdr && !state.audioOnly }?.let {
-            item(key = "hdr-disclosure") {
-                Text(stringResource(R.string.export_metadata_hdr), style = MaterialTheme.typography.bodySmall)
+        if (state.images) {
+            item(key = "image-settings") {
+                ImageSequenceSettings(sequence, state.input, starter.start)
             }
+        } else {
+            videoItems(starter, state, sequence)
         }
-        audioOnlyItem(audioOnly = state.audioOnly, onAudioOnly = { state.audioOnly = it })
-        folderItem(saveToFolder = state.saveToFolder, onSaveToFolder = { state.saveToFolder = it })
-        presetItems(
-            presets = starter.presets,
-            sequence = sequence,
-            selectedId = if (state.customOn) null else state.selected?.id,
-            enabled = !state.audioOnly,
-            onSelect = state::choose,
-        )
-        customItem(
-            selected = state.customOn,
-            enabled = !state.audioOnly,
-            text = state.customText,
-            check = state.customCheck,
-            onSelect = { state.customOn = true },
-            onText = { state.customText = it },
-        )
         rangeItem(draft = state.draft, input = state.input, selection = selection, onDraft = { state.draft = it })
         timelineItems(onExport = starter.start)
     }
+}
+
+private fun LazyListScope.videoItems(starter: ExportStarter, state: ExportSettingsState, sequence: Project) {
+    startItem(canStart = state.canStart, onStart = { state.request()?.let(starter.start) })
+    state.selected?.let { preset ->
+        bitrateItem(
+            preset = preset,
+            bitrate = state.bitrateOf(preset),
+            durationUs = state.span?.durationUs ?: sequence.durationUs,
+            audioOnly = state.audioOnly,
+            onBitrate = state::overrideBitrate,
+        )
+    }
+    state.selected?.takeIf { it.hdr && !state.audioOnly }?.let {
+        item(key = "hdr-disclosure") {
+            Text(stringResource(R.string.export_metadata_hdr), style = MaterialTheme.typography.bodySmall)
+        }
+    }
+    audioOnlyItem(audioOnly = state.audioOnly, onAudioOnly = { state.audioOnly = it })
+    folderItem(saveToFolder = state.saveToFolder, onSaveToFolder = { state.saveToFolder = it })
+    presetItems(
+        presets = starter.presets,
+        sequence = sequence,
+        selectedId = if (state.customOn) null else state.selected?.id,
+        enabled = !state.audioOnly,
+        onSelect = state::choose,
+    )
+    customItem(
+        selected = state.customOn,
+        enabled = !state.audioOnly,
+        text = state.customText,
+        check = state.customCheck,
+        onSelect = { state.customOn = true },
+        onText = { state.customText = it },
+    )
 }
 
 private fun LazyListScope.startItem(canStart: Boolean, onStart: () -> Unit) {

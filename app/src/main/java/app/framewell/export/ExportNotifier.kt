@@ -55,7 +55,7 @@ internal class ExportNotifier(private val context: Context) {
     private fun runningNotification(state: ExportState.Running): Notification? {
         val notice = progressNotice(state, lastPercent) ?: return null
         lastPercent = notice.percent
-        return build(text = notice.text, percent = notice.percent)
+        return build(text = notice.text, percent = notice.percent, imageSequence = state.imageSequence)
     }
 
     private fun pausedNotification(state: ExportState.Paused): Notification {
@@ -83,7 +83,7 @@ internal class ExportNotifier(private val context: Context) {
         return Notification.Action.Builder(icon, context.getString(label), action).build()
     }
 
-    private fun build(text: String, percent: Int?): Notification {
+    private fun build(text: String, percent: Int?, imageSequence: Boolean = false): Notification {
         val builder = Notification.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_upload)
             .setContentTitle(TITLE)
@@ -92,7 +92,7 @@ internal class ExportNotifier(private val context: Context) {
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
-            .addAction(cancelAction())
+            .addAction(cancelAction(imageSequence))
         if (percent == null) {
             builder.setProgress(0, 0, true)
         } else {
@@ -101,7 +101,7 @@ internal class ExportNotifier(private val context: Context) {
         return builder.build()
     }
 
-    private fun cancelAction(): Notification.Action {
+    private fun cancelAction(imageSequence: Boolean): Notification.Action {
         val intent = PendingIntent.getService(
             context,
             CANCEL_REQUEST_CODE,
@@ -109,7 +109,8 @@ internal class ExportNotifier(private val context: Context) {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val icon = Icon.createWithResource(context, android.R.drawable.ic_menu_close_clear_cancel)
-        return Notification.Action.Builder(icon, "Cancel", intent).build()
+        val label = context.getString(if (imageSequence) R.string.export_image_pause else R.string.export_cancel)
+        return Notification.Action.Builder(icon, label, intent).build()
     }
 }
 

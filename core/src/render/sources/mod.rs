@@ -18,7 +18,12 @@ pub trait Origin {
 }
 
 pub trait Stream {
-    fn argb(&mut self, time_us: Us, size: (usize, usize)) -> Result<Vec<i32>, String>;
+    fn argb(
+        &mut self,
+        time_us: Us,
+        size: (usize, usize),
+        reversed: bool,
+    ) -> Result<Vec<i32>, String>;
 }
 
 struct Slot {
@@ -84,7 +89,9 @@ impl Sources {
         slot.used = true;
         match need.blend {
             Some(timed) => blend::argb(slot.stream.as_mut(), need, timed),
-            None => slot.stream.argb(need.source_us, (need.width, need.height)),
+            None => slot
+                .stream
+                .argb(need.source_us, (need.width, need.height), need.reversed),
         }
     }
 }
@@ -93,7 +100,10 @@ fn slot_key(need: &SourceNeed) -> String {
     if need.still {
         format!("{}#{}x{}", need.location, need.width, need.height)
     } else {
-        need.location.clone()
+        format!(
+            "{}|{:?}|{:?}|{}",
+            need.location, need.source_revision, need.hdr, need.reversed
+        )
     }
 }
 
@@ -103,5 +113,10 @@ fn open(origin: &dyn Origin, need: &SourceNeed) -> Result<Box<dyn Stream + Send>
         let pixels = origin.still(&need.location, size)?;
         return Ok(Box::new(Still::new(&need.media_id, pixels)));
     }
-    ndk::open_video(origin.open(&need.location)?, need.source_us, need.hdr)
+    ndk::open_video(
+        origin.open(&need.location)?,
+        need.source_us,
+        need.hdr,
+        need.reversed,
+    )
 }

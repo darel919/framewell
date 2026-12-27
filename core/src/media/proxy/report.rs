@@ -27,6 +27,8 @@ pub struct VideoReport {
     pub colour_standard: Option<i32>,
     pub colour_transfer: Option<i32>,
     pub colour_range: Option<i32>,
+    #[serde(default)]
+    pub colour_matrix: Option<i32>,
 }
 
 impl FileReport {
@@ -49,6 +51,7 @@ impl VideoReport {
             standard: self.colour_standard,
             transfer: self.colour_transfer,
             range: self.colour_range,
+            matrix: self.colour_matrix,
         }
     }
 

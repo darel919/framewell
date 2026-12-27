@@ -43,7 +43,7 @@ pub fn track_sources(project: &Project, source_track_id: &str) -> Result<Vec<Sou
 }
 
 fn source_of(project: &Project, clip: &Clip) -> Option<Source> {
-    if clip.kind != ClipKind::Media {
+    if clip.reversed || clip.kind != ClipKind::Media {
         return None;
     }
     let media = project

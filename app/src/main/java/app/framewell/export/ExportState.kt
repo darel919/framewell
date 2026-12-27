@@ -22,13 +22,19 @@ sealed interface ExportState {
         val playheadUs: Long,
         val durationUs: Long,
         val previewAvailable: Boolean = true,
+        val imageSequence: Boolean = false,
     ) : ExportState
 
-    data class Paused(val reason: String, val failure: ExportFailure? = null, val held: Boolean = false) : ExportState
+    data class Paused(
+        val reason: String,
+        val failure: ExportFailure? = null,
+        val held: Boolean = false,
+        val imageSequence: Boolean = false,
+    ) : ExportState
 
     data class Blocked(val missing: List<String>) : ExportState
 
     data class Failed(val message: String) : ExportState
 
-    data class Done(val uri: Uri) : ExportState
+    data class Done(val uri: Uri, val frameCount: Long? = null) : ExportState
 }

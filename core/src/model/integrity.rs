@@ -46,6 +46,15 @@ fn ensure_media(project: &Project) -> Result<(), &'static str> {
         .flat_map(|track| &track.clips)
         .filter_map(|clip| clip.media_id.as_deref())
         .all(|id| ids.contains(id));
+    let takes_reference_media = project
+        .all_tracks()
+        .flat_map(|track| &track.clips)
+        .filter_map(|clip| clip.voiceover.as_ref())
+        .flat_map(|group| &group.takes)
+        .all(|take| ids.contains(take.media_id.as_str()));
+    if !takes_reference_media {
+        return Err("a voiceover take references media that is not in the project");
+    }
     if !clips_reference_media {
         return Err("a clip references media that is not in the project");
     }

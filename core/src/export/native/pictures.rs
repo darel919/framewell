@@ -2,6 +2,7 @@ use super::Host;
 use crate::color::hdr::Hdr;
 use crate::color::still::StillReport;
 use crate::compositor::Frame;
+use crate::export::image_png::{Depth, Signal};
 use crate::media::ndk::video::Decoder;
 use crate::model::{Media, MediaKind, Us};
 use crate::render::gles::FramePlan;
@@ -12,13 +13,17 @@ use crate::render::{Lut3d, parse_cube};
 use std::cell::RefCell;
 use std::collections::HashMap;
 
+type DecoderKey = (String, Option<Hdr>, bool);
+type Decoders = HashMap<DecoderKey, (Decoder, bool)>;
+
 pub struct Pictures<'a> {
     host: &'a dyn Host,
     ten_bit: bool,
     managed: bool,
+    image: Option<(Depth, Signal)>,
     size: (usize, usize),
     sources: RefCell<Sources>,
-    decoders: RefCell<HashMap<String, (Decoder, bool)>>,
+    decoders: RefCell<Decoders>,
     stills: RefCell<HashMap<String, StillReport>>,
 }
 
@@ -28,11 +33,23 @@ impl<'a> Pictures<'a> {
             host,
             ten_bit,
             managed,
+            image: None,
             size,
             sources: RefCell::default(),
             decoders: RefCell::default(),
             stills: RefCell::default(),
         }
+    }
+
+    pub fn for_images(
+        host: &'a dyn Host,
+        size: (usize, usize),
+        depth: Depth,
+        signal: Signal,
+    ) -> Self {
+        let mut pictures = Self::new(host, depth == Depth::Sixteen, true, size);
+        pictures.image = Some((depth, signal));
+        pictures
     }
 
     pub fn inputs(&self, plan: &FramePlan) -> Result<Vec<i32>, String> {
@@ -43,25 +60,38 @@ impl<'a> Pictures<'a> {
         self.sources.borrow_mut().frames(self.host, plan.sources())
     }
 
-    fn decode(&self, uri: &str, time: Us, source: Option<Hdr>) -> Result<Frame, String> {
+    fn decode(
+        &self,
+        uri: &str,
+        time: Us,
+        source: Option<Hdr>,
+        reversed: bool,
+    ) -> Result<Frame, String> {
         let mut decoders = self.decoders.borrow_mut();
+        let key = (uri.to_owned(), source, reversed);
         if decoders
-            .get(uri)
-            .is_none_or(|(decoder, _)| decoder.needs_seek(time))
+            .get(&key)
+            .is_none_or(|(decoder, _)| !reversed && decoder.needs_seek(time))
         {
-            decoders.remove(uri);
+            decoders.remove(&key);
             let file = self.host.open(uri)?;
-            let decoder = if self.managed {
+            let decoder = if let Some((depth, signal)) = self.image {
+                Decoder::open_image(file, time, source, depth, signal)
+            } else if self.managed || reversed {
                 Decoder::open_managed(file, time, source)
             } else {
                 Decoder::open(file, time, self.ten_bit || source.is_some())
             }
             .map_err(|reason| format!("{uri}: {reason}"))?;
-            decoders.insert(uri.to_owned(), (decoder, true));
+            decoders.insert(key.clone(), (decoder, true));
         }
-        let (decoder, used) = decoders.get_mut(uri).ok_or("Video decoder is closed")?;
+        let (decoder, used) = decoders.get_mut(&key).ok_or("Video decoder is closed")?;
         *used = true;
-        decoder.picture(time, None)
+        if reversed {
+            decoder.reversed_picture(time, None)
+        } else {
+            decoder.picture(time, None)
+        }
     }
 
     pub fn finish_frame(&self) {
@@ -74,10 +104,17 @@ impl<'a> Pictures<'a> {
 impl FrameSource for Pictures<'_> {
     fn frame(&self, media: &Media, source_time_us: Us) -> Result<Frame, String> {
         if media.kind != MediaKind::Image {
-            return self.decode(&media.uri, source_time_us, Hdr::of(media.colour));
+            return self.decode(&media.uri, source_time_us, Hdr::of(media.colour), false);
+        }
+        if self.image.is_some() {
+            return Err("PNG sequence export cannot preserve imported still precision.".into());
         }
         let source = need(media, source_time_us, self.size, false);
         still::decode(self.host, &source, &self.still_report(&media.uri))
+    }
+
+    fn reversed_frame(&self, media: &Media, source_time_us: Us) -> Result<Frame, String> {
+        self.decode(&media.uri, source_time_us, Hdr::of(media.colour), true)
     }
 
     fn text(

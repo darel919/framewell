@@ -12,7 +12,11 @@ app/src/main/java/app/framewell/device/pressure/BatteryReader.kt
 app/src/main/java/app/framewell/device/recording/AudioRecorderFactory.kt
 app/src/main/java/app/framewell/device/recording/AudioRoute.kt
 app/src/main/java/app/framewell/device/recording/CaptureLoop.kt
+app/src/main/java/app/framewell/device/recording/CaptureOffsetMeter.kt
 app/src/main/java/app/framewell/device/recording/CaptureSession.kt
+app/src/main/java/app/framewell/device/recording/CaptureTiming.kt
+app/src/main/java/app/framewell/device/recording/LoopbackCapture.kt
+app/src/main/java/app/framewell/device/recording/LoopbackNative.kt
 app/src/main/java/app/framewell/diagnostics/CrashHandler.kt
 app/src/main/java/app/framewell/diagnostics/Diagnostics.kt
 app/src/main/java/app/framewell/diagnostics/ExitCorrelator.kt
@@ -30,6 +34,10 @@ app/src/main/java/app/framewell/export/ExportNotifier.kt
 app/src/main/java/app/framewell/export/ExportPreview.kt
 app/src/main/java/app/framewell/export/ExportService.kt
 app/src/main/java/app/framewell/export/GalleryPublisher.kt
+app/src/main/java/app/framewell/export/ImageSequenceExport.kt
+app/src/main/java/app/framewell/export/ImageSequenceJob.kt
+app/src/main/java/app/framewell/export/ImageSequenceSettings.kt
+app/src/main/java/app/framewell/export/ImageSequenceStorage.kt
 app/src/main/java/app/framewell/export/NativeExport.kt
 app/src/main/java/app/framewell/export/OriginalsPreflight.kt
 app/src/main/java/app/framewell/export/OutputCheck.kt
@@ -53,6 +61,10 @@ app/src/main/java/app/framewell/media/source/SourceColourProbe.kt
 app/src/main/java/app/framewell/media/source/SourceInfo.kt
 app/src/main/java/app/framewell/media/source/SourceReachability.kt
 app/src/main/java/app/framewell/ml/VendorRuntime.kt
+app/src/main/java/app/framewell/ml/matting/MattingCore.kt
+app/src/main/java/app/framewell/ml/matting/MattingInference.kt
+app/src/main/java/app/framewell/ml/matting/MattingJob.kt
+app/src/main/java/app/framewell/ml/matting/MattingModelDownload.kt
 app/src/main/java/app/framewell/ml/speech/SpeechCore.kt
 app/src/main/java/app/framewell/ml/speech/SpeechModelDownload.kt
 app/src/main/java/app/framewell/ml/speech/SpeechTranscriber.kt

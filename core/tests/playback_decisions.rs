@@ -197,7 +197,7 @@ fn fallback_shows_the_topmost_picture_for_each_interval() {
         covers(&project, 1000),
         json!([
             {"trackIndex": 0, "kind": "title", "startUs": 0, "endUs": 400, "clipIndex": 0},
-            {"trackIndex": 1, "kind": "title", "startUs": 400, "endUs": 600, "clipIndex": 0},
+            {"trackIndex": 1, "hiddenLayerCount": 1, "kind": "title", "startUs": 400, "endUs": 600, "clipIndex": 0},
             {"trackIndex": 0, "kind": "title", "startUs": 600, "endUs": 1000, "clipIndex": 0},
         ])
     );

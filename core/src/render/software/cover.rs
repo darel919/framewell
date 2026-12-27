@@ -54,8 +54,13 @@ fn dissolve_tail<'a>(
         return Some(Cover::Generator(outgoing, pattern));
     }
     let media = media_of(project, outgoing)?;
-    let last_us = (media.duration_us - 1).max(0);
-    let source_us = source_time(outgoing, time_us).min(last_us);
+    let limit = crate::playback::dissolve::tail_limit(outgoing, media);
+    let mapped = source_time(outgoing, time_us);
+    let source_us = if outgoing.reversed {
+        mapped.max(limit)
+    } else {
+        mapped.min(limit)
+    };
     Some(Cover::Picture {
         clip: outgoing,
         media,

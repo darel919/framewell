@@ -1,69 +1,22 @@
+mod hardware;
+mod surface;
+
 use super::boundary::{guarded, new_ints, read_string};
 use super::origin::FileOrigin;
 use super::sources::SOURCES;
-use crate::model::Renderer;
 use crate::model::{Project, Us};
 use crate::monitor::{HdrTransfer, Viewport};
 use crate::render::fault::{GradeStatus, Intent, Session};
-use crate::render::gles::android::composition::Pictures;
-use crate::render::gles::android::monitor::{HdrWindow, monotonic_us};
+use crate::render::gles::android::monitor::HdrWindow;
 use crate::render::gles::{FramePlan, frame_plan};
 use crate::render::gpu_timing::{self, FrameGpuTime};
-use crate::render::mastering::managed;
-use crate::render::renderer::effective;
 use crate::render::sources::Sources;
-use crate::render::{gles, vulkan};
-use crate::trace;
 use jni::JNIEnv;
 use jni::objects::{JIntArray, JObject, JString};
 use jni::sys::{JNI_FALSE, JNI_TRUE, jboolean, jint, jintArray, jlong, jstring};
 use std::cell::RefCell;
 use std::collections::BTreeSet;
-
-enum Surface {
-    Vulkan(Box<vulkan::Renderer>, Option<vulkan::Window>),
-    Gles(Box<gles::android::Renderer>, bool),
-}
-
-impl Surface {
-    fn open(
-        env: &JNIEnv,
-        surface: &JObject,
-        project: &Project,
-        size: (usize, usize),
-    ) -> Result<Self, String> {
-        match effective(project.renderer).renderer {
-            Renderer::Vulkan => Ok(Self::Vulkan(
-                Box::new(vulkan::Renderer::open(size, false)?),
-                (!surface.is_null())
-                    .then(|| vulkan::Window::open(env, surface, size))
-                    .transpose()?,
-            )),
-            Renderer::OpenGlEs => {
-                let local = !surface.is_null();
-                let renderer = if local {
-                    gles::android::Renderer::open(env, surface)?
-                } else {
-                    gles::android::Renderer::external_preview()?
-                };
-                Ok(Self::Gles(Box::new(renderer), local))
-            }
-            _ => Err("No GPU renderer selected".into()),
-        }
-    }
-
-    fn resize(&mut self, size: (usize, usize)) -> Result<(), String> {
-        match self {
-            Self::Vulkan(renderer, window) => {
-                renderer.resize(size)?;
-                window.as_ref().map_or(Ok(()), |window| window.resize(size))
-            }
-            Self::Gles(..) => Ok(()),
-        }
-    }
-}
-
-type DrawnFrame = (bool, Option<Vec<i32>>, u64);
+use surface::{DrawnFrame, Surface};
 
 struct Preview {
     renderer: Surface,
@@ -101,70 +54,15 @@ impl Preview {
             self.effects,
         )?;
         plan.rasterize_text(|style, size, scale| origin.text(style, size, scale))?;
-        let decoded;
-        let argb;
-        let pixels = if managed(&self.project) {
-            decoded = sources.frames(origin, plan.sources())?;
-            let bytes = decoded
-                .iter()
-                .map(|frame| frame.width() * frame.height() * 16)
-                .sum();
-            trace::cpu_copy("gpu-upload", "preview-rgba32f", bytes);
-            Pictures::Decoded(&decoded)
-        } else {
-            argb = sources.pixels(origin, plan.sources())?;
-            trace::cpu_copy("gpu-upload", "preview-rgba8", argb.len() * 4);
-            Pictures::Argb(&argb)
-        };
         self.grade_unavailable.clear();
-        let drawn = match &mut self.renderer {
-            Surface::Gles(renderer, local) => match capture {
-                Some(request) => renderer.draw_program(
-                    &plan,
-                    pixels,
-                    *local,
-                    HdrTransfer::from_request(request),
-                    &mut self.session,
-                ),
-                None => renderer
-                    .draw(&plan, pixels, &mut self.session)
-                    .map(|fault| (fault, None, 0)),
-            },
-            Surface::Vulkan(renderer, window) => {
-                let transfer = capture.and_then(HdrTransfer::from_request);
-                let (output, packed, fault) = match transfer {
-                    Some(transfer) => {
-                        let (output, packed, fault) =
-                            renderer.draw_hdr(&plan, pixels, &mut self.session, transfer)?;
-                        (output, Some(packed), fault)
-                    }
-                    None => {
-                        let (output, fault) = renderer.draw(&plan, pixels, &mut self.session)?;
-                        (output, None, fault)
-                    }
-                };
-                let local_us = if let Some(window) = window {
-                    window.present(self.size, output)?;
-                    monotonic_us()
-                } else {
-                    0
-                };
-                let frame: Option<Vec<i32>> = match (capture, packed) {
-                    (_, Some(words)) => Some(words.iter().map(|&word| word as i32).collect()),
-                    (Some(0), None) => Some(
-                        output
-                            .iter()
-                            .map(|&pixel| {
-                                let [r, g, b, a] = pixel.to_le_bytes();
-                                i32::from_le_bytes([b, g, r, a])
-                            })
-                            .collect(),
-                    ),
-                    _ => None,
-                };
-                Ok((fault, frame, local_us))
-            }
-        };
+        let drawn = self.renderer.draw(
+            &plan,
+            sources,
+            origin,
+            capture,
+            &mut self.session,
+            &self.project,
+        );
         self.grade_unavailable = unavailable_clips(&plan, &self.session);
         drawn
     }
@@ -304,6 +202,7 @@ pub extern "system" fn Java_app_framewell_engine_NativeCore_closeOpenGl(
 ) {
     guarded(&mut env, (), |_| {
         PREVIEW.set(None);
+        hardware::reap();
         gpu_timing::publish(FrameGpuTime::Unavailable(gpu_timing::NO_NATIVE_RENDERER));
         Ok(())
     });

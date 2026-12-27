@@ -16,9 +16,11 @@ import app.framewell.engine.CorePreset
 import app.framewell.engine.CoreJson
 import app.framewell.engine.askCore
 import app.framewell.model.Clip
+import app.framewell.model.Media
 import app.framewell.ui.controls.SwitchRow
 import app.framewell.ui.controls.ValueSlider
 import app.framewell.ui.viewer.PreviewViewModel
+import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.float
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
@@ -27,7 +29,7 @@ private const val MIN_SPEED = 0.1f
 private const val MAX_SPEED = 10f
 
 @Composable
-fun SpeedSection(clip: Clip, editor: EditorViewModel, preview: PreviewViewModel, edit: ClipEdit) {
+fun SpeedSection(clip: Clip, media: Media?, editor: EditorViewModel, preview: PreviewViewModel, edit: ClipEdit) {
     val playheadUs by preview.positionUs.collectAsStateWithLifecycle()
     val keyed = clip.speedKeys.isNotEmpty()
     InspectorSection(R.string.inspector_speed) {
@@ -44,8 +46,26 @@ fun SpeedSection(clip: Clip, editor: EditorViewModel, preview: PreviewViewModel,
         SwitchRow(stringResource(R.string.speed_smooth_retime), clip.smoothRetime) { flag ->
             edit { it.copy(smoothRetime = flag) }
         }
+        ReverseControls(clip, media, editor)
         if (!keyed) ConformControls(clip, editor)
         SpeedKeyControls(clip, editor, playheadUs)
+    }
+}
+
+@Composable
+private fun ReverseControls(clip: Clip, media: Media?, editor: EditorViewModel) {
+    val available = remember(clip, media) {
+        askCore("reference", "canReverse") {
+            put("clip", CoreJson.format.encodeToJsonElement(Clip.serializer(), clip))
+            media?.let { put("media", CoreJson.format.encodeToJsonElement(Media.serializer(), it)) }
+        }.jsonPrimitive.boolean
+    }
+    if (!available) return
+    SwitchRow(stringResource(R.string.speed_reverse), clip.reversed) { reversed ->
+        editor.apply(Command.SetClipReverse(clip.id, reversed))
+    }
+    if (clip.reversed) {
+        Text(stringResource(R.string.speed_reverse_audio_muted), style = MaterialTheme.typography.bodySmall)
     }
 }
 

@@ -27,7 +27,12 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.put
 
-class SoftwareFrame(val bitmap: Bitmap, val timeUs: Long, internal val project: Project? = null)
+class SoftwareFrame(
+    val bitmap: Bitmap,
+    val timeUs: Long,
+    internal val project: Project? = null,
+    internal val matteUnavailable: Boolean = false,
+)
 
 @Serializable
 private data class SoftwareTitle(val style: TextStyle, val alpha: Float)
@@ -145,12 +150,17 @@ internal class SoftwarePlayback(
                 put("timeUs", timeUs)
             },
         )
-        val argb = NativeCore.softwareFrame(projectJson.toString(), timeUs, sources, files)
+        val matteUnavailable = BooleanArray(1)
+        val argb = NativeCore.softwareFrame(projectJson.toString(), timeUs, sources, files, matteUnavailable)
         val bitmap = Bitmap.createBitmap(plan.width, plan.height, Bitmap.Config.ARGB_8888)
         bitmap.setPixels(argb, 0, plan.width, 0, 0, plan.width, plan.height)
         drawTitles(bitmap, plan)
-        monitor?.let { submitHdr(it, next, timeUs, projectJson.toString()) }
-        return SoftwareFrame(bitmap, timeUs, next)
+        val missingMatte = matteUnavailable.single()
+        monitor?.let {
+            if (missingMatte) it.submit(next, timeUs, IntArray(0))
+            else submitHdr(it, next, timeUs, projectJson.toString())
+        }
+        return SoftwareFrame(bitmap, timeUs, next, missingMatte)
     }
 
     private fun submitHdr(sink: MonitorGpuSink, next: Project, timeUs: Long, projectJson: String) {

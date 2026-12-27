@@ -6,7 +6,7 @@ use crate::model::{Clip, Easing, Keyframe, Stabilisation, Transform, Us};
 use crate::render::transform::{Canvas, source_to_output};
 use std::collections::{BTreeMap, BTreeSet};
 
-pub(super) const STABILISED: [&str; 3] = ["x", "y", "scale"];
+pub(super) const STABILISED: [&str; 4] = ["x", "y", "scale", "rotation"];
 const TIMED: [&str; 4] = ["x", "y", "scale", "rotation"];
 const LINEAR_OUT: f32 = 1.0 / 3.0;
 const LINEAR_IN: f32 = 2.0 / 3.0;
@@ -30,6 +30,9 @@ pub fn apply(clip: &Clip, analysis: &Analysis, output_aspect: f32) -> Vec<Timeli
     edited
         .keyframes
         .insert("scale".into(), keyframes(&placed, |t| t.scale));
+    edited
+        .keyframes
+        .insert("rotation".into(), keyframes(&placed, |t| t.rotation));
     let applied = stabilised_keys(&edited);
     edited.stabilisation = Some(Stabilisation { previous, applied });
     vec![TimelineEdit::UpdateClip { clip: edited }]
@@ -54,19 +57,16 @@ pub fn remove(clip: &Clip) -> Vec<TimelineEdit> {
 fn placed_transform(base: &Clip, analysis: &Analysis, canvas: Canvas, time_us: Us) -> Transform {
     let mut transform = sampled_transform(base, time_us);
     transform.scale *= analysis.zoom;
-    let [dx, dy] = output_shift(&analysis.corrections, time_us, canvas, &transform);
+    let [dx, dy, rotation] = correction_at(&analysis.corrections, time_us);
+    let [dx, dy] = output_shift([dx, dy], canvas, &transform);
     transform.x += dx / canvas.output_aspect;
     transform.y += dy;
+    transform.rotation += rotation;
     transform
 }
 
-fn output_shift(
-    corrections: &[Correction],
-    time_us: Us,
-    canvas: Canvas,
-    transform: &Transform,
-) -> [f32; 2] {
-    let [uv_x, uv_y] = correction_at(corrections, time_us);
+fn output_shift(correction: [f32; 2], canvas: Canvas, transform: &Transform) -> [f32; 2] {
+    let [uv_x, uv_y] = correction;
     let frame = Transform {
         scale: transform.scale,
         rotation: transform.rotation,
@@ -77,7 +77,7 @@ fn output_shift(
     [moved[0] - origin[0], moved[1] - origin[1]]
 }
 
-fn correction_at(corrections: &[Correction], time_us: Us) -> [f32; 2] {
+fn correction_at(corrections: &[Correction], time_us: Us) -> [f32; 3] {
     let after = corrections.partition_point(|sample| sample.time_us <= time_us);
     match (
         after
@@ -86,12 +86,12 @@ fn correction_at(corrections: &[Correction], time_us: Us) -> [f32; 2] {
         corrections.get(after),
     ) {
         (Some(left), Some(right)) => interpolate(left, right, time_us),
-        (Some(edge), None) | (None, Some(edge)) => [edge.x, edge.y],
-        (None, None) => [0.0; 2],
+        (Some(edge), None) | (None, Some(edge)) => [edge.x, edge.y, edge.rotation],
+        (None, None) => [0.0; 3],
     }
 }
 
-fn interpolate(left: &Correction, right: &Correction, time_us: Us) -> [f32; 2] {
+fn interpolate(left: &Correction, right: &Correction, time_us: Us) -> [f32; 3] {
     let span = (right.time_us - left.time_us) as f32;
     let fraction = if span > 0.0 {
         (time_us - left.time_us) as f32 / span
@@ -101,6 +101,7 @@ fn interpolate(left: &Correction, right: &Correction, time_us: Us) -> [f32; 2] {
     [
         left.x + (right.x - left.x) * fraction,
         left.y + (right.y - left.y) * fraction,
+        left.rotation + (right.rotation - left.rotation) * fraction,
     ]
 }
 

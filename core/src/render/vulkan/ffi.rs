@@ -24,6 +24,34 @@ unsafe extern "C" {
         physical_device: Handle,
         p_memory_properties: *mut PhysicalDeviceMemoryProperties,
     );
+    pub fn vkGetPhysicalDeviceProperties2(
+        physical_device: Handle,
+        properties: *mut PhysicalDeviceProperties2,
+    );
+    pub fn vkGetPhysicalDeviceFormatProperties(
+        physical_device: Handle,
+        format: u32,
+        properties: *mut FormatProperties,
+    );
+    pub fn vkGetPhysicalDeviceImageFormatProperties2(
+        physical_device: Handle,
+        info: *const PhysicalDeviceImageFormatInfo2,
+        properties: *mut ImageFormatProperties2,
+    ) -> i32;
+    pub fn vkCreateFence(
+        device: Handle,
+        info: *const FenceCreateInfo,
+        allocator: *const c_void,
+        fence: *mut Handle,
+    ) -> i32;
+    pub fn vkWaitForFences(
+        device: Handle,
+        count: u32,
+        fences: *const Handle,
+        wait_all: u32,
+        timeout_ns: u64,
+    ) -> i32;
+    pub fn vkDestroyFence(device: Handle, fence: Handle, allocator: *const c_void);
     pub fn vkCreateDevice(
         physical_device: Handle,
         p_create_info: *const DeviceCreateInfo,

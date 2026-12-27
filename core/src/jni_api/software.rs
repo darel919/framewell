@@ -6,7 +6,7 @@ use crate::render::software::preview::{preview_frame, preview_needs};
 use crate::render::sources::Sources;
 use crate::trace;
 use jni::JNIEnv;
-use jni::objects::{JObject, JString};
+use jni::objects::{JBooleanArray, JObject, JString};
 #[cfg(target_os = "android")]
 use jni::sys::jint;
 use jni::sys::{jintArray, jlong};
@@ -19,13 +19,16 @@ pub extern "system" fn Java_app_framewell_engine_NativeCore_softwareFrame(
     time_us: jlong,
     sources: jlong,
     origin: JObject,
+    matte_unavailable: JBooleanArray,
 ) -> jintArray {
     guarded(&mut env, std::ptr::null_mut(), |env| {
         let project_json = read_string(env, &project_json)?;
-        let frame = SOURCES.with(sources, |held| {
+        let (frame, missing_matte) = SOURCES.with(sources, |held| {
             let origin = FileOrigin::new(&mut *env, origin);
             software_frame(&project_json, time_us, held, &origin)
         })??;
+        env.set_boolean_array_region(&matte_unavailable, 0, &[u8::from(missing_matte)])
+            .map_err(|error| error.to_string())?;
         new_ints(env, &frame)
     })
 }
@@ -35,11 +38,11 @@ fn software_frame(
     time_us: Us,
     sources: &mut Sources,
     origin: &FileOrigin<'_, '_, '_>,
-) -> Result<Vec<i32>, String> {
+) -> Result<(Vec<i32>, bool), String> {
     let project: Project = serde_json::from_str(project_json).map_err(|e| e.to_string())?;
     #[cfg(target_os = "android")]
-    if crate::render::mastering::managed(&project) {
-        let frame = crate::render::software::preview::mastered_frame(
+    if crate::render::mastering::managed(&project) || crate::matting::has_visible(&project) {
+        let (frame, matte_unavailable) = crate::render::software::preview::mastered_frame(
             &project,
             time_us,
             sources,
@@ -47,13 +50,13 @@ fn software_frame(
             &|style, size, scale| origin.text(style, size, scale),
         )?;
         trace::cpu_copy("software-composite", "preview", frame.len() * 4);
-        return Ok(frame);
+        return Ok((frame, matte_unavailable));
     }
     let needs = preview_needs(&project, time_us)?;
     let pixels = sources.pixels(origin, &needs)?;
     let frame = preview_frame(&project, time_us, &pixels)?;
     trace::cpu_copy("software-composite", "preview", frame.len() * 4);
-    Ok(frame)
+    Ok((frame, false))
 }
 
 #[cfg(target_os = "android")]

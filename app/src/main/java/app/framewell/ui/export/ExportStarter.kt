@@ -13,11 +13,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.framewell.model.Rate
 import app.framewell.R
 import app.framewell.editor.EditorViewModel
 import app.framewell.editor.UserMessage
@@ -26,10 +26,14 @@ import app.framewell.export.ExportPresets
 import app.framewell.export.ExportService
 import app.framewell.export.ExportState
 import app.framewell.export.ExportStatus
+import app.framewell.model.Rate
 import app.framewell.ui.documents.SaveDocument
 import app.framewell.ui.documents.SaveRequest
 import java.io.File
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 data class ExportStarter(
@@ -41,6 +45,7 @@ data class ExportStarter(
 @Composable
 fun rememberExportStarter(editor: EditorViewModel, projectDir: File, projectName: String): ExportStarter {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val state by editor.state.collectAsStateWithLifecycle()
     val sequence = state.view
     val presets by produceState<List<ExportPreset>?>(initialValue = null, sequence.width, sequence.height) {
@@ -52,11 +57,11 @@ fun rememberExportStarter(editor: EditorViewModel, projectDir: File, projectName
     val saveLauncher = rememberLauncherForActivityResult(SaveDocument()) { uri ->
         val request = pending
         pending = null
-        if (uri != null && request != null) dispatch(context, editor, projectDir, request, uri)
+        if (uri != null && request != null) dispatch(context, editor, projectDir, request, uri, scope)
     }
     val route: (ExportRequest) -> Unit = { request ->
-        if (request.opensGallery()) {
-            dispatch(context, editor, projectDir, request, null)
+        if (request.opensGallery() || request is ExportRequest.Images) {
+            dispatch(context, editor, projectDir, request, null, scope)
         } else {
             pending = request
             saveLauncher.launch(SaveRequest(request.documentName(projectName), request.mimeType()))
@@ -68,7 +73,7 @@ fun rememberExportStarter(editor: EditorViewModel, projectDir: File, projectName
         request?.let(route)
     }
     val start: (ExportRequest) -> Unit = { request ->
-        if (request is ExportRequest.Render && isRenderBusy()) {
+        if (request !is ExportRequest.Timeline && isRenderBusy()) {
             editor.post(UserMessage.Blocker(busyTitle, busyDetail))
         } else if (needsNotificationPermission(context)) {
             pending = request
@@ -105,6 +110,7 @@ private fun dispatch(
     projectDir: File,
     request: ExportRequest,
     destination: Uri?,
+    scope: CoroutineScope,
 ) {
     when (request) {
         is ExportRequest.Render -> ExportService.start(
@@ -117,6 +123,27 @@ private fun dispatch(
             request.videoBitrate,
             request.range,
         )
+        is ExportRequest.Images -> scope.launch {
+            try {
+                ExportService.startImages(
+                    context,
+                    projectDir,
+                    editor.state.value.view.sequenceId,
+                    request.folder,
+                    request.depth,
+                    request.range,
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                editor.post(
+                    UserMessage.Blocker(
+                        context.getString(R.string.export_image_title),
+                        failure.message ?: context.getString(R.string.export_snapshot_failed),
+                    ),
+                )
+            }
+        }
         is ExportRequest.Timeline -> editor.exportInterchange(request.format, requireNotNull(destination))
     }
 }

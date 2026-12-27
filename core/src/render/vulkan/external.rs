@@ -9,12 +9,12 @@ const EXTENSION: &CStr = c"VK_ANDROID_external_memory_android_hardware_buffer";
 const FOREIGN: &CStr = c"VK_EXT_queue_family_foreign";
 
 #[repr(C)]
-struct Description {
-    width: u32,
-    height: u32,
-    layers: u32,
-    format: u32,
-    usage: u64,
+pub(super) struct Description {
+    pub width: u32,
+    pub height: u32,
+    pub layers: u32,
+    pub format: u32,
+    pub usage: u64,
     stride: u32,
     reserved: u32,
     reserved64: u64,
@@ -22,6 +22,7 @@ struct Description {
 
 #[link(name = "android")]
 unsafe extern "C" {
+    pub(super) fn AHardwareBuffer_describe(buffer: *const c_void, desc: *mut Description);
     fn AHardwareBuffer_allocate(desc: *const Description, buffer: *mut *mut c_void) -> i32;
     fn AHardwareBuffer_release(buffer: *mut c_void);
 }
@@ -38,8 +39,17 @@ pub enum ZeroCopyError {
     Failed(String),
 }
 
+impl ZeroCopyError {
+    pub(super) fn reason(self) -> String {
+        match self {
+            Self::Absent(reason) => reason.into(),
+            Self::Failed(reason) => reason,
+        }
+    }
+}
+
 pub fn probe(adapter: &Adapter) -> Result<(), ZeroCopyError> {
-    let device = optional_device(adapter)?;
+    let (device, _) = optional_device(adapter)?;
     let mut trial = Trial {
         device,
         buffer: null_mut(),
@@ -61,15 +71,31 @@ pub fn probe(adapter: &Adapter) -> Result<(), ZeroCopyError> {
         "YUV allocation",
     )
     .map_err(ZeroCopyError::Failed)?;
-    let (properties, format) = trial.properties()?;
+    let (properties, format) = properties(trial.device, trial.buffer)?;
+    if format.external_format == 0 {
+        return Err(ZeroCopyError::Absent(
+            "no external YCbCr format for the buffer",
+        ));
+    }
     let external = ExternalFormatANDROID {
         s_type: 1000129005,
         p_next: null_mut(),
         external_format: format.external_format,
     };
-    let mut image = trial
-        .import(properties, &external)
-        .map_err(ZeroCopyError::Failed)?;
+    let extent = Extent3D {
+        width: desc.width,
+        height: desc.height,
+        depth: 1,
+    };
+    let mut image = import_image(
+        trial.device,
+        trial.buffer,
+        extent,
+        0,
+        properties,
+        Some(&external),
+    )
+    .map_err(ZeroCopyError::Failed)?;
     trial
         .sample(&mut image, format, &external)
         .map_err(ZeroCopyError::Failed)
@@ -93,130 +119,149 @@ fn device_extensions(gpu: Handle) -> Result<Vec<Extension>, ZeroCopyError> {
     }
 }
 
-fn optional_device(adapter: &Adapter) -> Result<Handle, ZeroCopyError> {
+pub(super) fn optional_device(adapter: &Adapter) -> Result<(Handle, u32), ZeroCopyError> {
     let gpu = adapter.physical;
     let extensions = device_extensions(gpu)?;
-    unsafe {
-        let advertised = |name: &CStr| {
-            extensions
+    let advertised = |name: &CStr| {
+        extensions.iter().any(|extension| {
+            extension
+                .name
                 .iter()
-                .any(|e| CStr::from_ptr(e.name.as_ptr().cast()) == name)
-        };
-        if !advertised(EXTENSION) {
-            return Err(ZeroCopyError::Absent("hardware buffer extension absent"));
-        }
-        let mut yuv = PhysicalDeviceSamplerYcbcrConversionFeatures {
-            s_type: 1000156004,
-            ..zeroed()
-        };
-        let mut features = PhysicalDeviceFeatures2 {
-            s_type: 1000059000,
-            p_next: from_mut(&mut yuv).cast(),
-            ..zeroed()
-        };
-        vkGetPhysicalDeviceFeatures2(gpu, &mut features);
-        if yuv.sampler_ycbcr_conversion == 0 {
-            return Err(ZeroCopyError::Absent("YCbCr sampler conversion absent"));
-        }
-        let mut names: Vec<*const i8> = vec![EXTENSION.as_ptr().cast()];
-        if advertised(FOREIGN) {
-            names.push(FOREIGN.as_ptr().cast());
-        }
-        adapter
-            .create(&names, from_ref(&yuv).cast())
-            .map_err(ZeroCopyError::Failed)
+                .map(|&byte| byte as u8)
+                .zip(name.to_bytes_with_nul())
+                .all(|(actual, &expected)| actual == expected)
+        })
+    };
+    if !advertised(EXTENSION) || !advertised(FOREIGN) {
+        return Err(ZeroCopyError::Absent(
+            "hardware buffer or foreign queue extension absent",
+        ));
     }
+    let mut yuv = PhysicalDeviceSamplerYcbcrConversionFeatures {
+        s_type: 1_000_156_004,
+        p_next: null_mut(),
+        sampler_ycbcr_conversion: 0,
+    };
+    let mut features = PhysicalDeviceFeatures2 {
+        s_type: 1_000_059_000,
+        p_next: from_mut(&mut yuv).cast(),
+        features: [0; 55],
+    };
+    unsafe { vkGetPhysicalDeviceFeatures2(gpu, &mut features) };
+    if yuv.sampler_ycbcr_conversion == 0 {
+        return Err(ZeroCopyError::Absent("YCbCr sampler conversion absent"));
+    }
+    let descriptor_limit = if advertised(c"VK_KHR_maintenance6") {
+        external_descriptors(gpu)
+    } else {
+        0
+    };
+    let names = [EXTENSION.as_ptr().cast(), FOREIGN.as_ptr().cast()];
+    let raw = adapter
+        .create(&names, from_ref(&yuv).cast())
+        .map_err(ZeroCopyError::Failed)?;
+    Ok((raw, descriptor_limit))
+}
+
+fn external_descriptors(gpu: Handle) -> u32 {
+    let mut maintenance = Maintenance6Properties {
+        s_type: 1_000_545_001,
+        ..unsafe { zeroed() }
+    };
+    let mut properties = PhysicalDeviceProperties2 {
+        s_type: 1_000_059_001,
+        p_next: from_mut(&mut maintenance).cast(),
+        ..unsafe { zeroed() }
+    };
+    unsafe { vkGetPhysicalDeviceProperties2(gpu, &mut properties) };
+    maintenance.max_combined_image_sampler_descriptor_count
 }
 
 type PropertiesFn =
-    unsafe extern "C" fn(Handle, *mut c_void, *mut AndroidHardwareBufferPropertiesANDROID) -> i32;
+    unsafe extern "C" fn(Handle, *const c_void, *mut AndroidHardwareBufferPropertiesANDROID) -> i32;
+
+pub(super) fn properties(
+    device: Handle,
+    buffer: *const c_void,
+) -> Result<
+    (
+        AndroidHardwareBufferPropertiesANDROID,
+        AndroidHardwareBufferFormatPropertiesANDROID,
+    ),
+    ZeroCopyError,
+> {
+    let name = c"vkGetAndroidHardwareBufferPropertiesANDROID";
+    let address = unsafe { vkGetDeviceProcAddr(device, name.as_ptr().cast()) };
+    if address.is_null() {
+        return Err(ZeroCopyError::Absent("hardware buffer query absent"));
+    }
+    let query = unsafe { std::mem::transmute::<*const c_void, PropertiesFn>(address) };
+    let mut format = AndroidHardwareBufferFormatPropertiesANDROID {
+        s_type: 1_000_129_002,
+        ..unsafe { zeroed() }
+    };
+    let mut props = AndroidHardwareBufferPropertiesANDROID {
+        s_type: 1_000_129_001,
+        p_next: from_mut(&mut format).cast(),
+        allocation_size: 0,
+        memory_type_bits: 0,
+    };
+    check(
+        unsafe { query(device, buffer, &mut props) },
+        "hardware buffer properties",
+    )
+    .map_err(ZeroCopyError::Failed)?;
+    if props.memory_type_bits == 0 || props.allocation_size == 0 {
+        return Err(ZeroCopyError::Absent(
+            "no compatible hardware buffer memory",
+        ));
+    }
+    props.p_next = null_mut();
+    Ok((props, format))
+}
+
+pub(super) fn import_image(
+    device: Handle,
+    buffer: *mut c_void,
+    extent: Extent3D,
+    format: u32,
+    props: AndroidHardwareBufferPropertiesANDROID,
+    external: Option<&ExternalFormatANDROID>,
+) -> Result<Image, String> {
+    let chain = ExternalMemoryImageCreateInfo {
+        s_type: 1_000_072_001,
+        p_next: external.map_or(null(), |info| from_ref(info).cast()),
+        handle_types: 0x400,
+    };
+    let mut info = image_info(extent, format);
+    info.usage = 4;
+    info.p_next = from_ref(&chain).cast();
+    let mut image = Image::create(device, &info)?;
+    let dedicated = MemoryDedicatedAllocateInfo {
+        s_type: 1_000_127_001,
+        p_next: null(),
+        image: image.raw,
+        buffer: 0,
+    };
+    let import = ImportAndroidHardwareBufferInfoANDROID {
+        s_type: 1_000_129_003,
+        p_next: from_ref(&dedicated).cast(),
+        buffer,
+    };
+    let allocation = MemoryAllocateInfo {
+        s_type: 5,
+        p_next: from_ref(&import).cast(),
+        allocation_size: props.allocation_size,
+        memory_type_index: props.memory_type_bits.trailing_zeros(),
+    };
+    check(
+        unsafe { vkAllocateMemory(device, &allocation, null(), &mut image.memory) },
+        "import the hardware buffer",
+    )?;
+    Ok(image)
+}
 
 impl Trial {
-    fn properties(
-        &self,
-    ) -> Result<
-        (
-            AndroidHardwareBufferPropertiesANDROID,
-            AndroidHardwareBufferFormatPropertiesANDROID,
-        ),
-        ZeroCopyError,
-    > {
-        unsafe {
-            let name = c"vkGetAndroidHardwareBufferPropertiesANDROID";
-            let address = vkGetDeviceProcAddr(self.device, name.as_ptr().cast());
-            if address.is_null() {
-                return Err(ZeroCopyError::Absent("hardware buffer query absent"));
-            }
-            let query = std::mem::transmute::<*const c_void, PropertiesFn>(address);
-            let mut format = AndroidHardwareBufferFormatPropertiesANDROID {
-                s_type: 1000129002,
-                ..zeroed()
-            };
-            let mut props = AndroidHardwareBufferPropertiesANDROID {
-                s_type: 1000129001,
-                p_next: from_mut(&mut format).cast(),
-                ..zeroed()
-            };
-            check(
-                query(self.device, self.buffer, &mut props),
-                "hardware buffer properties",
-            )
-            .map_err(ZeroCopyError::Failed)?;
-            if format.external_format == 0 || props.memory_type_bits == 0 {
-                return Err(ZeroCopyError::Absent(
-                    "no external YCbCr format for the buffer",
-                ));
-            }
-            props.p_next = null_mut();
-            Ok((props, format))
-        }
-    }
-
-    fn import(
-        &self,
-        props: AndroidHardwareBufferPropertiesANDROID,
-        external: &ExternalFormatANDROID,
-    ) -> Result<Image, String> {
-        let chain = ExternalMemoryImageCreateInfo {
-            s_type: 1000072001,
-            p_next: from_ref(external).cast(),
-            handle_types: 0x400,
-        };
-        let mut info = image_info(
-            Extent3D {
-                width: 64,
-                height: 64,
-                depth: 1,
-            },
-            0,
-        );
-        info.usage = 4;
-        info.p_next = from_ref(&chain).cast();
-        let mut image = Image::create(self.device, &info)?;
-        let dedicated = MemoryDedicatedAllocateInfo {
-            s_type: 1000127001,
-            p_next: null(),
-            image: image.raw,
-            buffer: 0,
-        };
-        let import = ImportAndroidHardwareBufferInfoANDROID {
-            s_type: 1000129003,
-            p_next: from_ref(&dedicated).cast(),
-            buffer: self.buffer,
-        };
-        let allocation = MemoryAllocateInfo {
-            s_type: 5,
-            p_next: from_ref(&import).cast(),
-            allocation_size: props.allocation_size,
-            memory_type_index: props.memory_type_bits.trailing_zeros(),
-        };
-        check(
-            unsafe { vkAllocateMemory(self.device, &allocation, null(), &mut image.memory) },
-            "import",
-        )?;
-        Ok(image)
-    }
-
     fn sample(
         &mut self,
         image: &mut Image,

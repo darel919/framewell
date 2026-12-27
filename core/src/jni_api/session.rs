@@ -140,6 +140,14 @@ impl Session {
 
     fn export(&self, format: Format, sequence_id: &str) -> Result<String, String> {
         let sequence = self.ensure_sequence(sequence_id)?;
+        if sequence
+            .tracks
+            .iter()
+            .flat_map(|track| &track.clips)
+            .any(|clip| clip.reversed)
+        {
+            return Err("Timeline interchange cannot export reverse clips. Render a video or remove the reverse edits before exporting the timeline.".into());
+        }
         Ok(match format {
             Format::Edl => to_edl(&self.project, sequence),
             Format::Otio => to_otio(&self.project, sequence),

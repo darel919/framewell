@@ -1,3 +1,6 @@
+mod image;
+mod reverse;
+
 use super::codec::{Codec, Output};
 use super::extractor::Extractor;
 use super::ffi::BUFFER_FLAG_END_OF_STREAM;
@@ -36,11 +39,13 @@ pub struct Decoder {
     input_done: bool,
     output_done: bool,
     consumed: bool,
+    seek_us: i64,
     queue: VecDeque<Picture>,
     behind: Option<Picture>,
     tone_map: Option<Hdr>,
     expected_hdr: Option<Hdr>,
     managed: bool,
+    image_signal: Option<image::PictureSignal>,
 }
 
 struct Picture {
@@ -139,11 +144,13 @@ impl Decoder {
             input_done: false,
             output_done: false,
             consumed: false,
+            seek_us: start.max(0),
             queue: VecDeque::with_capacity(QUEUE_DEPTH),
             behind: None,
             tone_map: None,
             expected_hdr,
             managed: false,
+            image_signal: None,
         })
     }
 
@@ -160,6 +167,10 @@ impl Decoder {
 
     fn behind_for(&self, time: i64) -> Option<&Picture> {
         let target = time.saturating_add(ROUNDING_US);
+        self.previous_for(target)
+    }
+
+    fn previous_for(&self, target: i64) -> Option<&Picture> {
         let front = self.queue.front()?;
         self.behind
             .as_ref()
@@ -262,6 +273,7 @@ impl Decoder {
     fn seek(&mut self, time: i64) -> Result<(), String> {
         self.codec.flush()?;
         self.extractor.seek_previous_sync(time.max(0))?;
+        self.seek_us = time.max(0);
         self.queue.clear();
         self.behind = None;
         self.input_done = false;
@@ -271,7 +283,10 @@ impl Decoder {
     }
 
     fn advance(&mut self, time: i64) -> Result<(), String> {
-        let target = time.saturating_add(ROUNDING_US);
+        self.advance_to(time.saturating_add(ROUNDING_US))
+    }
+
+    fn advance_to(&mut self, target: i64) -> Result<(), String> {
         if self.queue.is_empty() && !self.fill()? {
             return Ok(());
         }
@@ -310,6 +325,9 @@ impl Decoder {
 
     fn output_layout(&self) -> Result<Layout, String> {
         let mut format = self.codec.output_format()?;
+        if let Some(signal) = self.image_signal {
+            signal.require_output(&format, self.requested)?;
+        }
         if let Some(hdr) = self.expected_hdr {
             if format.integer(c"color-format") != Some(P010) || bt2020_hdr(&format) != Some(hdr) {
                 return Err("Decoder did not confirm BT.2020 HDR P010 output".into());
@@ -397,8 +415,18 @@ impl Decoder {
 }
 
 impl Stream for Decoder {
-    fn argb(&mut self, time_us: Us, size: (usize, usize)) -> Result<Vec<i32>, String> {
-        let pixels = argb_from_frame(&self.picture(time_us, Some(size))?);
+    fn argb(
+        &mut self,
+        time_us: Us,
+        size: (usize, usize),
+        reversed: bool,
+    ) -> Result<Vec<i32>, String> {
+        let frame = if reversed {
+            self.reversed_picture(time_us, Some(size))?
+        } else {
+            self.picture(time_us, Some(size))?
+        };
+        let pixels = argb_from_frame(&frame);
         trace::cpu_copy(
             "picture-to-argb",
             &format!("time_us={time_us}"),

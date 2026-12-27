@@ -95,13 +95,28 @@ private suspend fun stabilise(
         editor.post(UserMessage.Blocker(context.getString(R.string.stabilise_failed), context.getString(R.string.stabilise_no_frames)))
         return
     }
-    val analysis = withContext(Dispatchers.Default) { stabiliseAnalysis(frames) }
+    val motionTracks = extractStabiliseMotionTracks(context, media, plan)
+    val analysis = withContext(Dispatchers.Default) { stabiliseAnalysis(frames, motionTracks) }
     val report = stabiliseReport(analysis)
     val current = editor.state.value.view.clipById(clipId) ?: return
     val outputAspect = view.width.toFloat() / view.height.coerceAtLeast(1)
     editor.applyAllTo(view.sequenceId, stabiliseCommands(current, analysis, outputAspect))
     logReport(context, report, frames.size)
-    editor.post(UserMessage.Toast(context.getString(R.string.stabilise_applied, percent(report.meanMotionBefore), percent(report.meanMotionAfter))))
+    val message = if (report.motionSource == "goProGpmf") {
+        R.string.stabilise_applied_gopro
+    } else {
+        R.string.stabilise_applied_visual
+    }
+    editor.post(
+        UserMessage.Toast(
+            context.getString(
+                message,
+                percent(report.meanMotionBefore),
+                percent(report.meanMotionAfter),
+                factor(report.zoom),
+            ),
+        ),
+    )
 }
 
 private fun CoroutineScope.launchRemoval(context: Context, editor: EditorViewModel, clipId: String): Job =
@@ -115,7 +130,8 @@ private fun CoroutineScope.launchRemoval(context: Context, editor: EditorViewMod
 private fun logReport(context: Context, report: StabiliseReport, frames: Int) {
     val line = String.format(
         Locale.ROOT,
-        "motion per frame %s%% -> %s%% of frame width, zoom %.3f, %d frames",
+        "motion source %s, visual translation per frame %s%% -> %s%% of frame width, zoom %.3f, %d frames",
+        report.motionSource,
         percent(report.meanMotionBefore),
         percent(report.meanMotionAfter),
         report.zoom,
@@ -125,3 +141,5 @@ private fun logReport(context: Context, report: StabiliseReport, frames: Int) {
 }
 
 private fun percent(fraction: Float): String = String.format(Locale.ROOT, "%.3f", fraction * 100)
+
+private fun factor(value: Float): String = String.format(Locale.ROOT, "%.2fx", value)

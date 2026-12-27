@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="captions_speech_paused">Dijeda saat perangkat bekerja berat. Transkripsi akan dilanjutkan otomatis.</string>
     <string name="captions_speech_menu">Keterangan dari ucapan</string>
     <string name="captions_speech_title">Keterangan dari ucapan</string>
     <string name="captions_speech_downloading">Mengunduh model ucapan. Hanya sekali.</string>

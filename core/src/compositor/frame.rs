@@ -79,6 +79,18 @@ impl Frame {
         self.colour
     }
 
+    pub fn with_alpha(mut self, weight: impl Fn(usize, usize, usize, usize) -> f32) -> Self {
+        for (index, pixel) in self.pixels.iter_mut().enumerate() {
+            pixel[3] *= weight(
+                index % self.width,
+                index / self.width,
+                self.width,
+                self.height,
+            );
+        }
+        self
+    }
+
     pub fn flattened_onto_black(&self) -> Self {
         Self::from_fn(self.width, self.height, |x, y| {
             let [red, green, blue, alpha] = self.pixel(x, y);

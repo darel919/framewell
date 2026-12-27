@@ -36,7 +36,11 @@ internal data class SpeechTranscript(
     val silentWindows: Long,
 )
 
-internal class SpeechTranscriber(private val context: Context, private val listener: SpeechListener) {
+internal class SpeechTranscriber(
+    private val context: Context,
+    private val listener: SpeechListener,
+    private val awaitInference: () -> Unit = {},
+) {
     private val directory = File(context.filesDir, MODEL_DIRECTORY)
 
     fun transcribe(uri: Uri, clip: SpeechClip): SpeechTranscript {
@@ -107,9 +111,11 @@ internal class SpeechTranscriber(private val context: Context, private val liste
     }
 
     private fun transcribeWindow(handle: Long, whisper: WhisperSession, mel: FloatArray) {
+        awaitInference()
         val encoded = whisper.encode(mel)
         var state = SpeechCore.decodeStart(handle, whisper.tokenCount)
         while (true) {
+            awaitInference()
             val logits = whisper.logitsAt(encoded, state.tokens.toIntArray(), state.position)
             val step = SpeechCore.decodeStep(handle, logits)
             if (step.done) return

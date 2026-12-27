@@ -1,6 +1,7 @@
 use super::MIN_CLIP_US;
 use crate::interaction::view::{clip, track_of};
 use crate::model::{Clip, Media, MediaKind, Track, Us};
+use crate::retime::{source_span, speed_at};
 
 pub struct SlideSpan {
     pub group: Vec<String>,
@@ -109,7 +110,7 @@ fn clip_bounds(tracks: &[Track], media: &[Media], clip_id: &str) -> Bounds {
     let after = track
         .clips
         .get(index + 1)
-        .map(|next| right_bounds(current, next));
+        .map(|next| right_bounds(media, current, next));
     Bounds {
         low: -current.start_us,
         high: Us::MAX,
@@ -131,7 +132,7 @@ fn left_bounds(media: &[Media], clip: &Clip, left: &Clip) -> Bounds {
     }
 }
 
-fn right_bounds(clip: &Clip, right: &Clip) -> Bounds {
+fn right_bounds(media: &[Media], clip: &Clip, right: &Clip) -> Bounds {
     if right.start_us != clip.end_us() {
         return Bounds {
             low: Us::MIN,
@@ -139,7 +140,11 @@ fn right_bounds(clip: &Clip, right: &Clip) -> Bounds {
         };
     }
     Bounds {
-        low: -source_time(right),
+        low: if right.reversed {
+            -reverse_head_limit(media, right)
+        } else {
+            -source_time(right)
+        },
         high: right.duration_us - MIN_CLIP_US,
     }
 }
@@ -149,15 +154,32 @@ fn source_time(clip: &Clip) -> Us {
 }
 
 fn extension_limit(media: &[Media], clip: &Clip) -> Us {
-    let item = clip
-        .media_id
-        .as_deref()
-        .and_then(|id| media.iter().find(|item| item.id == id));
-    match item {
-        Some(item) if !matches!(item.kind, MediaKind::Image) => {
+    if clip.reversed {
+        return (clip.source_in_us as f64 / f64::from(speed_at(clip, clip.duration_us))) as Us;
+    }
+    match bounded_media(media, clip) {
+        Some(item) => {
             let source_left = item.duration_us - clip.source_in_us;
             (source_left as f32 / clip.speed) as Us - clip.duration_us
         }
-        _ => Us::MAX,
+        None => Us::MAX,
     }
+}
+
+fn reverse_head_limit(media: &[Media], clip: &Clip) -> Us {
+    let Some(item) = bounded_media(media, clip) else {
+        return Us::MAX;
+    };
+    let used = clip
+        .source_in_us
+        .saturating_add(source_span(clip, clip.duration_us));
+    let available = item.duration_us.saturating_sub(used).max(0);
+    (available as f64 / f64::from(speed_at(clip, 0))) as Us
+}
+
+fn bounded_media<'a>(media: &'a [Media], clip: &Clip) -> Option<&'a Media> {
+    clip.media_id
+        .as_deref()
+        .and_then(|id| media.iter().find(|item| item.id == id))
+        .filter(|item| item.kind != MediaKind::Image)
 }

@@ -1,4 +1,5 @@
 mod audio;
+pub(crate) mod images;
 mod pictures;
 
 use super::delivery::DeliveryTarget;
@@ -32,6 +33,8 @@ pub struct Request {
     project: Project,
     preset: Preset,
     range: ExportRange,
+    #[serde(rename = "frameOriginUs")]
+    frame_origin_us: Option<i64>,
     path: String,
     size: Size,
     video: Option<Video>,
@@ -66,12 +69,33 @@ impl Outcome {
 }
 
 pub fn render(mut request: Request, host: &dyn Host) -> Result<Outcome, String> {
-    if request.range.start_us < 0 || request.range.duration_us() <= 0 {
+    if request.range.start_us < 0 || request.range.end_us <= request.range.start_us {
         return Err("Invalid export range".into());
     }
     let mut session = Session::resume(Intent::Export, request.ledger.take().unwrap_or_default());
+    if request.video.is_some()
+        && let Some(reason) = crate::matting::export_problem(
+            &request.project,
+            Some((request.range.start_us, request.range.end_us)),
+        )
+    {
+        return Ok(Outcome {
+            ledger: session.ledger().clone(),
+            held: Some(reason),
+            luminance: None,
+        });
+    }
     let luminance = match request.video.as_ref() {
-        Some(video) => render_video(&request, video, host, &mut session)?,
+        Some(video) => match render_video(&request, video, host, &mut session) {
+            Err(reason) if crate::retime::has_reverse_picture(&request.project) => {
+                return Ok(Outcome {
+                    ledger: session.ledger().clone(),
+                    held: Some(reason),
+                    luminance: None,
+                });
+            }
+            result => result?,
+        },
         None => {
             audio::render(&request, host)?;
             None
@@ -119,13 +143,27 @@ fn render_video(
         _ => return Err("Encoder input layout differs from the selected renderer".into()),
     };
     let managed = managed(&request.project);
-    let pictures = Pictures::new(host, target.depth > 8, managed, size);
-    let frames = index_at_or_after(rate, request.range.duration_us());
+    let matte = crate::matting::visible_clips(
+        &request.project,
+        Some((request.range.start_us, request.range.end_us)),
+    )
+    .next()
+    .is_some();
+    let pictures = Pictures::new(host, target.depth > 8, managed || matte, size);
+    let origin = request.frame_origin_us.unwrap_or(request.range.start_us);
+    if !(0..=request.range.start_us).contains(&origin) {
+        return Err("Invalid export frame origin".into());
+    }
+    let start = index_at_or_after(rate, request.range.start_us - origin);
+    let end = index_at_or_after(rate, request.range.end_us - origin);
+    if start >= end {
+        return Err("The export range contains no video frames".into());
+    }
     let mut meter = Meter::for_transfer(target.colour_transfer());
-    for index in 0..frames {
-        host.progress(index as f32 / frames as f32)?;
-        let pts = time_us(rate, index);
-        let time = request.range.start_us + pts;
+    for index in start..end {
+        host.progress((index - start) as f32 / (end - start) as f32)?;
+        let time = origin + time_us(rate, index);
+        let pts = time - request.range.start_us;
         if let Some(renderer) = &mut gpu {
             meter.unmeasured();
             let mut plan = frame_plan(&request.project, time, size, false, true)?;
@@ -155,7 +193,10 @@ fn render_video(
         pictures.finish_frame();
     }
     let surface = matches!(gpu, Some(Gpu::Gles(_)));
-    encoder.finish(surface, time_us(rate, frames))?;
+    encoder.finish(
+        surface,
+        time_us(rate, end).saturating_sub(request.range.start_us - origin),
+    )?;
     Ok(meter.finish())
 }
 

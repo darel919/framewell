@@ -214,6 +214,7 @@ fn chain_output_does_not_depend_on_block_size() {
         AudioEffect::Denoise {
             tonal_hz: 60.0,
             rumble_cutoff_hz: 30.0,
+            broadband: 0.0,
         },
     ];
     let input = stereo(&sine(220.0, 0.5, 20_000));
@@ -330,6 +331,7 @@ fn denoise_notch_suppresses_tonal_hum() {
     let effects = [AudioEffect::Denoise {
         tonal_hz: 50.0,
         rumble_cutoff_hz: 0.0,
+        broadband: 0.0,
     }];
     let output = run_chain(&effects, &hum);
     let residual = rms(tail(&output, 24_000)) / rms(tail(&hum, 24_000));
@@ -341,6 +343,7 @@ fn denoise_high_pass_removes_rumble_and_keeps_voice_band() {
     let effects = [AudioEffect::Denoise {
         tonal_hz: 0.0,
         rumble_cutoff_hz: 80.0,
+        broadband: 0.0,
     }];
     let rumble = stereo(&sine(20.0, 0.5, 2 * RATE as usize));
     let voice = stereo(&sine(1_000.0, 0.5, 2 * RATE as usize));
@@ -349,6 +352,27 @@ fn denoise_high_pass_removes_rumble_and_keeps_voice_band() {
     let voice_ratio = rms(tail(&run_chain(&effects, &voice), 24_000)) / rms(tail(&voice, 24_000));
     assert!(rumble_ratio < 0.1, "rumble ratio {rumble_ratio}");
     assert!(voice_ratio > 0.95, "voice ratio {voice_ratio}");
+}
+
+#[test]
+fn broadband_gate_reduces_quiet_noise_and_preserves_loud_tone_across_blocks() {
+    let effects = [AudioEffect::Denoise {
+        tonal_hz: 0.0,
+        rumble_cutoff_hz: 0.0,
+        broadband: 1.0,
+    }];
+    let noise = stereo(&sine(5_000.0, 0.005, RATE as usize));
+    let tone = stereo(&sine(1_000.0, 0.5, RATE as usize));
+    let quiet_out = run_chain(&effects, &noise);
+    let tone_out = run_chain(&effects, &tone);
+    assert!(rms(tail(&quiet_out, 24_000)) < rms(tail(&noise, 24_000)) * 0.5);
+    assert!(rms(tail(&tone_out, 24_000)) > rms(tail(&tone, 24_000)) * 0.9);
+    let mut blocked = noise.clone();
+    let mut chain = EffectChain::new(&effects, RATE);
+    for block in blocked.chunks_mut(BLOCK) {
+        chain.process(block);
+    }
+    assert_eq!(quiet_out, blocked);
 }
 
 #[test]
@@ -394,6 +418,7 @@ fn chain_output_stays_finite_under_extreme_parameters() {
         AudioEffect::Denoise {
             tonal_hz: f32::INFINITY,
             rumble_cutoff_hz: f32::NAN,
+            broadband: 0.0,
         },
     ];
     for rate in [0, RATE, u32::MAX] {

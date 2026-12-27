@@ -11,6 +11,14 @@ pub fn composite_segments(
     with_tail: bool,
 ) -> Result<Vec<Segment>, String> {
     let end_us = window_end_us + tail_us(project, with_tail);
+    let track = crate::reference::timeline::selection::find_track(project, track_id)?;
+    if track.kind == crate::model::TrackKind::Video
+        && crate::render::hdr_display::window_clips(track, Some((window_start_us, end_us)))
+            .iter()
+            .any(|clip| clip.reversed)
+    {
+        return Err("This playback route cannot render reverse video.".to_owned());
+    }
     let black = uncovered(&covers(project, window_start_us, end_us)?);
     let segments = track_segments(project, track_id, window_start_us, end_us)?;
     Ok(segments

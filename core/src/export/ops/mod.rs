@@ -2,6 +2,7 @@ mod checkpoint;
 mod chunks;
 mod destination;
 mod digest;
+mod image;
 mod outcome;
 mod plan;
 mod presets;
@@ -21,6 +22,7 @@ pub enum Request {
     Checkpoint(checkpoint::Request),
     Presets(presets::Request),
     Digest(digest::Request),
+    Image(image::Request),
     Destination(destination::Request),
     Queue(queue::Request),
 }
@@ -34,6 +36,7 @@ pub fn call(request: Request) -> Result<Value, String> {
         Request::Checkpoint(request) => checkpoint::call(request),
         Request::Presets(request) => presets::call(request),
         Request::Digest(request) => digest::call(request),
+        Request::Image(request) => image::call(request),
         Request::Destination(request) => destination::call(request),
         Request::Queue(request) => queue::call(request),
     }

@@ -25,7 +25,7 @@ fn picture(
     need: &SourceNeed,
     time_us: Us,
 ) -> Result<crate::compositor::Frame, String> {
-    let pixels = stream.argb(time_us, (need.width, need.height))?;
+    let pixels = stream.argb(time_us, (need.width, need.height), need.reversed)?;
     frame_from_argb(need.width, need.height, &pixels)
         .ok_or_else(|| format!("source {} has no picture", need.media_id))
 }

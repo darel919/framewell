@@ -4,6 +4,7 @@ mod external;
 mod ffi;
 mod memory;
 mod pipelines;
+mod surface;
 mod timer;
 mod types;
 mod upload;
@@ -47,7 +48,9 @@ fn record_zero_copy(checks: &mut Checks, result: Result<(), external::ZeroCopyEr
     checks.record(
         ZERO_COPY,
         status,
-        Some(format!("{reason}; the compositor uploads CPU pixels")),
+        Some(format!(
+            "{reason}; this allocation probe does not sample decoder output"
+        )),
     );
 }
 
@@ -78,6 +81,8 @@ pub struct Renderer {
     size: (usize, usize),
     strict: bool,
     timing: Timer,
+    surface_sample: Option<surface::Sample>,
+    surface_program: Option<surface::Program>,
     device: Device,
 }
 
@@ -96,7 +101,8 @@ impl Renderer {
         let source = Pixels::source(self.size, pixels)?;
         let bytes = self.size.0 as u64 * self.size.1 as u64 * 4;
         let mut readback = Buffer::new(&self.device, bytes, 2, true)?;
-        self.batch.begin(&self.device, 1, &readback, &self.timing)?;
+        self.batch
+            .begin(&self.device, 1, &readback, &self.timing, 1)?;
         self.batch.read_back(&self.device, &source, &readback)?;
         self.batch.submit(self.device.queue)?;
         Ok(readback.words().iter().map(|&word| word as i32).collect())
@@ -117,6 +123,8 @@ impl Renderer {
             size,
             strict,
             timing,
+            surface_sample: None,
+            surface_program: None,
             device,
         })
     }
@@ -140,7 +148,7 @@ impl Renderer {
         pixels: Pictures<'_>,
         session: &mut Session,
     ) -> Result<(&[u32], bool), String> {
-        let faulted = self.dispatch(plan, pixels, session, None)?;
+        let faulted = self.dispatch(plan, Some(pixels), session, None)?;
         Ok((self.output.words(), faulted))
     }
 
@@ -151,14 +159,14 @@ impl Renderer {
         session: &mut Session,
         transfer: HdrTransfer,
     ) -> Result<(&[u32], &[u32], bool), String> {
-        let faulted = self.dispatch(plan, pixels, session, Some(transfer))?;
+        let faulted = self.dispatch(plan, Some(pixels), session, Some(transfer))?;
         Ok((self.output.words(), self.hdr_output.words(), faulted))
     }
 
     fn dispatch(
         &mut self,
         plan: &FramePlan,
-        pixels: Pictures<'_>,
+        pixels: Option<Pictures<'_>>,
         session: &mut Session,
         hdr: Option<HdrTransfer>,
     ) -> Result<bool, String> {
@@ -171,9 +179,18 @@ impl Renderer {
                 .push(Buffer::new(&self.device, bytes, 34, false)?);
         }
         let count = 1 + plan.layers.len() * ALL.len() + usize::from(hdr.is_some());
-        self.batch
-            .begin(&self.device, count as u32, &self.targets[0], &self.timing)?;
-        let (index, faulted) = self.compose(plan, pixels, session)?;
+        let sampled = self
+            .surface_program
+            .as_ref()
+            .map_or(1, |program| program.descriptors);
+        self.batch.begin(
+            &self.device,
+            count as u32,
+            &self.targets[0],
+            &self.timing,
+            sampled,
+        )?;
+        let (index, faulted) = self.compose_input(plan, pixels, session)?;
         let source = &self.targets[index];
         let values = Values::new(Shader::Present, self.size);
         colour::present(&values, plan.output.domain, session.intent());
@@ -198,11 +215,33 @@ impl Renderer {
             )?;
         }
         self.timing.end(self.batch.command());
-        self.batch.submit(self.device.queue)?;
+        if let Some(sample) = &self.surface_sample {
+            sample.ownership(self.batch.command(), self.device.adapter.family, false);
+            self.batch.submit_surface(self.device.queue)?;
+        } else {
+            self.batch.submit(self.device.queue)?;
+        }
         if let Some(sample) = self.timing.collect() {
             gpu_timing::publish(sample);
         }
         Ok(faulted)
+    }
+
+    fn compose_input(
+        &mut self,
+        plan: &FramePlan,
+        pixels: Option<Pictures<'_>>,
+        session: &mut Session,
+    ) -> Result<(usize, bool), String> {
+        if let Some(pixels) = pixels {
+            return self.compose(plan, pixels, session);
+        }
+        let sample = self
+            .surface_sample
+            .as_ref()
+            .ok_or("Missing imported decoder buffer")?;
+        sample.ownership(self.batch.command(), self.device.adapter.family, true);
+        surface::compose::compose(self, plan, session)
     }
 
     pub fn argb(&mut self, plan: &FramePlan, pixels: &[i32]) -> Result<Vec<i32>, String> {
@@ -254,8 +293,32 @@ impl Backend for Renderer {
         source: Option<&Pixels>,
         stack: &Stack,
     ) -> Result<usize, String> {
-        let values = Values::new(shader, self.size);
+        let sample = self
+            .surface_sample
+            .as_ref()
+            .filter(|_| !params.adjustment && matches!(shader, Shader::Fit | Shader::Geometry));
+        let values = Values::for_input(shader, self.size, sample.is_some());
         params.set(&values, shader, &mut self.assets)?;
+        let next = (0..self.targets.len())
+            .find(|i| !stack.protected().contains(i))
+            .ok_or("No free Vulkan target")?;
+        let buffers = [stack.current, stack.reference(shader), next].map(|i| &self.targets[i]);
+        if let Some(sample) = sample {
+            let program = self
+                .surface_program
+                .as_ref()
+                .ok_or("Missing decoder sampler pipeline")?;
+            sample.uniforms(&values);
+            self.batch.dispatch(
+                &program.pipelines,
+                shader,
+                self.size,
+                buffers,
+                values,
+                Some(sample.image.view),
+            )?;
+            return Ok(next);
+        }
         let asset = match shader {
             Shader::Curve => self.assets.curve.as_ref(),
             Shader::Look | Shader::Conversion => self.assets.cube(),
@@ -265,10 +328,6 @@ impl Backend for Renderer {
         let view = asset
             .map(|p| self.batch.upload(&self.device, p))
             .transpose()?;
-        let next = (0..self.targets.len())
-            .find(|i| !stack.protected().contains(i))
-            .ok_or("No free Vulkan target")?;
-        let buffers = [stack.current, stack.reference(shader), next].map(|i| &self.targets[i]);
         self.batch
             .dispatch(&self.pipelines, shader, self.size, buffers, values, view)?;
         Ok(next)

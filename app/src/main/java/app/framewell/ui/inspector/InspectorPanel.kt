@@ -93,9 +93,10 @@ private fun MediaClipSections(
     edit: ClipEdit,
 ) {
     StabiliseSection(clip, media, editor)
+    MattingSection(clip, media, editor)
     if (media?.kind == MediaKind.video) SourceInputSection(clip, media, editor)
     SourceProfileSection(clip, editor)
-    SpeedSection(clip, editor, preview, edit)
+    SpeedSection(clip, media, editor, preview, edit)
     AudioSection(clip, hasEmbeddedSound, edit)
     ChromaKeySection(clip, edit)
 }

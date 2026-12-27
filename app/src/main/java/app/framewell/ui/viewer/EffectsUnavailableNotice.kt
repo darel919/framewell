@@ -14,19 +14,39 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.framewell.R
 import app.framewell.render.health.UnavailableSpan
+import app.framewell.playback.LayerUnavailableSpan
 
 internal fun isEffectsUnavailableAt(spans: List<UnavailableSpan>, playheadUs: Long): Boolean =
     spans.any { playheadUs >= it.startUs && playheadUs < it.endUs }
 
+internal fun isLayerUnavailableAt(spans: List<LayerUnavailableSpan>, playheadUs: Long): Boolean =
+    spans.any { playheadUs >= it.startUs && playheadUs < it.endUs }
+
 @Composable
-internal fun EffectsUnavailableNotice(modifier: Modifier) {
+internal fun EffectsUnavailableNotice(modifier: Modifier = Modifier, label: Int = R.string.viewer_effects_unavailable) {
     Surface(
         modifier = modifier.semantics { liveRegion = LiveRegionMode.Polite },
         shape = RoundedCornerShape(6.dp),
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
     ) {
         Text(
-            text = stringResource(R.string.viewer_effects_unavailable),
+            text = stringResource(label),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+        )
+    }
+}
+
+@Composable
+internal fun LayerUnavailableNotice(modifier: Modifier) {
+    Surface(
+        modifier = modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        shape = RoundedCornerShape(6.dp),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+    ) {
+        Text(
+            text = stringResource(R.string.viewer_layers_unavailable),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.error,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),

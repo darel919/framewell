@@ -5,6 +5,8 @@ use serde::Deserialize;
 #[serde(rename_all = "camelCase")]
 pub struct FrameInput {
     pub time_us: i64,
+    #[serde(default)]
+    pub source_us: Option<i64>,
     pub width: usize,
     pub height: usize,
     pub argb: String,

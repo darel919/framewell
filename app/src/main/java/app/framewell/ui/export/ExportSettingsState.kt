@@ -20,6 +20,7 @@ internal class ExportSelection(
     customOn: MutableState<Boolean>,
     customText: MutableState<String>,
     draft: MutableState<RangeDraft>,
+    images: MutableState<Boolean>,
 ) {
     var selectedId by selectedId
     var audioOnly by audioOnly
@@ -27,6 +28,7 @@ internal class ExportSelection(
     var customOn by customOn
     var customText by customText
     var draft by draft
+    var images by images
 }
 
 internal class ExportSettingsState(
@@ -41,6 +43,7 @@ internal class ExportSettingsState(
     var customOn by choices::customOn
     var customText by choices::customText
     var draft by choices::draft
+    var images by choices::images
     val span = (input as? RangeInput.Span)?.range
     val canStart = selected != null && input !is RangeInput.Invalid
 
@@ -74,7 +77,8 @@ private fun rememberExportSelection(): ExportSelection {
     val customOn = rememberSaveable { mutableStateOf(false) }
     val customText = rememberSaveable { mutableStateOf("") }
     val draft = rememberSaveable(stateSaver = RangeDraft.saver) { mutableStateOf(RangeDraft()) }
-    return ExportSelection(selectedId, audioOnly, saveToFolder, customOn, customText, draft)
+    val images = rememberSaveable { mutableStateOf(false) }
+    return ExportSelection(selectedId, audioOnly, saveToFolder, customOn, customText, draft, images)
 }
 
 @Composable
@@ -83,7 +87,8 @@ internal fun rememberExportSettings(starter: ExportStarter, sequence: Project): 
     val customCheck by rememberCustomCheck(choices.customText, sequence)
     val listed = starter.presets?.firstOrNull { it.id == choices.selectedId } ?: starter.defaultPreset
     val selected = if (choices.customOn) (customCheck as? CustomCheck.Valid)?.preset else listed
-    val input = choices.draft.parse(sequence.durationUs).snapped(selected?.frameRate ?: Rate.whole(DEFAULT_FPS), sequence.durationUs)
+    val rawRange = choices.draft.parse(sequence.durationUs)
+    val input = if (choices.images) rawRange else rawRange.snapped(selected?.frameRate ?: Rate.whole(DEFAULT_FPS), sequence.durationUs)
     val bitrateOverride = rememberSaveable(selected?.id) { mutableStateOf<Int?>(null) }
     return ExportSettingsState(choices, selected, customCheck, input, bitrateOverride)
 }

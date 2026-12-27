@@ -116,6 +116,30 @@ fn timeline_edit(
         TimelineEdit::Batch { commands } => commands
             .into_iter()
             .try_for_each(|command| timeline_edit(project, sequence, command)),
+        TimelineEdit::RecordVoiceover {
+            clip_id,
+            anchor_us,
+            measured_us,
+            estimated_us,
+            track_name,
+            media,
+        } => super::voiceover::record(
+            project,
+            sequence,
+            super::voiceover::Recording {
+                clip_id,
+                anchor_us,
+                offset_us: measured_us.unwrap_or(estimated_us.max(0)),
+                track_name,
+                media: *media,
+            },
+        ),
+        TimelineEdit::SelectVoiceoverTake { clip_id, media_id } => {
+            super::voiceover::select(project, sequence, &clip_id, &media_id)
+        }
+        TimelineEdit::DeleteVoiceoverTake { clip_id, media_id } => {
+            super::voiceover::delete(project, sequence, &clip_id, &media_id)
+        }
         TimelineEdit::UpdateClip { clip } => clip::update(project, sequence, clip),
         TimelineEdit::RemoveClip { clip_id, ripple } => clip::remove(sequence, &clip_id, ripple),
         TimelineEdit::MoveClip {
@@ -153,6 +177,12 @@ fn timeline_edit(
         }
         TimelineEdit::SetSpeed { clip_id, speed } => {
             clip::set_speed(project, sequence, &clip_id, speed)
+        }
+        TimelineEdit::SetClipReverse { clip_id, reversed } => {
+            super::reverse::set(project, sequence, &clip_id, reversed)
+        }
+        TimelineEdit::SetBackgroundMatte { clip_id, matte } => {
+            super::matting::set(project, sequence, &clip_id, matte)
         }
         TimelineEdit::SetSpeedKey {
             clip_id,

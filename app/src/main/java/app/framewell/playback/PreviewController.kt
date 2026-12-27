@@ -37,6 +37,7 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
     private var unloaded = false
     private var pendingUpdate: Job? = null
     private val fallbackState = MutableStateFlow(false)
+    private val layerUnavailableState = MutableStateFlow<List<LayerUnavailableSpan>>(emptyList())
     private var failedLayered = false
     private var engine: PreviewEngine = compositionEngine(layered = false)
     private val playerState = MutableStateFlow(engine.player)
@@ -63,6 +64,7 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
     val positionUs: StateFlow<Long> = positionState.asStateFlow()
     val playing: StateFlow<Boolean> = playingState.asStateFlow()
     val simplified: StateFlow<Boolean> = fallbackState.asStateFlow()
+    internal val layerUnavailableSpans: StateFlow<List<LayerUnavailableSpan>> = layerUnavailableState.asStateFlow()
     val frameTiming: StateFlow<FrameTiming> = metrics.frameTiming
     val externalSoftwareActive: StateFlow<Boolean> = externalSoftwareState.asStateFlow()
     val softwareActive: StateFlow<Boolean> = softwareState.asStateFlow()
@@ -146,8 +148,11 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
 
     private fun useFallbackEngine(layered: Boolean) {
         fallbackState.value = true
+        layerUnavailableState.value = emptyList()
         failedLayered = layered
-        replaceEngine(FallbackPreviewEngine(appContext, metrics, onFailure))
+        replaceEngine(FallbackPreviewEngine(appContext, metrics, onFailure) { spans ->
+            layerUnavailableState.value = spans
+        })
     }
 
     internal fun setExternalProgram(active: Boolean) {
@@ -405,6 +410,7 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
     private fun messageOf(cause: Throwable): String = cause.message ?: appContext.getString(R.string.error_unexpected)
 
     private fun replaceEngine(next: PreviewEngine) {
+        if (next !is FallbackPreviewEngine) layerUnavailableState.value = emptyList()
         engine.release()
         engine = next
         monitor.attach(next.player)

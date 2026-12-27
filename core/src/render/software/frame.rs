@@ -39,6 +39,7 @@ pub fn render_frame_at(
         Intent::Diagnostic,
         Domain::Display,
     )
+    .map(|(frame, _)| frame)
 }
 
 pub fn render_frame_observed(
@@ -83,6 +84,15 @@ pub fn render_preview_at(
     size: (usize, usize),
     source: &dyn FrameSource,
 ) -> Result<Frame, String> {
+    preview_with_status(project, time_us, size, source).map(|(frame, _)| frame)
+}
+
+pub(super) fn preview_with_status(
+    project: &Project,
+    time_us: Us,
+    size: (usize, usize),
+    source: &dyn FrameSource,
+) -> Result<(Frame, bool), String> {
     let domain = preview_domain(project, time_us);
     render_checked(project, time_us, size, source, Intent::Interactive, domain)
 }
@@ -94,15 +104,22 @@ fn render_checked(
     source: &dyn FrameSource,
     intent: Intent,
     domain: Domain,
-) -> Result<Frame, String> {
+) -> Result<(Frame, bool), String> {
     let mut session = Session::new(intent);
     let composite = composite_observed(project, time_us, size, source, &mut session, domain, None)?;
     require_complete(&session)?;
+    let missing_matte = session
+        .ledger()
+        .substitutions()
+        .iter()
+        .any(|fault| fault.stage == crate::matting::STAGE);
+    Ok((encode_preview(composite, domain), missing_matte))
+}
+
+fn encode_preview(composite: Frame, domain: Domain) -> Frame {
     match domain {
-        Domain::Display => Ok(composite),
-        Domain::Mastered(master) => Ok(encode_frame(&composite, |rgb| {
-            preview_composite(master, rgb)
-        })),
+        Domain::Display => composite,
+        Domain::Mastered(master) => encode_frame(&composite, |rgb| preview_composite(master, rgb)),
     }
 }
 
@@ -111,6 +128,9 @@ fn require_complete(session: &Session) -> Result<(), String> {
         .ledger()
         .substitutions()
         .iter()
+        .filter(|fault| {
+            session.intent() != Intent::Interactive || fault.stage != crate::matting::STAGE
+        })
         .map(|fault| {
             format!(
                 "{} on clip {}: {}",
@@ -194,15 +214,22 @@ fn draw_cover(
     session: &mut Session,
     warnings: Option<&mut [InputWarnings]>,
 ) -> Result<Frame, String> {
-    let (clip, picture) = match cover {
-        Cover::Adjustment(clip) => (clip, None),
-        Cover::Generator(clip, pattern) => (clip, Some(generated(pattern, output)?)),
+    let (clip, picture, matte_fault) = match cover {
+        Cover::Adjustment(clip) => (clip, None, None),
+        Cover::Generator(clip, pattern) => (clip, Some(generated(pattern, output)?), None),
         Cover::Picture {
             clip,
             media,
             source_us,
             blend,
-        } => (clip, Some(picture(media, source_us, blend, source)?)),
+        } => {
+            let frame = picture(media, source_us, blend, source, clip.reversed)?;
+            let (frame, fault) = match &clip.background_matte {
+                Some(matte) => crate::matting::apply(frame, media, matte, source_us),
+                None => (frame, None),
+            };
+            (clip, Some(frame), fault)
+        }
     };
     let lut = clip_lut(clip, source)?;
     let layer = layer_for(
@@ -213,6 +240,9 @@ fn draw_cover(
     );
     let (frame, applied) = draw_layer(backdrop, layer, output, warnings);
     record_layer(session, clip, output.time_us, &applied);
+    if let Some(reason) = matte_fault {
+        super::observe::missing_matte(session, clip, output.time_us, &reason);
+    }
     Ok(frame)
 }
 
@@ -234,10 +264,18 @@ fn picture(
     source_us: Us,
     blend: Option<TimedBlend>,
     source: &dyn FrameSource,
+    reversed: bool,
 ) -> Result<Frame, String> {
+    let decode = |time| {
+        if reversed {
+            source.reversed_frame(media, time)
+        } else {
+            source.frame(media, time)
+        }
+    };
     let frame = match blend {
-        Some(blend) => blended(media, blend, source)?,
-        None => source.frame(media, source_us)?,
+        Some(blend) => blended(media, blend, decode)?,
+        None => decode(source_us)?,
     };
     let colour = frame.colour().or(media.colour);
     let frame = if media.kind == MediaKind::Image && frame.still_gamut().is_none() {
@@ -248,9 +286,13 @@ fn picture(
     Ok(frame.with_colour(colour))
 }
 
-fn blended(media: &Media, blend: TimedBlend, source: &dyn FrameSource) -> Result<Frame, String> {
-    let lower = source.frame(media, blend.lower_us)?;
-    let upper = source.frame(media, blend.upper_us)?;
+fn blended(
+    media: &Media,
+    blend: TimedBlend,
+    decode: impl Fn(Us) -> Result<Frame, String>,
+) -> Result<Frame, String> {
+    let lower = decode(blend.lower_us)?;
+    let upper = decode(blend.upper_us)?;
     let key = format!("{}|{}|{}", media.id, blend.lower_us, blend.upper_us);
     blend_pair(&key, &lower, &upper, blend.weight)
 }

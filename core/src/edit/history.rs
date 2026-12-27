@@ -1,6 +1,7 @@
 use super::EditError;
 use super::library::mark_source_changed;
 use super::rules::{not_found, position_of};
+use super::voiceover_history::{keep_sequence_recordings, restore_take_media, take_media_ids};
 use crate::model::{Project, Sequence, validate};
 use std::io::{self, Write};
 
@@ -257,6 +258,7 @@ fn restore_body(
         s.id.as_str()
     })?;
     let target = &mut project.sequences[slot];
+    let departed = take_media_ids(target);
     target.fps_num = source.fps_num;
     target.fps_den = source.fps_den;
     target.width = source.width;
@@ -265,6 +267,7 @@ fn restore_body(
     target.tracks = source.tracks.clone();
     target.markers = source.markers.clone();
     target.revision += 1;
+    restore_take_media(project, snapshot, source, &departed);
     Ok(())
 }
 
@@ -276,7 +279,7 @@ fn restore_library(project: &mut Project, snapshot: &Project) {
             mark_source_changed(project, &previous.id);
         }
     }
-    project.media = snapshot.media.clone();
+    keep_sequence_recordings(project, snapshot);
     project.bins = snapshot.bins.clone();
     project
         .sequences

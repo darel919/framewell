@@ -34,7 +34,9 @@ fn restored_keys(clip: &Clip, record: &Stabilisation, property: &str) -> Option<
     let fixed = match property {
         "x" => clip.transform.x,
         "y" => clip.transform.y,
-        _ => clip.transform.scale,
+        "scale" => clip.transform.scale,
+        "rotation" => clip.transform.rotation,
+        _ => 0.0,
     };
     let keys = current.iter().map(|key| {
         let before = previous.map_or(fixed, |keys| keyframe_value(keys, key.time_us, fixed));

@@ -539,3 +539,78 @@ pub struct SamplerYcbcrConversionInfo {
     pub p_next: *const c_void,
     pub conversion: Handle,
 }
+
+#[repr(C)]
+pub struct ExternalImageFormatInfo {
+    pub s_type: u32,
+    pub p_next: *const c_void,
+    pub handle_type: u32,
+}
+
+#[repr(C)]
+pub struct PhysicalDeviceImageFormatInfo2 {
+    pub s_type: u32,
+    pub p_next: *const c_void,
+    pub format: u32,
+    pub type_: u32,
+    pub tiling: u32,
+    pub usage: u32,
+    pub flags: u32,
+}
+
+#[repr(C)]
+pub struct ExternalImageFormatProperties {
+    pub s_type: u32,
+    pub p_next: *mut c_void,
+    pub features: u32,
+    pub export_from_imported_handle_types: u32,
+    pub compatible_handle_types: u32,
+}
+
+#[repr(C)]
+pub struct YcbcrImageFormatProperties {
+    pub s_type: u32,
+    pub p_next: *mut c_void,
+    pub descriptor_count: u32,
+}
+
+#[repr(C)]
+pub struct ImageFormatProperties2 {
+    pub s_type: u32,
+    pub p_next: *mut c_void,
+    pub max_extent: Extent3D,
+    pub max_mip_levels: u32,
+    pub max_array_layers: u32,
+    pub sample_counts: u32,
+    pub max_resource_size: u64,
+}
+
+#[repr(C)]
+pub struct FenceCreateInfo {
+    pub s_type: u32,
+    pub p_next: *const c_void,
+    pub flags: u32,
+}
+
+#[repr(C)]
+pub struct FormatProperties {
+    pub linear_tiling_features: u32,
+    pub optimal_tiling_features: u32,
+    pub buffer_features: u32,
+}
+
+#[repr(C)]
+pub struct PhysicalDeviceProperties2 {
+    pub s_type: u32,
+    pub p_next: *mut c_void,
+    pub properties: Properties,
+}
+
+#[repr(C)]
+pub struct Maintenance6Properties {
+    pub s_type: u32,
+    pub p_next: *mut c_void,
+    pub block_texel_view_compatible_multiple_layers: u32,
+    pub max_combined_image_sampler_descriptor_count: u32,
+    pub fragment_shading_rate_clamp_combiner_inputs: u32,
+}

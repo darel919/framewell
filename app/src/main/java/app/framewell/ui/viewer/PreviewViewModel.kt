@@ -64,6 +64,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     val positionUs: StateFlow<Long> = controller.positionUs
     val frameTiming: StateFlow<FrameTiming> = controller.frameTiming
     val simplified: StateFlow<Boolean> = controller.simplified
+    internal val layerUnavailableSpans = controller.layerUnavailableSpans
     internal val externalSoftwareActive = controller.externalSoftwareActive
     val softwareActive: StateFlow<Boolean> = controller.softwareActive
     val softwareFrame: StateFlow<SoftwareFrame?> = controller.softwareFrame
@@ -121,6 +122,11 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
             RendererProbes.await()
             val projects = editor.state.map { it.view }.distinctUntilChanged()
             launch { bindPreviewRate(projects) }
+            launch {
+                combine(projects, playing) { project, active -> if (active) project.frameRate else null }
+                    .distinctUntilChanged()
+                    .collect(sampler::setTimelineFrameRate)
+            }
             launch { bindUnavailableSpans(projects) }
             combine(projects, playing, mutableSettings, pressureScale(), deviceProfile) { project, isPlaying, settings, scale, profile ->
                 compose(project, isPlaying, settings, scale, profile)

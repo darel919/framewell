@@ -130,11 +130,17 @@ fn denoise(effect: &AudioEffect, sample_rate: f64) -> Box<dyn Effect> {
     let AudioEffect::Denoise {
         tonal_hz,
         rumble_cutoff_hz,
+        broadband,
     } = *effect
     else {
         unreachable!("the registry routes effects by id")
     };
-    Box::new(Denoise::new(tonal_hz, rumble_cutoff_hz, sample_rate))
+    Box::new(Denoise::new(
+        tonal_hz,
+        rumble_cutoff_hz,
+        broadband,
+        sample_rate,
+    ))
 }
 
 fn limiter(effect: &AudioEffect, sample_rate: f64) -> Box<dyn Effect> {
@@ -200,6 +206,7 @@ mod tests {
         AudioEffect::Denoise {
             tonal_hz: 50.0,
             rumble_cutoff_hz: 80.0,
+            broadband: 0.0,
         },
         AudioEffect::Limiter {
             ceiling_db: -1.0,

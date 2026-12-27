@@ -218,6 +218,7 @@ fn clip_stages(clip: &Clip, stages: &mut BTreeSet<&'static str>) {
         (clip.mask.is_some(), "mask"),
         (clip.film_grain.is_some(), "grain"),
         (clip.chroma_key.is_some(), "chromaKey"),
+        (clip.background_matte.is_some(), crate::matting::STAGE),
         (
             clip.transition_in.is_some() || clip.transition_out.is_some(),
             "transition",

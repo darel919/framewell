@@ -13,6 +13,7 @@ use crate::reference::generator;
 use crate::render::fault::{self, Frame, Session, Span};
 use crate::trace;
 
+#[derive(Default)]
 pub(crate) struct Stack {
     pub backdrop: usize,
     pub current: usize,
@@ -23,6 +24,10 @@ pub(crate) struct Stack {
 }
 
 impl Stack {
+    pub fn outcome(&self) -> (usize, bool) {
+        (self.backdrop, self.fault)
+    }
+
     pub fn protected(&self) -> [usize; 4] {
         [self.backdrop, self.current, self.ungraded, self.encoded]
     }
@@ -71,14 +76,7 @@ pub(crate) trait Backend {
         session: &mut Session,
     ) -> Result<(usize, bool), String> {
         let output = plan.output;
-        let mut stack = Stack {
-            backdrop: 0,
-            current: 0,
-            ungraded: 0,
-            encoded: 0,
-            completed: Vec::new(),
-            fault: false,
-        };
+        let mut stack = Stack::default();
         for layer in &plan.layers {
             let (params, texture) = upload::<Self::Texture>(layer, output, &mut pixels)?;
             self.layer(params, texture.as_ref(), &mut stack, plan.effects, session)?;
@@ -86,7 +84,7 @@ pub(crate) trait Backend {
         if !pixels.is_empty() {
             return Err("Unexpected extra source pixels".into());
         }
-        Ok((stack.backdrop, stack.fault))
+        Ok(stack.outcome())
     }
 
     fn layer(
@@ -281,11 +279,18 @@ fn frame_contributor(layer: &Layer<'_>, frame: &Picture, still: bool, hdr: bool)
         Some(Gamut::DisplayP3) => Contributor::DisplayP3,
         _ if still && hdr => Contributor::Srgb,
         Some(Gamut::Rec709) => Contributor::Sdr,
-        None => match resolve(layer.clip.source_profile, frame.colour()) {
-            SourceProfile::Pq => Contributor::Pq,
-            SourceProfile::Hlg => Contributor::Hlg,
-            _ => Contributor::Sdr,
-        },
+        None => video_contributor(layer, frame.colour()),
+    }
+}
+
+pub(crate) fn video_contributor(
+    layer: &Layer<'_>,
+    colour: Option<crate::model::ColourTags>,
+) -> Contributor {
+    match resolve(layer.clip.source_profile, colour) {
+        SourceProfile::Pq => Contributor::Pq,
+        SourceProfile::Hlg => Contributor::Hlg,
+        _ => Contributor::Sdr,
     }
 }
 

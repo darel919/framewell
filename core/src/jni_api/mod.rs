@@ -5,10 +5,15 @@ mod color;
 mod device;
 mod export;
 #[cfg(target_os = "android")]
+mod export_images;
+#[cfg(target_os = "android")]
 mod export_media;
 #[cfg(target_os = "android")]
 mod gles;
 mod grain_frame;
+mod loopback;
+#[cfg(target_os = "android")]
+mod matting;
 mod media;
 #[cfg(target_os = "android")]
 mod monitor;

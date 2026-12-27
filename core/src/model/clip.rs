@@ -32,6 +32,8 @@ pub struct Clip {
     pub duration_us: Us,
     pub source_in_us: Us,
     pub speed: f32,
+    #[serde(skip_serializing_if = "is_false")]
+    pub reversed: bool,
     pub conform_mode: ConformMode,
     pub speed_before_conform: Option<f32>,
     pub smooth_retime: bool,
@@ -58,6 +60,8 @@ pub struct Clip {
     pub pre_mapping: PreMapping,
     pub film_grain: Option<FilmGrain>,
     pub chroma_key: Option<ChromaKey>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub background_matte: Option<BackgroundMatte>,
     pub mask: Option<GradeMask>,
     pub blend_mode: BlendMode,
     pub transition_in: Option<Transition>,
@@ -71,6 +75,8 @@ pub struct Clip {
     pub speed_keys: Vec<Keyframe>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stabilisation: Option<Stabilisation>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub voiceover: Option<VoiceoverTakes>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
@@ -79,6 +85,13 @@ pub struct Stabilisation {
     pub previous: BTreeMap<String, Vec<Keyframe>>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub applied: BTreeMap<String, Vec<Keyframe>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct BackgroundMatte {
+    pub source_key: String,
+    pub mask_digest: String,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
@@ -110,6 +123,7 @@ impl Default for Clip {
             duration_us: 0,
             source_in_us: 0,
             speed: 1.0,
+            reversed: false,
             conform_mode: ConformMode::RealTime,
             speed_before_conform: None,
             smooth_retime: false,
@@ -131,6 +145,7 @@ impl Default for Clip {
             pre_mapping: PreMapping::default(),
             film_grain: None,
             chroma_key: None,
+            background_matte: None,
             mask: None,
             blend_mode: BlendMode::Normal,
             transition_in: None,
@@ -141,6 +156,7 @@ impl Default for Clip {
             keyframes: BTreeMap::new(),
             speed_keys: Vec::new(),
             stabilisation: None,
+            voiceover: None,
         }
     }
 }

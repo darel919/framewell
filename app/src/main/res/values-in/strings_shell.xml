@@ -56,6 +56,8 @@
     <string name="crop_bottom">Potong bawah</string>
     <string name="speed_label">Kecepatan</string>
     <string name="audio_own_sound">Putar suara klip ini sendiri</string>
+    <string name="speed_reverse">Putar mundur</string>
+    <string name="speed_reverse_audio_muted">Audio klip yang diputar mundur dibisukan di pratinjau dan hasil ekspor.</string>
     <string name="speed_smooth_retime">Retime halus</string>
     <string name="speed_at_playhead">Kecepatan di playhead</string>
     <string name="speed_key_add">Tambah kunci kecepatan</string>
@@ -178,7 +180,7 @@
     <string name="benchmark_h264_decode">Decode H.264</string>
     <string name="benchmark_fill_rate">Laju pengisian</string>
     <string name="benchmark_storage_speed">Kecepatan baca penyimpanan</string>
-    <string name="benchmark_recording_latency">Latensi perekaman</string>
+    <string name="benchmark_recording_latency">Perkiraan latensi perekaman</string>
     <string name="benchmark_preview_height">Tinggi pratinjau maks.</string>
     <string name="benchmark_video_tracks">Trek video maks.</string>
     <string name="benchmark_codec_instances">Instans codec</string>

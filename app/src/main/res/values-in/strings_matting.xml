@@ -1,0 +1,18 @@
+<resources>
+    <string name="matting_title">Hapus latar belakang</string>
+    <string name="matting_generate">Hapus latar belakang</string>
+    <string name="matting_regenerate">Buat ulang mask</string>
+    <string name="matting_remove">Batalkan penghapusan latar belakang</string>
+    <string name="matting_missing">Mask tidak tersedia. Buat ulang untuk melihat pratinjau dan mengekspor efek.</string>
+    <string name="matting_source_limit">Gunakan video Rec.709 SDR yang dapat diakses dan berdurasi hingga lima menit.</string>
+    <string name="matting_consent">Framewell dapat mengunduh MediaPipe Selfie Segmenter dari Google (250 KB, Apache 2.0). Klip diproses di perangkat ini.</string>
+    <string name="matting_start">Lanjutkan</string>
+    <string name="matting_downloading">Mengunduh model segmentasi orang…</string>
+    <string name="matting_analysing">Mendeteksi orang dalam klip…</string>
+    <string name="matting_paused">Dijeda karena beban perangkat tinggi…</string>
+    <string name="matting_done">Latar belakang dihapus. Inferensi menggunakan %1$s.</string>
+    <string name="matting_failed">Penghapusan latar belakang tidak dapat diselesaikan. %1$s</string>
+    <string name="matting_clip_changed">Klip atau sumbernya berubah. Pilih klip dan coba lagi.</string>
+    <string name="matting_runtime_unavailable">LiteRT tidak tersedia di perangkat ini.</string>
+    <string name="matting_preview_unavailable">Pratinjau tanpa penghapusan latar belakang</string>
+</resources>

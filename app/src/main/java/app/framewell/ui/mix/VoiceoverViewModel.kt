@@ -7,150 +7,176 @@ import androidx.lifecycle.viewModelScope
 import app.framewell.R
 import app.framewell.device.DeviceBenchmark
 import app.framewell.device.VoiceoverRecorder
-import app.framewell.device.recording.RecordingFormat
+import app.framewell.device.recording.CaptureOffsetMeter
 import app.framewell.editor.EditorViewModel
 import app.framewell.editor.UserMessage
 import app.framewell.engine.Command
+import app.framewell.engine.ProjectSession
 import app.framewell.model.Clip
 import app.framewell.model.Media
-import app.framewell.model.MediaKind
-import app.framewell.model.Project
-import app.framewell.model.Track
-import app.framewell.model.TrackKind
-import app.framewell.model.TrackRole
 import app.framewell.ui.feedback.launchReporting
+import app.framewell.ui.viewer.PreviewViewModel
+import java.io.File
+import java.util.UUID
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
-import java.io.File
 
 internal const val VOICEOVER_DIR = "voiceover"
-private const val WAV_HEADER_BYTES = 44L
-private const val MICROS_PER_SECOND = 1_000_000L
-private const val COMMIT_TIMEOUT_MS = 5_000L
 
-private class VoiceoverTake(val sequenceId: String, val startUs: Long)
+private data class VoiceoverRecording(
+    val session: ProjectSession,
+    val sequenceId: String,
+    val clipId: String?,
+    val anchorUs: Long,
+    val route: Long,
+    val cueNanos: Long,
+)
 
 class VoiceoverViewModel(application: Application) : AndroidViewModel(application) {
     private val recorder = VoiceoverRecorder(application)
-    private val gate = Mutex()
+    private val meter = CaptureOffsetMeter(application)
     private val mutableRecording = MutableStateFlow(false)
-    private var take: VoiceoverTake? = null
+    private val mutableBusy = MutableStateFlow(false)
+    private val mutableCalibrating = MutableStateFlow(false)
+    private var take: VoiceoverRecording? = null
 
-    val recording: StateFlow<Boolean> = mutableRecording.asStateFlow()
+    val recording = mutableRecording.asStateFlow()
+    val busy = mutableBusy.asStateFlow()
+    val calibrating = mutableCalibrating.asStateFlow()
+    val measuredOffsetUs = meter.offsetUs
     val levelDb: StateFlow<Float> = recorder.levelDb
     val clipping: StateFlow<Boolean> = recorder.clipping
+
+    init {
+        viewModelScope.launch {
+            measuredOffsetUs.collectLatest { offset ->
+                if (offset != null) {
+                    while (true) {
+                        delay(500)
+                        meter.refresh()
+                    }
+                }
+            }
+        }
+    }
 
     fun inputName(): String = recorder.inputName()
 
     fun setHeadphoneMonitoring(enabled: Boolean) = recorder.setHeadphoneMonitoring(enabled)
 
-    fun start(editor: EditorViewModel, playheadUs: Long) {
-        val directory = editor.state.value.directory
-        if (directory == null) {
-            editor.post(UserMessage.Toast(getApplication<Application>().getString(R.string.mix_voiceover_no_project)))
+    fun start(editor: EditorViewModel, preview: PreviewViewModel, group: Clip?) {
+        val state = editor.state.value
+        val session = editor.session
+        val directory = state.directory
+        if (session == null || directory == null) {
+            showBlocker(editor, R.string.mix_voiceover_failed, R.string.mix_voiceover_no_project)
             return
         }
-        val sequenceId = editor.state.value.view.sequenceId
-        viewModelScope.launchReporting(getApplication(), editor, R.string.mix_voiceover_failed) {
-            gate.withLock {
-                if (take != null) return@withLock
-                withContext(Dispatchers.IO) { recorder.start(takeFile(directory)) }
-                take = VoiceoverTake(sequenceId, playheadUs)
-                mutableRecording.value = true
+        val anchor = group?.voiceover?.anchorUs ?: preview.positionUs.value
+        runOperation(editor, R.string.mix_voiceover_failed) {
+            if (take != null) return@runOperation
+            session.requireWritable()
+            val route = meter.startRoute()
+            preview.pause()
+            preview.seekTo(anchor)
+            withContext(Dispatchers.IO) { recorder.start(takeFile(directory)) }
+            take = VoiceoverRecording(session, state.view.sequenceId, group?.id, anchor, route, System.nanoTime())
+            mutableRecording.value = true
+            if (anchor < state.view.durationUs) preview.play()
+        }
+    }
+
+    fun stop(editor: EditorViewModel, preview: PreviewViewModel) {
+        val finished = take ?: return
+        runOperation(editor, R.string.mix_voiceover_failed) {
+            preview.pause()
+            take = null
+            val recorded = withContext(Dispatchers.IO) { finishTake(finished) }
+            mutableRecording.value = false
+            val (command, usedEstimate) = recorded ?: return@runOperation
+            if (editor.session !== finished.session) {
+                showBlocker(editor, R.string.mix_voiceover_failed, R.string.mix_voiceover_project_changed)
+                return@runOperation
+            }
+            finished.session.apply(finished.sequenceId, command)
+            if (usedEstimate) {
+                val context = getApplication<Application>()
+                editor.post(UserMessage.Toast(context.getString(R.string.mix_voiceover_timestamp_unavailable)))
             }
         }
     }
 
-    fun stop(editor: EditorViewModel) {
-        viewModelScope.launchReporting(getApplication(), editor, R.string.mix_voiceover_failed) {
-            val (file, finished) = gate.withLock { finishTake() } ?: return@launchReporting
-            commitTake(editor, file, finished)
+    fun measure(editor: EditorViewModel, preview: PreviewViewModel) {
+        runOperation(editor, R.string.mix_voiceover_calibration_failed) {
+            if (take != null) return@runOperation
+            preview.pause()
+            mutableCalibrating.value = true
+            try {
+                if (!withContext(Dispatchers.IO) { meter.measure() }) {
+                    showBlocker(editor, R.string.mix_voiceover_calibration_failed, R.string.mix_voiceover_calibration_retry)
+                }
+            } finally {
+                mutableCalibrating.value = false
+            }
         }
     }
 
-    private suspend fun finishTake(): Pair<File, VoiceoverTake>? {
-        val finished = take ?: return null
-        take = null
-        mutableRecording.value = false
-        val file = withContext(Dispatchers.IO) { recorder.stop() } ?: return null
-        return file to finished
+    private fun finishTake(take: VoiceoverRecording): Pair<Command.RecordVoiceover, Boolean>? {
+        val timing = recorder.timing()
+        val file = recorder.stop() ?: return null
+        val measured = meter.checkedOffset(take.route, timing?.inputId)
+        val offset = measured?.let { timing?.offsetAtCue(it, take.cueNanos) }
+        val estimate = if (offset == null) DeviceBenchmark(getApplication()).profile()?.recordingLatencyUs ?: 0L else 0L
+        val context = getApplication<Application>()
+        val command = Command.RecordVoiceover(
+            clipId = take.clipId,
+            anchorUs = take.anchorUs,
+            measuredUs = offset,
+            estimatedUs = estimate,
+            trackName = context.getString(R.string.mix_voiceover),
+            media = Media(
+                uri = Uri.fromFile(file).toString(),
+                name = context.getString(R.string.mix_voiceover),
+                sizeBytes = file.length(),
+                modifiedMs = file.lastModified(),
+            ),
+        )
+        return command to (measured != null && offset == null)
     }
 
-    override fun onCleared() {
-        if (mutableRecording.value) recorder.stop()
-        super.onCleared()
+    private fun runOperation(editor: EditorViewModel, title: Int, operation: suspend () -> Unit) {
+        if (mutableBusy.value) return
+        mutableBusy.value = true
+        viewModelScope.launchReporting(getApplication(), editor, title) {
+            try {
+                operation()
+            } finally {
+                mutableRecording.value = take != null
+                mutableBusy.value = false
+            }
+        }
     }
 
     private fun takeFile(directory: File): File {
         val folder = File(directory, VOICEOVER_DIR).apply { mkdirs() }
-        return File(folder, "${System.currentTimeMillis()}.wav")
+        return File(folder, "${UUID.randomUUID()}.wav")
     }
 
-    private suspend fun commitTake(editor: EditorViewModel, file: File, finished: VoiceoverTake) {
-        val durationUs = voiceoverDurationUs(file.length())
-        val latencyUs = withContext(Dispatchers.IO) { DeviceBenchmark(getApplication()).profile()?.recordingLatencyUs ?: 0L }
-        val shiftedUs = finished.startUs - latencyUs
-        val sourceInUs = (-shiftedUs).coerceAtLeast(0L)
-        val clipDurationUs = durationUs - sourceInUs
-        if (clipDurationUs <= 0L) {
-            editor.post(UserMessage.Toast(getApplication<Application>().getString(R.string.mix_voiceover_empty)))
-            return
-        }
-        val mediaId = registerMedia(editor, file, durationUs)
-        val track = addNarrationTrack(editor, finished.sequenceId)
-        val clip = Clip(
-            mediaId = mediaId,
-            name = file.nameWithoutExtension,
-            startUs = shiftedUs.coerceAtLeast(0L),
-            durationUs = clipDurationUs,
-            sourceInUs = sourceInUs,
-        )
-        editor.applyTo(finished.sequenceId, Command.AddClip(track.id, clip)).join()
+    private fun showBlocker(editor: EditorViewModel, title: Int, detail: Int) {
+        val context = getApplication<Application>()
+        editor.post(UserMessage.Blocker(context.getString(title), context.getString(detail)))
     }
 
-    private suspend fun registerMedia(editor: EditorViewModel, file: File, durationUs: Long): String {
-        val uri = Uri.fromFile(file).toString()
-        editor.addMedia(
-            Media(
-                uri = uri,
-                name = file.nameWithoutExtension,
-                kind = MediaKind.audio,
-                durationUs = durationUs,
-                sizeBytes = file.length(),
-                modifiedMs = file.lastModified(),
-                hasAudio = true,
-            ),
-        )
-        return editor.awaitProject { view -> view.media.firstOrNull { it.uri == uri }?.id }
-    }
-
-    private suspend fun addNarrationTrack(editor: EditorViewModel, sequenceId: String): Track {
-        val tracks = editor.state.value.view.showing(sequenceId)?.tracks.orEmpty()
-        val number = tracks.count { it.role == TrackRole.narration } + 1
-        val name = getApplication<Application>().getString(R.string.mix_narration_track, number)
-        editor.applyTo(sequenceId, Command.AddTrack(TrackKind.audio, name)).join()
-        val created = editor.awaitProject { view ->
-            view.showing(sequenceId)?.tracks?.lastOrNull { it.name == name && it.kind == TrackKind.audio }
-        }
-        editor.applyTo(sequenceId, Command.UpdateTrack(created.copy(role = TrackRole.narration))).join()
-        return created
-    }
-
-    private suspend fun <T : Any> EditorViewModel.awaitProject(pick: (Project) -> T?): T =
-        withTimeoutOrNull(COMMIT_TIMEOUT_MS) { state.map { pick(it.view) }.filterNotNull().first() }
-            ?: error(getApplication<Application>().getString(R.string.mix_voiceover_timeout))
-
-    private fun voiceoverDurationUs(sizeBytes: Long): Long {
-        val pcmBytes = (sizeBytes - WAV_HEADER_BYTES).coerceAtLeast(0L)
-        return pcmBytes * MICROS_PER_SECOND / (RecordingFormat.SAMPLE_RATE.toLong() * RecordingFormat.BYTES_PER_FRAME)
+    override fun onCleared() {
+        meter.close()
+        CoroutineScope(Dispatchers.IO).launch { runCatching { recorder.close() } }
+        super.onCleared()
     }
 }

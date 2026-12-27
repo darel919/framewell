@@ -11,6 +11,7 @@ pub struct Colour {
     pub standard: Option<i32>,
     pub transfer: Option<i32>,
     pub range: Option<i32>,
+    pub matrix: Option<i32>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

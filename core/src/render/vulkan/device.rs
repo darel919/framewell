@@ -1,3 +1,4 @@
+use super::external;
 use super::ffi::*;
 use super::{API_VERSION, FEATURES};
 use std::ffi::c_void;
@@ -153,12 +154,28 @@ pub struct Device {
     pub adapter: Adapter,
     pub queue: Handle,
     memory: PhysicalDeviceMemoryProperties,
+    pub surface_decode: bool,
+    pub external_descriptors: u32,
 }
 
 impl Device {
     pub fn open() -> Result<Self, String> {
+        Self::open_with_surface(false)
+    }
+
+    pub fn open_with_surface(requested: bool) -> Result<Self, String> {
         let adapter = Adapter::discover()?;
-        let raw = adapter.create(&[], null())?;
+        let (raw, surface_decode, external_descriptors) = if requested {
+            match external::optional_device(&adapter) {
+                Ok((raw, descriptors)) => (raw, true, descriptors),
+                Err(error) => {
+                    crate::trace::decode_fallback(&error.reason());
+                    (adapter.create(&[], null())?, false, 0)
+                }
+            }
+        } else {
+            (adapter.create(&[], null())?, false, 0)
+        };
         let mut queue = 0;
         unsafe {
             let mut memory = zeroed();
@@ -169,6 +186,8 @@ impl Device {
                 adapter,
                 queue,
                 memory,
+                surface_decode,
+                external_descriptors,
             })
         }
     }

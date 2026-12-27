@@ -45,7 +45,9 @@ private fun RunningDialog(state: SpeechCaptionState.Running) {
 }
 
 @Composable
-private fun runningText(state: SpeechCaptionState.Running): String = when (state.phase) {
+private fun runningText(state: SpeechCaptionState.Running): String = if (state.paused) {
+    stringResource(R.string.captions_speech_paused)
+} else when (state.phase) {
     SpeechPhase.Downloading -> stringResource(R.string.captions_speech_downloading)
     SpeechPhase.Transcribing -> stringResource(R.string.captions_speech_progress, (state.fraction * 100).roundToInt())
 }

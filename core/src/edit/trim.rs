@@ -55,7 +55,8 @@ fn move_edge(clip: &mut Clip, edge: Edge, delta: Us, ripple: bool) {
     }
 }
 
-pub(super) fn move_end(clip: &mut Clip, delta: Us) {
+pub(crate) fn move_end(clip: &mut Clip, delta: Us) {
+    let span = clip.reversed.then(|| source_span(clip, clip.duration_us));
     clip.duration_us += delta;
     if clip.duration_us > 0
         && clip
@@ -65,10 +66,15 @@ pub(super) fn move_end(clip: &mut Clip, delta: Us) {
     {
         clip.speed_keys = split_keys(&clip.speed_keys, clip.duration_us).0;
     }
+    if let Some(span) = span {
+        let shift = span.saturating_sub(source_span(clip, clip.duration_us));
+        clip.source_in_us = clip.source_in_us.saturating_add(shift);
+    }
 }
 
-pub(super) fn move_start(clip: &mut Clip, delta: Us, ripple: bool) {
+pub(crate) fn move_start(clip: &mut Clip, delta: Us, ripple: bool) {
     let removed = source_span(clip, delta.max(0));
+    let span = clip.reversed.then(|| source_span(clip, clip.duration_us));
     clip.speed_keys = head_keys(&clip.speed_keys, delta);
     if !ripple {
         clip.start_us += delta;
@@ -79,7 +85,11 @@ pub(super) fn move_start(clip: &mut Clip, delta: Us, ripple: bool) {
     } else {
         source_span(clip, delta)
     };
-    clip.source_in_us += added;
+    let shift = span.map_or(added, |span| {
+        span.saturating_sub(added)
+            .saturating_sub(source_span(clip, clip.duration_us))
+    });
+    clip.source_in_us = clip.source_in_us.saturating_add(shift);
 }
 
 fn head_keys(keys: &[Keyframe], delta: Us) -> Vec<Keyframe> {

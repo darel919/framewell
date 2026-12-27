@@ -119,6 +119,10 @@ fn capture_composite(
     use crate::render::gles::android::composition::Pictures;
     use crate::render::gles::frame_plan;
 
+    if crate::matting::has_visible(&prepared.project) {
+        let frames = sources.frames(origin, &prepared.needs)?;
+        return measure_replay(prepared, analysis, &prepared.needs, frames, titles);
+    }
     let mut plan = frame_plan(
         &prepared.project,
         prepared.time_us,
@@ -158,14 +162,25 @@ fn capture_composite(
             pixels,
         );
     }
+    measure_replay(prepared, analysis, &needs, frames, titles)
+}
+
+#[cfg(target_os = "android")]
+fn measure_replay(
+    prepared: &Prepared<'_>,
+    analysis: Analysis,
+    needs: &[crate::render::software::plan::SourceNeed],
+    frames: Vec<Frame>,
+    titles: &dyn Titles,
+) -> Result<Measurement, String> {
     let frame = super::replay::composite_frames(
         &prepared.project,
         prepared.time_us,
         prepared.size,
         needs
-            .into_iter()
+            .iter()
             .zip(frames)
-            .map(|(need, frame)| (need.media_id, need.source_us, frame))
+            .map(|(need, frame)| (need.media_id.clone(), need.source_us, need.reversed, frame))
             .collect(),
         analysis.signal,
         titles,

@@ -119,6 +119,7 @@ internal class NativeExport(
     private val preset: ExportPreset,
     private val size: OutputSize,
     private val delivery: DeliveryTarget?,
+    private val frameOriginUs: Long,
 ) {
     suspend fun render(
         range: ExportRange,
@@ -132,6 +133,7 @@ internal class NativeExport(
             putProject(project)
             putPreset(preset)
             put("path", part.path)
+            put("frameOriginUs", frameOriginUs)
             put("range", CoreJson.format.encodeToJsonElement(ExportRange.serializer(), range))
             put("size", CoreJson.format.encodeToJsonElement(OutputSize.serializer(), size))
             put("video", video ?: JsonNull)

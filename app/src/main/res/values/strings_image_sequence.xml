@@ -1,0 +1,22 @@
+<resources>
+    <string name="export_image_title">PNG image sequence</string>
+    <string name="export_image_depth_toggle">16-bit PNG</string>
+    <string name="export_image_folder">Choose a Pictures folder</string>
+    <string name="export_image_signal">%1$s · %2$d-bit full-range RGB</string>
+    <string name="export_image_rec709">BT.709 SDR</string>
+    <string name="export_image_pq">BT.2020 PQ</string>
+    <string name="export_image_hlg">BT.2020 HLG</string>
+    <string name="export_image_unavailable">Unavailable</string>
+    <string name="export_image_geometry">%1$d × %2$d · %3$d frames at %4$s fps</string>
+    <string name="export_image_space">Estimated storage required: %1$s</string>
+    <string name="export_image_progress">%1$d of %2$d frames verified</string>
+    <string name="export_image_pause">Pause after current frame</string>
+    <string name="export_image_paused">Image sequence paused. Verified frames are kept. Resume to continue.</string>
+    <string name="export_image_done">%1$d PNG frames exported and verified.</string>
+    <string name="export_image_discard">Discard export</string>
+    <string name="export_image_discard_detail">Export progress and temporary files will be removed. Published PNG frames stay in the selected folder.</string>
+    <string name="export_image_keep">Keep export</string>
+    <string name="export_image_release_hold">PNG export is held in release builds pending device verification.</string>
+    <string name="export_image_discard_failed">Framewell could not clear the paused image export.</string>
+    <string name="export_image_no_preview">Live preview is unavailable during PNG export.</string>
+</resources>

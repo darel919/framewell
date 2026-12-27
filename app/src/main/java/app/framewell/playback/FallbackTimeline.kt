@@ -16,10 +16,19 @@ import app.framewell.render.timeline.stringField
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.int
 import kotlinx.serialization.json.put
 
+internal data class LayerUnavailableSpan(val startUs: Long, val endUs: Long)
+
+internal data class FallbackTimelinePlan(
+    val segments: List<Segment>,
+    val layerUnavailableSpans: List<LayerUnavailableSpan>,
+)
+
 internal object FallbackTimeline {
-    fun segments(context: RenderContext): List<Segment> {
+    fun segments(context: RenderContext): FallbackTimelinePlan {
         val project = context.project
         val covers = askCore("playback", "fallbackCovers") {
             put("project", CoreJson.format.encodeToJsonElement(Project.serializer(), project))
@@ -27,7 +36,14 @@ internal object FallbackTimeline {
             put("windowEndUs", context.window.endUs)
             put("withTail", true)
         }
-        return covers.jsonArray.map { rehydrate(project, it.jsonObject) }
+        val values = covers.jsonArray.map { it.jsonObject }
+        return FallbackTimelinePlan(
+            segments = values.map { rehydrate(project, it) },
+            layerUnavailableSpans = values.mapNotNull { cover ->
+                if ((cover["hiddenLayerCount"]?.jsonPrimitive?.int ?: 0) <= 0) return@mapNotNull null
+                LayerUnavailableSpan(cover.longField("startUs"), cover.longField("endUs"))
+            },
+        )
     }
 
     private fun rehydrate(project: Project, cover: JsonObject): Segment {

@@ -16,6 +16,7 @@ pub enum Cause {
     BakedUnknown,
     Unreadable,
     FutureVersion,
+    MatrixChanged,
     SourceChanged,
     IdentityChanged,
     FileChanged,
@@ -90,7 +91,15 @@ fn mismatch(query: &Query, report: &FileReport, manifest: &Manifest, baked: &str
         Some(Cause::SourceChanged)
     } else if manifest.baked != baked {
         Some(Cause::IdentityChanged)
-    } else if manifest.file_bytes != query.file_bytes || !facts_match(manifest, report) {
+    } else if manifest.file_bytes != query.file_bytes {
+        Some(Cause::FileChanged)
+    } else if manifest.version >= VERSION
+        && report
+            .signal()
+            .is_some_and(|signal| manifest.signal.matrix != signal.matrix)
+    {
+        Some(Cause::MatrixChanged)
+    } else if !facts_match(manifest, report) {
         Some(Cause::FileChanged)
     } else {
         None
@@ -105,7 +114,12 @@ fn facts_match(manifest: &Manifest, report: &FileReport) -> bool {
         && report.width == manifest.width
         && report.height == manifest.height
         && report.duration_us == manifest.duration_us
-        && report.signal() == Some(manifest.signal)
+        && report.signal().is_some_and(|signal| {
+            manifest.signal.standard == signal.standard
+                && manifest.signal.transfer == signal.transfer
+                && manifest.signal.range == signal.range
+                && (manifest.version < VERSION || manifest.signal.matrix == signal.matrix)
+        })
 }
 
 fn migrate(query: &Query, report: &FileReport) -> Verdict {

@@ -12,7 +12,7 @@ pub(super) struct Managed {
     still: Option<(StillKey, Frame)>,
 }
 
-type VideoKey = (String, Option<u64>, Option<Hdr>);
+type VideoKey = (String, Option<u64>, Option<Hdr>, bool);
 type StillKey = (String, Option<u64>, usize, usize);
 
 struct Video {
@@ -41,7 +41,12 @@ impl Managed {
         if need.still {
             return self.still(origin, need);
         }
-        let key = (need.location.clone(), need.source_revision, need.hdr);
+        let key = (
+            need.location.clone(),
+            need.source_revision,
+            need.hdr,
+            need.reversed,
+        );
         let video = match self.videos.entry(key) {
             std::collections::hash_map::Entry::Occupied(entry) => entry.into_mut(),
             std::collections::hash_map::Entry::Vacant(entry) => entry.insert(Video {
@@ -105,10 +110,13 @@ impl Video {
                 transfer: ColourTransfer::Sdr,
             },
         };
-        let picture = self
-            .decoder
-            .picture(time, Some((need.width, need.height)))
-            .map_err(|reason| format!("{}: {reason}", need.media_id))?;
+        let size = Some((need.width, need.height));
+        let picture = if need.reversed {
+            self.decoder.reversed_picture(time, size)
+        } else {
+            self.decoder.picture(time, size)
+        }
+        .map_err(|reason| format!("{}: {reason}", need.media_id))?;
         Ok(picture.with_colour(Some(colour)))
     }
 }

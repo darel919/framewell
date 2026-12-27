@@ -1,5 +1,5 @@
 use super::track::display_rotation;
-use super::{inspect, probe};
+use super::{colour_matrix, inspect, probe};
 use crate::export::bitstream::Signal;
 use std::fs::File;
 use std::io::{Seek, SeekFrom, Write};
@@ -190,6 +190,7 @@ fn write_fragmented(path: &Path) -> std::io::Result<()> {
 fn probe_of_a_fragmented_file_reads_the_moov_colour_description() {
     let fixture = fixture("fragmented");
     write_fragmented(&fixture.0).expect("write synthetic fragmented movie");
+    assert_eq!(colour_matrix(&fixture.0, 0, None, "video/avc"), Some(9));
     let description =
         probe(&fixture.0, 0, None, None, "video/avc").expect("moov sample description");
     let colour = Signal {

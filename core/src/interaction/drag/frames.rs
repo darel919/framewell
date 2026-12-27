@@ -42,6 +42,7 @@ fn frame(kind: Kind, member: &Member, primary: &str, delta_us: Us, target: &str)
     let clip = &member.clip;
     let base = Frame::of(clip, &member.track_id);
     match member.role {
+        Role::LeftNeighbour if clip.reversed => reverse_trim(base, clip, Edge::End, delta_us),
         Role::LeftNeighbour => Frame {
             duration_us: clip.duration_us + delta_us,
             ..base
@@ -88,6 +89,9 @@ fn moved_track(member: &Member, primary: &str, target: &str) -> String {
 
 fn trimmed(base: Frame, clip: &Clip, edge: Edge, delta_us: Us) -> Frame {
     let applied = clamp_trim(clip, edge, delta_us);
+    if clip.reversed {
+        return reverse_trim(base, clip, edge, applied);
+    }
     match edge {
         Edge::Start => Frame {
             start_us: clip.start_us + applied,
@@ -103,6 +107,9 @@ fn trimmed(base: Frame, clip: &Clip, edge: Edge, delta_us: Us) -> Frame {
 }
 
 fn shifted(base: Frame, clip: &Clip, delta_us: Us) -> Frame {
+    if clip.reversed {
+        return reverse_trim(base, clip, Edge::Start, delta_us);
+    }
     Frame {
         start_us: clip.start_us + delta_us,
         duration_us: clip.duration_us - delta_us,
@@ -112,5 +119,19 @@ fn shifted(base: Frame, clip: &Clip, delta_us: Us) -> Frame {
 }
 
 fn slipped(clip: &Clip, delta_us: Us) -> Us {
-    (clip.source_in_us + (delta_us as f32 * clip.speed) as Us).max(0)
+    crate::retime::slipped_source(clip, delta_us).max(0)
+}
+
+fn reverse_trim(base: Frame, clip: &Clip, edge: Edge, delta: Us) -> Frame {
+    let mut trimmed = clip.clone();
+    match edge {
+        Edge::Start => crate::edit::trim::move_start(&mut trimmed, delta, false),
+        Edge::End => crate::edit::trim::move_end(&mut trimmed, delta),
+    }
+    Frame {
+        start_us: trimmed.start_us,
+        duration_us: trimmed.duration_us,
+        source_in_us: trimmed.source_in_us,
+        ..base
+    }
 }

@@ -26,6 +26,7 @@ import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.framewell.R
 import app.framewell.editor.EditorViewModel
 import app.framewell.model.Project
 import app.framewell.render.visual.GradeUnavailable
@@ -64,6 +65,7 @@ private fun TheatreScreen(
     val playhead by preview.positionUs.collectAsStateWithLifecycle()
     val guides by preview.guides.collectAsStateWithLifecycle()
     val software by preview.softwareActive.collectAsStateWithLifecycle()
+    val softwareFrame by preview.softwareFrame.collectAsStateWithLifecycle()
     val native by preview.openGl.active.collectAsStateWithLifecycle()
     val display by preview.display.collectAsStateWithLifecycle()
     val unavailable by preview.unavailableSpans.collectAsStateWithLifecycle()
@@ -94,6 +96,9 @@ private fun TheatreScreen(
         )
         GuideOverlay(guides, project.width, project.height)
         ViewerStatusLine(status, Modifier.align(Alignment.TopStart).padding(16.dp))
+        if (software && softwareFrame?.takeIf { it.project == project }?.matteUnavailable == true) {
+            EffectsUnavailableNotice(Modifier.align(Alignment.BottomEnd).padding(16.dp), R.string.matting_preview_unavailable)
+        }
         if (controlsShown) {
             TheatreControls(
                 timecode = formatTimecode(playhead, project.frameRate),

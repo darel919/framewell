@@ -2,6 +2,8 @@ use super::argb::{argb_from_frame, frame_from_argb};
 use super::decoded::Decoded;
 use super::frame::render_frame_at;
 use super::plan::{SourceNeed, needs, preview_size};
+use super::source::SourceFrame;
+#[cfg(test)]
 use crate::compositor::Frame;
 use crate::model::{Project, Us};
 use crate::render::output::active_sequence;
@@ -25,12 +27,13 @@ pub(crate) fn mastered_frame(
     sources: &mut crate::render::sources::Sources,
     origin: &dyn crate::render::sources::Origin,
     text: &super::decoded::TextRaster<'_>,
-) -> Result<Vec<i32>, String> {
+) -> Result<(Vec<i32>, bool), String> {
     let size = preview_size(active_sequence(project)?);
     let needs = needs(project, time_us, size)?;
     let source = managed_source(needs, sources, origin, text)?;
-    let frame = super::frame::render_preview_at(project, time_us, size, &source)?;
-    Ok(argb_from_frame(&frame))
+    let (frame, missing_matte) =
+        super::frame::preview_with_status(project, time_us, size, &source)?;
+    Ok((argb_from_frame(&frame), missing_matte))
 }
 
 #[cfg(target_os = "android")]
@@ -59,7 +62,7 @@ pub(super) fn viewer_source<'a>(
     text: &'a super::decoded::TextRaster<'a>,
 ) -> Result<Decoded<'a>, String> {
     let needs = needs(project, time_us, size)?;
-    if crate::render::mastering::managed(project) {
+    if crate::render::mastering::managed(project) || crate::matting::has_visible(project) {
         return managed_source(needs, sources, origin, text);
     }
     let pixels = sources.pixels(origin, &needs)?;
@@ -80,7 +83,7 @@ pub(super) fn managed_source<'a>(
     let frames = needs
         .into_iter()
         .zip(frames)
-        .map(|(need, frame)| (need.media_id, need.source_us, frame))
+        .map(|(need, frame)| (need.media_id, need.source_us, need.reversed, frame))
         .collect();
     Ok(Decoded {
         frames,
@@ -88,10 +91,7 @@ pub(super) fn managed_source<'a>(
     })
 }
 
-fn decode_sources(
-    sources: &[SourceNeed],
-    pixels: &[i32],
-) -> Result<Vec<(String, Us, Frame)>, String> {
+fn decode_sources(sources: &[SourceNeed], pixels: &[i32]) -> Result<Vec<SourceFrame>, String> {
     let expected: usize = sources
         .iter()
         .map(|source| source.width * source.height)
@@ -110,7 +110,14 @@ fn decode_sources(
             let slice = &pixels[offset..offset + count];
             offset += count;
             frame_from_argb(source.width, source.height, slice)
-                .map(|frame| (source.media_id.clone(), source.source_us, frame))
+                .map(|frame| {
+                    (
+                        source.media_id.clone(),
+                        source.source_us,
+                        source.reversed,
+                        frame,
+                    )
+                })
                 .ok_or_else(|| format!("source {} has no picture", source.media_id))
         })
         .collect()
@@ -147,7 +154,7 @@ mod tests {
                 standard: ColourStandard::Bt2020,
                 transfer: ColourTransfer::Pq,
             }));
-        let source = Decoded::new(vec![("pq".to_owned(), 0, source)]);
+        let source = Decoded::new(vec![("pq".to_owned(), 0, false, source)]);
         let preview = render_preview_at(&project, 0, size, &source).expect("software preview");
         let mut session = Session::new(Intent::Export);
         let delivery = render_delivery_observed(
