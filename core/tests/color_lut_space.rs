@@ -148,3 +148,16 @@ fn scaled_lut(scale: f32) -> Lut3d {
         domain: LutDomain::UNIT,
     }
 }
+
+#[test]
+fn an_identity_look_round_trips_every_code_through_the_pq_and_hlg_domains() {
+    let identity = identity_lut(LutDomain::UNIT);
+    for space in [LutColourSpace::Pq, LutColourSpace::Hlg] {
+        for step in 1..20 {
+            let code = step as f32 / 20.0;
+            let input = [code, code * 0.5 + 0.1, 0.9 - code * 0.5];
+            let output = look_in_space(input, &identity, space, SDR_WHITE_NITS);
+            assert_rgb_close(widen(output), widen(input), 1e-4);
+        }
+    }
+}

@@ -75,6 +75,7 @@ internal class MonitorDisplays(
             (mode.refreshRate * 1_000).roundToInt(),
             display.rotation,
             (display.hdrCapabilities?.supportedHdrTypes ?: intArrayOf()).sorted(),
+            display.supportedModes.map { (it.refreshRate * 1_000).roundToInt() }.distinct(),
         )
     }
 

@@ -26,6 +26,7 @@ pub fn primary_window(iloc: &[u8], primary: u32, nal_length_size: usize) -> Opti
         offset: extent.offset,
         length,
         nal_length_size,
+        truncated: extent.length > SEI_WINDOW_BYTES,
     })
 }
 

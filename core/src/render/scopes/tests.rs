@@ -104,8 +104,15 @@ fn source_and_rendered_scope_routes_preserve_signal_depth() {
         Route::Unavailable(Reason::MixedProgram)
     );
     assert_eq!(
-        decide(Target::Simulation),
-        Route::Unavailable(Reason::NoAccurateTap)
+        decide(Target::Simulation(Timeline::Hdr(Signal::Pq))),
+        Route::Analyze(Analysis {
+            signal: Signal::Sdr,
+            depth: Depth::Eight,
+        })
+    );
+    assert_eq!(
+        decide(Target::Simulation(Timeline::Unresolved)),
+        Route::Unavailable(Reason::UnresolvedMaster)
     );
 }
 

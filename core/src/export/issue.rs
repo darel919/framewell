@@ -1,5 +1,6 @@
 use super::colour::Finding;
 use super::geometry::Size;
+use super::range::ExportRange;
 use serde::Serialize;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -31,6 +32,8 @@ pub enum Issue {
     },
     Delivery {
         finding: Finding,
+        range: Option<ExportRange>,
+        route: Option<String>,
     },
     AudioMissing,
     AudioChannels {

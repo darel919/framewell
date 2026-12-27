@@ -1,3 +1,5 @@
+use super::signal::{Depth, Signal};
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Cadence {
     Paused,
@@ -21,6 +23,19 @@ impl Cadence {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FaultStatus {
+    Unmeasured,
+}
+
+impl FaultStatus {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Unmeasured => "unmeasured",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Evidence {
     pub sequence_id: String,
@@ -32,6 +47,10 @@ pub struct Evidence {
     pub plan_hash: u64,
     pub stages: Vec<&'static str>,
     pub cadence: Cadence,
+    pub signal: Option<Signal>,
+    pub precision: Option<Depth>,
+    pub sampled_extent: (usize, usize),
+    pub fault: FaultStatus,
 }
 
 pub fn frame_index(time_us: i64, timebase: (u32, u32)) -> i64 {

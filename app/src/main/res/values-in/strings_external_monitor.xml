@@ -35,5 +35,25 @@
     <string name="program_monitor_render_p95">p95 panggilan pratinjau GPU, 30 sampel pengiriman yang cocok (ms) · %1$s</string>
     <string name="program_monitor_local_drops">Perkiraan bingkai terlewat dari irama pratinjau lokal · %1$s</string>
     <string name="program_monitor_thermal">Kode status termal Android · %1$s</string>
-    <string name="program_monitor_sustained_unknown">Memori GPU, penyimpangan audio, dan pemulihan berkelanjutan tidak tersedia.</string>
+    <string name="program_monitor_gpu_memory">Memori GPU: tidak tersedia. Belum diukur di perangkat ini.</string>
+    <string name="program_monitor_audio_drift">Penyimpangan audio: tidak tersedia. Belum diukur.</string>
+    <string name="program_monitor_recovery">Pemulihan berkelanjutan: tidak tersedia. Belum diukur.</string>
+    <string name="program_monitor_viewing_title">Transformasi tampilan SDR</string>
+    <string name="program_monitor_viewing_reference">Referensi BT.1886</string>
+    <string name="program_monitor_viewing_srgb">Simulasi komputer sRGB</string>
+    <string name="program_monitor_viewing_applied">Simulasi sRGB diterapkan pada keluaran eksternal ini.</string>
+    <string name="program_monitor_viewing_reference_applied">Referensi BT.1886 diterapkan pada keluaran eksternal ini.</string>
+    <string name="program_monitor_viewing_gpu_only">sRGB memerlukan jalur GPU SDR. Jalur ini tidak menerapkannya, jadi referensi yang ditampilkan.</string>
+    <string name="program_monitor_viewing_note">Hanya mengubah tampilan monitor eksternal. Pratinjau editor dan ekspor tidak berubah.</string>
+    <string name="program_monitor_matching">Samakan kecepatan layar dengan kecepatan bingkai Program</string>
+    <string name="program_monitor_matching_note">Meminta mode layar Android yang merupakan kelipatan bulat dari kecepatan Program. Belum diverifikasi di setiap TV.</string>
+    <string name="program_monitor_cadence">Program %1$s Hz · %2$s · layar %3$s Hz</string>
+    <string name="program_monitor_cadence_repeat">setiap bingkai tampil %1$d kali</string>
+    <string name="program_monitor_cadence_pulldown">pulldown 3:2</string>
+    <string name="program_monitor_cadence_irregular">irama tidak teratur</string>
+    <string name="program_monitor_cadence_unknown">irama tidak diketahui</string>
+    <string name="program_monitor_mode_matched">Meminta mode layar %1$s Hz.</string>
+    <string name="program_monitor_mode_no_whole">Tidak ada kelipatan bulat dari kecepatan Program yang ditawarkan. Mode aktif dipertahankan.</string>
+    <string name="program_monitor_mode_no_rate">Kecepatan bingkai Program tidak tersedia. Mode aktif dipertahankan.</string>
+    <string name="program_monitor_mode_active">Mode layar aktif dipertahankan.</string>
 </resources>

@@ -146,6 +146,9 @@ internal class ExportPipeline(
         if (recheck.unavailable) {
             return pause(plan, R.string.export_renderer_unavailable, recheck.problem?.let(::OutputRejected))
         }
+        if (recheck.checkpoint != plan.route.checkpoint) {
+            return pause(plan, R.string.export_route_changed, OutputRejected(context.getString(R.string.export_route_changed)))
+        }
         report(progress.snapshot("Saving to destination"))
         val published = try {
             publish(plan, finished)
@@ -374,6 +377,7 @@ internal class ExportPipeline(
             audioOnly = route.target == null,
             range = range,
             route = route.description,
+            renderDecision = route.renderDecision,
         )
     }
 }

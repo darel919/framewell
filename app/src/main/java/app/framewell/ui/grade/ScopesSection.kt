@@ -1,9 +1,15 @@
 package app.framewell.ui.grade
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -12,9 +18,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import app.framewell.R
 import app.framewell.model.Project
@@ -28,24 +36,50 @@ fun ScopesSection(project: Project, clipId: String, playheadUs: Long, playing: B
     val context = LocalContext.current
     val analysis = remember(context) { ScopeAnalysis(context.applicationContext) }
     var tap by rememberSaveable { mutableStateOf(ScopeTap.Program) }
+    var simulated by rememberSaveable { mutableStateOf(false) }
     var view by rememberSaveable { mutableStateOf(WaveformView.Code) }
-    val request = ScopeRequest(project = project, tap = tap, clipId = clipId, timeUs = playheadUs, playing = playing)
+    val request = ScopeRequest(
+        project = project,
+        tap = if (simulated) ScopeTap.Simulation else tap,
+        clipId = clipId,
+        timeUs = playheadUs,
+        playing = playing,
+    )
     val snapshot by rememberScopeSnapshot(request, analysis)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         ChoiceChips(
-            options = ScopeTap.entries,
-            selected = tap,
+            options = ScopeTap.entries - ScopeTap.Simulation,
+            selected = if (simulated) null else tap,
             labelOf = { stringResource(it.labelRes) },
-            onSelect = { tap = it },
+            onSelect = {
+                tap = it
+                simulated = false
+            },
         )
-        Text(stringResource(tap.noteRes), style = MaterialTheme.typography.bodySmall)
+        SimulationSwitch(checked = simulated, change = { simulated = it })
+        Text(stringResource(request.tap.noteRes), style = MaterialTheme.typography.bodySmall)
         ScopeBody(
             snapshot = snapshot,
             request = request,
             view = view,
             onViewSelect = { view = it },
-            onShowSource = { tap = ScopeTap.Source },
+            onShowSource = {
+                tap = ScopeTap.Source
+                simulated = false
+            },
         )
+    }
+}
+
+@Composable
+private fun SimulationSwitch(checked: Boolean, change: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            .toggleable(value = checked, role = Role.Switch, onValueChange = change),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Switch(checked = checked, onCheckedChange = null)
+        Text(stringResource(ScopeTap.Simulation.labelRes), Modifier.padding(start = 12.dp))
     }
 }
 
@@ -85,6 +119,12 @@ private fun StaleBody(outcome: ScopeOutcome, view: WaveformView, onViewSelect: (
 private fun ReadyBody(ready: ScopeOutcome.Ready, view: WaveformView, onViewSelect: (WaveformView) -> Unit) {
     val scopes = ready.scopes
     Text(scopeLabel(ready.route), style = MaterialTheme.typography.bodySmall)
+    if (ready.route.approximate) {
+        Text(stringResource(R.string.grade_scope_approximate), style = MaterialTheme.typography.bodySmall)
+    }
+    ready.route.warnings.mapNotNull { warningRes(it) }.forEach {
+        Text(stringResource(it), style = MaterialTheme.typography.bodySmall)
+    }
     if (scopes.signal != ScopeSignal.SDR) {
         ChoiceChips(
             options = WaveformView.entries,

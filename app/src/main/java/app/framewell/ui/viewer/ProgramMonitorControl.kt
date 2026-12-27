@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.framewell.R
+import app.framewell.monitor.MonitorMode
 import app.framewell.monitor.MonitorState
 import app.framewell.monitor.ProgramMonitor
 import java.text.NumberFormat
@@ -53,7 +54,7 @@ private fun ProgramMonitorDialog(controller: ProgramMonitor, state: MonitorState
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 MonitorReadout(controller, state)
-                MonitorMode(state.off, controller::setOff)
+                MonitorOnOff(state.off, controller::setOff)
                 Column(Modifier.selectableGroup()) {
                     for (display in state.options) {
                         MonitorChoice(display.name, state.display?.id == display.id, !state.off) {
@@ -63,6 +64,8 @@ private fun ProgramMonitorDialog(controller: ProgramMonitor, state: MonitorState
                 }
                 MonitorSwitch(R.string.program_monitor_blackout, state.blackout, !state.off, controller::blackout)
                 MonitorSwitch(R.string.program_monitor_pattern, state.pattern, !state.off && !state.blackout, controller::pattern)
+                MonitorViewing(state, controller::viewing)
+                MonitorMatching(state, controller::matching)
                 Text(stringResource(R.string.program_monitor_mirror_note), style = MaterialTheme.typography.bodySmall)
             }
         },
@@ -73,7 +76,7 @@ private fun ProgramMonitorDialog(controller: ProgramMonitor, state: MonitorState
 }
 
 @Composable
-private fun MonitorMode(off: Boolean, onOff: (Boolean) -> Unit) {
+private fun MonitorOnOff(off: Boolean, onOff: (Boolean) -> Unit) {
     Row(Modifier.selectableGroup()) {
         MonitorChoice(stringResource(R.string.program_monitor_auto), !off) { onOff(false) }
         MonitorChoice(stringResource(R.string.program_monitor_off), off) { onOff(true) }
@@ -145,7 +148,9 @@ private fun MonitorEvidence(controller: ProgramMonitor, state: MonitorState) {
     Text(stringResource(R.string.program_monitor_render_p95, render))
     Text(stringResource(R.string.program_monitor_local_drops, localDrops))
     Text(stringResource(R.string.program_monitor_thermal, thermal))
-    Text(stringResource(R.string.program_monitor_sustained_unknown), style = MaterialTheme.typography.bodySmall)
+    Text(stringResource(R.string.program_monitor_gpu_memory), style = MaterialTheme.typography.bodySmall)
+    Text(stringResource(R.string.program_monitor_audio_drift), style = MaterialTheme.typography.bodySmall)
+    Text(stringResource(R.string.program_monitor_recovery), style = MaterialTheme.typography.bodySmall)
     val trials = state.firstSubmissionTrials
     Text(if (trials == null) stringResource(R.string.program_monitor_trials_unavailable)
         else stringResource(
@@ -156,6 +161,61 @@ private fun MonitorEvidence(controller: ProgramMonitor, state: MonitorState) {
         ))
     Text(stringResource(R.string.program_monitor_physical_latency), style = MaterialTheme.typography.bodySmall)
 }
+
+@Composable
+private fun MonitorViewing(state: MonitorState, select: (String) -> Unit) {
+    if (state.path != "sdr") return
+    Text(stringResource(R.string.program_monitor_viewing_title), style = MaterialTheme.typography.labelMedium)
+    Column(Modifier.selectableGroup()) {
+        MonitorChoice(stringResource(R.string.program_monitor_viewing_reference), state.requestedViewing == "reference") {
+            select("reference")
+        }
+        MonitorChoice(stringResource(R.string.program_monitor_viewing_srgb), state.requestedViewing == "srgb") {
+            select("srgb")
+        }
+    }
+    val applied = if (state.viewing == "srgb") R.string.program_monitor_viewing_applied else R.string.program_monitor_viewing_reference_applied
+    Text(stringResource(applied), style = MaterialTheme.typography.bodySmall)
+    if (state.requestedViewing == "srgb" && state.viewing != "srgb") {
+        Text(stringResource(R.string.program_monitor_viewing_gpu_only), style = MaterialTheme.typography.bodySmall)
+    }
+    Text(stringResource(R.string.program_monitor_viewing_note), style = MaterialTheme.typography.bodySmall)
+}
+
+@Composable
+private fun MonitorMatching(state: MonitorState, change: (Boolean) -> Unit) {
+    MonitorSwitch(R.string.program_monitor_matching, state.matching, !state.off, change)
+    Text(stringResource(R.string.program_monitor_matching_note), style = MaterialTheme.typography.bodySmall)
+    val mode = state.mode
+    val source = mode.sourceMillihz
+    if (source == null) {
+        Text(stringResource(R.string.program_monitor_mode_no_rate), style = MaterialTheme.typography.bodySmall)
+        return
+    }
+    val unavailable = stringResource(R.string.program_monitor_measurement_unavailable)
+    val display = state.display?.let { hertz(it.refreshMillihz) } ?: unavailable
+    Text(stringResource(R.string.program_monitor_cadence, hertz(source), cadenceText(mode), display))
+    Text(modeText(mode), style = MaterialTheme.typography.bodySmall)
+}
+
+@Composable
+private fun cadenceText(mode: MonitorMode): String = when (mode.cadence) {
+    "repeat" -> stringResource(R.string.program_monitor_cadence_repeat, mode.repeats)
+    "pulldown32" -> stringResource(R.string.program_monitor_cadence_pulldown)
+    "irregular" -> stringResource(R.string.program_monitor_cadence_irregular)
+    else -> stringResource(R.string.program_monitor_cadence_unknown)
+}
+
+@Composable
+private fun modeText(mode: MonitorMode): String = when (mode.reason) {
+    "matched" -> stringResource(R.string.program_monitor_mode_matched, hertz(mode.targetMillihz ?: 0))
+    "noWholeMode" -> stringResource(R.string.program_monitor_mode_no_whole)
+    "noSequenceRate" -> stringResource(R.string.program_monitor_mode_no_rate)
+    else -> stringResource(R.string.program_monitor_mode_active)
+}
+
+private fun hertz(millihz: Int): String =
+    NumberFormat.getNumberInstance().apply { maximumFractionDigits = 3 }.format(millihz / 1_000.0)
 
 @StringRes
 private fun statusLabel(status: String): Int = when (status) {

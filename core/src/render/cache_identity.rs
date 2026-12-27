@@ -3,6 +3,9 @@ use crate::model::{Clip, Media, Sequence, Us};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 
+const TONE_MAPPING_REVISION: u8 = 2;
+const GAMUT_MAPPING_REVISION: u8 = 1;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum CacheStage {
@@ -27,6 +30,15 @@ struct SourceIdentity<'a> {
     legacy_colour: &'a Option<crate::model::ColourTags>,
 }
 
+pub struct Derivation<'a> {
+    pub target: &'a str,
+    pub display_adaptation: Option<&'a str>,
+    pub graph_revision: u64,
+    pub backend_precision: &'a str,
+    pub lut_digest: Option<&'a str>,
+    pub codec: &'a str,
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct DerivedIdentity<'a> {
@@ -36,11 +48,15 @@ struct DerivedIdentity<'a> {
     sequence_policy: &'a crate::model::SequenceColourPolicy,
     #[serde(skip_serializing_if = "Option::is_none")]
     hdr_graphics_mapping_revision: Option<u8>,
+    tone_mapping_revision: u8,
+    gamut_mapping_revision: u8,
     time_us: Us,
     target: &'a str,
     display_adaptation: Option<&'a str>,
     graph_revision: u64,
     backend_precision: &'a str,
+    lut_digest: Option<&'a str>,
+    codec: &'a str,
 }
 
 pub fn held_source_key(
@@ -68,10 +84,7 @@ pub fn derived_key(
     sequence: &Sequence,
     time_us: Us,
     stage: CacheStage,
-    target: &str,
-    display_adaptation: Option<&str>,
-    graph_revision: u64,
-    backend_precision: &str,
+    derivation: &Derivation<'_>,
 ) -> Result<String, String> {
     if matches!(
         stage,
@@ -89,18 +102,26 @@ pub fn derived_key(
             Some(crate::model::ColourIntent::Pq | crate::model::ColourIntent::Hlg)
         )
         .then_some(super::mastering::HDR_GRAPHICS_MAPPING_REVISION),
+        tone_mapping_revision: TONE_MAPPING_REVISION,
+        gamut_mapping_revision: GAMUT_MAPPING_REVISION,
         time_us,
-        target,
-        display_adaptation,
-        graph_revision,
-        backend_precision,
+        target: derivation.target,
+        display_adaptation: derivation.display_adaptation,
+        graph_revision: derivation.graph_revision,
+        backend_precision: derivation.backend_precision,
+        lut_digest: derivation.lut_digest,
+        codec: derivation.codec,
     })
+}
+
+pub fn content_digest(bytes: &[u8]) -> String {
+    Sha256::digest(bytes)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
 }
 
 fn digest(value: &impl Serialize) -> Result<String, String> {
     let bytes = serde_json::to_vec(value).map_err(|error| error.to_string())?;
-    Ok(Sha256::digest(bytes)
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect())
+    Ok(content_digest(&bytes))
 }

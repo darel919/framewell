@@ -209,3 +209,45 @@ fn induced_matrix_siting_range_and_depth_faults_change_the_frozen_fixture() {
         );
     }
 }
+
+const PQ_M1: f64 = 2610.0 / 16384.0;
+const PQ_M2: f64 = 2523.0 / 32.0;
+const PQ_C1: f64 = 3424.0 / 4096.0;
+const PQ_C2: f64 = 2413.0 / 128.0;
+const PQ_C3: f64 = 2392.0 / 128.0;
+const HLG_A: f64 = 0.17883277;
+const HLG_B: f64 = 0.28466892;
+const HLG_C: f64 = 0.55991073;
+
+fn pq_nits(signal: f64) -> f64 {
+    let power = signal.powf(1.0 / PQ_M2);
+    let ratio = (power - PQ_C1).max(0.0) / (PQ_C2 - PQ_C3 * power);
+    10_000.0 * ratio.powf(1.0 / PQ_M1)
+}
+
+fn hlg_neutral_nits(signal: f64) -> f64 {
+    let scene = if signal <= 0.5 {
+        signal * signal / 3.0
+    } else {
+        (((signal - HLG_C) / HLG_A).exp() + HLG_B) / 12.0
+    };
+    1000.0 * scene.powf(1.2)
+}
+
+#[test]
+fn a_neutral_patch_decodes_to_its_pq_level_and_flips_under_hlg() {
+    let neutral_code = 509.0_f64;
+    let signal = (neutral_code - 64.0) / 876.0;
+    let pq = pq_nits(signal);
+    let hlg = hlg_neutral_nits(signal);
+    assert!((pq - 100.0).abs() < 1.0, "PQ decodes to {pq} nits");
+    assert!(
+        (pq - hlg).abs() > 20.0,
+        "HLG decodes the same code to {hlg} nits, which must be detected as a transfer fault"
+    );
+}
+
+#[test]
+fn hlg_reference_display_maps_a_75_percent_signal_to_about_203_nits() {
+    assert!((hlg_neutral_nits(0.75) - 203.0).abs() < 1.0);
+}

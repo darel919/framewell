@@ -1,15 +1,24 @@
 use super::export::{self, Verdict};
-use super::{compare, pixels, scenes};
-use crate::export::route;
+use super::{compare, pixels, reference_text, scenes};
+use crate::export::{digest, route};
 use crate::render::{gles, vulkan};
 use serde::Deserialize;
+use serde_json::{Value, json};
 use std::path::Path;
+
+const UNAVAILABLE: &str = "unavailable";
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ReportRequest {
     temp_dir: String,
     encoders: Vec<route::Encoder>,
+    #[serde(default)]
+    pub manifest: bool,
+    #[serde(default)]
+    revision: Option<String>,
+    #[serde(default)]
+    decoder: Option<String>,
 }
 
 struct ResultRow {
@@ -86,7 +95,7 @@ fn export_rows(scenes: &[scenes::Case], request: &ReportRequest) -> Vec<ResultRo
         .collect()
 }
 
-pub fn run(request: &ReportRequest) -> String {
+fn collect(request: &ReportRequest) -> Vec<ResultRow> {
     let scenes = scenes::all();
     let mut rows = {
         let renderer = gles::android::Renderer::offscreen((4, 4)).map(|mut renderer| {
@@ -109,7 +118,12 @@ pub fn run(request: &ReportRequest) -> String {
     });
     rows.extend(backend(&scenes, "Vulkan", renderer));
     rows.extend(export_rows(&scenes, request));
-    rows.iter()
+    rows
+}
+
+pub fn run(request: &ReportRequest) -> String {
+    collect(request)
+        .iter()
         .map(|row| match &row.detail {
             Some(detail) => format!(
                 "{} · {} · {}: {}",
@@ -119,4 +133,31 @@ pub fn run(request: &ReportRequest) -> String {
         })
         .collect::<Vec<_>>()
         .join("\n")
+}
+
+pub fn manifest(request: &ReportRequest) -> Value {
+    let rows: Vec<Value> = collect(request).iter().map(manifest_row).collect();
+    json!({
+        "version": 1,
+        "revision": request.revision.as_deref().unwrap_or(UNAVAILABLE),
+        "decoder": request.decoder.as_deref().unwrap_or(UNAVAILABLE),
+        "policy": {
+            "hdrGraphicsMappingRevision": crate::render::mastering::HDR_GRAPHICS_MAPPING_REVISION,
+        },
+        "rows": rows,
+    })
+}
+
+fn manifest_row(row: &ResultRow) -> Value {
+    json!({
+        "fixture": row.scene,
+        "digest": reference_text(row.scene).map_or_else(|| UNAVAILABLE.to_owned(), digest::of_text),
+        "backend": row.backend,
+        "status": row.status,
+        "error": row.detail,
+        "transformOrder": UNAVAILABLE,
+        "surfaceFormats": UNAVAILABLE,
+        "numericSummary": UNAVAILABLE,
+        "measurement": "golden reference comparison",
+    })
 }

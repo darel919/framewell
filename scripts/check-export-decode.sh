@@ -11,10 +11,14 @@ TIME=0
 TOLERANCE=0
 FAILURES=0
 WORK=""
+MANIFEST=""
+TOOL=""
+RESULTS=()
 
 usage() {
   cat >&2 <<'USAGE'
 usage: check-export-decode.sh FILE [options]
+  --manifest FILE           write a JSON evidence manifest for this run
   --time SECONDS            frame to decode (default 0)
   --expect-primaries NAME   ffprobe color_primaries, for example bt709 or bt2020
   --expect-transfer NAME    ffprobe color_transfer, for example bt709, smpte2084 or arib-std-b67
@@ -33,18 +37,24 @@ die() {
   exit 2
 }
 
+note() {
+  echo "$*"
+  RESULTS+=("$*")
+}
+
 pass() {
-  echo "PASS $*"
+  note "PASS $*"
 }
 
 fail() {
-  echo "FAIL $*"
+  note "FAIL $*"
   FAILURES=$((FAILURES + 1))
 }
 
 parse_args() {
   while (($# > 0)); do
     case "$1" in
+      --manifest) MANIFEST="${2:?missing value for --manifest}"; shift 2 ;;
       --time) TIME="${2:?missing value for --time}"; shift 2 ;;
       --expect-primaries) EXPECT[color_primaries]="${2:?}"; shift 2 ;;
       --expect-transfer) EXPECT[color_transfer]="${2:?}"; shift 2 ;;
@@ -94,7 +104,7 @@ check_frame_agreement() {
   for key in color_primaries color_transfer color_space color_range; do
     frame_value="${FRAME[$key]:-}"
     if [[ -z "$frame_value" ]]; then
-      echo "UNAVAILABLE frame $key at ${TIME}s"
+      note "UNAVAILABLE frame $key at ${TIME}s"
     elif [[ "$frame_value" == "${STREAM[$key]:-}" ]]; then
       pass "frame $key=$frame_value agrees with stream"
     else
@@ -162,6 +172,59 @@ require_tools() {
   command -v ffprobe >/dev/null 2>&1 || die "ffprobe is not installed"
 }
 
+json_string() {
+  local text="$1"
+  text="${text//\\/\\\\}"
+  text="${text//\"/\\\"}"
+  printf '"%s"' "$text"
+}
+
+expected_json() {
+  local key first=1
+  for key in color_primaries color_transfer color_space color_range pix_fmt; do
+    [[ -n "${EXPECT[$key]:-}" ]] || continue
+    ((first)) || printf ', '
+    first=0
+    printf '%s: %s' "$(json_string "$key")" "$(json_string "${EXPECT[$key]}")"
+  done
+}
+
+checks_json() {
+  local line first=1
+  for line in "${RESULTS[@]+"${RESULTS[@]}"}"; do
+    ((first)) || printf ', '
+    first=0
+    json_string "$line"
+  done
+}
+
+write_manifest() {
+  [[ -n "$MANIFEST" ]] || return 0
+  local digest result="PASS"
+  ((FAILURES == 0)) || result="FAIL"
+  digest="$(sha256sum "$FILE" | cut -d' ' -f1)"
+  mkdir -p "$(dirname "$MANIFEST")"
+  {
+    printf '{\n'
+    printf '  "version": 1,\n'
+    printf '  "fixture": {"name": %s, "sha256": "%s", "bytes": %s},\n' \
+      "$(json_string "$(basename "$FILE")")" "$digest" "$(stat -c %s "$FILE")"
+    printf '  "revision": %s,\n' "$(json_string "${GITHUB_SHA:-unavailable}")"
+    printf '  "decoder": {"tool": %s, "codec": %s},\n' \
+      "$(json_string "$TOOL")" "$(json_string "${STREAM[codec_name]:-unavailable}")"
+    printf '  "backend": "host ffmpeg software decode",\n'
+    printf '  "surfaceFormats": {"decoded": %s, "device": "unavailable"},\n' \
+      "$(json_string "${STREAM[pix_fmt]:-unavailable}")"
+    printf '  "transformOrder": "unavailable",\n'
+    printf '  "target": {%s},\n' "$(expected_json)"
+    printf '  "numericSummary": {"samples": %s, "tolerance": %s},\n' "${#SAMPLES[@]}" "$TOLERANCE"
+    printf '  "measurement": "host decode of one frame; no display measurement",\n'
+    printf '  "checks": [%s],\n' "$(checks_json)"
+    printf '  "result": "%s"\n' "$result"
+    printf '}\n'
+  } >"$MANIFEST"
+}
+
 main() {
   (($# >= 1)) || usage
   FILE="$1"
@@ -173,10 +236,11 @@ main() {
   [[ "$TOLERANCE" =~ ^[0-9]+$ ]] || die "--tolerance must be a whole number of codes"
   WORK="$(mktemp -d)"
   trap 'rm -rf "$WORK"' EXIT
-  echo "tool: $(ffprobe -version 2>&1 | sed -n 1p)"
+  TOOL="$(ffprobe -version 2>&1 | sed -n 1p)"
+  echo "tool: $TOOL"
   local stream_text frame_text
   stream_text="$(ffprobe -v error -select_streams v:0 \
-    -show_entries stream=width,height,pix_fmt,color_primaries,color_transfer,color_space,color_range \
+    -show_entries stream=codec_name,width,height,pix_fmt,color_primaries,color_transfer,color_space,color_range \
     -of default=noprint_wrappers=1 "$FILE")" || die "ffprobe could not read $FILE"
   frame_text="$(ffprobe -v error -select_streams v:0 -read_intervals "${TIME}%+#1" -show_frames \
     -show_entries frame=color_primaries,color_transfer,color_space,color_range \
@@ -186,6 +250,7 @@ main() {
   check_expectations
   check_frame_agreement
   check_samples
+  write_manifest
   if ((FAILURES > 0)); then
     echo "result: FAIL ($FAILURES checks)"
     exit 1

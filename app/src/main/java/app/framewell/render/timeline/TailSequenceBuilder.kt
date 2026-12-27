@@ -28,12 +28,11 @@ internal class TailSequenceBuilder(
     }
 
     private fun heldItem(track: Track, piece: HeldPiece): EditedMediaItem {
-        if (piece.blocked) return unavailableHeldItem(piece, hdr = piece.precision == "pq" || piece.precision == "hlg")
+        val hdr = piece.precision == "pq" || piece.precision == "hlg"
+        if (piece.blocked || !piece.media3Carries) return unavailableHeldItem(piece, hdr)
         val source = SourceSelection.uri(piece.segment.media, render.options.useProxies)
         val frame = frames.uri(piece, source)
-        if (frame == null) {
-            return unavailableHeldItem(piece, hdr = piece.precision == "pq" || piece.precision == "hlg")
-        }
+        if (frame == null) return unavailableHeldItem(piece, hdr)
         return items.heldItem(piece.segment, frame, visuals.heldEffects(track, piece.segment))
     }
 

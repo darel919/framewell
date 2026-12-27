@@ -105,3 +105,41 @@ fn the_software_compositor_applies_the_declared_domain() {
     let pixel = frame.pixel(0, 0);
     assert_close3([pixel[0], pixel[1], pixel[2]], [0.75, 0.75, 0.75]);
 }
+
+const IDENTITY: &str = concat!(
+    "LUT_3D_SIZE 2\n",
+    "0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n",
+);
+
+#[test]
+fn a_look_keeps_a_pq_highlight_above_sdr_white_through_the_residual() {
+    use framewell_core::color::hdr::pq_oetf;
+    use framewell_core::color::master::Master;
+    use framewell_core::model::{DEFAULT_GRAPHICS_WHITE_NITS, SourceProfile};
+
+    let identity = parse_cube(IDENTITY).expect("identity cube parses");
+    let highlight = Frame::new(1, 1, vec![[pq_oetf(1000.0) as f32; 4]]).expect("one pixel");
+    let clip = Clip {
+        source_profile: SourceProfile::Pq,
+        ..Clip::default()
+    };
+    let layers = [Layer {
+        source: &highlight,
+        clip: &clip,
+        lut: Some(&identity),
+        transition: None,
+    }];
+    let output = Output {
+        width: 1,
+        height: 1,
+        time_us: 0,
+        domain: Domain::Mastered(Master::Pq),
+        graphics_white_nits: DEFAULT_GRAPHICS_WHITE_NITS,
+    };
+    let frame = compose(&layers, output, atlas());
+    let expected = 1000.0 / 203.0;
+    let [red, green, blue, _] = frame.pixel(0, 0);
+    for value in [red, green, blue] {
+        assert!((value - expected).abs() < 1e-4, "{value} != {expected}");
+    }
+}

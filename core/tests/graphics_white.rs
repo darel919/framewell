@@ -1,4 +1,4 @@
-use framewell_core::compositor::Frame;
+use framewell_core::compositor::{Frame, Gamut};
 use framewell_core::edit::{Command, TimelineEdit, apply};
 use framewell_core::model::{FIRST_SEQUENCE_ID, Media, Project, TextStyle, Us};
 use framewell_core::render::Lut3d;
@@ -88,4 +88,91 @@ fn title_delivery_and_gpu_planning_use_the_sequence_setting() {
     assert!(
         matches!(plan.layers.as_slice(), [layer] if matches!(&layer.input, Input::Text { .. }))
     );
+}
+
+struct TitleAndPhoto;
+
+impl FrameSource for TitleAndPhoto {
+    fn frame(&self, media: &Media, _: Us) -> Result<Frame, String> {
+        if media.id != "photo" {
+            return Err("unexpected media in photo test".into());
+        }
+        Ok(Frame::from_fn(1, 1, |_, _| [0.5, 0.5, 0.5, 1.0]).as_still(Gamut::DisplayP3))
+    }
+
+    fn text(&self, _: &TextStyle, _: (usize, usize), _: f32) -> Result<Option<Frame>, String> {
+        Ok(Some(Frame::from_fn(1, 1, |_, _| [1.0; 4])))
+    }
+
+    fn lut(&self, _: &str) -> Result<Lut3d, String> {
+        Err("unexpected LUT in photo test".into())
+    }
+}
+
+fn pq_code(nits: f64) -> f64 {
+    const M1: f64 = 2610.0 / 16384.0;
+    const M2: f64 = 2523.0 / 32.0;
+    const C1: f64 = 3424.0 / 4096.0;
+    const C2: f64 = 2413.0 / 128.0;
+    const C3: f64 = 2392.0 / 128.0;
+    let power = (nits / 10_000.0).powf(M1);
+    ((C1 + C2 * power) / (1.0 + C3 * power)).powf(M2)
+}
+
+fn srgb_linear(encoded: f64) -> f64 {
+    if encoded <= 0.040_45 {
+        encoded / 12.92
+    } else {
+        ((encoded + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+fn delivered_pixel(tracks: serde_json::Value) -> [f32; 4] {
+    use framewell_core::model::ColourTransfer;
+    use framewell_core::render::fault::{Intent, Session};
+    use framewell_core::render::software::render_delivery_observed;
+    use serde_json::json;
+
+    let project: Project = serde_json::from_value(json!({
+        "media": [{"id": "photo", "uri": "photo.png", "kind": "image"}],
+        "sequences": [{
+            "id": FIRST_SEQUENCE_ID, "width": 1, "height": 1, "colourPolicy": {"intent": "pq"},
+            "tracks": tracks
+        }]
+    }))
+    .unwrap();
+    render_delivery_observed(
+        &project,
+        0,
+        (1, 1),
+        &TitleAndPhoto,
+        &mut Session::new(Intent::Export),
+        ColourTransfer::Pq,
+    )
+    .unwrap()
+    .pixel(0, 0)
+}
+
+#[test]
+fn a_title_and_a_display_p3_photo_keep_the_pq_master_in_delivery() {
+    use serde_json::json;
+
+    let photo = json!({"id": "p", "clips": [{
+        "id": "photo-clip", "mediaId": "photo", "startUs": 0, "durationUs": 1000000, "sourceInUs": 0
+    }]});
+    let title = json!({"id": "t", "clips": [{
+        "id": "title", "kind": "title", "startUs": 0, "durationUs": 1000000, "text": {"content": "W"}
+    }]});
+
+    let photo_nits = srgb_linear(0.5) * 203.0;
+    let [r, g, b, alpha] = delivered_pixel(json!([photo.clone()]));
+    for channel in [r, g, b] {
+        assert!((f64::from(channel) - pq_code(photo_nits)).abs() < 2e-3);
+    }
+    assert!((alpha - 1.0).abs() < 1e-6);
+
+    let [r, g, b, _] = delivered_pixel(json!([photo, title]));
+    for channel in [r, g, b] {
+        assert!((f64::from(channel) - pq_code(203.0)).abs() < 1e-4);
+    }
 }

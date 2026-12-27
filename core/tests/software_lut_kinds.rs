@@ -87,3 +87,27 @@ fn a_look_lut_at_half_strength_mixes_linearly_with_the_graded_image() {
     let rendered = through_lut(&clip, &lut, &source);
     assert_pixel(rendered.pixel(1, 1), [0.5, 0.5, 0.5625, 1.0], "look at 50%");
 }
+
+#[test]
+fn a_look_lut_at_full_and_zero_strength_replaces_or_leaves_the_graded_image() {
+    let lut = inverted_red_halved_blue();
+    let source = Frame::from_fn(SIZE, SIZE, |_, _| [0.25, 0.5, 0.75, 1.0]);
+    let full = through_lut(
+        &Clip {
+            lut_intensity: 1.0,
+            ..Clip::default()
+        },
+        &lut,
+        &source,
+    );
+    assert_pixel(full.pixel(1, 1), [0.75, 0.5, 0.375, 1.0], "look at 100%");
+    let none = through_lut(
+        &Clip {
+            lut_intensity: 0.0,
+            ..Clip::default()
+        },
+        &lut,
+        &source,
+    );
+    assert_pixel(none.pixel(1, 1), [0.25, 0.5, 0.75, 1.0], "look at 0%");
+}

@@ -1,3 +1,7 @@
+pub fn coordinates(width: usize, height: usize) -> impl Iterator<Item = (usize, usize)> {
+    (0..height).flat_map(move |y| (0..width).map(move |x| (x, y)))
+}
+
 pub fn rgba_bytes(argb: &[i32]) -> Vec<u8> {
     argb.iter()
         .flat_map(|pixel| {

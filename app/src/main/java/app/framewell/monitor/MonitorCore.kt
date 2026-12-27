@@ -15,7 +15,7 @@ internal object MonitorCore {
     external fun open(off: Boolean): Long
     external fun update(handle: Long, request: String, program: Boolean): String
     external fun close(handle: Long)
-    external fun drawGpu(timeUs: Long, sources: Long, origin: PreviewFiles, hdr: Int): IntArray
+    external fun drawGpu(timeUs: Long, sources: Long, origin: PreviewFiles, hdr: Int, viewing: Int): IntArray
     external fun drawSoftwareHdr(projectJson: String, timeUs: Long, sources: Long, origin: PreviewFiles, hdr: Int): IntArray?
     external fun openHdr(surface: Surface, hdr: Int)
     external fun presentHdr(frame: IntArray, viewport: IntArray): Long
@@ -26,6 +26,7 @@ internal object MonitorCore {
 
 internal class MonitorGpuSink(
     val hdr: Int,
+    val viewing: Int,
     private val frame: (Project, Long, IntArray, Long?) -> Unit,
 ) {
     fun submit(project: Project, timeUs: Long, pixels: IntArray, renderUs: Long? = null) =
@@ -55,6 +56,16 @@ internal data class MonitorDisplay(
     val refreshMillihz: Int,
     val rotation: Int,
     val hdrTypes: List<Int>,
+    val modes: List<Int> = emptyList(),
+)
+
+@Serializable
+internal data class MonitorMode(
+    val sourceMillihz: Int? = null,
+    val targetMillihz: Int? = null,
+    val cadence: String = "unknown",
+    val repeats: Int = 0,
+    val reason: String = "noSequenceRate",
 )
 
 @Serializable
@@ -84,4 +95,8 @@ internal data class MonitorState(
     val show: Boolean,
     val reveal: Boolean,
     val feed: Boolean,
+    val viewing: String = "reference",
+    val requestedViewing: String = "reference",
+    val matching: Boolean = false,
+    val mode: MonitorMode = MonitorMode(),
 )

@@ -1,9 +1,10 @@
 use super::audio_integrity;
-use super::colour::{OutputEvidence, Reason, finding};
+use super::colour::{Finding, Reason, finding};
 use super::delivery::DeliveryTarget;
 use super::geometry::Size;
 use super::issue::Issue;
 use super::light;
+use super::output_evidence::{OUTPUT_EVIDENCE_VERSION, OutputEvidence, tag_rows};
 use super::timeline::{Expectation, Facts, Timeline};
 use super::timing::{MICROS_PER_SECOND, time_us};
 use crate::model::Rate;
@@ -33,13 +34,19 @@ pub fn check(request: &str, video_us: Vec<i64>, audio_us: Vec<i64>) -> Result<Va
         return serde_json::to_value(issue).map_err(|e| e.to_string());
     }
     let facts = &timeline.facts.evidence;
+    let tags = expected.target.as_ref().map_or_else(Vec::new, |target| {
+        tag_rows(target, facts.file.as_ref(), facts.android.as_ref())
+    });
     serde_json::to_value(OutputEvidence {
+        version: OUTPUT_EVIDENCE_VERSION,
         target: expected.target.as_ref(),
+        tags,
         file: facts.file.as_ref(),
         android: facts.android.as_ref(),
         decode: facts.decode.as_ref(),
         faults: &facts.faults,
         encoder: facts.encoder.as_ref(),
+        render_decision: expected.render_decision.as_ref(),
         range: expected.range,
         route: expected.route.as_deref(),
         segment: expected.segment,
@@ -58,11 +65,19 @@ pub fn check(request: &str, video_us: Vec<i64>, audio_us: Vec<i64>) -> Result<Va
 
 const HDR_METADATA_DISCLOSURE: &str = "HDR metadata: MaxCLL and MaxFALL are written only when measured from every encoded frame of a PQ export. Mastering display and dynamic metadata are never written. HLG exports have no static metadata.";
 
+fn delivery(finding: Finding, expected: &Expectation) -> Issue {
+    Issue::Delivery {
+        finding,
+        range: expected.range,
+        route: expected.route.clone(),
+    }
+}
+
 fn first_issue(expected: &Expectation, timeline: &Timeline) -> Option<Issue> {
     let video = &timeline.video_us;
     let evidence = &timeline.facts.evidence;
     if let Some(finding) = evidence.fault_issue() {
-        return Some(Issue::Delivery { finding });
+        return Some(delivery(finding, expected));
     }
     frame_count_issue(expected, video)
         .or_else(|| raster_issue(expected, timeline.facts.raster))
@@ -89,7 +104,7 @@ fn first_issue(expected: &Expectation, timeline: &Timeline) -> Option<Issue> {
                     Reason::Missing,
                 ),
             };
-            Some(Issue::Delivery { finding })
+            Some(delivery(finding, expected))
         })
 }
 

@@ -108,14 +108,12 @@ jobs:
           persist-credentials: false
       - name: Install FFmpeg
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
-      - name: Check the decoder on a generated 10-bit PQ fixture
-        run: |
-          fixture="$RUNNER_TEMP/black-pq.mp4"
-          ffmpeg -v error -y -f lavfi -i color=c=black:s=256x256:r=30:d=0.2 \
-            -vf "format=yuv420p10le,setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc:range=tv" \
-            -c:v libx265 -preset ultrafast -x265-params lossless=1:log-level=error \
-            -color_primaries bt2020 -color_trc smpte2084 -colorspace bt2020nc -color_range tv "$fixture"
-          bash scripts/check-export-decode.sh "$fixture" \
-            --expect-primaries bt2020 --expect-transfer smpte2084 --expect-matrix bt2020nc \
-            --expect-range tv --expect-pix-fmt yuv420p10le \
-            --sample 0,0:64,512,512 --sample 255,255:64,512,512
+      - name: Check the decoder on generated PQ, HLG and 8-bit SDR fixtures
+        run: bash scripts/export-decode-suite.sh "$RUNNER_TEMP/export-decode"
+      - name: Upload decode evidence manifests
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: export-decode-manifests
+          path: ${{ runner.temp }}/export-decode/manifests
+          if-no-files-found: error

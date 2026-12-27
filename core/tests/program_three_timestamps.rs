@@ -99,6 +99,59 @@ fn grade_masked_look_adjustment_and_transition_match_an_independent_render_at_th
     }
 }
 
+fn source_colour(x: usize, y: usize) -> [f32; 3] {
+    [0.2 + 0.1 * x as f32, 0.3 + 0.1 * y as f32, 0.5]
+}
+
+fn inside_mask(x: usize, y: usize) -> bool {
+    (1..=2).contains(&x) && (1..=2).contains(&y)
+}
+
+fn graded_colour(x: usize, y: usize) -> [f32; 3] {
+    let [red, green, blue] = source_colour(x, y);
+    [
+        (1.1 * (0.95 * red + 0.05)).clamp(0.0, 1.0),
+        green,
+        (0.9 * (1.05 * blue - 0.05)).clamp(0.0, 1.0),
+    ]
+}
+
+fn base_colour(x: usize, y: usize) -> [f32; 3] {
+    if inside_mask(x, y) {
+        graded_colour(x, y).map(|channel| 1.0 - channel)
+    } else {
+        source_colour(x, y)
+    }
+}
+
+fn out_dissolve_alpha(time_us: Us) -> f32 {
+    ((SECOND - time_us) as f32 / (SECOND / 2) as f32).clamp(0.0, 1.0)
+}
+
+#[test]
+fn masked_grade_look_and_adjustment_match_analytic_values_at_three_timestamps() {
+    let project = project(true);
+    for time_us in TIMESTAMPS {
+        let frame = observed(&project, time_us);
+        let alpha = out_dissolve_alpha(time_us);
+        for y in 0..SIZE.1 {
+            for x in 0..SIZE.0 {
+                let [red, green, blue] = base_colour(x, y);
+                let adjusted = [(0.9 * red).min(1.0), (0.95 * green).min(1.0), blue.min(1.0)];
+                let expected = adjusted.map(|channel| channel * alpha);
+                let actual = frame.pixel(x, y);
+                for (channel, (value, wanted)) in actual.into_iter().zip(expected).enumerate() {
+                    assert!(
+                        (value - wanted).abs() < 1e-5,
+                        "pixel ({x}, {y}) channel {channel} at {time_us} us: {value} vs {wanted}"
+                    );
+                }
+                assert!((actual[3] - 1.0).abs() < 1e-6);
+            }
+        }
+    }
+}
+
 fn out_dissolve_project() -> Project {
     serde_json::from_value(json!({
         "activeSequenceId": "seq",
@@ -121,7 +174,7 @@ fn t05_out_dissolve_renders_the_absolute_alpha_at_three_timestamps() {
     let project = out_dissolve_project();
     for time_us in TIMESTAMPS {
         let frame = render_frame_at(&project, time_us, SIZE, &Still).expect("dissolve renders");
-        let alpha = ((SECOND - time_us) as f32 / (SECOND / 2) as f32).clamp(0.0, 1.0);
+        let alpha = out_dissolve_alpha(time_us);
         for y in 0..SIZE.1 {
             for x in 0..SIZE.0 {
                 let expected = [

@@ -21,7 +21,17 @@ pub fn colour_issue(
     }
     let android = android.map(android_signal).unwrap_or_default();
     let required = target.require_container_colour;
-    let fields: [(&str, u16, ReadSignal); 4] = [
+    signal_fields(target)
+        .into_iter()
+        .find_map(|(field, expected, read)| {
+            colour_field(field, expected, read, track, &android, required)
+        })
+}
+
+pub(super) type ReadSignal = fn(&Signal) -> Option<u16>;
+
+pub(super) fn signal_fields(target: &DeliveryTarget) -> [(&'static str, u16, ReadSignal); 4] {
+    [
         ("primaries", u16::from(target.primaries), |s: &Signal| {
             s.primaries
         }),
@@ -32,13 +42,8 @@ pub fn colour_issue(
         ("range", u16::from(target.full_range), |s: &Signal| {
             s.full_range.map(u16::from)
         }),
-    ];
-    fields.into_iter().find_map(|(field, expected, read)| {
-        colour_field(field, expected, read, track, &android, required)
-    })
+    ]
 }
-
-type ReadSignal = fn(&Signal) -> Option<u16>;
 
 fn colour_field(
     field: &'static str,
@@ -124,7 +129,7 @@ fn colour_field(
     ))
 }
 
-fn android_signal(raw: &AndroidFormat) -> Signal {
+pub(super) fn android_signal(raw: &AndroidFormat) -> Signal {
     Signal {
         primaries: android_code(raw.standard, &[(1, 1), (2, 5), (4, 6), (6, 9), (7, 12)]),
         transfer: android_code(raw.transfer, &[(3, 1), (6, 16), (7, 18)]),
@@ -146,7 +151,7 @@ fn android_code(raw: Option<i32>, codes: &[(i32, u16)]) -> Option<u16> {
     })
 }
 
-fn signal_name(field: &str, code: u16) -> String {
+pub(super) fn signal_name(field: &str, code: u16) -> String {
     match (field, code) {
         ("primaries" | "matrix", 1) => "BT.709".to_owned(),
         ("primaries", 9) => "BT.2020".to_owned(),

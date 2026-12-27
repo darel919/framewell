@@ -22,6 +22,7 @@ pub(crate) mod native;
 mod ops;
 mod originals;
 mod outcome;
+mod output_evidence;
 pub mod output_integrity;
 mod plan;
 mod presets;

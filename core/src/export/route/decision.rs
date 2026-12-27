@@ -1,0 +1,200 @@
+use super::{Request, Route, VULKAN_SURFACE_COLOUR_PARITY_VERIFIED, Video};
+use crate::export::delivery::DeliveryTarget;
+use crate::export::digest;
+use crate::export::range::ExportRange;
+use crate::model::{ColourTransfer, Renderer};
+use serde::Serialize;
+
+pub const DECISION_VERSION: u32 = 1;
+
+pub struct Facts {
+    sequence_id: String,
+    range: Option<ExportRange>,
+    audio_only: bool,
+    encoders: usize,
+}
+
+impl Facts {
+    pub fn of(request: &Request) -> Self {
+        Self {
+            sequence_id: request.project.active_sequence_id.clone(),
+            range: request.range,
+            audio_only: request.audio_only,
+            encoders: request.encoders.len(),
+        }
+    }
+}
+
+pub fn finish(mut route: Route, facts: Facts) -> Result<Route, String> {
+    let fingerprint = route_fingerprint(&route)?;
+    route.checkpoint.push_str("|route-v1:");
+    route.checkpoint.push_str(&fingerprint);
+    route.render_decision = Some(RenderDecision::of(&route, facts)?);
+    Ok(route)
+}
+
+fn route_fingerprint(route: &Route) -> Result<String, String> {
+    let basis = serde_json::to_string(&(
+        route.renderer,
+        &route.video,
+        route.native_audio,
+        route.compatibility,
+        route.problem.as_deref(),
+        route.target.as_ref(),
+        route.zero_copy_requested,
+    ))
+    .map_err(|error| error.to_string())?;
+    Ok(digest::of_text(&basis))
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RenderDecision {
+    version: u32,
+    intent: &'static str,
+    sequence_id: String,
+    range: Option<ExportRange>,
+    requested_backend: Renderer,
+    backend: Renderer,
+    encoder: Option<EncoderInput>,
+    stages: Vec<Stage>,
+    precision: Option<Precision>,
+    capability: Capability,
+    route_reason: Option<&'static str>,
+    warnings: Vec<&'static str>,
+    target_fingerprint: Option<String>,
+    hard_failures: Vec<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct EncoderInput {
+    name: String,
+    input_format: i32,
+    zero_copy: bool,
+    fallback: bool,
+}
+
+#[derive(Serialize)]
+struct Stage {
+    name: &'static str,
+    owner: &'static str,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Precision {
+    encoded_bits: u8,
+    intermediate: &'static str,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Capability {
+    encoder_candidates: usize,
+    android_profile: Option<i32>,
+    zero_copy_requested: bool,
+    vulkan_surface_colour_parity_verified: bool,
+}
+
+impl RenderDecision {
+    fn of(route: &Route, facts: Facts) -> Result<Self, String> {
+        let target = route.target.as_ref();
+        Ok(Self {
+            version: DECISION_VERSION,
+            intent: if facts.audio_only {
+                "audioOnly"
+            } else {
+                "finalExport"
+            },
+            sequence_id: facts.sequence_id,
+            range: facts.range,
+            requested_backend: route.requested,
+            backend: route.renderer,
+            encoder: route.video.as_ref().map(EncoderInput::of),
+            stages: stages(route),
+            precision: target.map(|target| Precision::of(route.renderer, target)),
+            capability: Capability {
+                encoder_candidates: facts.encoders,
+                android_profile: target.map(|target| target.android_profile),
+                zero_copy_requested: route.zero_copy_requested,
+                vulkan_surface_colour_parity_verified: VULKAN_SURFACE_COLOUR_PARITY_VERIFIED,
+            },
+            route_reason: route.compatibility,
+            warnings: route.compatibility.into_iter().collect(),
+            target_fingerprint: target.map(target_fingerprint).transpose()?,
+            hard_failures: route.problem.iter().cloned().collect(),
+        })
+    }
+}
+
+impl EncoderInput {
+    fn of(video: &Video) -> Self {
+        Self {
+            name: video.name.clone(),
+            input_format: video.format,
+            zero_copy: video.zero_copy,
+            fallback: video.fallback.is_some(),
+        }
+    }
+}
+
+impl Precision {
+    fn of(renderer: Renderer, target: &DeliveryTarget) -> Self {
+        Self {
+            encoded_bits: target.depth,
+            intermediate: match renderer {
+                Renderer::Software => "float32",
+                Renderer::OpenGlEs | Renderer::Vulkan => "8-bit surface",
+                Renderer::Auto => "unresolved",
+            },
+        }
+    }
+}
+
+fn stages(route: &Route) -> Vec<Stage> {
+    let mut stages = vec![
+        Stage {
+            name: "composition",
+            owner: composition_owner(route.renderer),
+        },
+        Stage {
+            name: "encode",
+            owner: if route.video.is_some() {
+                "ndk encoder"
+            } else {
+                "media3 transformer"
+            },
+        },
+    ];
+    if let Some(target) = &route.target {
+        if target.output_transform.is_some() {
+            stages.push(Stage {
+                name: "sdrToDiffuseWhite203",
+                owner: "core export delivery",
+            });
+        }
+        if target.colour_transfer() != ColourTransfer::Sdr {
+            stages.push(Stage {
+                name: "hdrGraphicsWhite",
+                owner: "core render mastering",
+            });
+        }
+    }
+    stages
+}
+
+fn composition_owner(renderer: Renderer) -> &'static str {
+    match renderer {
+        Renderer::Auto => "unresolved renderer",
+        Renderer::Vulkan => "vulkan compositor",
+        Renderer::OpenGlEs => "gles compositor",
+        Renderer::Software => "software compositor",
+    }
+}
+
+fn target_fingerprint(target: &DeliveryTarget) -> Result<String, String> {
+    serde_json::to_string(target)
+        .map(|json| digest::of_text(&json))
+        .map_err(|error| error.to_string())
+}

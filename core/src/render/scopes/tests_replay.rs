@@ -10,6 +10,7 @@ use crate::model::{
     Clip, ClipKind, ColorGrade, GradeMask, Media, MediaKind, Project, Renderer, Sequence,
     TextStyle, Track, TrackKind, Transition, TransitionKind, Us,
 };
+use crate::monitor::{Display, Event, Monitor, SdrViewing};
 use crate::render::Lut3d;
 use crate::render::software::{FrameSource, render_frame_at};
 use serde_json::{Value, json};
@@ -262,4 +263,122 @@ fn route_decides_in_rust_that_an_earlier_response_is_late() {
     .expect("route request");
     let value: Value = route(request).expect("route reply");
     assert_eq!(value["verdict"], "late");
+}
+
+fn external_display() -> Display {
+    Display {
+        id: 3,
+        name: "Living room TV".into(),
+        width: 1920,
+        height: 1080,
+        refresh_millihz: 59_940,
+        rotation: 0,
+        hdr_types: vec![],
+        modes: vec![],
+    }
+}
+
+fn attach_external_output(monitor: &mut Monitor, scene_key: &str) {
+    monitor.apply(Event::Discover {
+        host: 1,
+        active: true,
+        displays: vec![external_display()],
+        another_display_reported: true,
+        connection_changed: None,
+    });
+    monitor.apply(Event::Program {
+        key: Some(scene_key.into()),
+        picture: None,
+        master: crate::monitor::Master::Sdr,
+        signal: crate::monitor::Signal::Sdr8,
+        hdr_route: false,
+        rate: None,
+        gpu_draw: true,
+    });
+}
+
+fn program_readings(project: &Project, time_us: Us) -> (String, Vec<[f32; 3]>, Vec<u32>) {
+    let identity = prepare(project, Tap::Program, None, time_us)
+        .expect("program request")
+        .identity
+        .key();
+    let frame = render_frame_at(project, time_us, SIZE, &Patch).expect("program renders");
+    let histogram = bins(&frame).histogram;
+    (identity, frame_rgb(&frame), histogram)
+}
+
+#[test]
+fn an_external_monitor_on_or_off_leaves_program_scopes_and_master_pixels_identical() {
+    let time = SECOND / 4;
+    let scene = project(graded(base_clip()), title_clip(WHITE));
+    let without_monitor = program_readings(&scene, time);
+    let mut monitor = Monitor::new(false);
+    attach_external_output(&mut monitor, "scene");
+    let attached = program_readings(&scene, time);
+    monitor.apply(Event::Off { off: true });
+    let switched_off = program_readings(&scene, time);
+    assert_eq!(without_monitor, attached);
+    assert_eq!(attached, switched_off);
+}
+
+#[test]
+fn toggling_the_monitor_controls_leaves_program_bins_unchanged() {
+    let time = SECOND / 4;
+    let scene = project(graded(base_clip()), title_clip(WHITE));
+    let baseline = program_readings(&scene, time);
+    let mut monitor = Monitor::new(false);
+    attach_external_output(&mut monitor, "scene");
+    let toggles = [
+        Event::Viewing {
+            viewing: SdrViewing::Srgb,
+        },
+        Event::Blackout { enabled: true },
+        Event::Pattern { enabled: true },
+        Event::Matching { enabled: true },
+        Event::Viewing {
+            viewing: SdrViewing::Reference,
+        },
+    ];
+    for toggle in toggles {
+        monitor.apply(toggle);
+        assert_eq!(program_readings(&scene, time), baseline);
+    }
+}
+
+#[test]
+fn the_simulation_tap_is_labelled_approximate_and_separates_its_warnings() {
+    let scene = project(base_clip(), title_clip(WHITE));
+    let request: RouteRequest = serde_json::from_value(json!({
+        "project": serde_json::to_value(&scene).expect("project json"),
+        "tap": "simulation",
+        "timeUs": SECOND / 4,
+    }))
+    .expect("route request");
+    let value: Value = route(request).expect("route reply");
+    assert_eq!(value["status"], "analyze");
+    assert_eq!(value["approximate"], true);
+    assert_eq!(
+        value["warnings"],
+        json!(["outputClipping", "mappedHighlight"])
+    );
+}
+
+#[test]
+fn program_and_source_taps_are_not_approximate_and_warn_about_their_own_stage() {
+    let scene = project(base_clip(), title_clip(WHITE));
+    let reply = |tap: &str| -> Value {
+        let parsed: RouteRequest = serde_json::from_value(json!({
+            "project": serde_json::to_value(&scene).expect("project json"),
+            "tap": tap,
+            "clipId": "patch-clip",
+            "timeUs": SECOND / 4,
+        }))
+        .expect("route request");
+        route(parsed).expect("route reply")
+    };
+    let program = reply("program");
+    assert_eq!(program["approximate"], false);
+    assert_eq!(program["warnings"], json!(["outputClipping"]));
+    let source = reply("source");
+    assert_eq!(source["warnings"], json!(["inputExcursion"]));
 }

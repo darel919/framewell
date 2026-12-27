@@ -98,6 +98,10 @@ internal class ProgramMonitor(
 
     fun pattern(value: Boolean) = send("pattern") { put("enabled", value) }
 
+    fun viewing(name: String) = send("viewing") { put("viewing", name) }
+
+    fun matching(value: Boolean) = send("matching") { put("enabled", value) }
+
     private fun discover(connectionChanged: Int?) {
         send("discover") {
             put("host", displays.host)
@@ -130,6 +134,7 @@ internal class ProgramMonitor(
         if (next.show && window == null) show(next)
         if (state.value !== next) return
         window?.conceal(!next.reveal)
+        if (previous?.mode?.targetMillihz != next.mode.targetMillihz) window?.preferRefresh(next.mode.targetMillihz)
         if (previous?.ticket != next.ticket || previous?.size != next.size || previous?.feed != next.feed) {
             configureOutput()
         }
@@ -231,13 +236,13 @@ internal class ProgramMonitor(
             software -> if (next.hdrRequest == 0) {
                 softwareFrame(latestSoftwareFrame())
             } else {
-                softwareSink(hdrSink(attached, next.hdrRequest))
+                softwareSink(hdrSink(attached, next.hdrRequest, viewingCode(next.viewing)))
             }
-            gpu -> gpuSink(hdrSink(attached, next.hdrRequest))
+            gpu -> gpuSink(hdrSink(attached, next.hdrRequest, viewingCode(next.viewing)))
         }
     }
 
-    private fun hdrSink(attached: MonitorOutput.Target, hdr: Int) = MonitorGpuSink(hdr) { rendered, timeUs, pixels, renderUs ->
+    private fun hdrSink(attached: MonitorOutput.Target, hdr: Int, viewing: Int) = MonitorGpuSink(hdr, viewing) { rendered, timeUs, pixels, renderUs ->
         if (rendered == project) output.gpu(attached, timeUs, pixels, renderUs)
     }
 
@@ -278,7 +283,11 @@ internal class ProgramMonitor(
 
     private fun ticket(ticket: MonitorTicket) = CoreJson.format.encodeToJsonElement(MonitorTicket.serializer(), ticket)
 
+    private fun viewingCode(name: String): Int = if (name == "srgb") VIEWING_SRGB else VIEWING_REFERENCE
+
     private companion object {
         const val OFF = "off"
+        const val VIEWING_REFERENCE = 0
+        const val VIEWING_SRGB = 1
     }
 }

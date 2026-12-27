@@ -1,4 +1,5 @@
 use super::format::{Key, MediaFormat};
+use super::orientation;
 use super::yuv_signal::Matrix;
 use crate::compositor::Frame;
 use crate::export::route::{P010, PLANAR, SEMIPLANAR};
@@ -84,11 +85,7 @@ impl Layout {
     }
 
     pub fn oriented_size(self) -> (usize, usize) {
-        if matches!(self.rotation, 90 | 270) {
-            (self.height, self.width)
-        } else {
-            (self.width, self.height)
-        }
+        orientation::oriented_size(self.rotation, (self.width, self.height))
     }
 
     pub fn decode(self, bytes: &[u8], size: Option<(usize, usize)>) -> Result<Frame, String> {
@@ -103,12 +100,7 @@ impl Layout {
         let (width, height) = size.unwrap_or((w, h));
         Ok(Frame::from_fn(width, height, |x, y| {
             let (x, y) = (x * w / width, y * h / height);
-            let (x, y) = match self.rotation {
-                90 => (y, self.height - 1 - x),
-                180 => (self.width - 1 - x, self.height - 1 - y),
-                270 => (self.width - 1 - y, x),
-                _ => (x, y),
-            };
+            let (x, y) = orientation::unrotated((x, y), self.rotation, (self.width, self.height));
             self.pixel(bytes, x + self.left, y + self.top)
         }))
     }

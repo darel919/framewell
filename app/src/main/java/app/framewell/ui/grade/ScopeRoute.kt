@@ -20,6 +20,8 @@ internal data class ScopeRoute(
     val markers: List<ScopeMarker> = emptyList(),
     val targets: List<ScopeTarget> = emptyList(),
     val evidence: ScopeEvidence? = null,
+    val approximate: Boolean = false,
+    val warnings: List<String> = emptyList(),
 ) {
     val analyzable: Boolean get() = status == "analyze"
     val isCurrent: Boolean get() = verdict == VERDICT_CURRENT

@@ -5,7 +5,7 @@ use super::boundary::{guarded, new_ints, read_string};
 use super::origin::FileOrigin;
 use super::sources::SOURCES;
 use crate::model::{Project, Us};
-use crate::monitor::{HdrTransfer, Viewport};
+use crate::monitor::{HdrTransfer, SdrViewing, Viewport};
 use crate::render::fault::{GradeStatus, Intent, Session};
 use crate::render::gles::android::monitor::{HdrWindow, monotonic_us};
 use crate::render::gles::{FramePlan, frame_plan};
@@ -176,9 +176,11 @@ pub extern "system" fn Java_app_framewell_monitor_MonitorCore_drawGpu(
     sources: jlong,
     origin: JObject,
     hdr: jint,
+    viewing: jint,
 ) -> jintArray {
     guarded(&mut env, std::ptr::null_mut(), |env| {
         let (width, height) = with_preview(|preview| Ok(preview.size))?;
+        let viewing = SdrViewing::from_request(viewing).ok_or("Invalid external SDR viewing")?;
         let (fault, pixels, local_us) = draw_frame(env, time_us, sources, origin, Some(hdr))?;
         let mut frame = vec![
             i32::from(fault),
@@ -187,7 +189,8 @@ pub extern "system" fn Java_app_framewell_monitor_MonitorCore_drawGpu(
             local_us as i32,
             (local_us >> 32) as i32,
         ];
-        if let Some(pixels) = pixels.filter(|_| !fault) {
+        if let Some(mut pixels) = pixels.filter(|_| !fault) {
+            viewing.apply_argb(&mut pixels);
             frame
                 .try_reserve_exact(pixels.len())
                 .map_err(|error| error.to_string())?;

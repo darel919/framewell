@@ -84,6 +84,10 @@ impl<'a> Prepared<'a> {
         self.layer.clip.blend_mode
     }
 
+    pub fn is_adjustment(&self) -> bool {
+        self.layer.clip.kind == ClipKind::Adjustment
+    }
+
     pub fn applied_stages(&self) -> Vec<&'static str> {
         let clip = self.layer.clip;
         let mut stages = vec![GEOMETRY, OPACITY, GRADE, FADE];
@@ -227,7 +231,12 @@ fn pixel_with_input(
         Domain::Display => code,
         Domain::Mastered(_) => linear_from_creative(code, residual, prepared.graphics_white_scale),
     };
-    let alpha = keyed[3] * prepared.transform.opacity * prepared.fade;
+    let source_alpha = if prepared.is_adjustment() {
+        1.0
+    } else {
+        keyed[3]
+    };
+    let alpha = source_alpha * prepared.transform.opacity * prepared.fade;
     let coordinate_x = (x as f32 + 0.5) / shading.output.width as f32;
     let (color, alpha) = prepared
         .transitions()

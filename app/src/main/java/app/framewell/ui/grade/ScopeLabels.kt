@@ -14,6 +14,11 @@ internal fun scopeLabel(route: ScopeRoute): String {
     return when (route.tap) {
         ScopeTap.Source.wire -> sourceLabel(route, signal, depth)
         ScopeTap.Clip.wire -> stringResource(R.string.grade_scope_label_clip, signal, depth, evidence.frameIndex)
+        ScopeTap.Simulation.wire -> stringResource(
+            R.string.grade_scope_label_simulation,
+            evidence.frameIndex,
+            stringResource(cadenceRes(evidence.cadence)),
+        )
         else -> stringResource(
             R.string.grade_scope_label_program,
             stringResource(R.string.grade_scope_target_sdr),
@@ -66,6 +71,14 @@ internal fun waveformNoteRes(signal: ScopeSignal, luminance: Boolean): Int = whe
 internal fun viewLabelRes(signal: ScopeSignal, luminance: Boolean): Int = when {
     signal == ScopeSignal.HLG -> if (luminance) R.string.grade_scope_view_display_nits else R.string.grade_scope_view_percent
     else -> if (luminance) R.string.grade_scope_view_nits else R.string.grade_scope_view_code
+}
+
+@StringRes
+internal fun warningRes(warning: String): Int? = when (warning) {
+    "inputExcursion" -> R.string.grade_scope_warning_input_excursion
+    "outputClipping" -> R.string.grade_scope_warning_output_clipping
+    "mappedHighlight" -> R.string.grade_scope_warning_mapped_highlight
+    else -> null
 }
 
 @StringRes

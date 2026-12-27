@@ -69,6 +69,7 @@ internal class RenderStage(
         val expectation = OutputExpectation(
             preset.frameRate, chunkRange.durationUs, frames,
             false, size, delivery?.wire, false, chunkRange, route.description, span.index,
+            renderDecision = route.renderDecision,
         )
         val reportFile = workspace.chunkEvidence(span.index)
         val encoder = try {

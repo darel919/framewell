@@ -1,4 +1,5 @@
 use super::signal::{Depth, Signal};
+use super::tap::Tap;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Timeline {
@@ -20,7 +21,7 @@ pub enum Subject {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Target {
-    Simulation,
+    Simulation(Timeline),
     Program(Timeline),
     Clip(Subject, Timeline),
     Source(Subject),
@@ -49,6 +50,31 @@ pub enum Route {
     Unavailable(Reason),
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Warning {
+    InputExcursion,
+    OutputClipping,
+    MappedHighlight,
+}
+
+impl Warning {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::InputExcursion => "inputExcursion",
+            Self::OutputClipping => "outputClipping",
+            Self::MappedHighlight => "mappedHighlight",
+        }
+    }
+}
+
+pub fn warnings(tap: Tap) -> &'static [Warning] {
+    match tap {
+        Tap::Source => &[Warning::InputExcursion],
+        Tap::Clip | Tap::Program => &[Warning::OutputClipping],
+        Tap::Simulation => &[Warning::OutputClipping, Warning::MappedHighlight],
+    }
+}
+
 impl Reason {
     pub fn name(self) -> &'static str {
         match self {
@@ -65,7 +91,7 @@ impl Reason {
 
 pub fn decide(target: Target) -> Route {
     match target {
-        Target::Simulation => Route::Unavailable(Reason::NoAccurateTap),
+        Target::Simulation(timeline) => simulation(timeline),
         Target::Program(Timeline::Sdr) => sdr(),
         Target::Program(Timeline::Hdr(signal)) => Route::Analyze(Analysis {
             signal,
@@ -80,6 +106,14 @@ pub fn decide(target: Target) -> Route {
             depth: Depth::Ten,
         }),
         Target::Source(subject) => source(subject),
+    }
+}
+
+fn simulation(timeline: Timeline) -> Route {
+    match timeline {
+        Timeline::Sdr | Timeline::Hdr(_) => sdr(),
+        Timeline::Mixed => Route::Unavailable(Reason::MixedProgram),
+        Timeline::Unresolved => Route::Unavailable(Reason::UnresolvedMaster),
     }
 }
 

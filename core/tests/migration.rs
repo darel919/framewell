@@ -175,11 +175,18 @@ fn a_queued_legacy_snapshot_can_be_loaded_twice_with_the_same_original_bytes() {
 fn graphics_white_defaults_in_an_older_project_and_round_trips_as_an_undoable_edit() {
     use framewell_core::edit::{Command, History, TimelineEdit, apply};
     use framewell_core::model::{FIRST_SEQUENCE_ID, Sequence};
-    use framewell_core::render::cache_identity::{CacheStage, derived_key};
+    use framewell_core::render::cache_identity::{CacheStage, Derivation, derived_key};
 
-    let key = |sequence: &Sequence| {
-        derived_key(sequence, 0, CacheStage::Program, "pq", None, 1, "f32").unwrap()
+    let derivation = Derivation {
+        target: "pq",
+        display_adaptation: None,
+        graph_revision: 1,
+        backend_precision: "f32",
+        lut_digest: None,
+        codec: "avc-high-8",
     };
+    let key =
+        |sequence: &Sequence| derived_key(sequence, 0, CacheStage::Program, &derivation).unwrap();
     let mut old = to_value(&Project::default());
     old["sequences"][0]["colourPolicy"] = json!({"intent": "pq"});
     let (dir, _) = stage("graphics-white", &old, 6);

@@ -15,6 +15,20 @@ pub fn composite(backdrop: [f32; 4], source: [f32; 4], mode: BlendMode) -> [f32;
     [color[0], color[1], color[2], alpha]
 }
 
+pub fn adjust(backdrop: [f32; 4], adjusted: [f32; 4]) -> [f32; 4] {
+    let [red, green, blue, alpha] = backdrop;
+    if alpha <= 0.0 {
+        return [0.0; 4];
+    }
+    let weight = adjusted[3].clamp(0.0, 1.0);
+    [
+        red + (adjusted[0] - red) * weight,
+        green + (adjusted[1] - green) * weight,
+        blue + (adjusted[2] - blue) * weight,
+        alpha,
+    ]
+}
+
 fn blend_channel(mode: BlendMode, backdrop: f32, source: f32) -> f32 {
     match mode {
         BlendMode::Normal => source,

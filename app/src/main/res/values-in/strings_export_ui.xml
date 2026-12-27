@@ -6,7 +6,7 @@
     <string name="export_preview_description">Pratinjau langsung bingkai yang sedang diekspor</string>
     <string name="export_program_preview_title">Pratinjau Program</string>
     <string name="export_proof_preview_title">Pratinjau bukti pengiriman</string>
-    <string name="export_proof_preview_pq">Target HDR10 (PQ) pada %1$s · simulasi SDR 8 bit. Putih difus SDR dipetakan ke 203 cd/m².</string>
+    <string name="export_proof_preview_pq">Target PQ pada %1$s · simulasi SDR 8 bit. Putih difus SDR dipetakan ke 203 cd/m².</string>
     <string name="export_proof_preview_unavailable">Gambar bukti pengiriman untuk bingkai ini tidak tersedia.</string>
     <string name="export_preview_idle">Bingkai muncul di sini saat ekspor berjalan.</string>
     <string name="export_timecode">%1$s / %2$s</string>
@@ -40,6 +40,7 @@
     <string name="export_held_title">Ekspor ditahan</string>
     <string name="export_metadata_hdr">Metadata HDR: MaxCLL dan MaxFALL hanya ditulis jika diukur dari setiap frame yang dikodekan pada ekspor PQ. Metadata mastering display dan dinamis tidak pernah ditulis. Ekspor HLG tidak memiliki metadata statis.</string>
     <string name="export_target_unresolved">Pilih target pengiriman yang eksplisit sebelum mengekspor urutan ini.</string>
+    <string name="export_route_changed">Rute ekspor berubah saat bagian dirender. File yang ada tidak berubah. Coba ekspor lagi.</string>
     <string name="export_proof_preview_loading">Merender bukti pengiriman…</string>
     <string name="export_queue_title">Antrean ekspor</string>
     <string name="export_queue_empty">Belum ada ekspor dalam antrean. Tambahkan ekspor saat ini untuk dijalankan nanti, berurutan.</string>

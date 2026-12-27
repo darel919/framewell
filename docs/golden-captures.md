@@ -76,7 +76,57 @@ Some mismatches stay within tolerance and go unnoticed. A full-range mismatch st
 - A 256 by 256 frame may still be rejected by an encoder or decoder. The row then fails with the reason. Size ranges in `route::Encoder` would let Rust pick a size per device, but the Kotlin side would need to report them.
 - Alpha is not exported. What an export shows for transparent pixels, compositing over black or not, is not defined by the golden references. This is open.
 - The stored scenes cover SDR. Record independent expected values and the derivation before updating a reference for an intentional transform change.
-- No patterned lossy fixture covers the colour cases in PRD §7.2 (edges, chroma siting, 10-bit, range and matrix). The repo has no BT.601, BT.709, PQ or HLG flip detector. The 601 and 709 numbers in "Tolerance" came from a scratch harness outside the repo.
+- Patterned fixtures now cover 4:2:0 edges, chroma siting, 10-bit packing, range, matrix and transfer (`core/tests/color_420_fixture.rs`, `core/tests/color_420_sdr_fixture.rs`). Lossy budgets are not measured. `core/src/render/golden/lossy.rs` returns `Unmeasured` for any route without a budget, and no route has one yet. The 601 and 709 numbers in "Tolerance" came from a scratch harness outside the repo. The section below has the replacement evidence.
+
+## Managed colour evidence
+
+These are the PRD §7.2 gates for managed patches, preview against delivery, identity and lossy export. They are metric and gate code plus host tests. No device capture exists yet, so no route has a measured managed-patch result. The numbers below come from std-only `rustc` scratch builds, not `cargo test`. Those builds mount the real `core/src/color/difference/`, `core/src/render/golden/` and `core/src/compositor/frame.rs` files and run the new test files against them.
+
+### Metrics
+
+| Module | Definition |
+|---|---|
+| `core/src/color/difference/cielab.rs` | BT.709 RGB to XYZ through `gamut::rgb_to_xyz`, with the D65 white from the same matrix. CIE L\*a\*b\* with the standard ε and κ. |
+| `core/src/color/difference/ciede2000.rs` | CIEDE2000 with kL = kC = kH = 1, following Sharma, Wu and Dalal (2005). |
+| `core/src/color/difference/itp.rs` | ICtCp from BT.2020 linear nits, with the BT.2100 LMS and ICtCp matrices and ST 2084 encoding. ΔEITP = 720 √(ΔI² + ¼ΔCt² + ΔCp²), per BT.2124. |
+| `core/src/color/difference/summary.rs` | Mean, p95, maximum and worst coordinate. A NaN sample makes the summary fail its limits. |
+
+### Gates
+
+| Gate | Definition | PRD |
+|---|---|---|
+| SDR managed patches | Codes decoded with BT.1886 (gamma 2.4, ideal black, white at 1). Mean ΔE00 ≤ 1 and maximum ≤ 3. Codes below zero clamp to black, and codes above one keep the same power law, so clipping shows as a difference. | line 369 |
+| HDR managed patches | PQ codes decoded to absolute nits, then mean ΔEITP ≤ 1 and maximum ≤ 3. | line 370 |
+| Preview against delivery | The same two gates on matched pre-encode frames of the same size. Both frames must be opaque, and a non-finite sample fails. Monitor adaptation is outside the comparison. | line 371 |
+| Identity | Maximum code error ≤ 1 at 8-bit and ≤ 2 at 10-bit. Each channel's minimum and maximum must match within the limit. A non-decreasing reference ramp must stay non-decreasing. | line 367 |
+| Lossy | Uniform pixels (all four neighbours identical in the reference) and edge pixels are measured separately. Budgets are keyed by codec, profile, bitrate and device. A route without a budget returns `Unmeasured`, not a pass. | line 372 |
+
+The limits are the PRD's proposed targets. They have not been loosened.
+
+### Scratch evidence
+
+| Check | Result |
+|---|---|
+| Sharma 2005 test data, 34 pairs | Every pair is within 4.95 × 10⁻⁵ of the published value, which is the rounding of the four-decimal table. |
+| Sharma pair 26 | The published `b2` is −4.0864. An earlier recall of −4.0920 gave ΔE00 1.2595 against the published 1.2630, so the recall was wrong and the implementation was right. The test uses the published value. Source: the Sharma test data file `ciede2000testdata.txt`, fetched from the Rochester site. It was not checked against the 2005 PDF. |
+| CIELAB, sRGB primaries | Within 7.8 × 10⁻³ of Lindbloom's sRGB values. The difference comes from the matrix: this code derives the BT.709 matrix from its chromaticities, and Lindbloom uses a rounded four-digit matrix. The test tolerance is 0.01. |
+| PQ neutrals | 100, 203, 1,000 and 4,000 cd/m² encode to 0.5080784, 0.5806889, 0.7518271 and 0.9025724. Each is within 4.2 × 10⁻⁷ of the PRD vectors. |
+| ΔEITP, neutral 100 and 203 nits | 52.2795, against 720 × (0.580689 − 0.508078) = 52.2799. |
+| SDR, one 8-bit code | Mean ΔE00 0.329, maximum 0.403. Pass. |
+| SDR, BT.601 decode of BT.709 patches | Mean ΔE00 3.44, maximum 6.67. Fail. |
+| HDR, one 10-bit code | Mean ΔEITP 0.704. Pass. |
+| HDR, 0.05 PQ code shift | Mean ΔEITP 36.0. Fail. |
+| Lossy stress fixture, 8 × 8 with one-pixel checker columns | Uniform patches: 0.0 codes, 24 pixels. Edges: mean 144.1 and maximum 180.2 codes, 40 pixels. This is the 4:2:0 subsampling floor on a deliberately hostile fixture, not a typical scene. |
+| Same fixture, BT.601 decode of BT.709 chroma | Uniform patches: mean 9.2 codes against a budget of 0.5. Fail. |
+| 8-bit SDR block edges | In a 4 × 4 checker upscaled by 64, no block centre is an edge pixel. The block borders are. |
+
+### Not verified
+
+- The gates are not yet applied to GLES, Vulkan, software or export renders. The on-device export row keeps its 8-code block-centre check, and its tolerance is unchanged.
+- Lossy budgets are unmeasured for every codec, profile, bitrate and device. The AVC block-centre check stays the only lossy check.
+- The new test files were not compiled inside the crate. The scratch builds mount the metric, gate and fixture code but not the compositor. The translucent-over-backdrop test in `golden_frames.rs` uses `compose` and was checked only against the pattern in `color_reference_pipeline.rs`. CI's `cargo test` is the first compile of all of them.
+- Clippy has not been run on the new code.
+- The export does not carry alpha, so the three transparent golden scenes stay `missing` on the export row. The translucent test covers the flatten step before encoding, not the export path.
 
 ## File-based captures
 
@@ -100,3 +150,15 @@ The comparator is `compare_file` in `core/src/render/golden.rs`. It reads the ra
 | `captured_frames_match_every_reference` (`#[ignore]`) | The file-based captures in the section above. Needs `FRAMEWELL_GOLDEN_CAPTURE_DIR`. |
 
 These tests were not run for the colour branch under the VPS memory limit. See `docs/colour-support.md` §1.
+
+New host test files for the managed colour gates. Each one is listed with what it checks. None was run under `cargo test` in this change.
+
+| File | What it checks |
+|---|---|
+| `core/tests/color_difference.rs` | All 34 Sharma ΔE00 pairs, CIELAB primaries, PQ neutrals, ΔEITP scaling and the summary statistics. |
+| `core/tests/color_managed_gates.rs` | SDR and HDR gates pass a one-code error and reject a BT.601 decode and a large PQ shift. A non-finite sample and mismatched frames are rejected. |
+| `core/tests/color_identity_gate.rs` | The 8-bit and 10-bit identity limits, an 8-bit bottleneck fault, a full-range flip, and a non-monotonic ramp. |
+| `core/tests/color_420_sdr_fixture.rs` | Frozen 8-bit patterned codes for BT.709 limited, BT.709 full range and BT.601 limited, the primary luma vector 54/182/18, and induced matrix and range faults. |
+| `core/tests/color_420_fixture.rs` | The existing 10-bit BT.2020 fixture, plus a PQ/HLG transfer flip on a neutral patch and the HLG 75% signal at about 203 nits. |
+| `core/tests/color_lossy_budget.rs` | The 4:2:0 subsampling floor, uniform against edge split, a BT.601 fault caught by the uniform budget, the `Unmeasured` verdict, budget lookup, and 8-bit block-edge classification. |
+| `core/tests/golden_frames.rs` | A translucent layer over an opaque backdrop composites to an opaque pixel with the closed-form colour. |

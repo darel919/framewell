@@ -1,13 +1,16 @@
 use super::measurement::{Measurement, Sampling, measure_iter_with_sampling};
 #[cfg(target_os = "android")]
 use super::plan::Prepared;
-use super::plan::prepare;
+use super::plan::{prepare, timeline};
 #[cfg(not(target_os = "android"))]
 use super::replay::composite;
 use super::replay::{Titles, source_frame};
-use super::route::{Analysis, Route};
+use super::route::{Analysis, Route, Timeline};
 use super::signal::Signal;
 use super::tap::Tap;
+#[cfg(any(target_os = "android", test))]
+use crate::color::master::encode_composite;
+use crate::color::master::simulate_target;
 #[cfg(any(target_os = "android", test))]
 use crate::compositor::Domain;
 use crate::compositor::Frame;
@@ -47,7 +50,25 @@ pub fn capture(
             origin,
             titles,
         )?;
+        let frame = simulate(tap, &prepared.project, frame);
         measure_codes(&frame, analysis, Sampling::CpuReplay)
+    }
+}
+
+fn simulate(tap: Tap, project: &Project, frame: Frame) -> Frame {
+    match (tap, timeline(project)) {
+        (Tap::Simulation, Timeline::Hdr(signal)) => {
+            frame.converted(None, |rgb| simulate_target(signal.transfer(), rgb))
+        }
+        _ => frame,
+    }
+}
+
+#[cfg(any(target_os = "android", test))]
+fn encoding_signal(tap: Tap, project: &Project, analysis: Analysis) -> Signal {
+    match (tap, timeline(project)) {
+        (Tap::Simulation, Timeline::Hdr(signal)) => signal,
+        _ => analysis.signal,
     }
 }
 
@@ -85,22 +106,29 @@ fn measure_codes(
 
 #[cfg(any(target_os = "android", test))]
 fn measure_linear(
-    width: usize,
-    height: usize,
+    size: (usize, usize),
     project: &Project,
     time_us: Us,
+    tap: Tap,
     analysis: Analysis,
     sampling: Sampling,
     pixels: impl IntoIterator<Item = [f32; 4]>,
 ) -> Result<Measurement, String> {
+    let (width, height) = size;
     let signal = analysis.signal;
-    let domain = crate::render::mastering::delivery_domain(project, time_us, signal.transfer());
+    let encoded = encoding_signal(tap, project, analysis);
+    let domain = crate::render::mastering::delivery_domain(project, time_us, encoded.transfer());
     let values = pixels.into_iter().map(move |[red, green, blue, _]| {
         let rgb = [red, green, blue];
         let Domain::Mastered(master) = domain else {
             return rgb;
         };
-        crate::color::master::encode_composite(master, signal.transfer(), rgb.map(f64::from))
+        let code = encode_composite(master, encoded.transfer(), rgb.map(f64::from));
+        if tap == Tap::Simulation {
+            simulate_target(encoded.transfer(), code)
+        } else {
+            code
+        }
     });
     measure_iter_with_sampling(width, height, signal, analysis.depth, sampling, values)
         .ok_or_else(|| "the scope frame has no pixels".to_owned())
@@ -153,10 +181,10 @@ fn capture_composite(
     };
     if let Ok(pixels) = rendered {
         return measure_linear(
-            prepared.size.0,
-            prepared.size.1,
+            prepared.size,
             &prepared.project,
             prepared.time_us,
+            prepared.tap,
             analysis,
             Sampling::GlesReadback,
             pixels,
@@ -182,9 +210,10 @@ fn measure_replay(
             .zip(frames)
             .map(|(need, frame)| (need.media_id.clone(), need.source_us, need.reversed, frame))
             .collect(),
-        analysis.signal,
+        encoding_signal(prepared.tap, &prepared.project, analysis),
         titles,
     )?;
+    let frame = simulate(prepared.tap, &prepared.project, frame);
     measure_codes(&frame, analysis, Sampling::CpuReplay)
 }
 
@@ -208,10 +237,10 @@ mod tests {
             ..Default::default()
         };
         let measured = measure_linear(
-            1,
-            1,
+            (1, 1),
             &project,
             0,
+            Tap::Program,
             Analysis {
                 signal: Signal::Pq,
                 depth: super::super::signal::Depth::Ten,

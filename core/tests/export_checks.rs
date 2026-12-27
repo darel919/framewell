@@ -141,6 +141,20 @@ fn delivery_accepts_only_the_requested_transfer() {
 }
 
 #[test]
+fn delivery_findings_name_the_range_and_route_they_affect() {
+    let mut expected = expectation(10);
+    expected["target"] = delivery_target(16);
+    expected["range"] = json!({ "startUs": 0, "endUs": 1_000_000 });
+    expected["route"] = json!("hdr-route");
+    let mut actual = timeline();
+    actual["evidence"] = delivery_evidence(18);
+    let issue = run(expected, actual, ten_frames(), Vec::new());
+    assert_delivery(issue.clone(), "transfer", "mismatch");
+    assert_eq!(issue["range"], json!({ "startUs": 0, "endUs": 1_000_000 }));
+    assert_eq!(issue["route"], json!("hdr-route"));
+}
+
+#[test]
 fn an_output_that_is_rotated_or_has_an_unreadable_matrix_holds_output() {
     let mut rotated = delivery_evidence(16);
     rotated["file"]["tracks"][0]["displayRotation"] = json!(90);

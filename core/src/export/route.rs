@@ -1,25 +1,22 @@
-use super::{
-    content::{Content, element_name},
-    delivery::DeliveryTarget,
-    identity::Preset,
-    range::ExportRange,
-};
+use super::{content::Content, delivery::DeliveryTarget, identity::Preset, range::ExportRange};
 use crate::audio::mixdown::engine_mixes_all;
-use crate::color::lut::{CHANGED_RECORD, check_record};
-use crate::color::still::{hdr_limitation, inspect_path};
-use crate::model::{
-    Clip, ClipKind, ColourIntent, ColourTransfer, MediaKind, Project, Renderer,
-    SequenceColourPolicy,
-};
-use crate::reference::timeline::selection::{TrackList, media_of, track_list};
+use crate::model::{Clip, ColourIntent, ColourTransfer, Project, Renderer};
+use crate::reference::timeline::selection::{TrackList, track_list};
 use crate::render::hdr_display::{
     SequenceMaster, has_hdr_contributor_within, sequence_master, window_clips,
 };
 use crate::render::output::active_sequence;
 use crate::render::renderer::{effective, unavailable_reason};
+use problems::{lut_problem, still_problem};
 use serde::{Deserialize, Serialize};
+use target::{UNRESOLVED_TARGET, resolve_target};
 use tone::require_native_tone;
 
+mod decision;
+mod problems;
+mod target;
+#[cfg(test)]
+mod tests;
 mod tone;
 
 pub const PLANAR: i32 = 19;
@@ -31,9 +28,6 @@ const SURFACE_ONLY: &[i32] = &[SURFACE];
 const VULKAN_SURFACE_COLOUR_PARITY_VERIFIED: bool = false;
 pub(crate) const BUFFERS: &[i32] = &[SEMIPLANAR, PLANAR];
 pub(crate) const SDR: i32 = 3;
-const UNRESOLVED_TARGET: &str = "Choose a sequence colour target before exporting this sequence.";
-const SDR_SEQUENCE_OVERRIDE: &str =
-    "This HDR delivery on an SDR sequence needs an explicit PQ or HLG output transform.";
 const SOFTWARE_HDR_DELIVERY: &str =
     "HDR delivery uses Software because the GPU encoder paths output RGBA8 SDR.";
 const SOFTWARE_LEGACY_COMPOSITION: &str =
@@ -93,6 +87,7 @@ pub struct Video {
 #[serde(rename_all = "camelCase")]
 pub struct Route {
     renderer: Renderer,
+    requested: Renderer,
     unavailable: bool,
     checkpoint: String,
     video: Option<Video>,
@@ -101,9 +96,16 @@ pub struct Route {
     problem: Option<String>,
     target: Option<DeliveryTarget>,
     zero_copy_requested: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    render_decision: Option<decision::RenderDecision>,
 }
 
 pub fn route(request: Request) -> Result<Route, String> {
+    let facts = decision::Facts::of(&request);
+    decision::finish(choose(request)?, facts)
+}
+
+fn choose(request: Request) -> Result<Route, String> {
     let project = &request.project;
     let renderer = if request.software {
         Renderer::Software
@@ -112,6 +114,7 @@ pub fn route(request: Request) -> Result<Route, String> {
     };
     let mut route = Route {
         renderer,
+        requested: renderer,
         unavailable: false,
         checkpoint: format!("{}|media3|delivery-v2", project.active_sequence_id),
         video: None,
@@ -122,6 +125,7 @@ pub fn route(request: Request) -> Result<Route, String> {
         zero_copy_requested: request.experimental_zero_copy
             && !request.audio_only
             && renderer == Renderer::Vulkan,
+        render_decision: None,
     };
     let sequence = active_sequence(project)?;
     let reversed_ids: Vec<_> = sequence
@@ -186,111 +190,11 @@ pub fn route(request: Request) -> Result<Route, String> {
     Ok(require_native_tone(route, sequence))
 }
 
-fn lut_problem(project: &Project, clips: &[&Clip]) -> Option<String> {
-    clips.iter().find_map(|clip| {
-        let path = clip.lut_path.as_deref()?;
-        let problem = lut_record_problem(path)?;
-        let name = element_name(clip, media_of(project, clip));
-        Some(format!("{name}: {problem}"))
-    })
-}
-
-fn still_problem(project: &Project, clips: &[&Clip], target: &DeliveryTarget) -> Option<String> {
-    if target.colour_transfer() == ColourTransfer::Sdr {
-        return None;
-    }
-    clips.iter().find_map(|clip| {
-        if clip.kind != ClipKind::Media {
-            return None;
-        }
-        let media = media_of(project, clip)?;
-        if media.kind != MediaKind::Image {
-            return None;
-        }
-        let report = inspect_path(&media.uri)?;
-        let reason = hdr_limitation(&report)?;
-        let name = element_name(clip, Some(media));
-        Some(format!(
-            "{name} cannot be delivered as HDR because {reason}. Replace it or deliver SDR."
-        ))
-    })
-}
-
-fn lut_record_problem(path: &str) -> Option<&'static str> {
-    let Ok(text) = std::fs::read_to_string(path) else {
-        return Some(CHANGED_RECORD);
-    };
-    check_record(path, &text).err()
-}
-
 impl Route {
     fn hold(mut self, problem: impl Into<String>) -> Self {
         self.unavailable = true;
         self.problem = Some(problem.into());
         self
-    }
-}
-
-fn resolve_target(
-    request: &Request,
-    policy: &SequenceColourPolicy,
-    content: &Content,
-) -> Result<DeliveryTarget, String> {
-    let preset = &request.preset;
-    if !policy.is_supported() {
-        return Err("The sequence uses an unsupported colour policy.".to_owned());
-    }
-    if !preset.hdr {
-        return DeliveryTarget::resolve(preset, ColourTransfer::Sdr).map_err(str::to_owned);
-    }
-    let transfer = match policy.master() {
-        Some(ColourIntent::Pq) => ColourTransfer::Pq,
-        Some(ColourIntent::Hlg) => ColourTransfer::Hlg,
-        Some(ColourIntent::Rec709) => return resolve_sdr_override(request),
-        _ if policy.legacy => return match_source(request, content),
-        _ => {
-            return Err(
-                "The HDR target is unresolved. Choose an explicit sequence target.".to_owned(),
-            );
-        }
-    };
-    DeliveryTarget::resolve(preset, transfer).map_err(str::to_owned)
-}
-
-fn resolve_sdr_override(request: &Request) -> Result<DeliveryTarget, String> {
-    let transfer = match request.hdr_override.as_deref() {
-        Some("pq") => ColourTransfer::Pq,
-        Some("hlg") => ColourTransfer::Hlg,
-        _ => return Err(SDR_SEQUENCE_OVERRIDE.to_owned()),
-    };
-    DeliveryTarget::resolve_sdr_override(&request.preset, transfer).map_err(str::to_owned)
-}
-
-fn match_source(request: &Request, content: &Content) -> Result<DeliveryTarget, String> {
-    if let Some(element) = &content.unknown_transfer_element {
-        return Err(format!(
-            "HDR target is unresolved because {element} has no supported source transfer. Choose an explicit sequence target."
-        ));
-    }
-    if content.mixed_transfers {
-        let first = content
-            .first_video_element
-            .as_deref()
-            .unwrap_or("the first video element");
-        let mixed = content
-            .mixed_element
-            .as_deref()
-            .unwrap_or("another video element");
-        return Err(format!(
-            "HDR target is unresolved because source transfers disagree between {first} and {mixed}. Choose an explicit sequence target."
-        ));
-    }
-    match content.video_transfer {
-        Some(transfer @ (ColourTransfer::Pq | ColourTransfer::Hlg)) => {
-            DeliveryTarget::resolve(&request.preset, transfer).map_err(str::to_owned)
-        }
-        Some(ColourTransfer::Sdr) => resolve_sdr_override(request),
-        _ => Err("The HDR target is unresolved. Choose an explicit sequence target.".to_owned()),
     }
 }
 
@@ -464,34 +368,4 @@ pub(super) fn zero_copy_eligible(target: &DeliveryTarget) -> bool {
         && target.android_standard() == 1
         && target.android_range() == 2
         && target.android_transfer() == SDR
-}
-
-#[cfg(test)]
-#[test]
-fn managed_mixed_content_keeps_gpu_for_sdr_and_uses_software_for_main10() {
-    let request: Request = serde_json::from_value(serde_json::json!({
-        "project": {},
-        "software": false,
-        "preset": {
-            "id": "mixed", "videoMime": "video/hevc", "videoBitrate": 12_000_000,
-            "frameRate": {"num": 30, "den": 1}, "hdr": false, "shortEdge": 1080
-        },
-        "audioOnly": false,
-        "encoders": []
-    }))
-    .expect("route request");
-    let mixed = Content {
-        mixed_transfers: true,
-        ..Content::default()
-    };
-    let sdr = DeliveryTarget::resolve(&request.preset, ColourTransfer::Sdr).expect("SDR target");
-    let pq = DeliveryTarget::resolve(&request.preset, ColourTransfer::Pq).expect("PQ target");
-    assert_eq!(
-        composing_renderer(Renderer::Vulkan, &request, &mixed, &sdr, true),
-        (Renderer::Vulkan, None)
-    );
-    assert_eq!(
-        composing_renderer(Renderer::OpenGlEs, &request, &mixed, &pq, true),
-        (Renderer::Software, Some(SOFTWARE_HDR_DELIVERY))
-    );
 }

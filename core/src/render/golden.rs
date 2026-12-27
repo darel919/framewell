@@ -1,12 +1,15 @@
 pub mod block;
 #[cfg(target_os = "android")]
 mod export;
+pub mod identity;
+pub mod lossy;
+pub mod managed;
 pub mod pixels;
 #[cfg(target_os = "android")]
 mod report;
 pub mod scenes;
 #[cfg(target_os = "android")]
-pub use report::{ReportRequest, run};
+pub use report::{ReportRequest, manifest, run};
 
 use std::path::Path;
 
@@ -99,6 +102,14 @@ const REFERENCES: &[(&str, &str)] = &[
 
 pub fn names() -> impl Iterator<Item = &'static str> {
     REFERENCES.iter().map(|(name, _)| *name)
+}
+
+#[cfg(target_os = "android")]
+pub(super) fn reference_text(name: &str) -> Option<&'static str> {
+    REFERENCES
+        .iter()
+        .find(|(candidate, _)| *candidate == name)
+        .map(|(_, text)| *text)
 }
 
 pub fn compare_file(name: &str, path: &Path) -> Result<(), String> {

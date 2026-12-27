@@ -2,8 +2,8 @@ use super::axis::{Placed, markers};
 use super::evidence::{Cadence, Evidence};
 use super::gate::judge;
 use super::plan::{Prepared, prepare};
-use super::route::{Analysis, Route};
-use super::signal::Signal;
+use super::route::{Analysis, Route, Warning, warnings};
+use super::signal::{Depth, Signal};
 use super::tap::Tap;
 use super::targets::{Target, chroma_targets};
 use crate::model::{Project, Us};
@@ -73,6 +73,8 @@ fn analyzed_json(prepared: &Prepared<'_>, analysis: Analysis, identity: &str) ->
         "markers": markers_json(analysis.signal),
         "targets": targets_json(analysis.signal),
         "evidence": evidence_json(&prepared.evidence),
+        "approximate": prepared.tap == Tap::Simulation,
+        "warnings": warnings_json(prepared.tap),
     });
     if let Some(full_range) = prepared.range {
         value["range"] = json!(range_name(full_range));
@@ -86,6 +88,15 @@ fn analyzed_json(prepared: &Prepared<'_>, analysis: Analysis, identity: &str) ->
         }
     }
     value
+}
+
+fn warnings_json(tap: Tap) -> Value {
+    Value::Array(
+        warnings(tap)
+            .iter()
+            .map(|warning: &Warning| json!(warning.name()))
+            .collect(),
+    )
 }
 
 fn range_name(full_range: bool) -> &'static str {
@@ -134,5 +145,13 @@ fn evidence_json(evidence: &Evidence) -> Value {
         "stages": evidence.stages,
         "resolution": "preview",
         "cadence": evidence.cadence.name(),
+        "signal": evidence.signal.map(Signal::name),
+        "gamut": evidence.signal.map(Signal::gamut),
+        "precision": evidence.precision.map(Depth::bits),
+        "sampledExtent": {
+            "width": evidence.sampled_extent.0,
+            "height": evidence.sampled_extent.1,
+        },
+        "faultStatus": evidence.fault.name(),
     })
 }

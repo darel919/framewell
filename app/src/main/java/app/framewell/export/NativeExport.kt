@@ -47,6 +47,7 @@ internal data class RenderRoute(
     val problem: String?,
     val target: JsonObject?,
     val zeroCopyRequested: Boolean = false,
+    val renderDecision: JsonObject? = null,
 ) {
     val description: String get() = if (video != null) renderer.toString() else "Media3"
     val zeroCopy: Boolean get() = video?.get("zeroCopy")?.jsonPrimitive?.booleanOrNull == true

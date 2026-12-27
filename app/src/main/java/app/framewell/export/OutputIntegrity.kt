@@ -21,6 +21,7 @@ internal data class OutputExpectation(
     val route: String,
     val segment: Int? = null,
     val segments: JsonArray = JsonArray(emptyList()),
+    val renderDecision: JsonObject? = null,
 )
 
 internal class OutputTimeline(
@@ -67,7 +68,7 @@ internal sealed interface IntegrityIssue {
 
     @Serializable
     @SerialName("delivery")
-    data class Delivery(val finding: DeliveryFinding) : IntegrityIssue
+    data class Delivery(val finding: DeliveryFinding, val range: ExportRange? = null, val route: String? = null) : IntegrityIssue
 
     @Serializable
     @SerialName("audioMissing")

@@ -1,3 +1,4 @@
+use super::cadence::FrameRate;
 use super::{Event, Master, Picture, Signal};
 use crate::color::hdr::Hdr;
 use crate::model::{Project, Renderer};
@@ -34,6 +35,8 @@ impl Program {
                 master: Master::Sdr,
                 signal: Signal::Unavailable,
                 hdr_route: false,
+                rate: None,
+                gpu_draw: false,
             };
         };
         let key = format!(
@@ -51,12 +54,20 @@ impl Program {
             });
         let (master, signal) = program_colour(project, self.software, self.gpu);
         let hdr_route = crate::render::mastering::managed(project) && self.hdr_capable(project);
+        let rate = project
+            .sequence(&project.active_sequence_id)
+            .map(|sequence| FrameRate {
+                num: sequence.fps_num,
+                den: sequence.fps_den,
+            });
         Event::Program {
             key: Some(key),
             picture,
             master,
             signal,
             hdr_route,
+            rate,
+            gpu_draw: self.gpu && !self.software,
         }
     }
 }

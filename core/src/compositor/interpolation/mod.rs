@@ -25,9 +25,21 @@ fn pixels(frame: &Frame) -> Grid<4> {
     Grid::from_fn(frame.width(), frame.height(), |x, y| frame.pixel(x, y))
 }
 
+fn premultiplied_grid(frame: &Frame) -> Grid<4> {
+    Grid::from_fn(frame.width(), frame.height(), |x, y| {
+        let [red, green, blue, alpha] = frame.pixel(x, y);
+        [red * alpha, green * alpha, blue * alpha, alpha]
+    })
+}
+
 fn picture(grid: &Grid<4>, colour: Option<crate::model::ColourTags>) -> Frame {
     Frame::from_fn(grid.width(), grid.height(), |x, y| {
-        grid.texel(x as isize, y as isize)
+        let [red, green, blue, alpha] = grid.texel(x as isize, y as isize);
+        if alpha > 0.0 {
+            [red / alpha, green / alpha, blue / alpha, alpha]
+        } else {
+            [0.0; 4]
+        }
     })
     .with_colour(colour)
 }
@@ -75,8 +87,8 @@ pub fn interpolate(
     same_size(from, to)?;
     let blended = warp::warp(
         &field.field,
-        &pixels(from),
-        &pixels(to),
+        &premultiplied_grid(from),
+        &premultiplied_grid(to),
         weight.clamp(0.0, 1.0),
     );
     Ok(picture(&blended, from.colour()))

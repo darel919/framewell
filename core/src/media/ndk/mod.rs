@@ -116,6 +116,8 @@ pub fn probe(_fd: i32, _offset: i64, _length: i64) -> Result<Option<Probe>, Stri
 pub(crate) mod encode;
 #[cfg(target_os = "android")]
 pub(crate) mod mux;
+#[cfg(any(target_os = "android", test))]
+mod orientation;
 #[cfg(target_os = "android")]
 pub(crate) mod video;
 #[cfg(target_os = "android")]

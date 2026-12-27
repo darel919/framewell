@@ -1,4 +1,4 @@
-use super::evidence::{Cadence, Evidence, frame_index};
+use super::evidence::{Cadence, Evidence, FaultStatus, frame_index};
 use super::identity::Identity;
 use super::route::{Route, Subject, Target, Timeline, decide};
 use super::signal::Signal;
@@ -40,13 +40,9 @@ pub fn prepare<'a>(
         _ => Cow::Borrowed(project),
     };
     let size = scope_size(project)?;
-    let needs = if tap == Tap::Simulation {
-        Vec::new()
-    } else {
-        needs(&scoped, time_us, size)?
-    };
+    let needs = needs(&scoped, time_us, size)?;
     let target = match tap {
-        Tap::Simulation => Target::Simulation,
+        Tap::Simulation => Target::Simulation(timeline(project)),
         Tap::Program => Target::Program(timeline(project)),
         Tap::Clip => Target::Clip(
             subject(&scoped, clip_id, time_us, &needs),
@@ -58,10 +54,15 @@ pub fn prepare<'a>(
     let plan_hash = hash_text(&plan_text);
     let timebase = (sequence.fps_num, sequence.fps_den);
     let range = source_range(&scoped, clip_id, &needs, tap);
+    let route = decide(target);
+    let (signal, precision) = match &route {
+        Route::Analyze(analysis) => (Some(analysis.signal), Some(analysis.depth)),
+        Route::Unavailable(_) => (None, None),
+    };
     Ok(Prepared {
         tap,
         time_us,
-        route: decide(target),
+        route,
         identity: Identity {
             tap,
             sequence_id: sequence.id.clone(),
@@ -80,6 +81,10 @@ pub fn prepare<'a>(
             plan_hash,
             stages: stages(&scoped, time_us)?,
             cadence: Cadence::Paused,
+            signal,
+            precision,
+            sampled_extent: size,
+            fault: FaultStatus::Unmeasured,
         },
         project: scoped,
         needs,
@@ -151,7 +156,7 @@ fn isolate(project: &Project, clip_id: &str) -> Project {
     scoped
 }
 
-fn timeline(project: &Project) -> Timeline {
+pub fn timeline(project: &Project) -> Timeline {
     if crate::render::mastering::managed(project) {
         return match sequence_master(project) {
             SequenceMaster::Sdr => Timeline::Sdr,

@@ -35,6 +35,7 @@ pub struct StillReport {
     pub orientation: u16,
     pub gain_map: bool,
     pub dynamic_metadata: bool,
+    pub hdr_unscanned: bool,
     pub alpha: bool,
 }
 
@@ -63,11 +64,15 @@ fn report(head: &[u8], mut item_bytes: impl FnMut(ItemWindow) -> Option<Vec<u8>>
         .get(..head.len().min(HEAD_BYTES as usize))
         .unwrap_or_default();
     let mut scan = container::scan(head);
-    if let Some(window) = scan.item_window.take()
-        && item_bytes(window)
+    let mut hdr_unscanned = false;
+    if let Some(window) = scan.item_window.take() {
+        if item_bytes(window)
             .is_some_and(|bytes| hevc_sei::carries_hdr10_plus(&bytes, window.nal_length_size))
-    {
-        scan.dynamic_metadata = true;
+        {
+            scan.dynamic_metadata = true;
+        } else {
+            hdr_unscanned = window.truncated && may_carry_hdr(scan.signal);
+        }
     }
     StillReport {
         format: scan.format,
@@ -76,8 +81,13 @@ fn report(head: &[u8], mut item_bytes: impl FnMut(ItemWindow) -> Option<Vec<u8>>
         orientation: scan.orientation,
         gain_map: scan.gain_map,
         dynamic_metadata: scan.dynamic_metadata,
+        hdr_unscanned,
         alpha: scan.alpha,
     }
+}
+
+fn may_carry_hdr(signal: Option<ColourSignal>) -> bool {
+    signal.is_none_or(|signal| !matches!(signal.transfer, Some(1 | 13)))
 }
 
 fn window_in(head: &[u8], window: ItemWindow) -> Option<Vec<u8>> {
@@ -104,6 +114,9 @@ pub fn hdr_limitation(report: &StillReport) -> Option<&'static str> {
     }
     if report.dynamic_metadata {
         return Some("its dynamic HDR metadata is not decoded");
+    }
+    if report.hdr_unscanned {
+        return Some("its HDR metadata may lie beyond the scanned part of the file");
     }
     if report
         .signal
@@ -143,8 +156,12 @@ pub fn interpret(report: &StillReport) -> Interpretation {
     if report.dynamic_metadata {
         notes.push("Dynamic HDR metadata is ignored. Only the base layer is used.");
     }
+    if report.hdr_unscanned {
+        notes.push("HDR metadata may lie beyond the scanned part of the file. Only the SDR base layer is used.");
+    }
     let base_layer = report.gain_map
         || report.dynamic_metadata
+        || report.hdr_unscanned
         || unsupported_signal
         || matches!(report.icc, IccKind::Unsupported(_));
     Interpretation {

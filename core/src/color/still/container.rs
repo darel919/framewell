@@ -20,6 +20,7 @@ pub struct ItemWindow {
     pub offset: u64,
     pub length: usize,
     pub nal_length_size: usize,
+    pub truncated: bool,
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]

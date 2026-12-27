@@ -39,8 +39,11 @@ internal object OutputCheck {
         val issue = report.getValue("issue")
         if (issue != JsonNull) {
             val finding = CoreJson.format.decodeFromJsonElement(IntegrityIssue.serializer(), issue)
+            val delivery = finding as? IntegrityIssue.Delivery
+            val range = delivery?.range ?: expectation.range
+            val route = delivery?.route ?: expectation.route
             throw OutputRejected(
-                "${describe(context, finding)} ${affected(context, expectation)} ${context.getString(R.string.check_retry)}",
+                "${describe(context, finding)} ${affected(context, range, route)} ${context.getString(R.string.check_retry)}",
             )
         }
     }
@@ -93,12 +96,12 @@ internal object OutputCheck {
         return finding
     }
 
-    private fun affected(context: Context, expectation: OutputExpectation): String =
+    private fun affected(context: Context, range: ExportRange, route: String): String =
         context.getString(
             R.string.check_affected,
-            seconds(expectation.range.startUs),
-            seconds(expectation.range.endUs),
-            expectation.route,
+            seconds(range.startUs),
+            seconds(range.endUs),
+            route,
         )
 
     private fun seconds(us: Long): Double = us / US_PER_SECOND

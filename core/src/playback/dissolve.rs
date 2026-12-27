@@ -34,6 +34,7 @@ pub enum TailPiece {
         name: String,
         blocked: bool,
         precision: HeldPrecision,
+        media3_carries: bool,
     },
     Gap {
         start_us: Us,
@@ -48,6 +49,12 @@ pub enum HeldPrecision {
     F16,
     Pq,
     Hlg,
+}
+
+impl HeldPrecision {
+    pub fn media3_carries(self) -> bool {
+        matches!(self, Self::Sdr8)
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -168,6 +175,7 @@ fn footage(
         pieces.push(live(held_us));
     }
     if held_us < end_us {
+        let precision = held_precision(media, tail.outgoing);
         let (name, blocked) = match held_name(tail.outgoing, media, last_us, use_proxies) {
             Ok(name) => (name, false),
             Err(_) => (String::new(), true),
@@ -179,7 +187,8 @@ fn footage(
             source_us: last_us,
             name,
             blocked,
-            precision: held_precision(media, tail.outgoing),
+            precision,
+            media3_carries: precision.media3_carries(),
         });
     }
     pieces

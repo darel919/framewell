@@ -21,6 +21,8 @@ pub struct Expectation {
     pub segment: Option<usize>,
     #[serde(default)]
     pub segments: Vec<serde_json::Value>,
+    #[serde(default)]
+    pub render_decision: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Deserialize)]

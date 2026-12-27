@@ -35,5 +35,25 @@
     <string name="program_monitor_render_p95">GPU preview call p95, 30 matched submission samples (ms) · %1$s</string>
     <string name="program_monitor_local_drops">Local preview cadence drop estimate · %1$s</string>
     <string name="program_monitor_thermal">Android thermal status code · %1$s</string>
-    <string name="program_monitor_sustained_unknown">GPU memory, audio drift, and sustained recovery unavailable.</string>
+    <string name="program_monitor_gpu_memory">GPU memory: unavailable. Not measured on this device.</string>
+    <string name="program_monitor_audio_drift">Audio drift: unavailable. Not measured.</string>
+    <string name="program_monitor_recovery">Sustained recovery: unavailable. Not measured.</string>
+    <string name="program_monitor_viewing_title">SDR viewing transform</string>
+    <string name="program_monitor_viewing_reference">BT.1886 reference</string>
+    <string name="program_monitor_viewing_srgb">sRGB computer simulation</string>
+    <string name="program_monitor_viewing_applied">sRGB simulation is applied to this external output.</string>
+    <string name="program_monitor_viewing_reference_applied">BT.1886 reference is applied to this external output.</string>
+    <string name="program_monitor_viewing_gpu_only">sRGB needs the GPU SDR route. This route does not apply it, so the reference is shown.</string>
+    <string name="program_monitor_viewing_note">Changes only the external monitor view. The editor preview and export are unchanged.</string>
+    <string name="program_monitor_matching">Match display refresh to Program frame rate</string>
+    <string name="program_monitor_matching_note">Requests an Android display mode that is a whole multiple of the Program rate. Not verified on every TV.</string>
+    <string name="program_monitor_cadence">Program %1$s Hz · %2$s · display %3$s Hz</string>
+    <string name="program_monitor_cadence_repeat">each frame shown %1$d times</string>
+    <string name="program_monitor_cadence_pulldown">3:2 pulldown</string>
+    <string name="program_monitor_cadence_irregular">irregular cadence</string>
+    <string name="program_monitor_cadence_unknown">cadence unknown</string>
+    <string name="program_monitor_mode_matched">Requested %1$s Hz display mode.</string>
+    <string name="program_monitor_mode_no_whole">No whole multiple of the Program rate is offered. The active mode is kept.</string>
+    <string name="program_monitor_mode_no_rate">Program frame rate unavailable. The active mode is kept.</string>
+    <string name="program_monitor_mode_active">Active display mode kept.</string>
 </resources>

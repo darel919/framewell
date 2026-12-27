@@ -497,3 +497,30 @@ fn an_hdr10_plus_item_beyond_the_header_is_found_from_the_file_but_not_from_the_
     std::fs::remove_file(&path).expect("remove test still");
     assert!(report.expect("readable still").dynamic_metadata);
 }
+
+#[test]
+fn an_hdr_still_whose_hevc_item_runs_past_the_scan_window_is_a_labelled_base_layer() {
+    let item = hevc_nal(1, &vec![0u8; 4 * 1024 * 1024 + 1]);
+    let file = heif_hevc_file(nclx_colr(1, 16, 9, true), &[], &item);
+    let report = inspect_written("hdr-beyond-window", &file);
+    assert!(report.hdr_unscanned);
+    assert!(!report.dynamic_metadata);
+    assert!(hdr_limitation(&report).is_some());
+    let interpretation = interpret(&report);
+    assert!(interpretation.base_layer);
+    assert!(
+        interpretation
+            .notes
+            .iter()
+            .any(|note| note.contains("beyond the scanned part"))
+    );
+}
+
+#[test]
+fn an_sdr_still_beyond_the_scan_window_is_not_reported_as_unscanned_hdr() {
+    let item = hevc_nal(1, &vec![0u8; 4 * 1024 * 1024 + 1]);
+    let file = heif_hevc_file(nclx_colr(1, 13, 6, true), &[], &item);
+    let report = inspect_written("sdr-beyond-window", &file);
+    assert!(!report.hdr_unscanned);
+    assert!(hdr_limitation(&report).is_none());
+}

@@ -1,4 +1,5 @@
 pub mod autocorrect;
+pub mod difference;
 pub mod gamut;
 pub mod hdr;
 pub mod input;

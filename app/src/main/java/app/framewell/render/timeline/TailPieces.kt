@@ -26,6 +26,7 @@ internal data class HeldPiece(
     val name: String,
     val blocked: Boolean,
     val precision: String,
+    val media3Carries: Boolean,
 ) : TailPiece
 
 internal class TailSegmenter(private val context: RenderContext, private val withTail: Boolean) {
@@ -60,6 +61,7 @@ internal class TailSegmenter(private val context: RenderContext, private val wit
                 name = json.stringField("name"),
                 blocked = json.booleanField("blocked"),
                 precision = json.stringField("precision"),
+                media3Carries = json.booleanField("media3Carries"),
             )
             else -> error("Unknown dissolve tail kind: $kind")
         }

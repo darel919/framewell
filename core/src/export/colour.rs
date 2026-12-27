@@ -1,7 +1,6 @@
 use super::delivery::DeliveryTarget;
 use super::light::{ContentLight, metadata_issue};
 use super::mp4::{Inspection, SampleDescription};
-use super::range::ExportRange;
 use super::signal::colour_issue;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -62,26 +61,6 @@ pub enum Reason {
     Contradictory,
     Mismatch,
     Failed,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct OutputEvidence<'a> {
-    pub target: Option<&'a DeliveryTarget>,
-    pub file: Option<&'a Inspection>,
-    pub android: Option<&'a AndroidFormat>,
-    pub decode: Option<&'a Decode>,
-    pub faults: &'a [Value],
-    pub encoder: Option<&'a Value>,
-    pub range: Option<ExportRange>,
-    pub route: Option<&'a str>,
-    pub segment: Option<usize>,
-    pub segments: &'a [Value],
-    pub final_mux: bool,
-    pub metadata_disclosure: Option<&'static str>,
-    pub decision: &'static str,
-    pub issue: Option<&'a super::issue::Issue>,
-    pub recovery: Option<&'static str>,
 }
 
 impl Observations {

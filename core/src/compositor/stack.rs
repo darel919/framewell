@@ -1,4 +1,4 @@
-use super::blend::composite;
+use super::blend::{adjust, composite};
 use super::frame::Frame;
 use super::layer::{Layer, Output};
 use super::shade::{Prepared, Shading, diagnostic_pixel, pixel};
@@ -68,7 +68,12 @@ fn stack(
     };
     let frame = Frame::from_fn(output.width, output.height, |x, y| {
         prepared.iter().fold(start(x, y), |backdrop, layer| {
-            composite(backdrop, shade(layer, &shading, x, y), layer.blend_mode())
+            let shaded = shade(layer, &shading, x, y);
+            if layer.is_adjustment() {
+                adjust(backdrop, shaded)
+            } else {
+                composite(backdrop, shaded, layer.blend_mode())
+            }
         })
     });
     (frame, applied)

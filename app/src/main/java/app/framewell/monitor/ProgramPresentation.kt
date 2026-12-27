@@ -16,6 +16,7 @@ import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.view.View
 import android.widget.FrameLayout
+import kotlin.math.roundToInt
 
 internal class ProgramPresentation(
     activity: Activity,
@@ -30,6 +31,15 @@ internal class ProgramPresentation(
     fun conceal(concealed: Boolean) {
         cover?.visibility = if (concealed) View.VISIBLE else View.INVISIBLE
     }
+
+    fun preferRefresh(targetMillihz: Int?) {
+        val attributes = window?.attributes ?: return
+        attributes.preferredDisplayModeId = targetMillihz?.let(::modeIdAt) ?: 0
+        window?.attributes = attributes
+    }
+
+    private fun modeIdAt(millihz: Int): Int? =
+        display.supportedModes.firstOrNull { (it.refreshRate * 1_000).roundToInt() == millihz }?.modeId
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

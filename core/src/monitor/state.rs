@@ -1,5 +1,9 @@
+use super::event::Event;
 use super::measurements::{Measurements, Sample, TrialSummary};
-use super::{HdrTransfer, Master, OutputPath, Picture, Signal, Viewport, fit, output_path};
+use super::{
+    FrameRate, HdrTransfer, Master, ModePlan, OutputPath, Picture, SdrViewing, Signal, Viewport,
+    effective_viewing, fit, output_path, plan_mode,
+};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
@@ -12,6 +16,8 @@ pub struct Display {
     pub refresh_millihz: u32,
     pub rotation: i32,
     pub hdr_types: Vec<i32>,
+    #[serde(default)]
+    pub modes: Vec<u32>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
@@ -34,66 +40,6 @@ pub enum Status {
     Blackout,
     Failed,
     Unsupported,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(
-    tag = "event",
-    rename_all = "camelCase",
-    rename_all_fields = "camelCase"
-)]
-pub enum Event {
-    Discover {
-        host: i32,
-        active: bool,
-        displays: Vec<Display>,
-        another_display_reported: bool,
-        connection_changed: Option<i32>,
-    },
-    Program {
-        key: Option<String>,
-        picture: Option<Picture>,
-        master: Master,
-        signal: Signal,
-        hdr_route: bool,
-    },
-    Off {
-        off: bool,
-    },
-    Select {
-        id: i32,
-    },
-    Blackout {
-        enabled: bool,
-    },
-    Pattern {
-        enabled: bool,
-    },
-    Ready {
-        ticket: Ticket,
-        width: u32,
-        height: u32,
-        #[serde(default)]
-        replaced: bool,
-        #[serde(default)]
-        hdr: i32,
-    },
-    Submitted {
-        ticket: Ticket,
-        dropped: u64,
-        pts_us: i64,
-        #[serde(default)]
-        sample: Sample,
-    },
-    SurfaceReset {
-        ticket: Ticket,
-    },
-    HdrFailed {
-        ticket: Ticket,
-    },
-    Failed {
-        ticket: Ticket,
-    },
 }
 
 #[derive(Debug, Serialize)]
@@ -121,6 +67,10 @@ pub struct Snapshot<'a> {
     pub show: bool,
     pub reveal: bool,
     pub feed: bool,
+    pub viewing: SdrViewing,
+    pub requested_viewing: SdrViewing,
+    pub matching: bool,
+    pub mode: ModePlan,
 }
 
 pub struct Monitor {
@@ -147,6 +97,10 @@ pub struct Monitor {
     last: Option<(u64, i64)>,
     rejected: Vec<Display>,
     failed: bool,
+    viewing: SdrViewing,
+    matching: bool,
+    rate: Option<FrameRate>,
+    gpu_draw: bool,
 }
 
 impl Monitor {
@@ -178,6 +132,10 @@ impl Monitor {
             last: None,
             rejected: Vec::new(),
             failed: false,
+            viewing: SdrViewing::Reference,
+            matching: false,
+            rate: None,
+            gpu_draw: false,
         }
     }
 
@@ -204,7 +162,17 @@ impl Monitor {
                 master,
                 signal,
                 hdr_route,
-            } => self.program(key, picture, master, signal, hdr_route),
+                rate,
+                gpu_draw,
+            } => {
+                self.sequence_rate(rate, gpu_draw);
+                self.program(key, picture, master, signal, hdr_route);
+            }
+            Event::Viewing { viewing } if self.viewing != viewing => {
+                self.viewing = viewing;
+                self.invalidate_frames();
+            }
+            Event::Matching { enabled } => self.matching = enabled,
             Event::Off { off } if self.off != off => {
                 self.off = off;
                 self.rejected.clear();
@@ -374,6 +342,14 @@ impl Monitor {
         }
     }
 
+    fn sequence_rate(&mut self, rate: Option<FrameRate>, gpu_draw: bool) {
+        if self.rate != rate || self.gpu_draw != gpu_draw {
+            self.rate = rate;
+            self.gpu_draw = gpu_draw;
+            self.invalidate_frames();
+        }
+    }
+
     fn record(&mut self, sample: Sample) {
         let route = self.measurement_route();
         if self.measured_route != route {
@@ -470,7 +446,19 @@ impl Monitor {
             show,
             reveal: status == Status::Active,
             feed,
+            viewing: effective_viewing(self.viewing, self.master, self.path(), self.gpu_draw),
+            requested_viewing: self.viewing,
+            matching: self.matching,
+            mode: self.mode_plan(),
         }
+    }
+
+    fn mode_plan(&self) -> ModePlan {
+        let (active, offered) = match self.display.as_ref() {
+            Some(display) => (display.refresh_millihz, display.modes.as_slice()),
+            None => (0, &[][..]),
+        };
+        plan_mode(self.rate, active, offered, self.matching)
     }
 
     fn status(&self) -> Status {

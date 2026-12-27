@@ -60,7 +60,7 @@ class ThumbnailCache(private val context: Context) {
     private fun rgb565Params(): MediaMetadataRetriever.BitmapParams =
         MediaMetadataRetriever.BitmapParams().apply { preferredConfig = Bitmap.Config.RGB_565 }
 
-    private data class ThumbnailKey(val mediaId: String, val sourceRevision: Long, val timeUs: Long)
+    internal data class ThumbnailKey(val mediaId: String, val sourceRevision: Long, val timeUs: Long)
 
     companion object {
         private const val THUMBNAIL_HEIGHT = 240

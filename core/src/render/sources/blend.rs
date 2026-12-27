@@ -13,8 +13,13 @@ pub fn argb(
     let lower = picture(stream, need, blend.lower_us)?;
     let upper = picture(stream, need, blend.upper_us)?;
     let key = format!(
-        "{}|{}|{}|{}x{}",
-        need.location, blend.lower_us, blend.upper_us, need.width, need.height
+        "{}|{:?}|{}|{}|{}x{}",
+        need.location,
+        need.source_revision,
+        blend.lower_us,
+        blend.upper_us,
+        need.width,
+        need.height
     );
     let blended = blend_pair(&key, &lower, &upper, blend.weight)?;
     Ok(argb_from_frame(&blended))

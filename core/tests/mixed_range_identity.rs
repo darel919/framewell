@@ -3,7 +3,9 @@ use framewell_core::model::{
     Clip, ColourIntent, ColourSignal, ColourStandard, ColourTags, ColourTransfer, InputOverride,
     Media, Sequence, SequenceColourPolicy,
 };
-use framewell_core::render::cache_identity::{CacheStage, derived_key, held_source_key};
+use framewell_core::render::cache_identity::{
+    CacheStage, Derivation, content_digest, derived_key, held_source_key,
+};
 use framewell_core::render::fault::Intent;
 use framewell_core::render::reference_frame::{
     CompareRequest, Diagnostic, DiagnosticRequest, FrameIdentity, compare, diagnostics,
@@ -28,6 +30,17 @@ fn source() -> (Media, Clip) {
             ..Clip::default()
         },
     )
+}
+
+fn derivation<'a>(target: &'a str, graph_revision: u64, precision: &'a str) -> Derivation<'a> {
+    Derivation {
+        target,
+        display_adaptation: None,
+        graph_revision,
+        backend_precision: precision,
+        lut_digest: None,
+        codec: "avc-high-8",
+    }
 }
 
 fn sequence(id: &str, intent: ColourIntent) -> Sequence {
@@ -75,39 +88,27 @@ fn m11_shared_source_identity_is_target_independent_and_derived_cache_is_target_
     assert_eq!(source_in_pq, source_in_sdr);
     let pq = sequence("pq-sequence", ColourIntent::Pq);
     let sdr = sequence("sdr-sequence", ColourIntent::Rec709);
-    let pq_key =
-        derived_key(&pq, 0, CacheStage::Program, "pq", None, 1, "f16").expect("PQ derivative key");
-    let sdr_key = derived_key(&sdr, 0, CacheStage::Program, "rec709", None, 1, "f16")
-        .expect("SDR derivative key");
+    let pq_key = derived_key(&pq, 0, CacheStage::Program, &derivation("pq", 1, "f16"))
+        .expect("PQ derivative key");
+    let sdr_key = derived_key(
+        &sdr,
+        0,
+        CacheStage::Program,
+        &derivation("rec709", 1, "f16"),
+    )
+    .expect("SDR derivative key");
     assert_ne!(pq_key, sdr_key);
-    assert!(derived_key(&pq, 0, CacheStage::AutoColor, "pq", None, 1, "f16").is_err());
+    assert!(derived_key(&pq, 0, CacheStage::AutoColor, &derivation("pq", 1, "f16")).is_err());
 }
 
 #[test]
 fn m13_program_identity_is_deterministic_for_the_same_time_and_changes_at_dependency_boundaries() {
     let sequence = sequence("main", ColourIntent::Pq);
-    let key = derived_key(
-        &sequence,
-        900_000,
-        CacheStage::Program,
-        "pq",
-        None,
-        4,
-        "f16",
-    )
-    .expect("program key");
+    let base = derivation("pq", 4, "f16");
+    let key = derived_key(&sequence, 900_000, CacheStage::Program, &base).expect("program key");
     assert_eq!(
         key,
-        derived_key(
-            &sequence,
-            900_000,
-            CacheStage::Program,
-            "pq",
-            None,
-            4,
-            "f16"
-        )
-        .expect("same program key")
+        derived_key(&sequence, 900_000, CacheStage::Program, &base).expect("same program key")
     );
     assert_ne!(
         key,
@@ -115,39 +116,42 @@ fn m13_program_identity_is_deterministic_for_the_same_time_and_changes_at_depend
             &sequence,
             900_000,
             CacheStage::Program,
-            "pq",
-            None,
-            5,
-            "f16"
+            &derivation("pq", 5, "f16")
         )
         .expect("new graph key")
     );
+    let monitor = Derivation {
+        display_adaptation: Some("hdr"),
+        ..derivation("pq", 4, "f16")
+    };
     assert_ne!(
         key,
-        derived_key(
-            &sequence,
-            900_000,
-            CacheStage::Monitor,
-            "pq",
-            Some("hdr"),
-            4,
-            "f16"
-        )
-        .expect("monitor key")
+        derived_key(&sequence, 900_000, CacheStage::Monitor, &monitor).expect("monitor key")
     );
     assert_ne!(
         key,
-        derived_key(
-            &sequence,
-            900_001,
-            CacheStage::Program,
-            "pq",
-            None,
-            4,
-            "f16"
-        )
-        .expect("time key")
+        derived_key(&sequence, 900_001, CacheStage::Program, &base).expect("time key")
     );
+}
+
+#[test]
+fn m16_derived_identity_changes_when_lut_contents_or_codec_configuration_change() {
+    let sequence = sequence("main", ColourIntent::Pq);
+    let key = |lut: Option<&str>, codec: &str| {
+        let derived = Derivation {
+            lut_digest: lut,
+            codec,
+            ..derivation("pq", 4, "f16")
+        };
+        derived_key(&sequence, 0, CacheStage::Program, &derived).expect("program key")
+    };
+    let first_lut = content_digest(b"LUT_3D_SIZE 2\n0 0 0\n1 0 0\n");
+    let replaced_lut = content_digest(b"LUT_3D_SIZE 2\n0 0 1\n1 0 0\n");
+    let without_lut = key(None, "avc-high-8");
+    let with_first = key(Some(first_lut.as_str()), "avc-high-8");
+    assert_ne!(without_lut, with_first);
+    assert_ne!(with_first, key(Some(replaced_lut.as_str()), "avc-high-8"));
+    assert_ne!(with_first, key(Some(first_lut.as_str()), "hevc-main10"));
 }
 
 #[test]
