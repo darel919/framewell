@@ -130,10 +130,10 @@ mod tests {
 
     #[test]
     fn the_active_mode_decides_cadence_and_never_switches_the_display() {
-        let plan = plan(Some(NTSC_FILM), 59_940, &[], false);
-        assert_eq!(plan.target_millihz, None);
-        assert_eq!(plan.cadence, "pulldown32");
-        assert_eq!(plan.reason, "activeMode");
+        let film = plan(Some(NTSC_FILM), 59_940, &[], false);
+        assert_eq!(film.target_millihz, None);
+        assert_eq!(film.cadence, "pulldown32");
+        assert_eq!(film.reason, "activeMode");
         assert_eq!(plan(Some(NTSC), 59_940, &[], false).cadence, "repeat");
         assert_eq!(plan(Some(NTSC), 59_940, &[], false).repeats, 2);
         assert_eq!(plan(Some(fps(25)), 60_000, &[], false).cadence, "irregular");
