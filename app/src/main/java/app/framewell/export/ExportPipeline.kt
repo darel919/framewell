@@ -135,6 +135,10 @@ internal class ExportPipeline(
             return pause(plan, R.string.export_renderer_mux, failure)
         }
         progress.completeUnit()
+        val recheck = withContext(Dispatchers.IO) { renderRoute(plan.project, plan.preset, job, plan.raster, plan.range) }
+        if (recheck.unavailable) {
+            return pause(plan, R.string.export_renderer_unavailable, recheck.problem?.let(::OutputRejected))
+        }
         report(progress.snapshot("Saving to destination"))
         val published = try {
             publish(plan, finished)

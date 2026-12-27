@@ -50,6 +50,26 @@ pub(crate) fn mastered_program_words(
 }
 
 #[cfg(target_os = "android")]
+pub(crate) fn viewer_source<'a>(
+    project: &Project,
+    time_us: Us,
+    size: (usize, usize),
+    sources: &mut crate::render::sources::Sources,
+    origin: &dyn crate::render::sources::Origin,
+    text: &'a super::decoded::TextRaster<'a>,
+) -> Result<Decoded<'a>, String> {
+    let needs = needs(project, time_us, size)?;
+    if crate::render::mastering::managed(project) {
+        return managed_source(needs, sources, origin, text);
+    }
+    let pixels = sources.pixels(origin, &needs)?;
+    Ok(Decoded {
+        frames: decode_sources(&needs, &pixels)?,
+        text: Some(text),
+    })
+}
+
+#[cfg(target_os = "android")]
 pub(super) fn managed_source<'a>(
     needs: Vec<SourceNeed>,
     sources: &mut crate::render::sources::Sources,

@@ -458,12 +458,31 @@ fn other_registrations_non_sei_nal_units_and_a_truncated_sei_are_not_hdr10_plus(
     }
 }
 
+fn inspect_written(name: &str, file: &[u8]) -> StillReport {
+    let path = std::env::temp_dir().join(format!(
+        "framewell-still-{}-{name}.heic",
+        std::process::id()
+    ));
+    std::fs::write(&path, file).expect("write test still");
+    let report = inspect_path(path.to_str().expect("utf-8 temp path"));
+    std::fs::remove_file(&path).expect("remove test still");
+    report.expect("readable still")
+}
+
 #[test]
-fn an_hdr10_plus_sei_beyond_the_bounded_window_is_not_claimed() {
-    let filler = hevc_nal(1, &[0u8; 70 * 1024]);
+fn an_hdr10_plus_sei_past_the_old_64_kib_window_is_found_from_the_file() {
+    let filler = hevc_nal(1, &vec![0u8; 1024 * 1024]);
     let sei = hevc_nal(PREFIX_SEI_NAL, &sei_message(4, &HDR10_PLUS_PAYLOAD));
     let file = heif_hevc_file(nclx_colr(1, 13, 6, true), &[], &[filler, sei].concat());
-    assert!(!inspect(&file).dynamic_metadata);
+    assert!(inspect_written("sei-past-64k", &file).dynamic_metadata);
+}
+
+#[test]
+fn an_hdr10_plus_sei_beyond_the_bounded_window_is_not_claimed() {
+    let filler = hevc_nal(1, &vec![0u8; 4 * 1024 * 1024]);
+    let sei = hevc_nal(PREFIX_SEI_NAL, &sei_message(4, &HDR10_PLUS_PAYLOAD));
+    let file = heif_hevc_file(nclx_colr(1, 13, 6, true), &[], &[filler, sei].concat());
+    assert!(!inspect_written("sei-beyond-window", &file).dynamic_metadata);
 }
 
 #[test]

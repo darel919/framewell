@@ -76,7 +76,7 @@ fn delivery_evidence(transfer: u8) -> Value {
             "tracks": [{
                 "mime": "video/hevc", "containerColour": [signal],
                 "headers": [{ "profile": target["profile"], "depth": target["depth"], "subsampling": 1, "signal": signal }],
-                "hdrMetadata": false
+                "hdrMetadata": false, "displayRotation": 0
             }]
         },
         "decode": {
@@ -137,6 +137,21 @@ fn delivery_accepts_only_the_requested_transfer() {
         delivery_check(18, delivery_evidence(16)),
         "transfer",
         "mismatch",
+    );
+}
+
+#[test]
+fn an_output_that_is_rotated_or_has_an_unreadable_matrix_holds_output() {
+    let mut rotated = delivery_evidence(16);
+    rotated["file"]["tracks"][0]["displayRotation"] = json!(90);
+    assert_delivery(delivery_check(16, rotated), "displayRotation", "mismatch");
+
+    let mut unreadable = delivery_evidence(16);
+    unreadable["file"]["tracks"][0]["displayRotation"] = Value::Null;
+    assert_delivery(
+        delivery_check(16, unreadable),
+        "displayRotation",
+        "unsupported",
     );
 }
 

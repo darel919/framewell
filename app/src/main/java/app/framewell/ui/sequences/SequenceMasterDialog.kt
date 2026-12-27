@@ -12,6 +12,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -28,6 +29,8 @@ import app.framewell.model.Project
 import app.framewell.model.Sequence
 import app.framewell.model.SequenceColourPolicy
 import app.framewell.ui.controls.ChoiceChips
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -44,9 +47,10 @@ internal fun masterLabel(policy: SequenceColourPolicy): Int = when {
 }
 
 @Composable
-internal fun SequenceMasterDialog(project: Project, editor: EditorViewModel, onDone: () -> Unit) {
+internal fun SequenceMasterDialog(project: Project, editor: EditorViewModel, playhead: StateFlow<Long>, onDone: () -> Unit) {
     val sequence = project.activeSequence
     val policy = sequence.colourPolicy
+    val playheadUs by produceState(initialValue = 0L, playhead) { value = playhead.first() }
     var chosen by remember(sequence.id, policy) { mutableStateOf(policy.intent) }
     val masterChanged = chosen != policy.intent || (policy.legacy && chosen != ColourIntent.automatic)
     val colour = remember(sequence) { inspectSequence(sequence, null) }
@@ -86,7 +90,7 @@ internal fun SequenceMasterDialog(project: Project, editor: EditorViewModel, onD
                         Text(stringResource(R.string.colour_unavailable))
                     }
                 }
-                if (masterChanged) MasterComparison(project, sequence, chosen)
+                if (masterChanged) MasterComparison(project, sequence, chosen, playheadUs)
             }
         },
         confirmButton = {
@@ -134,12 +138,18 @@ private fun MasterOrigin(project: Project, policy: SequenceColourPolicy) {
 }
 
 @Composable
-private fun MasterComparison(project: Project, sequence: Sequence, chosen: ColourIntent) {
+private fun MasterComparison(project: Project, sequence: Sequence, chosen: ColourIntent, playheadUs: Long) {
     val current = remember(sequence) { inspectSequence(sequence, null) }
     val proposed = remember(sequence, chosen) { inspectSequence(sequence, chosen) }
     val affected = sequence.tracks.flatMap { it.clips }
     val lutDomains = affected.filter { it.lutPath != null }.map { it.lutColourSpace.name }.distinct()
-    Text(stringResource(R.string.colour_compare_unavailable))
+    MasterComparisonPanel(
+        project = project,
+        chosen = chosen,
+        playheadUs = playheadUs,
+        beforeLabel = stringResource(R.string.colour_compare_before, stringResource(masterLabel(sequence.colourPolicy))),
+        afterLabel = stringResource(R.string.colour_compare_after, stringResource(chosen.labelRes())),
+    )
     Text(stringResource(R.string.colour_affected_clips, affected.size))
     if (lutDomains.isNotEmpty()) Text(stringResource(R.string.colour_lut_domains, lutDomains.joinToString()))
     if (current?.get("master") != JsonNull && current != null && proposed?.get("master") != JsonNull && proposed != null) {

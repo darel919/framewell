@@ -8,9 +8,10 @@ import app.framewell.editor.EditorViewModel
 import app.framewell.engine.Command
 import app.framewell.engine.ProjectCommand
 import app.framewell.ui.feedback.ConfirmDialog
+import kotlinx.coroutines.flow.StateFlow
 
 @Composable
-fun SequenceDialogs(action: SequenceAction?, state: EditorState, editor: EditorViewModel, onDone: () -> Unit) {
+fun SequenceDialogs(action: SequenceAction?, state: EditorState, editor: EditorViewModel, playhead: StateFlow<Long>, onDone: () -> Unit) {
     val view = state.view
     val commit: (ProjectCommand) -> Unit = { command ->
         editor.applyProject(command)
@@ -48,7 +49,7 @@ fun SequenceDialogs(action: SequenceAction?, state: EditorState, editor: EditorV
             onConfirm = changeRate,
             onDismiss = onDone,
         )
-        SequenceAction.Master -> SequenceMasterDialog(view, editor, onDone)
+        SequenceAction.Master -> SequenceMasterDialog(view, editor, playhead, onDone)
         SequenceAction.Delete -> ConfirmDialog(
             title = stringResource(R.string.sequence_delete_title, view.sequenceName),
             text = stringResource(R.string.sequence_delete_detail),

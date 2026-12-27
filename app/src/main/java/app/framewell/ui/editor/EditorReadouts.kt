@@ -37,7 +37,7 @@ fun BarReadouts(
 
 @Composable
 private fun ReadoutItems(state: EditorState, editor: EditorViewModel, preview: PreviewViewModel) {
-    SequenceControl(state, editor)
+    SequenceControl(state, editor, preview.positionUs)
     FrameRateReadout(timelineFps = state.view.frameRate, preview = preview)
     DeviceLoadReadout(timelineFps = state.view.frameRate)
 }

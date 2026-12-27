@@ -1,3 +1,4 @@
+use super::track::display_rotation;
 use super::{inspect, probe};
 use crate::export::bitstream::Signal;
 use std::fs::File;
@@ -212,4 +213,40 @@ fn probe_refuses_ambiguous_wrong_or_truncated_tracks() {
     assert!(probe(&fixture.0, 0, None, Some(3), "video/avc").is_none());
     assert!(probe(&fixture.0, 0, None, Some(2), "video/hevc").is_none());
     assert!(probe(&fixture.0, 0, Some(1024), Some(2), "video/avc").is_none());
+}
+
+fn tkhd(version: u8, [a, b, c, d]: [i32; 4]) -> Vec<u8> {
+    let prefix = if version == 1 { 52 } else { 40 };
+    let mut header = vec![0u8; prefix];
+    header[0] = version;
+    for value in [a, b, 0, c, d, 0, 0, 0, 0x4000_0000] {
+        header.extend(value.to_be_bytes());
+    }
+    header
+}
+
+#[test]
+fn the_track_matrix_gives_the_upright_rotation_for_each_quarter_turn() {
+    let unit = 0x0001_0000;
+    for version in [0, 1] {
+        assert_eq!(
+            display_rotation(&tkhd(version, [unit, 0, 0, unit])),
+            Some(0)
+        );
+        assert_eq!(
+            display_rotation(&tkhd(version, [0, unit, -unit, 0])),
+            Some(90)
+        );
+        assert_eq!(
+            display_rotation(&tkhd(version, [-unit, 0, 0, -unit])),
+            Some(180)
+        );
+        assert_eq!(
+            display_rotation(&tkhd(version, [0, -unit, unit, 0])),
+            Some(270)
+        );
+    }
+    assert_eq!(display_rotation(&tkhd(0, [-unit, 0, 0, unit])), None);
+    assert_eq!(display_rotation(&tkhd(0, [unit / 2, 0, 0, unit / 2])), None);
+    assert_eq!(display_rotation(&tkhd(2, [unit, 0, 0, unit])), None);
 }

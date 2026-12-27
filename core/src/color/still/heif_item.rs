@@ -2,7 +2,7 @@ use super::container::ItemWindow;
 
 const MAX_ITEMS: u64 = 4_096;
 const MAX_EXTENTS: usize = 16_384;
-const SEI_WINDOW_BYTES: u64 = 64 * 1024;
+const SEI_WINDOW_BYTES: u64 = 4 * 1024 * 1024;
 const HVCC_LENGTH_SIZE_INDEX: usize = 21;
 
 #[derive(Clone, Copy)]

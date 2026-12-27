@@ -26,11 +26,12 @@ import app.framewell.editor.EditorState
 import app.framewell.editor.EditorViewModel
 import app.framewell.engine.ProjectCommand
 import app.framewell.model.ColourIntent
+import kotlinx.coroutines.flow.StateFlow
 
 private val MaxChipWidth = 200.dp
 
 @Composable
-fun SequenceControl(state: EditorState, editor: EditorViewModel, modifier: Modifier = Modifier) {
+fun SequenceControl(state: EditorState, editor: EditorViewModel, playhead: StateFlow<Long>, modifier: Modifier = Modifier) {
     var menuOpen by remember { mutableStateOf(false) }
     var action by rememberSaveable { mutableStateOf<SequenceAction?>(null) }
     Box(modifier) {
@@ -54,7 +55,7 @@ fun SequenceControl(state: EditorState, editor: EditorViewModel, modifier: Modif
             onAction = { action = it },
         )
     }
-    SequenceDialogs(action, state, editor, onDone = { action = null })
+    SequenceDialogs(action, state, editor, playhead, onDone = { action = null })
     if (!state.session.readOnly) PendingMasterPrompt(state, action == null) { action = SequenceAction.Master }
 }
 

@@ -91,6 +91,39 @@ pub extern "system" fn Java_app_framewell_engine_NativeCore_inspectSoftwareFrame
 
 #[cfg(target_os = "android")]
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_app_framewell_engine_NativeCore_masterComparisonFrame(
+    mut env: JNIEnv,
+    _this: JObject,
+    project_json: JString,
+    time_us: jlong,
+    request_json: JString,
+    sources: jlong,
+    origin: JObject,
+) -> jintArray {
+    use crate::render::software::{ComparisonRequest, comparison_pixels};
+
+    guarded(&mut env, std::ptr::null_mut(), |env| {
+        let project: Project =
+            serde_json::from_str(&read_string(env, &project_json)?).map_err(|e| e.to_string())?;
+        let request: ComparisonRequest =
+            serde_json::from_str(&read_string(env, &request_json)?).map_err(|e| e.to_string())?;
+        let values = SOURCES.with(sources, |held| {
+            let origin = FileOrigin::new(&mut *env, origin);
+            comparison_pixels(
+                &project,
+                &request,
+                time_us,
+                held,
+                &origin,
+                &|style, size, scale| origin.text(style, size, scale),
+            )
+        })??;
+        new_ints(env, &values)
+    })
+}
+
+#[cfg(target_os = "android")]
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_app_framewell_monitor_MonitorCore_drawSoftwareHdr(
     mut env: JNIEnv,
     _this: JObject,

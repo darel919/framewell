@@ -247,6 +247,7 @@ fn track_issue(
 ) -> Option<Finding> {
     verify("codec", &target.mime, &track.mime, "sample description")
         .or_else(|| header_issue(target, track))
+        .or_else(|| rotation_issue(track))
         .or_else(|| colour_issue(target, track, android))
         .or_else(|| {
             (track.hdr_metadata || android.is_some_and(|raw| raw.hdr_static)).then(|| {
@@ -259,6 +260,26 @@ fn track_issue(
                 )
             })
         })
+}
+
+fn rotation_issue(track: &SampleDescription) -> Option<Finding> {
+    match track.display_rotation {
+        Some(0) => None,
+        Some(degrees) => Some(finding(
+            "displayRotation",
+            "0",
+            degrees.to_string(),
+            "sample description",
+            Reason::Mismatch,
+        )),
+        None => Some(finding(
+            "displayRotation",
+            "0",
+            "unsupported",
+            "sample description",
+            Reason::Unsupported,
+        )),
+    }
 }
 
 fn header_issue(target: &DeliveryTarget, track: &SampleDescription) -> Option<Finding> {

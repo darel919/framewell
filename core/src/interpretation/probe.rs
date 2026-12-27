@@ -1,3 +1,4 @@
+use crate::export::matroska;
 use crate::export::mp4::{self, SampleDescription};
 use crate::model::{ColourObservation, ColourSignal, DecoderColourEvidence, SourceColorEvidence};
 use serde::Deserialize;
@@ -39,7 +40,9 @@ pub(super) fn container_facts(
     let start = u64::try_from(offset).ok()?;
     let length = u64::try_from(length).ok();
     let path = format!("/proc/self/fd/{fd}");
-    mp4::probe(Path::new(&path), start, length, track_id, mime)
+    let path = Path::new(&path);
+    mp4::probe(path, start, length, track_id, mime)
+        .or_else(|| matroska::probe(path, start, length, track_id, mime))
 }
 
 pub(super) fn android_evidence(

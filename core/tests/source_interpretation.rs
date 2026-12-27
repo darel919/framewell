@@ -267,6 +267,56 @@ fn unknown_future_colour_intent_is_refused_instead_of_defaulted() {
     assert!(ProjectStore::open(&dir).is_err());
 }
 
+fn sd_601_signal() -> ColourSignal {
+    ColourSignal {
+        primaries: Some(6),
+        transfer: Some(6),
+        matrix: Some(6),
+        full_range: Some(false),
+    }
+}
+
+#[test]
+fn a_genuine_601_sd_clip_is_neither_auto_locked_nor_read_as_rec709() {
+    let mut project = project_with(tagged_video(sd_601_signal()));
+    let mut history = History::new(4);
+    run(&mut project, &mut history, add_clip());
+
+    assert_eq!(project.sequences[0].colour_policy.master(), None);
+    let clip = &project.sequences[0].tracks[0].clips[0];
+    let input = effective_input(&project.media[0], clip);
+    assert_eq!(input.signal, sd_601_signal());
+    assert_eq!(input.confidence, InputConfidence::Detected);
+    assert_eq!(input.facts.primaries.value, Some(6));
+    assert_eq!(input.facts.matrix.value, Some(6));
+}
+
+#[test]
+fn a_601_clip_converts_only_when_the_user_sets_rec709_on_that_clip() {
+    let mut project = project_with(tagged_video(sd_601_signal()));
+    let mut history = History::new(4);
+    run(&mut project, &mut history, add_clip());
+    run(
+        &mut project,
+        &mut history,
+        Command::timeline(
+            FIRST_SEQUENCE_ID,
+            TimelineEdit::SetClipInput {
+                clip_id: CLIP.into(),
+                input: override_to(ColourIntent::Rec709),
+            },
+        ),
+    );
+
+    let clip = &project.sequences[0].tracks[0].clips[0];
+    let input = effective_input(&project.media[0], clip);
+    assert_eq!(input.confidence, InputConfidence::ClipOverride);
+    assert_eq!(input.signal.primaries, Some(1));
+    assert_eq!(input.signal.matrix, Some(1));
+    assert_eq!(input.facts.matrix.value, Some(6));
+    assert_eq!(input.facts.primaries.value, Some(6));
+}
+
 #[test]
 fn limited_and_full_range_ycbcr_reach_their_documented_endpoints() {
     assert_eq!(

@@ -11,6 +11,7 @@ pub struct TrackEntry {
     pub id: Option<u32>,
     pub video: bool,
     pub media_info: Option<Range<u64>>,
+    pub display_rotation: Option<u16>,
 }
 
 pub struct Description {
@@ -42,7 +43,11 @@ fn track_entry(window: &mut Window, atom: Atom) -> Option<TrackEntry> {
     let mut entry = TrackEntry::default();
     walk(window, atom.payload, |window, child| {
         match &child.kind {
-            b"tkhd" => entry.id = track_id(&read(window, child.payload)?),
+            b"tkhd" => {
+                let header = read(window, child.payload)?;
+                entry.id = track_id(&header);
+                entry.display_rotation = display_rotation(&header);
+            }
             b"mdia" => read_media(window, child.payload, &mut entry)?,
             _ => {}
         }
@@ -69,6 +74,31 @@ fn track_id(header: &[u8]) -> Option<u32> {
         _ => return None,
     };
     be32(tail(header, offset)?)
+}
+
+const UNIT: i32 = 0x0001_0000;
+const QUARTER_TURNS: [([i32; 4], u16); 4] = [
+    ([UNIT, 0, 0, UNIT], 0),
+    ([0, UNIT, -UNIT, 0], 90),
+    ([-UNIT, 0, 0, -UNIT], 180),
+    ([0, -UNIT, UNIT, 0], 270),
+];
+
+pub(super) fn display_rotation(header: &[u8]) -> Option<u16> {
+    let offset = match *header.first()? {
+        0 => 40,
+        1 => 52,
+        _ => return None,
+    };
+    let matrix = tail(header, offset)?;
+    let fixed = |at: usize| -> Option<i32> {
+        Some(i32::from_be_bytes(matrix.get(at..at + 4)?.try_into().ok()?))
+    };
+    let transform = [fixed(0)?, fixed(4)?, fixed(12)?, fixed(16)?];
+    QUARTER_TURNS
+        .iter()
+        .find(|(quarter, _)| *quarter == transform)
+        .map(|(_, degrees)| *degrees)
 }
 
 pub fn video_track(window: &mut Window, range: Range<u64>) -> Option<VideoTrack> {
@@ -143,6 +173,7 @@ impl Description {
             icc: self.icc,
             headers: self.observations.headers,
             hdr_metadata: self.observations.hdr_metadata,
+            display_rotation: None,
         }
     }
 }
