@@ -4,6 +4,8 @@ mod pictures;
 use super::delivery::DeliveryTarget;
 use super::geometry::Size;
 use super::identity::Preset;
+use super::light::Luminance;
+use super::light::meter::Meter;
 use super::range::ExportRange;
 use super::route::Video;
 use super::timing::{index_at_or_after, time_us};
@@ -43,10 +45,11 @@ pub struct Request {
 pub struct Outcome {
     ledger: Ledger,
     held: Option<String>,
+    luminance: Option<Luminance>,
 }
 
 impl Outcome {
-    fn settle(session: &Session, range: ExportRange) -> Self {
+    fn settle(session: &Session, range: ExportRange, luminance: Option<Luminance>) -> Self {
         let span = Span {
             start_us: range.start_us,
             end_us: range.end_us,
@@ -57,6 +60,7 @@ impl Outcome {
         Self {
             ledger: session.ledger().clone(),
             held,
+            luminance,
         }
     }
 }
@@ -66,11 +70,14 @@ pub fn render(mut request: Request, host: &dyn Host) -> Result<Outcome, String> 
         return Err("Invalid export range".into());
     }
     let mut session = Session::resume(Intent::Export, request.ledger.take().unwrap_or_default());
-    match request.video.as_ref() {
+    let luminance = match request.video.as_ref() {
         Some(video) => render_video(&request, video, host, &mut session)?,
-        None => audio::render(&request, host)?,
-    }
-    Ok(Outcome::settle(&session, request.range))
+        None => {
+            audio::render(&request, host)?;
+            None
+        }
+    };
+    Ok(Outcome::settle(&session, request.range, luminance))
 }
 
 fn render_video(
@@ -78,7 +85,7 @@ fn render_video(
     video: &Video,
     host: &dyn Host,
     session: &mut Session,
-) -> Result<(), String> {
+) -> Result<Option<Luminance>, String> {
     let target = request.target.as_ref().ok_or("Delivery target missing")?;
     if target.android_transfer() != video.transfer {
         return Err("Encoder route differs from delivery target".into());
@@ -114,11 +121,13 @@ fn render_video(
     let managed = managed(&request.project);
     let pictures = Pictures::new(host, target.depth > 8, managed, size);
     let frames = index_at_or_after(rate, request.range.duration_us());
+    let mut meter = Meter::for_transfer(target.colour_transfer());
     for index in 0..frames {
         host.progress(index as f32 / frames as f32)?;
         let pts = time_us(rate, index);
         let time = request.range.start_us + pts;
         if let Some(renderer) = &mut gpu {
+            meter.unmeasured();
             let mut plan = frame_plan(&request.project, time, size, false, true)?;
             plan.rasterize_text(|style, size, scale| host.text(style, size, scale))?;
             let decoded;
@@ -140,12 +149,14 @@ fn render_video(
                 session,
                 target.colour_transfer(),
             )?;
+            meter.observe(&frame);
             encoder.picture(&frame, pts, video.convert_sdr)?;
         }
         pictures.finish_frame();
     }
     let surface = matches!(gpu, Some(Gpu::Gles(_)));
-    encoder.finish(surface, time_us(rate, frames))
+    encoder.finish(surface, time_us(rate, frames))?;
+    Ok(meter.finish())
 }
 
 enum Gpu {

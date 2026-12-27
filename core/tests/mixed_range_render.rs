@@ -65,26 +65,32 @@ fn m06_matched_sdr_pq_and_hlg_whites_stay_stable_through_crossfade_and_transluce
         kind: ClipKind::Title,
         ..Clip::default()
     };
-    let mut composed = compose(&[layer(&sdr, &sdr_clip, None)], output(), atlas());
-    for (source, clip) in [(&pq, &pq_clip), (&hlg, &hlg_clip)] {
-        composed = compose_onto(
-            &composed,
-            &[layer(
-                source,
-                clip,
-                Some(ActiveTransition {
-                    kind: TransitionKind::CrossDissolve,
-                    progress: 0.5,
-                }),
-            )],
+    let base = compose(&[layer(&sdr, &sdr_clip, None)], output(), atlas());
+    for progress in [0.0, 0.25, 0.5, 0.75, 1.0] {
+        let dissolve = Some(ActiveTransition {
+            kind: TransitionKind::CrossDissolve,
+            progress,
+        });
+        let with_pq = compose_onto(&base, &[layer(&pq, &pq_clip, dissolve)], output(), atlas());
+        let with_hlg = compose_onto(
+            &with_pq,
+            &[layer(&hlg, &hlg_clip, dissolve)],
             output(),
             atlas(),
         );
-        let overlaid = compose_onto(&composed, &[layer(&shade, &title, None)], output(), atlas());
-        let px = overlaid.pixel(0, 0);
-        assert!((px[0] - px[1]).abs() < 1e-5);
-        assert!((px[1] - px[2]).abs() < 1e-5);
-        assert!((px[0] - 0.5).abs() < 0.003);
+        for composed in [&with_pq, &with_hlg] {
+            let overlaid =
+                compose_onto(composed, &[layer(&shade, &title, None)], output(), atlas());
+            let [red, green, blue, _] = overlaid.pixel(0, 0);
+            assert!(
+                (red - green).abs() < 1e-5 && (green - blue).abs() < 1e-5,
+                "tint at progress {progress}: {red} {green} {blue}"
+            );
+            assert!(
+                (red - 0.5).abs() < 0.003,
+                "luminance pulse at progress {progress}: {red}"
+            );
+        }
     }
 }
 

@@ -4,6 +4,7 @@ use super::samples::Tables;
 use super::window::Window;
 use super::{Inspection, SampleDescription};
 use crate::export::bitstream::{Codec, Observations, Signal};
+use crate::export::light::ContentLight;
 use std::ops::Range;
 
 #[derive(Default)]
@@ -20,6 +21,7 @@ pub struct Description {
     icc: bool,
     length: usize,
     observations: Observations,
+    content_light: Option<ContentLight>,
 }
 
 #[derive(Default)]
@@ -139,6 +141,7 @@ fn description(window: &mut Window, entry: Atom) -> Option<Description> {
     let mut icc = false;
     let mut observations = Observations::default();
     let mut length = None;
+    let mut content_light = None;
     let start = entry.payload.start.checked_add(78)?;
     walk(window, start..entry.payload.end, |window, atom| {
         match &atom.kind {
@@ -147,7 +150,14 @@ fn description(window: &mut Window, entry: Atom) -> Option<Description> {
                 Some(Colr::Icc) => icc = true,
                 None => {}
             },
-            b"mdcv" | b"clli" | b"dvcC" | b"dvvC" => observations.hdr_metadata = true,
+            b"clli" => match (
+                ContentLight::from_clli(&read(window, atom.payload)?),
+                content_light,
+            ) {
+                (Some(light), None) => content_light = Some(light),
+                _ => observations.hdr_metadata = true,
+            },
+            b"mdcv" | b"dvcC" | b"dvvC" => observations.hdr_metadata = true,
             kind if kind == config_kind => {
                 let data = read(window, atom.payload)?;
                 length = Some(config::parse(codec, &data, &mut observations)?);
@@ -162,6 +172,7 @@ fn description(window: &mut Window, entry: Atom) -> Option<Description> {
         icc,
         length: length?,
         observations,
+        content_light,
     })
 }
 
@@ -174,6 +185,7 @@ impl Description {
             headers: self.observations.headers,
             hdr_metadata: self.observations.hdr_metadata,
             display_rotation: None,
+            content_light: self.content_light,
         }
     }
 }

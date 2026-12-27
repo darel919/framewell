@@ -1,5 +1,9 @@
 mod boxes;
 pub(super) mod config;
+#[cfg(any(target_os = "android", test))]
+pub(crate) mod content_light;
+#[cfg(test)]
+mod light_tests;
 mod samples;
 #[cfg(test)]
 mod tests;
@@ -7,6 +11,7 @@ mod track;
 pub(super) mod window;
 
 use super::bitstream::{Header, Signal};
+use super::light::ContentLight;
 use boxes::walk;
 use serde::{Deserialize, Serialize};
 use std::ops::Range;
@@ -35,6 +40,8 @@ pub struct SampleDescription {
     pub hdr_metadata: bool,
     #[serde(default)]
     pub display_rotation: Option<u16>,
+    #[serde(default)]
+    pub content_light: Option<ContentLight>,
 }
 
 #[derive(Default)]

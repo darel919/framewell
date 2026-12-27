@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 const JUNK: usize = 4096;
 const MDAT_SIZE: u32 = 40 * 1024 * 1024 + 8;
-const SAMPLE: [u8; 6] = [0, 0, 0, 2, 0x41, 0x9a];
+pub(super) const SAMPLE: [u8; 6] = [0, 0, 0, 2, 0x41, 0x9a];
 
 struct Fixture(PathBuf);
 
@@ -40,7 +40,7 @@ fn write_movie(path: &Path, junk_then_movie: bool) -> std::io::Result<()> {
     file.write_all(&moov)
 }
 
-fn moov(chunk: u32) -> Vec<u8> {
+pub(super) fn moov(chunk: u32) -> Vec<u8> {
     let icc = boxed(b"colr", &cat(&[b"prof", &[0u8; 4]]));
     let nclx = boxed(b"colr", &nclx());
     boxed(
@@ -111,11 +111,11 @@ fn sps() -> Vec<u8> {
     sps
 }
 
-fn cat(parts: &[&[u8]]) -> Vec<u8> {
+pub(super) fn cat(parts: &[&[u8]]) -> Vec<u8> {
     parts.concat()
 }
 
-fn boxed(kind: &[u8; 4], payload: &[u8]) -> Vec<u8> {
+pub(super) fn boxed(kind: &[u8; 4], payload: &[u8]) -> Vec<u8> {
     let size = u32::try_from(payload.len() + 8).expect("box size fits");
     [size.to_be_bytes().as_slice(), kind.as_slice(), payload].concat()
 }

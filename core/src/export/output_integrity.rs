@@ -1,7 +1,9 @@
 use super::audio_integrity;
 use super::colour::{OutputEvidence, Reason, finding};
+use super::delivery::DeliveryTarget;
 use super::geometry::Size;
 use super::issue::Issue;
+use super::light;
 use super::timeline::{Expectation, Facts, Timeline};
 use super::timing::{MICROS_PER_SECOND, time_us};
 use crate::model::Rate;
@@ -43,14 +45,18 @@ pub fn check(request: &str, video_us: Vec<i64>, audio_us: Vec<i64>) -> Result<Va
         segment: expected.segment,
         segments: &expected.segments,
         final_mux: expected.segment.is_none(),
-        metadata_disclosure: expected.target.as_ref().filter(|target| target.depth > 8).map(|_| {
-            "Mastering display, content-light and dynamic metadata are omitted. This is basic HDR delivery."
-        }),
+        metadata_disclosure: expected
+            .target
+            .as_ref()
+            .filter(|target| target.depth > 8)
+            .map(|_| HDR_METADATA_DISCLOSURE),
         decision: if issue.is_some() { "hold" } else { "pass" },
         issue: issue.as_ref(),
         recovery: issue.as_ref().map(|_| "Retry after resolving the reported mismatch. The destination has not been changed."),
     }).map_err(|e| e.to_string())
 }
+
+const HDR_METADATA_DISCLOSURE: &str = "HDR metadata: MaxCLL and MaxFALL are written only when measured from every encoded frame of a PQ export. Mastering display and dynamic metadata are never written. HLG exports have no static metadata.";
 
 fn first_issue(expected: &Expectation, timeline: &Timeline) -> Option<Issue> {
     let video = &timeline.video_us;
@@ -67,8 +73,14 @@ fn first_issue(expected: &Expectation, timeline: &Timeline) -> Option<Issue> {
             if expected.audio_only {
                 return None;
             }
+            let transfer = expected
+                .target
+                .as_ref()
+                .map(DeliveryTarget::colour_transfer);
+            let expected_light =
+                light::for_transfer(transfer, expected.segments.iter().map(light::luminance_of));
             let finding = match &expected.target {
-                Some(target) => evidence.first_issue(target, video)?,
+                Some(target) => evidence.first_issue(target, expected_light, video)?,
                 None => finding(
                     "deliveryTarget",
                     "explicit delivery target",

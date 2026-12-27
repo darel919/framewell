@@ -4,10 +4,13 @@ use super::ffi::*;
 use super::format::{Key, MediaFormat};
 use crate::export::checkpoint::publish_gate;
 use crate::export::delivery::DeliveryTarget;
+use crate::export::light::{Luminance, for_transfer};
+use crate::export::mp4::content_light;
 use crate::export::segments::{SegmentFormat, cross_segment_issue, describe, final_format_issue};
 use serde::Deserialize;
 use std::fs::File;
 use std::os::fd::AsRawFd;
+use std::path::Path;
 
 pub struct Mux {
     raw: *mut AMediaMuxer,
@@ -85,6 +88,8 @@ impl Drop for Mux {
 pub struct Segment {
     path: String,
     offset_us: i64,
+    #[serde(default)]
+    luminance: Option<Luminance>,
 }
 
 #[derive(Deserialize)]
@@ -160,6 +165,10 @@ impl Reader {
 pub fn assemble(request: Assembly) -> Result<(), String> {
     let stored = std::fs::read_to_string(&request.manifest).map_err(|e| e.to_string())?;
     publish_gate(&stored)?;
+    let light = for_transfer(
+        request.target.as_ref().map(DeliveryTarget::colour_transfer),
+        request.video.iter().map(|part| part.luminance),
+    );
     let mut mux = Mux::create(&request.output)?;
     let mut parts = request.video.into_iter();
     let mut video = Reader::open(parts.next().ok_or("Missing video parts")?, "video/")?;
@@ -199,7 +208,11 @@ pub fn assemble(request: Assembly) -> Result<(), String> {
     if let (Some(reader), Some(track)) = (&mut audio, sound) {
         reader.copy_until(&mux, track, i64::MAX)?;
     }
-    mux.finish()
+    mux.finish()?;
+    if let Some(light) = light {
+        content_light::write(Path::new(&request.output), light)?;
+    }
+    Ok(())
 }
 
 impl Reader {

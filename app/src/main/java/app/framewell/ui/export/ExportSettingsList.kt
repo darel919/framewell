@@ -53,7 +53,7 @@ internal fun ExportSettingsList(
         }
         state.selected?.takeIf { it.hdr && !state.audioOnly }?.let {
             item(key = "hdr-disclosure") {
-                Text(stringResource(R.string.export_metadata_basic_hdr), style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(R.string.export_metadata_hdr), style = MaterialTheme.typography.bodySmall)
             }
         }
         audioOnlyItem(audioOnly = state.audioOnly, onAudioOnly = { state.audioOnly = it })

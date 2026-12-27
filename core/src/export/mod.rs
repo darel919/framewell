@@ -9,6 +9,7 @@ mod digest;
 mod geometry;
 mod identity;
 mod issue;
+pub(crate) mod light;
 pub(crate) mod matroska;
 pub(crate) mod mp4;
 mod naming;

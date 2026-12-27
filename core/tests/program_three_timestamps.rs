@@ -98,3 +98,47 @@ fn grade_masked_look_adjustment_and_transition_match_an_independent_render_at_th
         );
     }
 }
+
+fn out_dissolve_project() -> Project {
+    serde_json::from_value(json!({
+        "activeSequenceId": "seq",
+        "media": [{"id": "a", "uri": "a.mp4", "kind": "video"}],
+        "sequences": [{
+            "id": "seq", "name": "Main", "fpsNum": 30, "fpsDen": 1,
+            "width": SIZE.0, "height": SIZE.1,
+            "tracks": [{"id": "v1", "kind": "video", "clips": [{
+                "id": "base", "mediaId": "a", "startUs": 0, "durationUs": SECOND,
+                "sourceInUs": 0,
+                "transitionOut": {"kind": "crossDissolve", "durationUs": SECOND / 2}
+            }]}]
+        }]
+    }))
+    .expect("dissolve fixture")
+}
+
+#[test]
+fn t05_out_dissolve_renders_the_absolute_alpha_at_three_timestamps() {
+    let project = out_dissolve_project();
+    for time_us in TIMESTAMPS {
+        let frame = render_frame_at(&project, time_us, SIZE, &Still).expect("dissolve renders");
+        let alpha = ((SECOND - time_us) as f32 / (SECOND / 2) as f32).clamp(0.0, 1.0);
+        for y in 0..SIZE.1 {
+            for x in 0..SIZE.0 {
+                let expected = [
+                    (0.2 + 0.1 * x as f32) * alpha,
+                    (0.3 + 0.1 * y as f32) * alpha,
+                    0.5 * alpha,
+                    1.0,
+                ];
+                for (channel, (actual, wanted)) in
+                    frame.pixel(x, y).into_iter().zip(expected).enumerate()
+                {
+                    assert!(
+                        (actual - wanted).abs() < 1e-5,
+                        "pixel ({x}, {y}) channel {channel} at {time_us} us: {actual} vs {wanted}"
+                    );
+                }
+            }
+        }
+    }
+}

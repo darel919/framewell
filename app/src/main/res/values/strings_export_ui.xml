@@ -39,7 +39,7 @@
     <string name="export_busy_title">Export already running</string>
     <string name="export_busy_detail">Wait for the current export to finish or cancel it before starting another.</string>
     <string name="export_held_title">Export held</string>
-    <string name="export_metadata_basic_hdr">Basic HDR: mastering display, content light and dynamic metadata are omitted and not verified.</string>
+    <string name="export_metadata_hdr">HDR metadata: MaxCLL and MaxFALL are written only when measured from every encoded frame of a PQ export. Mastering display and dynamic metadata are never written. HLG exports have no static metadata.</string>
     <string name="export_target_unresolved">Choose an explicit delivery target before exporting this sequence.</string>
     <string name="export_proof_preview_loading">Rendering delivery proof…</string>
 </resources>

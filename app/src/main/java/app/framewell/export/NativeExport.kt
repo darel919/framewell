@@ -152,6 +152,7 @@ internal class NativeExport(
                 put("videoEncoder", encoder)
                 put("requestedEncoder", video?.get("name")?.jsonPrimitive?.content)
                 put("requestedInputFormat", video?.get("format") ?: JsonNull)
+                put("luminance", reply["luminance"] ?: JsonNull)
             },
             ledger = reply.getValue("ledger"),
             held = held,
@@ -176,6 +177,7 @@ internal suspend fun assembleNative(
                 addJsonObject {
                     put("path", workspace.chunk(span.index).path)
                     put("offsetUs", span.startUs - originUs)
+                    put("luminance", chunkLuminance(workspace, span.index))
                 }
             }
         }
@@ -190,6 +192,13 @@ internal suspend fun assembleNative(
     currentCoroutineContext().ensureActive()
     workspace.assembled.publishFrom(part)
     workspace.assembled
+}
+
+private fun chunkLuminance(workspace: ExportWorkspace, index: Int): JsonElement {
+    val evidence = workspace.chunkEvidence(index)
+    if (!evidence.isFile) return JsonNull
+    val encoder = CoreJson.format.parseToJsonElement(evidence.readText()).jsonObject["encoder"] as? JsonObject
+    return encoder?.get("luminance") ?: JsonNull
 }
 
 private const val TAG = "NativeExport"

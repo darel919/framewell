@@ -1,4 +1,5 @@
 use super::delivery::DeliveryTarget;
+use super::light::{ContentLight, metadata_issue};
 use super::mp4::{Inspection, SampleDescription};
 use super::range::ExportRange;
 use super::signal::colour_issue;
@@ -84,7 +85,12 @@ pub struct OutputEvidence<'a> {
 }
 
 impl Observations {
-    pub fn first_issue(&self, target: &DeliveryTarget, video: &[i64]) -> Option<Finding> {
+    pub fn first_issue(
+        &self,
+        target: &DeliveryTarget,
+        light: Option<ContentLight>,
+        video: &[i64],
+    ) -> Option<Finding> {
         let Some(file) = &self.file else {
             return Some(finding(
                 "container",
@@ -98,7 +104,7 @@ impl Observations {
             .or_else(|| verify("sampleCount", video.len(), file.samples, "MP4 sample table"))
             .or_else(|| self.encoder_issue(target))
             .or_else(|| self.decode_issue(video))
-            .or_else(|| self.track_issue(target, &file.tracks))
+            .or_else(|| self.track_issue(target, light, &file.tracks))
     }
 
     fn encoder_issue(&self, target: &DeliveryTarget) -> Option<Finding> {
@@ -205,6 +211,7 @@ impl Observations {
     fn track_issue(
         &self,
         target: &DeliveryTarget,
+        light: Option<ContentLight>,
         tracks: &[SampleDescription],
     ) -> Option<Finding> {
         if tracks.is_empty() {
@@ -224,7 +231,7 @@ impl Observations {
         }
         tracks
             .iter()
-            .find_map(|track| track_issue(target, track, android))
+            .find_map(|track| track_issue(target, track, android, light))
     }
 
     pub fn fault_issue(&self) -> Option<Finding> {
@@ -244,22 +251,13 @@ fn track_issue(
     target: &DeliveryTarget,
     track: &SampleDescription,
     android: Option<&AndroidFormat>,
+    light: Option<ContentLight>,
 ) -> Option<Finding> {
     verify("codec", &target.mime, &track.mime, "sample description")
         .or_else(|| header_issue(target, track))
         .or_else(|| rotation_issue(track))
         .or_else(|| colour_issue(target, track, android))
-        .or_else(|| {
-            (track.hdr_metadata || android.is_some_and(|raw| raw.hdr_static)).then(|| {
-                finding(
-                    "hdrMetadata",
-                    "omit unverified metadata",
-                    "metadata present",
-                    "encoded video",
-                    Reason::Unsupported,
-                )
-            })
-        })
+        .or_else(|| metadata_issue(track, android, light))
 }
 
 fn rotation_issue(track: &SampleDescription) -> Option<Finding> {

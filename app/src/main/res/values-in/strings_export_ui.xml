@@ -38,7 +38,7 @@
         <item quantity="other">%1$d file hilang</item>
     </plurals>
     <string name="export_held_title">Ekspor ditahan</string>
-    <string name="export_metadata_basic_hdr">HDR dasar: metadata mastering display, content light, dan dinamis dihilangkan dan belum diverifikasi.</string>
+    <string name="export_metadata_hdr">Metadata HDR: MaxCLL dan MaxFALL hanya ditulis jika diukur dari setiap frame yang dikodekan pada ekspor PQ. Metadata mastering display dan dinamis tidak pernah ditulis. Ekspor HLG tidak memiliki metadata statis.</string>
     <string name="export_target_unresolved">Pilih target pengiriman yang eksplisit sebelum mengekspor urutan ini.</string>
     <string name="export_proof_preview_loading">Merender bukti pengiriman…</string>
 </resources>
