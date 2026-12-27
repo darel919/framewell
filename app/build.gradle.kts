@@ -52,8 +52,9 @@ android {
     buildFeatures { compose = true }
     androidResources { noCompress += listOf("om") }
     sourceSets["main"].jniLibs.directories.add("build/rustJniLibs")
-    sourceSets["main"].jniLibs.directories.add("build/huawei-npu/jniLibs")
-    sourceSets["main"].assets.directories.add("build/huawei-npu/assets")
+    sourceSets["main"].jniLibs.directories.add("vendor/huawei-npu/jniLibs")
+    sourceSets["main"].jniLibs.directories.add("build/huawei-npu-bridge/jniLibs")
+    sourceSets["main"].assets.directories.add("vendor/huawei-npu/assets")
     sourceSets["main"].kotlin.directories.add("build/generated/boundary/kotlin")
 }
 
@@ -90,8 +91,9 @@ rustAbis.forEach { (abi, target) ->
 
 tasks.named("preBuild") { dependsOn(buildRust) }
 
-val npuDirectory = layout.projectDirectory.dir("build/huawei-npu")
+val npuDirectory = layout.projectDirectory.dir("vendor/huawei-npu")
 val npuJniLibs = npuDirectory.dir("jniLibs/arm64-v8a")
+val npuBridge = layout.projectDirectory.dir("build/huawei-npu-bridge/jniLibs/arm64-v8a")
 val npuHost = if (System.getProperty("os.name").startsWith("Mac")) "darwin-x86_64" else "linux-x86_64"
 val npuSdk = Properties().apply { rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use(::load) }
     .getProperty("sdk.dir") ?: System.getenv("ANDROID_HOME")
@@ -101,13 +103,14 @@ val npuPresent = { npuDirectory.file("include/HiAiModelManagerService.h").asFile
 val buildHuaweiNpuBridge = tasks.register<Exec>("buildHuaweiNpuBridge") {
     onlyIf { npuPresent() }
     workingDir = projectDir
+    doFirst { npuBridge.asFile.mkdirs() }
     commandLine(
         "$npuNdk/bin/aarch64-linux-android31-clang++",
         "-std=c++17", "-fPIC", "-shared", "-O2", "-Wall", "-Wextra",
         "-Wl,-soname,libframewell_npu.so", "-Wl,-z,max-page-size=16384", "-Wl,--no-undefined",
         "-I", npuDirectory.dir("include").asFile.path,
         "-L", npuJniLibs.asFile.path,
-        "-o", npuJniLibs.file("libframewell_npu.so").asFile.path,
+        "-o", npuBridge.file("libframewell_npu.so").asFile.path,
         file("src/main/cpp/huawei_npu/npu_jni.cpp").path,
         "-lhiai",
     )
@@ -116,7 +119,7 @@ val buildHuaweiNpuBridge = tasks.register<Exec>("buildHuaweiNpuBridge") {
 val stageHuaweiNpuLibcxx = tasks.register<Copy>("stageHuaweiNpuLibcxx") {
     onlyIf { npuPresent() }
     from("$npuNdk/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so")
-    into(npuJniLibs)
+    into(npuBridge)
 }
 
 tasks.named("preBuild") { dependsOn(buildHuaweiNpuBridge, stageHuaweiNpuLibcxx) }

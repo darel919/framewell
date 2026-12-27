@@ -59,7 +59,7 @@ jobs:
             "$KEYSTORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" > keystore.properties
       - name: Fetch the Huawei NPU runtime and convert the models
         continue-on-error: true
-        run: bash scripts/fetch-huawei-npu.sh app/build/huawei-npu
+        run: bash scripts/fetch-huawei-npu.sh app/vendor/huawei-npu
       - name: Test and build release
         run: ./gradlew :app:testDebugUnitTest :app:assembleRelease
       - name: Publish GitHub release

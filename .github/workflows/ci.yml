@@ -58,9 +58,19 @@ jobs:
         run: bash scripts/check-touch-targets.sh
       - name: Fetch the Huawei NPU runtime and convert the models
         continue-on-error: true
-        run: bash scripts/fetch-huawei-npu.sh app/build/huawei-npu
+        run: bash scripts/fetch-huawei-npu.sh app/vendor/huawei-npu
       - name: Build, lint and unit test
         run: ./gradlew --continue :app:assembleDebug :app:assembleRelease :app:lintDebug :app:testDebugUnitTest
+      - name: Check the Huawei NPU files are packaged
+        run: |
+          if [[ -d app/vendor/huawei-npu ]]; then
+            for apk in app/build/outputs/apk/*/*.apk; do
+              listing=$(unzip -l "$apk")
+              for name in libframewell_npu.so libhiai.so libhiai_ir.so libc++_shared.so selfie.om; do
+                grep -qF "$name" <<<"$listing" || { echo "$apk is missing $name"; exit 1; }
+              done
+            done
+          fi
       - name: Upload lint report
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
