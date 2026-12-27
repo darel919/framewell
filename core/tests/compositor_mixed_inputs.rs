@@ -175,7 +175,7 @@ fn selected_graphics_white_scales_linear_rgb_once_in_pq_and_hlg() {
             let [red, green, blue, alpha] = composite.pixel(0, 0);
             assert_eq!(alpha, 1.0);
             for (channel, expected) in [red, green, blue].into_iter().zip(expected) {
-                let nits = 203.0 * f64::from(channel);
+                let nits = 1000.0 * f64::from(channel);
                 assert!(
                     (nits - expected).abs() < 0.6,
                     "{master:?} {kind:?}: {nits} != {expected}"
@@ -200,7 +200,7 @@ fn hdr_video_keeps_its_nits_whatever_the_selected_graphics_white() {
         ..output(Master::Pq)
     };
     let [red, _, _, _] = compose(&[layer(&video, &clip)], output, atlas()).pixel(0, 0);
-    assert!((203.0 * f64::from(red) - footage_nits).abs() < 0.6);
+    assert!((1000.0 * f64::from(red) - footage_nits).abs() < 0.6);
 }
 
 fn halved_pq_look() -> Lut3d {
@@ -241,7 +241,7 @@ fn a_pq_look_on_sdr_video_sees_the_selected_graphics_white_and_scales_it_once() 
     let [red, green, blue, _] = compose(&[layer], output, atlas()).pixel(0, 0);
     let expected = pq_eotf(0.5 * pq_oetf(300.0));
     for channel in [red, green, blue] {
-        let nits = 203.0 * f64::from(channel);
+        let nits = 1000.0 * f64::from(channel);
         assert!(
             (nits - expected).abs() < 0.01 * expected,
             "{nits} != {expected}"

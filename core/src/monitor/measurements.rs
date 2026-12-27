@@ -26,6 +26,9 @@ pub(super) struct Measurements {
     skew: Option<u64>,
     trials: VecDeque<u64>,
     render: VecDeque<u64>,
+    anchor: Option<i64>,
+    drift: Option<i64>,
+    drift_worst: Option<u64>,
 }
 
 impl Measurements {
@@ -58,6 +61,24 @@ impl Measurements {
         self.first = None;
         self.skew = None;
         self.render.clear();
+        self.anchor = None;
+        self.drift = None;
+    }
+
+    pub fn record_playhead(&mut self, pts_us: i64, clock_us: i64) {
+        let offset = clock_us.saturating_sub(pts_us);
+        let anchor = *self.anchor.get_or_insert(offset);
+        let drift = offset.saturating_sub(anchor);
+        self.drift = Some(drift);
+        self.drift_worst = Some(self.drift_worst.unwrap_or(0).max(drift.unsigned_abs()));
+    }
+
+    pub fn drift(&self) -> Option<i64> {
+        self.drift
+    }
+
+    pub fn drift_worst(&self) -> Option<u64> {
+        self.drift_worst
     }
 
     pub fn first(&self) -> Option<u64> {

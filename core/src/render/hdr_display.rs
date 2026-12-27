@@ -49,6 +49,7 @@ pub enum SequenceMaster {
 pub struct DisplayFacts {
     pub hdr_types: Option<Vec<i32>>,
     pub window_hdr: bool,
+    pub surface_hdr: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -209,7 +210,9 @@ pub fn viewer_status(request: &ViewerRequest, renderer: Renderer) -> ViewerStatu
         managed_view(
             master,
             request.media3,
+            software,
             has_hdr_contributor(&request.project),
+            &request.display,
         )
     } else {
         decide(
@@ -246,11 +249,20 @@ fn grades_with_lut(project: &Project) -> bool {
 
 type Decision = (Transform, Option<Reason>, bool);
 
-fn managed_view(master: SequenceMaster, media3: bool, hdr_clips: bool) -> Decision {
+fn managed_view(
+    master: SequenceMaster,
+    media3: bool,
+    software: bool,
+    hdr_clips: bool,
+    display: &DisplayFacts,
+) -> Decision {
     if media3 {
         return (Transform::Approximate, None, false);
     }
     match master {
+        SequenceMaster::Pq | SequenceMaster::Hlg if display.surface_hdr && !software => {
+            (Transform::HdrPreview, None, true)
+        }
         SequenceMaster::Pq | SequenceMaster::Hlg => simulated(Reason::SdrOutput, false),
         _ => decide(master, false, false, hdr_clips, &DisplayFacts::default()),
     }
@@ -289,6 +301,9 @@ fn hdr_master(master: SequenceMaster, software: bool, display: &DisplayFacts) ->
     }
     if !display.window_hdr {
         return simulated(Reason::WindowNotHdr, true);
+    }
+    if !display.surface_hdr {
+        return simulated(Reason::SdrOutput, false);
     }
     (Transform::HdrPreview, None, true)
 }

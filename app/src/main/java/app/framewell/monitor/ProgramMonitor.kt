@@ -2,6 +2,7 @@ package app.framewell.monitor
 
 import android.app.Activity
 import android.content.Context
+import android.os.Debug
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
@@ -12,9 +13,11 @@ import app.framewell.model.Project
 import app.framewell.playback.SoftwareFrame
 import app.framewell.preview.FrameTiming
 import java.io.File
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -24,6 +27,7 @@ internal class ProgramMonitor(
     private val gpuSink: (MonitorGpuSink?) -> Unit,
     private val softwareSink: (MonitorGpuSink?) -> Unit,
     private val latestSoftwareFrame: () -> SoftwareFrame?,
+    private val playheadUs: () -> Long,
     val localTiming: StateFlow<FrameTiming>,
     blackout: Boolean,
     private val storeBlackout: (Boolean) -> Unit,
@@ -49,6 +53,17 @@ internal class ProgramMonitor(
     private val power = activity.getSystemService(PowerManager::class.java)
 
     fun thermalStatus(): Int? = power?.currentThermalStatus
+
+    suspend fun sampleGraphicsMemory() {
+        val kib = withContext(Dispatchers.IO) { graphicsMemoryKib() }
+        send("graphicsMemory") { put("kib", kib) }
+    }
+
+    private fun graphicsMemoryKib(): Long? {
+        val info = Debug.MemoryInfo()
+        Debug.getMemoryInfo(info)
+        return info.getMemoryStat(GRAPHICS_STAT)?.toLongOrNull()?.takeIf { it > 0L }
+    }
 
     init {
         displays.start()
@@ -248,11 +263,17 @@ internal class ProgramMonitor(
 
     private fun submitted(
         ticket: MonitorTicket, timeUs: Long, dropped: Long, sample: MonitorSubmission,
-    ) = send("submitted") {
-        put("ticket", ticket(ticket))
-        put("ptsUs", timeUs)
-        put("dropped", dropped)
-        put("sample", CoreJson.format.encodeToJsonElement(MonitorSubmission.serializer(), sample))
+    ) {
+        send("submitted") {
+            put("ticket", ticket(ticket))
+            put("ptsUs", timeUs)
+            put("dropped", dropped)
+            put("sample", CoreJson.format.encodeToJsonElement(MonitorSubmission.serializer(), sample))
+        }
+        send("playhead") {
+            put("ticket", ticket(ticket))
+            put("clockUs", playheadUs())
+        }
     }
 
     private fun detachOutput() {
@@ -287,6 +308,7 @@ internal class ProgramMonitor(
 
     private companion object {
         const val OFF = "off"
+        const val GRAPHICS_STAT = "summary.graphics"
         const val VIEWING_REFERENCE = 0
         const val VIEWING_SRGB = 1
     }

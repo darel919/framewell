@@ -66,13 +66,14 @@ fn stack(
         grain,
         grain_layers: &grain_layers,
     };
+    let white = output.blend_white() as f32;
     let frame = Frame::from_fn(output.width, output.height, |x, y| {
         prepared.iter().fold(start(x, y), |backdrop, layer| {
             let shaded = shade(layer, &shading, x, y);
             if layer.is_adjustment() {
                 adjust(backdrop, shaded)
             } else {
-                composite(backdrop, shaded, layer.blend_mode())
+                composite(backdrop, shaded, layer.blend_mode(), white)
             }
         })
     });

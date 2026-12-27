@@ -18,6 +18,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,6 +34,7 @@ import app.framewell.monitor.MonitorMode
 import app.framewell.monitor.MonitorState
 import app.framewell.monitor.ProgramMonitor
 import java.text.NumberFormat
+import kotlinx.coroutines.delay
 
 @Composable
 internal fun ProgramMonitorControl() {
@@ -48,6 +50,12 @@ internal fun ProgramMonitorControl() {
 
 @Composable
 private fun ProgramMonitorDialog(controller: ProgramMonitor, state: MonitorState, dismiss: () -> Unit) {
+    LaunchedEffect(controller) {
+        while (true) {
+            controller.sampleGraphicsMemory()
+            delay(GRAPHICS_SAMPLE_INTERVAL_MS)
+        }
+    }
     AlertDialog(
         onDismissRequest = dismiss,
         title = { Text(stringResource(R.string.program_monitor_title)) },
@@ -148,8 +156,12 @@ private fun MonitorEvidence(controller: ProgramMonitor, state: MonitorState) {
     Text(stringResource(R.string.program_monitor_render_p95, render))
     Text(stringResource(R.string.program_monitor_local_drops, localDrops))
     Text(stringResource(R.string.program_monitor_thermal, thermal))
-    Text(stringResource(R.string.program_monitor_gpu_memory), style = MaterialTheme.typography.bodySmall)
-    Text(stringResource(R.string.program_monitor_audio_drift), style = MaterialTheme.typography.bodySmall)
+    val graphics = state.graphicsKib?.let { stringResource(R.string.program_monitor_mebibytes, numbers.format(it / 1_024.0)) }
+        ?: unavailable
+    Text(stringResource(R.string.program_monitor_gpu_memory, graphics), style = MaterialTheme.typography.bodySmall)
+    val drift = state.audioDriftUs?.let { numbers.format(it / 1_000.0) } ?: unavailable
+    val worstDrift = state.audioDriftWorstUs?.let { numbers.format(it / 1_000.0) } ?: unavailable
+    Text(stringResource(R.string.program_monitor_audio_drift, drift, worstDrift), style = MaterialTheme.typography.bodySmall)
     Text(stringResource(R.string.program_monitor_recovery), style = MaterialTheme.typography.bodySmall)
     val trials = state.firstSubmissionTrials
     Text(if (trials == null) stringResource(R.string.program_monitor_trials_unavailable)
@@ -228,6 +240,8 @@ private fun statusLabel(status: String): Int = when (status) {
     "suspended" -> R.string.program_monitor_suspended
     else -> R.string.program_monitor_unavailable
 }
+
+private const val GRAPHICS_SAMPLE_INTERVAL_MS = 5_000L
 
 @StringRes
 private fun signalLabel(path: String): Int = when (path) {

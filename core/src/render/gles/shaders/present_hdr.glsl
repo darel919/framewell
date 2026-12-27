@@ -1,6 +1,6 @@
 uniform int hdrTransfer;
 vec3 hdrCode(vec4 c) {
-    vec3 nits = c.rgb * c.a * diffuseWhite;
+    vec3 nits = c.rgb * c.a * workingWhite;
     return hdrTransfer == 1
         ? pqCode(boundHdrMaster(nits, masterPeak, pqPeak))
         : hlgCode(boundHdrMaster(nits, hlgKnee, masterPeak));

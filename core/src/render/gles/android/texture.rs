@@ -1,5 +1,6 @@
 use super::assets::Image;
 use super::gl::*;
+use crate::diagnostics::resources::{Lease, STAGING};
 use crate::render::grain::{GrainAtlas, LEVELS, TILE};
 use crate::render::{Lut3d, Tiling};
 use std::ffi::c_void;
@@ -304,7 +305,7 @@ fn scope_frame(size: (usize, usize), words: Vec<u32>) -> Result<Vec<[f32; 4]>, S
     Ok(frame)
 }
 
-struct PixelPackBuffer(u32);
+struct PixelPackBuffer(u32, Option<Lease>);
 
 impl PixelPackBuffer {
     fn new(bytes: isize) -> Result<Self, String> {
@@ -313,12 +314,13 @@ impl PixelPackBuffer {
         if name == 0 {
             return Err("Could not create mastered scope pixel buffer".into());
         }
-        let buffer = Self(name);
+        let mut buffer = Self(name, None);
         unsafe {
             glBindBuffer(PIXEL_PACK_BUFFER, name);
             glBufferData(PIXEL_PACK_BUFFER, bytes, null(), STREAM_READ);
         }
         check("allocate mastered scope pixel buffer")?;
+        buffer.1 = Some(STAGING.acquire(bytes.unsigned_abs() as u64));
         Ok(buffer)
     }
 }

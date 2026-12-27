@@ -36,4 +36,11 @@
     <string name="diagnostics_golden_run">Run renderer comparison</string>
     <string name="diagnostics_golden_running">Comparing renderers…</string>
     <string name="diagnostics_golden_failed">Renderer comparison could not run</string>
+    <string name="diagnostics_resources_title">Resources</string>
+    <string name="diagnostics_resources_unavailable">unavailable</string>
+    <string name="diagnostics_resource_memory">Peak resident memory · %1$s</string>
+    <string name="diagnostics_resource_mib">%1$.1f MiB</string>
+    <string name="diagnostics_resource_surfaces">GPU reader surfaces, current / peak · %1$s</string>
+    <string name="diagnostics_resource_staging">Vulkan staging buffers, requested bytes, current / peak · %1$s</string>
+    <string name="diagnostics_resource_pair">%1$d / %2$d</string>
 </resources>

@@ -86,6 +86,7 @@
     <string name="lut_import">Impor LUT</string>
     <string name="lut_remove">Hapus LUT</string>
     <string name="lut_import_failed">Impor LUT gagal</string>
+    <string name="lut_record_failed">Catatan LUT tidak dapat diperbarui</string>
     <string name="lut_unreadable">File LUT tidak dapat dibaca.</string>
     <string name="lut_invalid">File ini bukan LUT .cube yang valid.</string>
     <string name="title_text_label">Teks judul</string>

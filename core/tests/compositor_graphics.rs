@@ -4,6 +4,8 @@ use framewell_core::model::{Clip, ClipKind, DEFAULT_GRAPHICS_WHITE_NITS, SourceP
 use framewell_core::render::grain::GrainAtlas;
 use std::sync::OnceLock;
 
+const WORKING_NITS: f32 = 1000.0;
+
 fn atlas() -> &'static GrainAtlas {
     static ATLAS: OnceLock<GrainAtlas> = OnceLock::new();
     ATLAS.get_or_init(GrainAtlas::generate)
@@ -68,16 +70,24 @@ fn title_over_footage(graphic: [f32; 4]) -> [f32; 4] {
     compose_onto(&backdrop, &[layer(&title, &title_clip)], output(), atlas()).pixel(0, 0)
 }
 
+fn footage_linear() -> f32 {
+    1000.0 / WORKING_NITS
+}
+
+fn graphics_white() -> f32 {
+    DEFAULT_GRAPHICS_WHITE_NITS as f32 / WORKING_NITS
+}
+
 #[test]
 fn an_antialiased_white_edge_mixes_its_coverage_with_the_footage_in_linear_light() {
-    let footage_linear = 1000.0 / DEFAULT_GRAPHICS_WHITE_NITS as f32;
+    let footage_linear = footage_linear();
     let edge = title_over_footage([1.0, 1.0, 1.0, 0.5]);
     assert_close(
         edge,
         [
-            0.5 + 0.5 * footage_linear,
-            0.5 + 0.5 * footage_linear,
-            0.5 + 0.5 * footage_linear,
+            0.5 * graphics_white() + 0.5 * footage_linear,
+            0.5 * graphics_white() + 0.5 * footage_linear,
+            0.5 * graphics_white() + 0.5 * footage_linear,
             1.0,
         ],
     );
@@ -85,7 +95,7 @@ fn an_antialiased_white_edge_mixes_its_coverage_with_the_footage_in_linear_light
 
 #[test]
 fn a_transparent_shadow_darkens_bright_footage_by_its_opacity_in_linear_light() {
-    let footage_linear = 1000.0 / DEFAULT_GRAPHICS_WHITE_NITS as f32;
+    let footage_linear = footage_linear();
     let shadow = title_over_footage([0.0, 0.0, 0.0, 0.4]);
     assert_close(
         shadow,
@@ -101,5 +111,9 @@ fn a_transparent_shadow_darkens_bright_footage_by_its_opacity_in_linear_light() 
 #[test]
 fn an_opaque_saturated_sdr_graphic_converts_to_bt2020_linear_light_over_bright_footage() {
     let red = title_over_footage([1.0, 0.0, 0.0, 1.0]);
-    assert_close(red, [0.627_404, 0.069_097, 0.016_391, 1.0]);
+    let white = graphics_white();
+    assert_close(
+        red,
+        [0.627_404 * white, 0.069_097 * white, 0.016_391 * white, 1.0],
+    );
 }

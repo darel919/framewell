@@ -9,7 +9,7 @@ Status: partial. The Rust software, OpenGL ES and Vulkan renderers apply the fiv
 Two paths, chosen by the sequence and the target (`docs/colour-support.md` §3 and §10 give the conventions):
 
 - SDR-only sequence, SDR target: gamma-encoded RGB in [0, 1], composed in the encoded domain. The decoder's transfer function is not removed and there is no linear-light step. This is the Media3 path and the earlier native path.
-- PQ or HLG sequence, a sequence with any HDR clip, or an HDR target: linear BT.2020 in float32, composed in Rust (`core/src/color/master/`). Here 1.0 is 100 nit for an SDR master and 203 nit for an HDR master. The PRD asks for 1,000 nit. That is not yet implemented.
+- PQ or HLG sequence, a sequence with any HDR clip, or an HDR target: linear BT.2020 in float32, composed in Rust (`core/src/color/master/`). Here 1.0 is 1,000 nit for every master (`WORKING_WHITE_NITS` in `core/src/color/transfer_constants.rs`). Diffuse white is 0.1 for an SDR master and 0.203 for a PQ or HLG master. Blend modes take that diffuse white as their reference, and the GLES and Vulkan shaders and the Media3 GLSL strings read the same constants.
 - Creative grade saturation and hue use Rec.709 weights (0.2126, 0.7152, 0.0722) on encoded values (`CREATIVE_LUMA_REC709_V1` in `core/src/render/grade.rs`). This closes C04.
 - Primaries, transfer functions and the HDR-to-SDR transform run in the Rust mastered path. The Media3 paths do not apply them. Managed PQ and HLG previews on Media3 are labelled approximate.
 

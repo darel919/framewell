@@ -36,4 +36,11 @@
     <string name="diagnostics_golden_run">Jalankan perbandingan renderer</string>
     <string name="diagnostics_golden_running">Membandingkan renderer…</string>
     <string name="diagnostics_golden_failed">Perbandingan renderer tidak dapat dijalankan</string>
+    <string name="diagnostics_resources_title">Sumber daya</string>
+    <string name="diagnostics_resources_unavailable">tidak tersedia</string>
+    <string name="diagnostics_resource_memory">Puncak memori residen · %1$s</string>
+    <string name="diagnostics_resource_mib">%1$.1f MiB</string>
+    <string name="diagnostics_resource_surfaces">Permukaan pembaca GPU, saat ini / puncak · %1$s</string>
+    <string name="diagnostics_resource_staging">Buffer staging Vulkan, byte yang diminta, saat ini / puncak · %1$s</string>
+    <string name="diagnostics_resource_pair">%1$d / %2$d</string>
 </resources>

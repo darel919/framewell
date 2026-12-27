@@ -105,4 +105,14 @@ mod tests {
         assert_eq!(check_record(&path_text, REPLACED), Err(MISSING_RECORD));
         std::fs::remove_dir_all(&folder).expect("remove temporary LUT folder");
     }
+
+    #[test]
+    fn a_record_states_the_colour_space_and_stage_it_was_inspected_with() {
+        let record = inspect(ORIGINAL, LutColourSpace::Pq, LutKind::Conversion)
+            .expect("inspects a valid LUT");
+        assert_eq!(record["transfer"], json!("pq"));
+        assert_eq!(record["inputGamut"], json!("rec2020"));
+        assert_eq!(record["outputGamut"], json!("rec2020"));
+        assert_eq!(record["processingStage"], json!("conversion"));
+    }
 }

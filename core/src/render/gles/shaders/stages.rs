@@ -81,7 +81,6 @@ vec4 renderPixel() {
         Shader::Linearize => concat!(
             include_str!("contributor.glsl"),
             r#"
-uniform float graphicsWhiteScale;
 vec4 renderPixel() {
     vec4 c = readPixel(previous);
     vec3 light = creativeLight(readPixel(referenceImage).rgb);

@@ -35,8 +35,9 @@
     <string name="program_monitor_render_p95">GPU preview call p95, 30 matched submission samples (ms) · %1$s</string>
     <string name="program_monitor_local_drops">Local preview cadence drop estimate · %1$s</string>
     <string name="program_monitor_thermal">Android thermal status code · %1$s</string>
-    <string name="program_monitor_gpu_memory">GPU memory: unavailable. Not measured on this device.</string>
-    <string name="program_monitor_audio_drift">Audio drift: unavailable. Not measured.</string>
+    <string name="program_monitor_mebibytes">%1$s MiB</string>
+    <string name="program_monitor_gpu_memory">Graphics memory, reported by Android for this app · %1$s</string>
+    <string name="program_monitor_audio_drift">Audio-to-picture drift in ms, from the audio playhead against the submitted frame, sampled about once per second · now %1$s · worst %2$s</string>
     <string name="program_monitor_recovery">Sustained recovery: unavailable. Not measured.</string>
     <string name="program_monitor_viewing_title">SDR viewing transform</string>
     <string name="program_monitor_viewing_reference">BT.1886 reference</string>

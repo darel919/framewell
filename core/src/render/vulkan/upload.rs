@@ -1,6 +1,7 @@
 use super::device::Device;
 use super::ffi::*;
 use super::memory::{Buffer, Image, colour, image_info};
+use crate::diagnostics::resources::{Lease, STAGING};
 use crate::render::gles::android::assets::Image as Texture;
 use crate::render::grain::{GrainAtlas, LEVELS, TILE};
 use crate::render::{Lut3d, Tiling};
@@ -85,6 +86,7 @@ impl Texture for Pixels {
 pub struct Upload {
     pub image: Image,
     staging: Buffer,
+    _staging_lease: Lease,
     extent: Extent3D,
     format: u32,
 }
@@ -97,7 +99,8 @@ impl Upload {
             height: height as u32,
             depth: 1,
         };
-        let staging = Buffer::new(device, 4 * pixels.words.len() as u64, 1, true)?;
+        let staging_bytes = 4 * pixels.words.len() as u64;
+        let staging = Buffer::new(device, staging_bytes, 1, true)?;
         let info = image_info(extent, pixels.format);
         let mut image = Image::create(device.raw, &info)?;
         unsafe {
@@ -109,6 +112,7 @@ impl Upload {
         Ok(Self {
             image,
             staging,
+            _staging_lease: STAGING.acquire(staging_bytes),
             extent,
             format: pixels.format,
         })

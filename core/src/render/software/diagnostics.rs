@@ -3,10 +3,10 @@ use super::frame::composite_observed;
 use crate::color::gamut::Rgb;
 use crate::color::hdr::{hlg_signal_to_display_nits, pq_eotf};
 use crate::color::master::{
-    DIFFUSE_WHITE_NITS, Master, PEAK_NITS, encode_composite, hdr_shoulder_unfitted, luma_2020,
-    sdr_linear, simulate_target,
+    Master, PEAK_NITS, encode_composite, hdr_shoulder_unfitted, luma_2020, sdr_linear,
+    simulate_target,
 };
-use crate::color::transfer_constants::{HLG_KNEE_NITS, PQ_PEAK_NITS};
+use crate::color::transfer_constants::{HLG_KNEE_NITS, PQ_PEAK_NITS, WORKING_WHITE_NITS};
 use crate::compositor::{Domain, Frame, InputWarnings, outside};
 use crate::model::{ColourTransfer, Project, Us};
 use crate::render::fault::Session;
@@ -108,7 +108,7 @@ fn output_warnings(domain: Domain, rgb: Rgb) -> (bool, bool, bool) {
             } else {
                 (HLG_KNEE_NITS, PEAK_NITS)
             };
-            let nits = rgb.map(|v| v * DIFFUSE_WHITE_NITS);
+            let nits = rgb.map(|v| v * WORKING_WHITE_NITS);
             let clipped = rgb.into_iter().any(|v| !v.is_finite() || v < -1e-5);
             let (fitted_input, _) = hdr_shoulder_unfitted(nits, knee, limit);
             let mapped = luma_2020(nits.map(|v| v.max(0.0))) > knee;

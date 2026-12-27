@@ -1,13 +1,13 @@
 use crate::model::BlendMode;
 
-pub fn composite(backdrop: [f32; 4], source: [f32; 4], mode: BlendMode) -> [f32; 4] {
+pub fn composite(backdrop: [f32; 4], source: [f32; 4], mode: BlendMode, white: f32) -> [f32; 4] {
     let (backdrop_alpha, source_alpha) = (backdrop[3], source[3]);
     let alpha = source_alpha + backdrop_alpha * (1.0 - source_alpha);
     if alpha <= 0.0 {
         return [0.0; 4];
     }
     let color: [f32; 3] = std::array::from_fn(|channel| {
-        let blended = blend_channel(mode, backdrop[channel], source[channel]);
+        let blended = blend_channel(mode, backdrop[channel], source[channel], white);
         let mixed = (1.0 - backdrop_alpha) * source[channel] + backdrop_alpha * blended;
         let kept = (1.0 - source_alpha) * backdrop_alpha * backdrop[channel];
         (source_alpha * mixed + kept) / alpha
@@ -29,21 +29,21 @@ pub fn adjust(backdrop: [f32; 4], adjusted: [f32; 4]) -> [f32; 4] {
     ]
 }
 
-fn blend_channel(mode: BlendMode, backdrop: f32, source: f32) -> f32 {
+fn blend_channel(mode: BlendMode, backdrop: f32, source: f32, white: f32) -> f32 {
     match mode {
         BlendMode::Normal => source,
-        BlendMode::Add => (backdrop + source).min(1.0),
-        BlendMode::Multiply => backdrop * source,
-        BlendMode::Screen => backdrop + source - backdrop * source,
-        BlendMode::Overlay => overlay(backdrop, source),
+        BlendMode::Add => (backdrop + source).min(white),
+        BlendMode::Multiply => backdrop * source / white,
+        BlendMode::Screen => backdrop + source - backdrop * source / white,
+        BlendMode::Overlay => overlay(backdrop, source, white),
     }
 }
 
-fn overlay(backdrop: f32, source: f32) -> f32 {
-    if backdrop <= 0.5 {
-        2.0 * backdrop * source
+fn overlay(backdrop: f32, source: f32, white: f32) -> f32 {
+    if backdrop <= 0.5 * white {
+        2.0 * backdrop * source / white
     } else {
-        let lifted = 2.0 * backdrop - 1.0;
-        source + lifted - source * lifted
+        let lifted = 2.0 * backdrop - white;
+        source + lifted - source * lifted / white
     }
 }

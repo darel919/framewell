@@ -99,4 +99,7 @@ internal data class MonitorState(
     val requestedViewing: String = "reference",
     val matching: Boolean = false,
     val mode: MonitorMode = MonitorMode(),
+    val graphicsKib: Long? = null,
+    val audioDriftUs: Long? = null,
+    val audioDriftWorstUs: Long? = null,
 )

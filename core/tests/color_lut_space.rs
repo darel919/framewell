@@ -45,12 +45,12 @@ fn sdr_lut_lookup_uses_the_clip_declared_transfer_function() {
     let pq = working_spaces(None, LutColourSpace::Pq);
     assert!(rec709.sdr.contains("vec3 lutDomain(vec3 c) { return c; }"));
     assert!(hlg.sdr.contains("sdrToLinear2020"));
-    assert!(hlg.sdr.contains("TO_2020 * decode709(c) * 0.1"));
+    assert!(hlg.sdr.contains("TO_2020 * decode709(c) * workingSdrWhite"));
     assert!(hlg.sdr.contains("lutHlgEncode"));
     assert!(pq.sdr.contains("sdrToLinear2020"));
-    assert!(pq.sdr.contains("TO_2020 * decode709(c) * 0.1"));
+    assert!(pq.sdr.contains("TO_2020 * decode709(c) * workingSdrWhite"));
     assert!(pq.sdr.contains("linear2020ToSdr"));
-    assert!(pq.sdr.contains("encode709(TO_709 * c / 0.1)"));
+    assert!(pq.sdr.contains("encode709(TO_709 * c / workingSdrWhite)"));
     assert!(pq.sdr.contains("lutPqEncode"));
     assert_eq!(hlg.sdr, hlg.hdr);
     assert_eq!(pq.sdr, pq.hdr);

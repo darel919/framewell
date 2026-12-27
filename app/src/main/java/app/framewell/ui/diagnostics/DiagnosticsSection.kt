@@ -40,6 +40,7 @@ fun DiagnosticsSection(editor: EditorViewModel) {
             style = MaterialTheme.typography.bodyMedium,
         )
         LastExitSummary(model.lastExit)
+        ResourceSummary(model.resources)
         ReopenRecoverable(editor)
         OutlinedButton(onClick = model::runGolden, enabled = !model.goldenRunning) {
             Text(stringResource(if (model.goldenRunning) R.string.diagnostics_golden_running else R.string.diagnostics_golden_run))
@@ -61,6 +62,21 @@ fun DiagnosticsSection(editor: EditorViewModel) {
             onDismiss = { confirmClear = false },
         )
     }
+}
+
+@Composable
+private fun ResourceSummary(report: ResourceReport?) {
+    val unavailable = stringResource(R.string.diagnostics_resources_unavailable)
+    Text(stringResource(R.string.diagnostics_resources_title), style = MaterialTheme.typography.labelMedium)
+    val memory = report?.peakResidentBytes?.let { stringResource(R.string.diagnostics_resource_mib, it / BYTES_PER_MEBIBYTE) }
+        ?: unavailable
+    Text(stringResource(R.string.diagnostics_resource_memory, memory), style = MaterialTheme.typography.bodyMedium)
+    val surfaces = report?.concurrentSurfaces?.let { stringResource(R.string.diagnostics_resource_pair, it.current, it.peak) }
+        ?: unavailable
+    Text(stringResource(R.string.diagnostics_resource_surfaces, surfaces), style = MaterialTheme.typography.bodyMedium)
+    val staging = report?.stagingBytes?.let { stringResource(R.string.diagnostics_resource_pair, it.current, it.peak) }
+        ?: unavailable
+    Text(stringResource(R.string.diagnostics_resource_staging, staging), style = MaterialTheme.typography.bodyMedium)
 }
 
 @Composable
@@ -86,5 +102,6 @@ private fun ClearLogsDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
 }
 
 private const val BYTES_PER_MEGABYTE = 1024L * 1024
+private const val BYTES_PER_MEBIBYTE = 1024.0 * 1024
 private const val ARCHIVE_NAME = "framewell-diagnostics.zip"
 private const val MIME_ZIP = "application/zip"

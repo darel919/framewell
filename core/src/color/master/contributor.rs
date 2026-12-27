@@ -1,8 +1,9 @@
-use super::space::{DIFFUSE_WHITE_NITS, Master, SDR_WHITE_NITS};
+use super::space::Master;
 use super::tone::{finite_nonnegative, hdr_to_sdr_v2, highlight_knee};
 use crate::color::gamut::{Rgb, apply, display_p3_to_rec2020, rec709_to_rec2020};
 use crate::color::hdr::{hlg_signal_to_display_nits, pq_eotf};
 use crate::color::rec709::{eotf, srgb_eotf};
+use crate::color::transfer_constants::WORKING_WHITE_NITS;
 use crate::model::{ColourTransfer, LutColourSpace, PreMapping};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -47,10 +48,12 @@ pub fn to_composite(
     code: [f32; 3],
     pre: PreMapping,
 ) -> Rgb {
+    let diffuse_white = master.diffuse_white_composite();
     match contributor {
-        Contributor::Sdr => sdr_composite(code),
-        Contributor::Srgb => apply(rec709_to_rec2020(), code.map(|v| srgb_eotf(f64::from(v)))),
-        Contributor::DisplayP3 => display_p3_composite(code),
+        Contributor::Sdr => sdr_composite(code).map(|value| value * diffuse_white),
+        Contributor::Srgb => apply(rec709_to_rec2020(), code.map(|v| srgb_eotf(f64::from(v))))
+            .map(|value| value * diffuse_white),
+        Contributor::DisplayP3 => display_p3_composite(code).map(|value| value * diffuse_white),
         Contributor::Composite => code.map(f64::from),
         Contributor::Pq | Contributor::Hlg => {
             hdr_composite(exposed_hdr_nits(contributor, code, pre), master, pre)
@@ -90,9 +93,9 @@ fn hdr_composite(exposed: Rgb, master: Master, pre: PreMapping) -> Rgb {
     match master {
         Master::Sdr => {
             let knee = highlight_knee(pre.highlight_recovery);
-            hdr_to_sdr_v2(exposed, knee).map(|nit| nit / SDR_WHITE_NITS)
+            hdr_to_sdr_v2(exposed, knee).map(|nit| nit / WORKING_WHITE_NITS)
         }
-        Master::Pq | Master::Hlg => exposed.map(|nit| nit / DIFFUSE_WHITE_NITS),
+        Master::Pq | Master::Hlg => exposed.map(|nit| nit / WORKING_WHITE_NITS),
     }
 }
 

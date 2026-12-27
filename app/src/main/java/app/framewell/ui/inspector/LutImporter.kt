@@ -8,6 +8,8 @@ import app.framewell.engine.CoreJson
 import app.framewell.engine.askCore
 import app.framewell.media.source.readSourceInfo
 import app.framewell.media.writeAtomically
+import app.framewell.model.LutColourSpace
+import app.framewell.model.LutKind
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
@@ -23,9 +25,15 @@ internal object LutImporter {
 
     class Imported(val path: String, val record: LutRecord)
 
-    suspend fun import(context: Context, projectDir: File, source: Uri): Imported = withContext(Dispatchers.IO) {
+    suspend fun import(
+        context: Context,
+        projectDir: File,
+        source: Uri,
+        space: LutColourSpace,
+        stage: LutKind,
+    ): Imported = withContext(Dispatchers.IO) {
         val text = readLimited(context, source)
-        val record = inspect(context, text)
+        val record = inspect(context, text, space, stage)
         val name = File(readSourceInfo(context, source).name).name
         val directory = File(File(projectDir, LUT_DIRECTORY), UUID.randomUUID().toString())
         val target = File(directory, name)
@@ -33,6 +41,16 @@ internal object LutImporter {
         LutRecord.write(directory, record)
         Imported(target.absolutePath, record)
     }
+
+    suspend fun respace(context: Context, lutPath: String, space: LutColourSpace, stage: LutKind): LutRecord =
+        withContext(Dispatchers.IO) {
+            val file = File(lutPath)
+            val folder = file.parentFile ?: throw IOException(context.getString(R.string.lut_unreadable))
+            if (file.length() > MAX_LUT_BYTES) throw IOException(context.getString(R.string.lut_invalid))
+            val record = inspect(context, file.readText(), space, stage)
+            LutRecord.write(folder, record)
+            record
+        }
 
     private fun readLimited(context: Context, source: Uri): String {
         val bytes = context.contentResolver.openInputStream(source)?.use { it.readAtMost(MAX_LUT_BYTES + 1) }
@@ -52,9 +70,13 @@ internal object LutImporter {
         return collected.toByteArray()
     }
 
-    private fun inspect(context: Context, text: String): LutRecord {
+    private fun inspect(context: Context, text: String, space: LutColourSpace, stage: LutKind): LutRecord {
         val reply = try {
-            askCore("color", "inspectLut") { put("text", text) }
+            askCore("color", "inspectLut") {
+                put("text", text)
+                put("space", CoreJson.format.encodeToJsonElement(LutColourSpace.serializer(), space))
+                put("stage", CoreJson.format.encodeToJsonElement(LutKind.serializer(), stage))
+            }
         } catch (error: CoreException) {
             throw IOException(context.getString(R.string.lut_invalid_detail, error.message.orEmpty()), error)
         }

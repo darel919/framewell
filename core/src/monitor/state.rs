@@ -71,6 +71,9 @@ pub struct Snapshot<'a> {
     pub requested_viewing: SdrViewing,
     pub matching: bool,
     pub mode: ModePlan,
+    pub graphics_kib: Option<u64>,
+    pub audio_drift_us: Option<i64>,
+    pub audio_drift_worst_us: Option<u64>,
 }
 
 pub struct Monitor {
@@ -101,6 +104,7 @@ pub struct Monitor {
     matching: bool,
     rate: Option<FrameRate>,
     gpu_draw: bool,
+    graphics_kib: Option<u64>,
 }
 
 impl Monitor {
@@ -136,6 +140,7 @@ impl Monitor {
             matching: false,
             rate: None,
             gpu_draw: false,
+            graphics_kib: None,
         }
     }
 
@@ -230,6 +235,10 @@ impl Monitor {
             }
             Event::Failed { ticket } if ticket == self.ticket && !self.failed => {
                 self.reject_current();
+            }
+            Event::GraphicsMemory { kib } => self.graphics_kib = kib,
+            Event::Playhead { ticket, clock_us } if ticket == self.ticket => {
+                self.playhead(clock_us);
             }
             _ => {}
         }
@@ -351,13 +360,32 @@ impl Monitor {
     }
 
     fn record(&mut self, sample: Sample) {
+        self.reset_measurements_on_route_change();
+        let first = self.last.is_none() && sample.ready_us.is_some();
+        self.measurements.record(sample, first);
+    }
+
+    fn playhead(&mut self, clock_us: i64) {
+        let Some((_, pts_us)) = self.last else {
+            return;
+        };
+        if self.pattern {
+            return;
+        }
+        self.reset_measurements_on_route_change();
+        self.measurements.record_playhead(pts_us, clock_us);
+    }
+
+    fn reset_measurements_on_route_change(&mut self) {
         let route = self.measurement_route();
         if self.measured_route != route {
             self.measured_route = route;
             self.measurements = Measurements::default();
         }
-        let first = self.last.is_none() && sample.ready_us.is_some();
-        self.measurements.record(sample, first);
+    }
+
+    fn measured(&self) -> bool {
+        self.measured_route == self.measurement_route()
     }
 
     fn measurement_route(&self) -> Option<(Display, OutputPath)> {
@@ -436,7 +464,8 @@ impl Monitor {
             first_submission_us: self.measurements.first(),
             submission_skew_us: self.measurements.skew(),
             render_p95_us: self.measurements.render_p95(),
-            first_submission_trials: (self.measured_route == self.measurement_route())
+            first_submission_trials: self
+                .measured()
                 .then(|| self.measurements.summary())
                 .flatten(),
             size: self.size,
@@ -450,6 +479,12 @@ impl Monitor {
             requested_viewing: self.viewing,
             matching: self.matching,
             mode: self.mode_plan(),
+            graphics_kib: self.graphics_kib,
+            audio_drift_us: self.measured().then(|| self.measurements.drift()).flatten(),
+            audio_drift_worst_us: self
+                .measured()
+                .then(|| self.measurements.drift_worst())
+                .flatten(),
         }
     }
 

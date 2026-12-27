@@ -12,6 +12,7 @@ pub const LINEAR_SLOPE: f64 = 4.5;
 pub const POWER: f64 = 0.45;
 pub const SCALE: f64 = 1.099;
 pub const OFFSET: f64 = 0.099;
+pub const WORKING_WHITE_NITS: f64 = 1000.0;
 pub const SDR_WHITE_NITS: f64 = 100.0;
 pub const DIFFUSE_WHITE_NITS: f64 = 203.0;
 pub const PEAK_NITS: f64 = 1000.0;

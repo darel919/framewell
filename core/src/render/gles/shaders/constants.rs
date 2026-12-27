@@ -3,13 +3,14 @@ use crate::transfer_constants::{
     DIFFUSE_WHITE_NITS, HLG_A, HLG_B, HLG_C, HLG_KNEE_NITS, HLG_SYSTEM_GAMMA, LINEAR_SEGMENT_END,
     LINEAR_SLOPE, LUMA_2020, OFFSET, PEAK_NITS, POWER, PQ_C1, PQ_C2, PQ_C3, PQ_M1, PQ_M2,
     PQ_PEAK_NITS, SCALE, SDR_WHITE_NITS, SRGB_OFFSET, SRGB_POWER, SRGB_SCALE, SRGB_SLOPE,
-    SRGB_THRESHOLD, V2_DEFAULT_KNEE,
+    SRGB_THRESHOLD, V2_DEFAULT_KNEE, WORKING_WHITE_NITS,
 };
 use std::fmt::Write;
 
 pub fn source() -> String {
     let mut glsl = String::new();
     for (name, value) in [
+        ("workingWhite", WORKING_WHITE_NITS),
         ("sdrWhite", SDR_WHITE_NITS),
         ("diffuseWhite", DIFFUSE_WHITE_NITS),
         ("masterPeak", PEAK_NITS),

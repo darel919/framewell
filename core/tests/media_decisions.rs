@@ -347,6 +347,35 @@ fn an_sdr_looking_legacy_proxy_of_an_hdr_source_is_not_assumed_tone_mapped() {
 }
 
 #[test]
+fn an_offline_legacy_proxy_without_its_own_sdr_tags_is_never_read_as_sdr() {
+    let hdr_coded = report(Some(PQ_TRANSFER), Some(BT2020), Some(LIMITED));
+    assert_eq!(
+        judge(hdr_coded, None, None),
+        Verdict::Regenerate {
+            cause: Cause::HdrCoded
+        }
+    );
+    assert_eq!(
+        judge(report(None, None, None), None, None),
+        Verdict::Regenerate {
+            cause: Cause::Untagged
+        }
+    );
+    assert_eq!(
+        judge(sdr_file(), hdr_source(), None),
+        Verdict::Regenerate {
+            cause: Cause::BakedUnknown
+        }
+    );
+}
+
+#[test]
+fn an_offline_verified_sdr_proxy_is_kept_and_migrated_without_its_original() {
+    let verdict = judge(sdr_file(), None, None);
+    assert!(matches!(verdict, Verdict::Migrate { .. }), "{verdict:?}");
+}
+
+#[test]
 fn full_range_or_unknown_transfer_is_not_sdr() {
     let full = report(Some(SDR_TRANSFER), Some(BT709), Some(FULL));
     let hlg_bt709 = report(Some(7), Some(BT709), Some(LIMITED));

@@ -134,7 +134,7 @@ fn mastered_composition_blends_a_100_nit_patch_to_50_nits_in_linear_light() {
     let [red, green, blue, alpha] = compose(&layers, output, grain_atlas()).pixel(0, 0);
     assert_rgb_close(
         [f64::from(red), f64::from(green), f64::from(blue)],
-        [50.0 / 203.0; 3],
+        [50.0 / 1000.0; 3],
         2e-5,
     );
     assert_close(f64::from(alpha), 1.0, 1e-6);

@@ -6,6 +6,7 @@ const PROC_STATUS: &str = "/proc/self/status";
 const KIB: u64 = 1024;
 
 pub static SURFACES: Gauge = Gauge::empty();
+pub static STAGING: Gauge = Gauge::empty();
 
 pub struct Gauge {
     current: AtomicU64,
@@ -62,7 +63,7 @@ pub fn report() -> Value {
     json!({
         "peakResidentBytes": peak_resident_bytes(),
         "concurrentSurfaces": SURFACES.measured(),
-        "stagingBytes": Value::Null,
+        "stagingBytes": STAGING.measured(),
     })
 }
 

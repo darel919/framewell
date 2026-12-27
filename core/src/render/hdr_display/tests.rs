@@ -49,7 +49,51 @@ fn facts(hdr_types: Option<Vec<i32>>, window_hdr: bool) -> DisplayFacts {
     DisplayFacts {
         hdr_types,
         window_hdr,
+        surface_hdr: false,
     }
+}
+
+#[test]
+fn hdr_preview_is_claimed_only_when_the_preview_surface_is_hdr() {
+    let pq = project(&[Some("PQ"), None], "pq");
+    let unconfirmed = viewer(&pq, facts(Some(vec![HDR_TYPE_HDR10]), true));
+    assert_eq!(unconfirmed.transform, Transform::SdrSimulation);
+    let confirmed = viewer(
+        &pq,
+        DisplayFacts {
+            surface_hdr: true,
+            ..facts(Some(vec![HDR_TYPE_HDR10]), true)
+        },
+    );
+    assert_eq!(
+        (
+            confirmed.transform,
+            confirmed.reason,
+            confirmed.wants_hdr_window
+        ),
+        (Transform::HdrPreview, None, true)
+    );
+}
+
+#[test]
+fn a_legacy_hdr_sequence_on_an_sdr_surface_simulates_the_master() {
+    let mut legacy = project(&[Some("PQ")], "pq");
+    legacy.sequences[0].colour_policy.legacy = true;
+    let status = viewer(&legacy, facts(Some(vec![HDR_TYPE_HDR10]), true));
+    assert_eq!(
+        (
+            status.master,
+            status.transform,
+            status.reason,
+            status.wants_hdr_window
+        ),
+        (
+            SequenceMaster::Pq,
+            Transform::SdrSimulation,
+            Some(Reason::SdrOutput),
+            false
+        )
+    );
 }
 
 #[test]

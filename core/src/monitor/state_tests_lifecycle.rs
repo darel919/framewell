@@ -146,3 +146,148 @@ fn background_and_blackout_keep_old_frames_out_and_never_resume_by_themselves() 
     assert_eq!(next.status, Status::Active);
     assert_eq!(next.pts_us, Some(2_000_000));
 }
+
+fn program_on<'a>(
+    monitor: &'a mut Monitor,
+    key: &str,
+    master: Master,
+    signal: Signal,
+    hdr_route: bool,
+) -> Snapshot<'a> {
+    monitor.apply(Event::Program {
+        key: Some(key.into()),
+        picture: None,
+        master,
+        signal,
+        hdr_route,
+        rate: None,
+        gpu_draw: false,
+    })
+}
+
+#[test]
+fn a_tv_attached_before_launch_shows_the_paused_frame_without_play() {
+    let mut monitor = Monitor::new(false);
+    assert_eq!(
+        discover(&mut monitor, vec![tv(8)]).status,
+        Status::Suspended
+    );
+    let opening = project(&mut monitor, "a");
+    assert_eq!(opening.display.map(|display| display.id), Some(8));
+    assert_eq!(opening.status, Status::Opening);
+    let ticket = opening.ticket;
+    let waiting = monitor.apply(Event::Ready {
+        ticket,
+        width: 1920,
+        height: 1080,
+        replaced: false,
+        hdr: 0,
+    });
+    assert_eq!(waiting.status, Status::Waiting);
+    assert!(waiting.feed);
+    let paused = submit(&mut monitor, ticket, 4_500_000);
+    assert_eq!(paused.status, Status::Active);
+    assert_eq!(paused.pts_us, Some(4_500_000));
+}
+
+#[test]
+fn grade_trim_and_undo_keep_the_program_surface_and_a_sequence_switch_drops_stale_frames() {
+    let mut monitor = Monitor::new(false);
+    project(&mut monitor, "a");
+    let opening = discover(&mut monitor, vec![tv(8)]);
+    let surface = opening.ticket;
+    let generation = opening.window_generation;
+    monitor.apply(Event::Ready {
+        ticket: surface,
+        width: 1920,
+        height: 1080,
+        replaced: false,
+        hdr: 0,
+    });
+    submit(&mut monitor, surface, 1_000_000);
+    let graded = program_on(&mut monitor, "a", Master::Sdr, Signal::Sdr8, false);
+    assert_eq!(graded.ticket, surface);
+    assert_eq!(graded.window_generation, generation);
+    assert_eq!(graded.status, Status::Active);
+    let stepped = submit(&mut monitor, surface, 1_040_000);
+    assert_eq!(stepped.pts_us, Some(1_040_000));
+    let switched = program_on(&mut monitor, "b", Master::Sdr, Signal::Sdr8, false);
+    let current = switched.ticket;
+    assert_ne!(current.project, surface.project);
+    assert_eq!(switched.window_generation, generation);
+    assert_eq!(switched.status, Status::Waiting);
+    let stale = submit(&mut monitor, surface, 2_000_000);
+    assert_eq!(stale.pts_us, None);
+    assert_eq!(stale.status, Status::Waiting);
+    let fresh = submit(&mut monitor, current, 2_100_000);
+    assert_eq!(fresh.status, Status::Active);
+    assert_eq!(fresh.pts_us, Some(2_100_000));
+}
+
+#[test]
+fn external_output_changes_leave_the_local_program_identity_and_path_unchanged() {
+    let mut monitor = Monitor::new(false);
+    discover(&mut monitor, vec![tv(8)]);
+    let local = program_on(&mut monitor, "a", Master::Pq, Signal::SdrSimulation8, true);
+    let (identity, local_path) = (local.ticket.project, local.path);
+    assert_eq!(local_path, OutputPath::PqInSdr);
+    let changes = [
+        Event::Off { off: true },
+        Event::Off { off: false },
+        Event::Select { id: 8 },
+        Event::Blackout { enabled: true },
+        Event::Blackout { enabled: false },
+        Event::Pattern { enabled: true },
+        Event::Pattern { enabled: false },
+        Event::Viewing {
+            viewing: SdrViewing::Srgb,
+        },
+    ];
+    for change in changes {
+        let after = monitor.apply(change);
+        assert_eq!((after.ticket.project, after.path), (identity, local_path));
+    }
+}
+
+#[test]
+fn removing_an_hdr_tv_keeps_the_pq_master_and_returns_the_local_view_exactly() {
+    let mut reference = Monitor::new(false);
+    let local_only = program_on(
+        &mut reference,
+        "a",
+        Master::Pq,
+        Signal::SdrSimulation8,
+        true,
+    )
+    .path;
+    let mut monitor = Monitor::new(false);
+    discover(
+        &mut monitor,
+        vec![Display {
+            hdr_types: vec![2],
+            ..tv(8)
+        }],
+    );
+    let connected = program_on(&mut monitor, "a", Master::Pq, Signal::SdrSimulation8, true);
+    let (identity, ticket) = (connected.ticket.project, connected.ticket);
+    assert_eq!(connected.path, OutputPath::Unavailable);
+    monitor.apply(Event::Ready {
+        ticket,
+        width: 1920,
+        height: 1080,
+        replaced: false,
+        hdr: 1,
+    });
+    assert_eq!(monitor.snapshot().path, OutputPath::Pq);
+    submit(&mut monitor, ticket, 3_000_000);
+    let removed = monitor.apply(Event::Discover {
+        host: 7,
+        active: true,
+        displays: vec![],
+        another_display_reported: false,
+        connection_changed: Some(8),
+    });
+    assert_eq!(removed.status, Status::NoDisplay);
+    assert_eq!(removed.path, local_only);
+    assert_eq!(removed.ticket.project, identity);
+}

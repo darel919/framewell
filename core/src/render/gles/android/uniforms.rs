@@ -40,10 +40,7 @@ impl Params<'_> {
             Shader::Key => self.key(p)?,
             Shader::CreativeInput | Shader::Linearize => {
                 colour::input(p, self.output.domain, self.contributor, clip.pre_mapping);
-                if shader == Shader::Linearize {
-                    let scale = self.output.graphics_white_scale(self.contributor);
-                    p.scalar(c"graphicsWhiteScale", scale as f32);
-                }
+                self.graphics_white(p);
             }
             Shader::Grade => self.grade(p),
             Shader::Curve => assets.curve(clip)?,
@@ -51,6 +48,7 @@ impl Params<'_> {
                 assets.lut(p, clip)?;
                 let white = self.output.look_white_nits(self.contributor);
                 colour::conversion(p, clip.lut_colour_space, self.contributor, white);
+                self.graphics_white(p);
             }
             Shader::Look => {
                 assets.lut(p, clip)?;
@@ -69,11 +67,17 @@ impl Params<'_> {
                 );
             }
             Shader::Composite => {
-                p.integer(c"mode", super::super::shaders::blend_index(clip.blend_mode))
+                p.integer(c"mode", super::super::shaders::blend_index(clip.blend_mode));
+                p.scalar(c"blendWhite", self.output.blend_white() as f32);
             }
             Shader::Present | Shader::PresentHdr => {}
         }
         Ok(())
+    }
+
+    fn graphics_white(&self, p: &impl Uniforms) {
+        let scale = self.output.graphics_white_scale(self.contributor);
+        p.scalar(c"graphicsWhiteScale", scale as f32);
     }
 
     fn geometry(&self, p: &impl Uniforms) {

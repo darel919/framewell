@@ -163,7 +163,7 @@ fn pq_sdr_conversion_and_master_encode_match_analytic_vectors() {
         [0.949109896397; 3],
     );
     assert_rgb_close(
-        encode_composite(Master::Pq, ColourTransfer::Pq, [1.0; 3]).map(f64::from),
+        encode_composite(Master::Pq, ColourTransfer::Pq, [203.0 / 1000.0; 3]).map(f64::from),
         [0.580688881042; 3],
     );
 }

@@ -352,6 +352,7 @@ fn t09_viewer_and_master_hashes_hold_while_the_viewer_route_and_display_change()
     let hdr_display = || DisplayFacts {
         hdr_types: Some(vec![2]),
         window_hdr: true,
+        surface_hdr: false,
     };
     let media3 = viewer_status(
         &viewer_request(&pq, false, true, hdr_display()),

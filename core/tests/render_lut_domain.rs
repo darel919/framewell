@@ -137,7 +137,7 @@ fn a_look_keeps_a_pq_highlight_above_sdr_white_through_the_residual() {
         graphics_white_nits: DEFAULT_GRAPHICS_WHITE_NITS,
     };
     let frame = compose(&layers, output, atlas());
-    let expected = 1000.0 / 203.0;
+    let expected = 1.0;
     let [red, green, blue, _] = frame.pixel(0, 0);
     for value in [red, green, blue] {
         assert!((value - expected).abs() < 1e-4, "{value} != {expected}");

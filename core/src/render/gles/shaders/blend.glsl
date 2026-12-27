@@ -1,11 +1,13 @@
 uniform int mode;
+uniform float blendWhite;
 vec3 blend(vec3 b, vec3 s) {
-    if (mode == 1) return min(b + s, vec3(1.0));
-    if (mode == 2) return b * s;
-    if (mode == 3) return b + s - b * s;
+    if (mode == 1) return min(b + s, vec3(blendWhite));
+    if (mode == 2) return b * s / blendWhite;
+    if (mode == 3) return b + s - b * s / blendWhite;
     if (mode == 4) {
-        vec3 lifted = 2.0 * b - 1.0;
-        return mix(2.0 * b * s, s + lifted - s * lifted, greaterThan(b, vec3(0.5)));
+        vec3 lifted = 2.0 * b - blendWhite;
+        return mix(2.0 * b * s / blendWhite, s + lifted - s * lifted / blendWhite,
+            greaterThan(b, vec3(0.5 * blendWhite)));
     }
     return s;
 }

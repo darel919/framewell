@@ -1,8 +1,9 @@
-use super::space::{DIFFUSE_WHITE_NITS, Master, SDR_WHITE_NITS};
+use super::space::{Master, SDR_WHITE_NITS};
 use super::tone::{V2_DEFAULT_KNEE, hdr_to_sdr_v2, hlg_superwhite, pq_superwhite};
 use crate::color::gamut::{Rgb, apply, rec2020_to_rec709};
 use crate::color::hdr::{Hdr, hlg_display_nits_to_signal, pq_oetf, to_rec709_v2};
 use crate::color::rec709::oetf;
+use crate::color::transfer_constants::WORKING_WHITE_NITS;
 use crate::model::ColourTransfer;
 
 pub fn encode_composite(sequence: Master, transfer: ColourTransfer, composite: Rgb) -> [f32; 3] {
@@ -27,13 +28,16 @@ pub(crate) fn simulate_target(transfer: ColourTransfer, code: [f32; 3]) -> [f32;
     Hdr::of_transfer(transfer).map_or(code, |hdr| to_rec709_v2(hdr, code))
 }
 
+fn working_nits(composite: Rgb) -> Rgb {
+    composite.map(|value| value * WORKING_WHITE_NITS)
+}
+
 fn pq_code(composite: Rgb) -> Rgb {
-    pq_superwhite(composite.map(|white| white * DIFFUSE_WHITE_NITS)).map(pq_oetf)
+    pq_superwhite(working_nits(composite)).map(pq_oetf)
 }
 
 fn hlg_code(composite: Rgb) -> Rgb {
-    let nits = hlg_superwhite(composite.map(|white| white * DIFFUSE_WHITE_NITS));
-    hlg_display_nits_to_signal(nits)
+    hlg_display_nits_to_signal(hlg_superwhite(working_nits(composite)))
 }
 
 fn sdr_code(sequence: Master, composite: Rgb) -> Rgb {
@@ -42,12 +46,10 @@ fn sdr_code(sequence: Master, composite: Rgb) -> Rgb {
 
 pub(crate) fn sdr_linear(sequence: Master, composite: Rgb) -> Rgb {
     let relative = match sequence {
-        Master::Sdr => composite,
-        Master::Pq | Master::Hlg => hdr_to_sdr_v2(
-            composite.map(|white| white * DIFFUSE_WHITE_NITS),
-            V2_DEFAULT_KNEE,
-        )
-        .map(|nit| nit / SDR_WHITE_NITS),
+        Master::Sdr => working_nits(composite).map(|nit| nit / SDR_WHITE_NITS),
+        Master::Pq | Master::Hlg => {
+            hdr_to_sdr_v2(working_nits(composite), V2_DEFAULT_KNEE).map(|nit| nit / SDR_WHITE_NITS)
+        }
     };
     apply(rec2020_to_rec709(), relative)
 }

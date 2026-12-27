@@ -1,5 +1,6 @@
 use super::input::{InputConfidence, effective_input, recognized_master, signal_for};
 use crate::color::master::{DIFFUSE_WHITE_NITS, PEAK_NITS, SDR_WHITE_NITS};
+use crate::color::transfer_constants::WORKING_WHITE_NITS;
 use crate::model::{
     Clip, ClipKind, ColourIntent, ColourSignal, GRAPHICS_WHITE_PRESETS_NITS, Media, MediaKind,
     Project, Sequence, SequenceColourPolicy, TrackKind,
@@ -66,7 +67,7 @@ pub fn sequence_color(sequence: &Sequence) -> Result<SequenceColor<'_>, &'static
         working_gamut: "bt2020D65",
         working_domain: "displayLinear",
         minimum_working_depth: 16,
-        working_scale_nits: white,
+        working_scale_nits: WORKING_WHITE_NITS as u32,
         reference_white_nits: white,
         graphics_white_nits: if hdr {
             policy.graphics_white_nits()
@@ -140,12 +141,8 @@ mod tests {
     use crate::model::{Sequence, SequenceColourPolicy};
 
     #[test]
-    fn working_scale_reports_the_composite_reference_white() {
-        for (intent, expected) in [
-            (ColourIntent::Rec709, 100),
-            (ColourIntent::Pq, 203),
-            (ColourIntent::Hlg, 203),
-        ] {
+    fn working_scale_is_one_thousand_nits_for_every_master() {
+        for intent in [ColourIntent::Rec709, ColourIntent::Pq, ColourIntent::Hlg] {
             let sequence = Sequence {
                 colour_policy: SequenceColourPolicy {
                     intent,
@@ -157,7 +154,7 @@ mod tests {
                 sequence_color(&sequence)
                     .expect("supported sequence colour")
                     .working_scale_nits,
-                expected
+                1000
             );
         }
     }

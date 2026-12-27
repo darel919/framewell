@@ -87,7 +87,7 @@ fn m06_matched_sdr_pq_and_hlg_whites_stay_stable_through_crossfade_and_transluce
                 "tint at progress {progress}: {red} {green} {blue}"
             );
             assert!(
-                (red - 0.5).abs() < 0.003,
+                (red - 0.5 * 0.203).abs() < 0.003 * 0.203,
                 "luminance pulse at progress {progress}: {red}"
             );
         }
@@ -134,6 +134,7 @@ fn m12_display_changes_affect_viewer_status_without_changing_the_sequence_master
     let hdr_display = DisplayFacts {
         hdr_types: Some(vec![2]),
         window_hdr: true,
+        surface_hdr: false,
     };
     let available = viewer_status(&request(hdr_display), Renderer::Vulkan);
     let disconnected = viewer_status(&request(DisplayFacts::default()), Renderer::Vulkan);
@@ -228,6 +229,7 @@ fn t09_changing_the_viewer_route_relabels_the_preview_and_keeps_master_and_progr
         display: DisplayFacts {
             hdr_types: Some(vec![2]),
             window_hdr: true,
+            surface_hdr: false,
         },
     };
     let media3 = viewer_status(&request(false, true), Renderer::OpenGlEs);

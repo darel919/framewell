@@ -355,5 +355,58 @@ fn thirty_attach_and_remove_cycles_never_let_a_stale_surface_submit() {
     assert_eq!(first.status, Status::Active);
 }
 
+#[test]
+fn audio_drift_is_measured_from_the_first_frame_of_each_surface() {
+    let mut monitor = Monitor::new(false);
+    project(&mut monitor, "a");
+    let ticket = discover(&mut monitor, vec![tv(8)]).ticket;
+    monitor.apply(Event::Ready {
+        ticket,
+        width: 1920,
+        height: 1080,
+        replaced: false,
+        hdr: 0,
+    });
+    monitor.apply(Event::Submitted {
+        ticket,
+        dropped: 0,
+        pts_us: 1_000_000,
+        sample: Sample::default(),
+    });
+    let anchored = monitor.apply(Event::Playhead {
+        ticket,
+        clock_us: 1_020_000,
+    });
+    assert_eq!(anchored.audio_drift_us, Some(0));
+    monitor.apply(Event::Submitted {
+        ticket,
+        dropped: 0,
+        pts_us: 2_000_000,
+        sample: Sample::default(),
+    });
+    let ahead = monitor.apply(Event::Playhead {
+        ticket,
+        clock_us: 2_050_000,
+    });
+    assert_eq!(ahead.audio_drift_us, Some(30_000));
+    assert_eq!(ahead.audio_drift_worst_us, Some(30_000));
+    let behind = monitor.apply(Event::Playhead {
+        ticket,
+        clock_us: 1_990_000,
+    });
+    assert_eq!(behind.audio_drift_us, Some(-30_000));
+    assert_eq!(behind.audio_drift_worst_us, Some(30_000));
+}
+
+#[test]
+fn graphics_memory_is_reported_only_when_the_platform_gave_a_value() {
+    let mut monitor = Monitor::new(false);
+    assert_eq!(monitor.snapshot().graphics_kib, None);
+    let reported = monitor.apply(Event::GraphicsMemory { kib: Some(204_800) });
+    assert_eq!(reported.graphics_kib, Some(204_800));
+    let unavailable = monitor.apply(Event::GraphicsMemory { kib: None });
+    assert_eq!(unavailable.graphics_kib, None);
+}
+
 #[path = "state_tests_lifecycle.rs"]
 mod lifecycle;

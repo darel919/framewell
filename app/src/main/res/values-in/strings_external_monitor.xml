@@ -35,8 +35,9 @@
     <string name="program_monitor_render_p95">p95 panggilan pratinjau GPU, 30 sampel pengiriman yang cocok (ms) · %1$s</string>
     <string name="program_monitor_local_drops">Perkiraan bingkai terlewat dari irama pratinjau lokal · %1$s</string>
     <string name="program_monitor_thermal">Kode status termal Android · %1$s</string>
-    <string name="program_monitor_gpu_memory">Memori GPU: tidak tersedia. Belum diukur di perangkat ini.</string>
-    <string name="program_monitor_audio_drift">Penyimpangan audio: tidak tersedia. Belum diukur.</string>
+    <string name="program_monitor_mebibytes">%1$s MiB</string>
+    <string name="program_monitor_gpu_memory">Memori grafis, dilaporkan Android untuk aplikasi ini · %1$s</string>
+    <string name="program_monitor_audio_drift">Penyimpangan audio-ke-gambar dalam ms, dari posisi audio terhadap bingkai yang dikirim, diambil sekitar sekali per detik · sekarang %1$s · terburuk %2$s</string>
     <string name="program_monitor_recovery">Pemulihan berkelanjutan: tidak tersedia. Belum diukur.</string>
     <string name="program_monitor_viewing_title">Transformasi tampilan SDR</string>
     <string name="program_monitor_viewing_reference">Referensi BT.1886</string>

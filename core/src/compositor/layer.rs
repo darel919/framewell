@@ -1,6 +1,7 @@
 use super::frame::Frame;
 use super::transition::ActiveTransition;
 use crate::color::master::{Contributor, DIFFUSE_WHITE_NITS, Master, SDR_WHITE_NITS};
+use crate::color::transfer_constants::WORKING_WHITE_NITS;
 use crate::model::{Clip, Us};
 use crate::render::Lut3d;
 
@@ -28,25 +29,34 @@ pub struct Output {
 }
 
 impl Output {
-    pub(crate) fn graphics_white_scale(self, contributor: Contributor) -> f64 {
-        let sdr = matches!(
-            contributor,
-            Contributor::Sdr | Contributor::Srgb | Contributor::DisplayP3
-        );
-        match self.domain {
-            Domain::Mastered(master) if master.is_hdr() && sdr => {
-                f64::from(self.graphics_white_nits) / DIFFUSE_WHITE_NITS
-            }
-            _ => 1.0,
-        }
-    }
-
     pub(crate) fn look_white_nits(self, contributor: Contributor) -> f64 {
         match self.domain {
-            Domain::Mastered(master) if master.is_hdr() => {
-                self.graphics_white_scale(contributor) * DIFFUSE_WHITE_NITS
+            Domain::Mastered(master) if master.is_hdr() && is_sdr_graphics(contributor) => {
+                f64::from(self.graphics_white_nits)
             }
+            Domain::Mastered(master) if master.is_hdr() => DIFFUSE_WHITE_NITS,
             _ => SDR_WHITE_NITS,
         }
     }
+
+    pub(crate) fn graphics_white_scale(self, contributor: Contributor) -> f64 {
+        match self.domain {
+            Domain::Display => 1.0,
+            Domain::Mastered(_) => self.look_white_nits(contributor) / WORKING_WHITE_NITS,
+        }
+    }
+
+    pub(crate) fn blend_white(self) -> f64 {
+        match self.domain {
+            Domain::Display => 1.0,
+            Domain::Mastered(master) => master.diffuse_white_composite(),
+        }
+    }
+}
+
+fn is_sdr_graphics(contributor: Contributor) -> bool {
+    matches!(
+        contributor,
+        Contributor::Sdr | Contributor::Srgb | Contributor::DisplayP3
+    )
 }

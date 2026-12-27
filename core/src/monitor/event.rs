@@ -69,4 +69,11 @@ pub enum Event {
     Failed {
         ticket: Ticket,
     },
+    GraphicsMemory {
+        kib: Option<u64>,
+    },
+    Playhead {
+        ticket: Ticket,
+        clock_us: i64,
+    },
 }

@@ -275,15 +275,20 @@ fn creative_input(prepared: &Prepared<'_>, keyed: [f32; 4]) -> ([f32; 3], [f64; 
                 rgb,
                 prepared.layer.clip.pre_mapping,
             );
-            creative_from_linear709(apply(rec2020_to_rec709(), composite))
+            creative_from_linear709(creative_linear(prepared, composite))
         }
         (Domain::Mastered(_), Contributor::Composite) => {
-            creative_from_linear709(apply(rec2020_to_rec709(), rgb.map(f64::from)))
+            creative_from_linear709(creative_linear(prepared, rgb.map(f64::from)))
         }
         (_, Contributor::DisplayP3) => creative_from_linear709(p3_to_rec709(rgb)),
         (_, Contributor::Srgb) => creative_from_linear709(rgb.map(|v| srgb_eotf(f64::from(v)))),
         _ => (clamp_unit(rgb), [0.0; 3]),
     }
+}
+
+fn creative_linear(prepared: &Prepared<'_>, composite: Rgb) -> Rgb {
+    let scale = prepared.graphics_white_scale;
+    apply(rec2020_to_rec709(), composite).map(|channel| channel / scale)
 }
 
 fn p3_to_rec709(rgb: [f32; 3]) -> Rgb {

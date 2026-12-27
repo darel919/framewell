@@ -87,6 +87,7 @@
     <string name="lut_import">Import LUT</string>
     <string name="lut_remove">Remove LUT</string>
     <string name="lut_import_failed">LUT import failed</string>
+    <string name="lut_record_failed">The LUT record could not be updated</string>
     <string name="lut_unreadable">The LUT file could not be read.</string>
     <string name="lut_invalid">The file is not a valid .cube LUT.</string>
     <string name="title_text_label">Title text</string>

@@ -10,6 +10,7 @@ import app.framewell.FramewellApp
 import app.framewell.R
 import app.framewell.diagnostics.Diagnostics
 import app.framewell.diagnostics.LastExit
+import app.framewell.engine.CoreJson
 import app.framewell.engine.askCore
 import app.framewell.editor.EditorViewModel
 import app.framewell.editor.UserMessage
@@ -29,6 +30,9 @@ internal class DiagnosticsModel(
 ) {
     private val diagnostics: Diagnostics = (appContext as FramewellApp).diagnostics
     var lastExit: LastExit? by mutableStateOf(null)
+        private set
+
+    var resources: ResourceReport? by mutableStateOf(null)
         private set
 
     var goldenReport: String? by mutableStateOf(null)
@@ -57,8 +61,14 @@ internal class DiagnosticsModel(
     fun load() {
         scope.launchReporting(appContext, editor, R.string.diagnostics_load_failed) {
             lastExit = withContext(Dispatchers.IO) { diagnostics.lastExit() }
+            resources = withContext(Dispatchers.IO) { resourceReport() }
         }
     }
+
+    private fun resourceReport(): ResourceReport = CoreJson.format.decodeFromJsonElement(
+        ResourceReport.serializer(),
+        askCore("diagnostics", "resourceReport") {},
+    )
 
     fun export(destination: Uri) {
         scope.launchReporting(appContext, editor, R.string.diagnostics_export_failed) {
