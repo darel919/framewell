@@ -7,6 +7,7 @@
       {
         "id": "media-video",
         "sourceRevision": 3,
+        "probedFingerprint": "boundary-fingerprint",
         "inputOverride": {
           "signal": {
             "primaries": 9,
@@ -342,6 +343,7 @@
                     ]
                   }
                 },
+                "gradeDomain": "legacy",
                 "lutPath": "luts/look.cube",
                 "lutIntensity": 0.75,
                 "filmGrain": {
@@ -560,6 +562,7 @@
                   ],
                   "auto": null
                 },
+                "gradeDomain": "managed",
                 "lutPath": null,
                 "lutColourSpace": "pq",
                 "lutIntensity": 1.0,

@@ -301,7 +301,7 @@ fn a_faulted_chunk_names_the_clip_stage_renderer_and_range() {
     faulted["faults"] = json!([{
         "clipId": "clip-a", "stage": "grade", "backend": "media3",
         "startUs": 1_000_000, "endUs": 2_000_000, "severity": "refused",
-        "cause": "notDrawn", "reason": "grade was scheduled but not drawn"
+        "cause": "notDrawn", "reason": "notDrawn"
     }]);
     let issue = delivery_check(16, faulted);
     assert_eq!(issue["type"], "requiredStage", "{issue}");

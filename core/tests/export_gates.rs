@@ -52,9 +52,9 @@ fn refused_ledger() -> Value {
         "substitutions": [{
             "clipId": "graded", "stage": "grade", "backend": "media3", "startUs": 0,
             "endUs": 2_000_000, "severity": "refused", "cause": "notDrawn",
-            "reason": "grade was scheduled but not drawn"
+            "reason": "notDrawn"
         }],
-        "firstError": "grade was scheduled but not drawn",
+        "firstError": "notDrawn",
         "dropped": 0
     })
 }
