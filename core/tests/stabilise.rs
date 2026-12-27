@@ -58,9 +58,11 @@ fn unsupported_motion_payloads_report_visual_analysis() {
 
 #[test]
 fn metadata_rotation_is_applied_and_removed_with_the_other_stabilisation_keys() {
-    let mut clip = Clip::default();
-    clip.id = "clip".into();
-    clip.duration_us = 1_000_000;
+    let clip = Clip {
+        id: "clip".into(),
+        duration_us: 1_000_000,
+        ..Clip::default()
+    };
     let edits = call(json!({
         "op": "apply",
         "clip": clip,
