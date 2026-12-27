@@ -32,7 +32,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.framewell.R
 import app.framewell.editor.EditorViewModel
 import app.framewell.playback.coversUs
-import app.framewell.render.health.isHeldAt
 import app.framewell.render.visual.GradeUnavailable
 import app.framewell.ui.viewer.guides.GuideOverlay
 import app.framewell.ui.viewer.overlay.TitleOverlay

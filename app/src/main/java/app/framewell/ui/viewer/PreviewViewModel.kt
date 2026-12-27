@@ -24,9 +24,7 @@ import app.framewell.playback.SoftwareFrame
 import app.framewell.preview.FrameTiming
 import app.framewell.render.RenderOptions
 import app.framewell.render.health.EffectFaults
-import app.framewell.render.health.HeldSpan
 import app.framewell.render.health.UnavailableSpan
-import app.framewell.render.health.loadHeldSpans
 import app.framewell.render.health.loadUnavailableSpans
 import app.framewell.ui.feedback.reportFailure
 import app.framewell.ui.viewer.guides.GuidePreferences

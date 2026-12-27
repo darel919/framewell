@@ -29,7 +29,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.framewell.R
 import app.framewell.editor.EditorViewModel
 import app.framewell.model.Project
-import app.framewell.render.health.isHeldAt
 import app.framewell.render.visual.GradeUnavailable
 import app.framewell.ui.theme.FramewellDark
 import app.framewell.ui.viewer.guides.GuideOverlay

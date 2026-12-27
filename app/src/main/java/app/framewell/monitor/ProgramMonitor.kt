@@ -12,9 +12,9 @@ import app.framewell.engine.CoreJson
 import app.framewell.model.Project
 import app.framewell.playback.SoftwareFrame
 import app.framewell.preview.FrameTiming
-import app.framewell.render.health.HeldSpan
-import app.framewell.render.health.isHeldAt
-import app.framewell.render.health.loadHeldSpans
+import app.framewell.ui.viewer.HeldSpan
+import app.framewell.ui.viewer.isHeldAt
+import app.framewell.ui.viewer.loadHeldSpans
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
