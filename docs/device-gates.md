@@ -396,3 +396,35 @@ Keep logs outside the repo so the working tree stays clean. One row per item:
 | Gate and item | Date, tester | Commit | APK SHA-256 | Device, HarmonyOS build | Result | Values | Evidence path |
 |---|---|---|---|---|---|---|---|
 | | | | | | pass / fail / blocked | | |
+
+## 6. Support table by route and output
+
+This table summarises the rows in `docs/colour-support.md` §2, which name the files behind each cell. The states are `planned` (no code path), `implemented` (code on disk, checked by reading), `host-tested` (a test ran on a host and passed), `device-tested` (a named device run is recorded), `instrument-measured` (a meter or independent analyser measurement is recorded) and `not verified` (no run or measurement evidence for that cell).
+
+No cell is `host-tested`. The tests cited in `docs/colour-support.md` §2 were not run in the pass that wrote this table, and the CI run recorded at the top of that file is for commit `af4a66a`, not this working tree. No route has a device record or a meter record, so the device and instrument columns read `not verified` throughout.
+
+| Route | Output | Preview | Program scopes | Export | Precision | Device-tested | Instrument-measured | Limitations |
+|---|---|---|---|---|---|---|---|---|
+| Software | SDR | implemented | implemented | implemented | implemented | not verified | not verified | Host golden set only; no device capture (`docs/golden-captures.md`). |
+| Software | PQ | implemented | implemented | implemented | implemented | not verified | not verified | Preview is an SDR simulation of the master, not a PQ picture. HDR scopes are 10-bit analysis of the signal, not checked against a meter. Export is HEVC or AV1 Main10 P010 only. |
+| Software | HLG | implemented | implemented | implemented | implemented | not verified | not verified | Preview is an SDR simulation of the master. HLG scope luminance assumes a 1,000 nit peak and system gamma 1.2 (`docs/known-limits.md` §3). Export is HEVC or AV1 Main10 P010 only. |
+| Native GLES | SDR | implemented | implemented | implemented | implemented | not verified | not verified | Shader compilation on a device is not verified. Scopes are CPU replay with no GPU readback. |
+| Native GLES | PQ | implemented | implemented | planned | implemented | not verified | not verified | The 10-bit HDR window opens only when requested, and it has not run on a device. No GLES HDR export: HDR delivery is composed by Software. |
+| Native GLES | HLG | implemented | implemented | planned | implemented | not verified | not verified | As PQ, with the HLG colourspace. |
+| Vulkan | SDR | implemented | implemented | implemented | implemented | not verified | not verified | Export uses the copy route. The experimental encoder-surface route is ineligible. Zero-copy import is not verified on a device. |
+| Vulkan | PQ | implemented | implemented | planned | implemented | not verified | not verified | The HDR window opens only when the instance exposes `VK_EXT_swapchain_colorspace` and the device offers a 10-bit BT.2020 swapchain; otherwise the SDR simulation shows. No Vulkan HDR export: PQ and HLG use the Software P010 route. LUT atlases are capped at 4096 texels. |
+| Vulkan | HLG | implemented | implemented | planned | implemented | not verified | not verified | As PQ, with the HLG colourspace. |
+| Media3 | SDR | implemented | implemented | implemented | not verified | not verified | not verified | Preview is approximate and draws the top layer only. Scopes are native replay, not the Media3 picture. Export is the fallback for an unmanaged 8-bit SDR target when the GLES encoder plan fails. Graded clips are held (`core/tests/export_gates.rs`). Not qualified. |
+| Media3 | PQ | implemented | implemented | not verified | not verified | not verified | not verified | Preview is approximate, and its HDR GLSL uses BT.2020 luma. The core route does not select Media3 for a PQ target: HDR targets use Software or hold. Held PQ or HLG frames hold export only on the Media3 fallback; §7 item 1 is the open audit. |
+| Media3 | HLG | implemented | implemented | not verified | not verified | not verified | not verified | As Media3 PQ, with the HLG colourspace. |
+
+## 7. Device-only items still open
+
+These items need device or meter evidence. No host test closes them.
+
+1. Held frames on the native Software route: a precision and colour audit of re-decoded held PQ and HLG frames (PRD P0-G.4). No audit code exists (`docs/known-limits.md`, mixed dynamic range section).
+2. USB-C to HDMI and direct USB-C display output (PRD §13, EXT-02 and EXT-08; the EXT-08 budgets are in §3 above).
+3. Slow-sink behaviour on a real TV: E11, a slow HDMI sink, audio route switch and thermal load (`docs/colour-support.md` §11).
+4. Lossy budget measurements per codec, profile, bitrate and device. `BUDGETS` is empty, so every lossy delivery is `Unqualified` (`docs/golden-captures.md`).
+5. PQ and HLG independent decoder checks at coded precision on device output (PRD §9, step 5). `scripts/export-decode-suite.sh` checks synthetic black fixtures on the host only.
+6. Calibrated meter checks for G6 on the exact device and mode (§3 colour gates above; PRD §9, step 7).
