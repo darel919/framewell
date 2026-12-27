@@ -40,6 +40,14 @@ pub fn uint(body: &[u8]) -> Option<u64> {
     )
 }
 
+pub fn float(body: &[u8]) -> Option<f64> {
+    match body.len() {
+        4 => Some(f64::from(f32::from_be_bytes(body.try_into().ok()?))),
+        8 => Some(f64::from_be_bytes(body.try_into().ok()?)),
+        _ => None,
+    }
+}
+
 fn vint_len(first: u8) -> Option<usize> {
     let len = first.leading_zeros() as usize + 1;
     (len <= 8).then_some(len)

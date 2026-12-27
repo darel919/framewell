@@ -66,7 +66,11 @@ pub fn source_choice(media: &Media, use_proxies: bool) -> SourceChoice {
 }
 
 pub fn source_hdr(media: &Media) -> Option<Hdr> {
-    if source_choice(media, false).is_proxy() {
+    interpreted_hdr(media, false)
+}
+
+pub fn interpreted_hdr(media: &Media, use_proxies: bool) -> Option<Hdr> {
+    if source_choice(media, use_proxies).is_proxy() {
         None
     } else {
         Hdr::of(media.colour)

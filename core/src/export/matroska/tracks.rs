@@ -1,4 +1,4 @@
-use super::ebml::{children, uint};
+use super::ebml::{children, float, uint};
 
 const TRACK_ENTRY: u32 = 0xAE;
 const TRACK_NUMBER: u32 = 0xD7;
@@ -14,6 +14,15 @@ const PRIMARIES: u32 = 0x55BB;
 const MAX_CLL: u32 = 0x55BC;
 const MAX_FALL: u32 = 0x55BD;
 const MASTERING_METADATA: u32 = 0x55D0;
+const PROJECTION: u32 = 0x7670;
+const PROJECTION_TYPE: u32 = 0x7671;
+const PROJECTION_POSE_YAW: u32 = 0x7673;
+const PROJECTION_POSE_PITCH: u32 = 0x7674;
+const PROJECTION_POSE_ROLL: u32 = 0x7675;
+const RECTANGULAR: u64 = 0;
+const QUARTER_TURN_DEGREES: f64 = 90.0;
+const FULL_TURN_DEGREES: f64 = 360.0;
+const QUARTER_TURN_TOLERANCE: f64 = 1e-6;
 
 pub const TRACK_TYPE_VIDEO: u64 = 1;
 
@@ -33,6 +42,7 @@ pub struct Track {
     pub codec_id: String,
     pub codec_private: Vec<u8>,
     pub colour: Option<Colour>,
+    pub display_rotation: Option<u16>,
 }
 
 pub fn parse_tracks(body: &[u8]) -> Option<Vec<Track>> {
@@ -51,7 +61,10 @@ fn track(entry: &[u8]) -> Option<Track> {
             TRACK_TYPE => track.kind = uint(body)?,
             CODEC_ID => track.codec_id = text(body),
             CODEC_PRIVATE => track.codec_private = body.to_vec(),
-            VIDEO => track.colour = video_colour(body)?,
+            VIDEO => {
+                track.colour = video_colour(body)?;
+                track.display_rotation = video_rotation(body);
+            }
             _ => {}
         }
     }
@@ -69,6 +82,47 @@ fn video_colour(video: &[u8]) -> Option<Option<Colour>> {
         return Some(None);
     };
     colour_of(body).map(Some)
+}
+
+fn video_rotation(video: &[u8]) -> Option<u16> {
+    let Some((_, body)) = children(video)?
+        .into_iter()
+        .find(|(id, _)| *id == PROJECTION)
+    else {
+        return Some(0);
+    };
+    projection_rotation(body)
+}
+
+fn projection_rotation(body: &[u8]) -> Option<u16> {
+    let mut kind = RECTANGULAR;
+    let mut yaw = 0.0;
+    let mut pitch = 0.0;
+    let mut roll = 0.0;
+    for (id, value) in children(body)? {
+        match id {
+            PROJECTION_TYPE => kind = uint(value)?,
+            PROJECTION_POSE_YAW => yaw = float(value)?,
+            PROJECTION_POSE_PITCH => pitch = float(value)?,
+            PROJECTION_POSE_ROLL => roll = float(value)?,
+            _ => {}
+        }
+    }
+    let plain = kind == RECTANGULAR && yaw == 0.0 && pitch == 0.0;
+    plain.then(|| quarter_turn(roll)).flatten()
+}
+
+fn quarter_turn(roll: f64) -> Option<u16> {
+    let angle = roll.rem_euclid(FULL_TURN_DEGREES);
+    if !angle.is_finite() {
+        return None;
+    }
+    let turns = angle / QUARTER_TURN_DEGREES;
+    let nearest = turns.round();
+    if (turns - nearest).abs() > QUARTER_TURN_TOLERANCE {
+        return None;
+    }
+    Some(nearest as u16 % 4 * 90)
 }
 
 fn colour_of(body: &[u8]) -> Option<Colour> {

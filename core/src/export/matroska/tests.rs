@@ -34,14 +34,32 @@ fn colour(matrix: u8, range: u8) -> Vec<u8> {
     .concat()
 }
 
+fn projection(kind: u8, yaw: f32, pitch: f32, roll: f32) -> Vec<u8> {
+    element(
+        &[0x76, 0x70],
+        &[
+            element(&[0x76, 0x71], &[kind]),
+            element(&[0x76, 0x73], &yaw.to_be_bytes()),
+            element(&[0x76, 0x74], &pitch.to_be_bytes()),
+            element(&[0x76, 0x75], &roll.to_be_bytes()),
+        ]
+        .concat(),
+    )
+}
+
 fn matroska_file(codec_id: &str, colour: Option<Vec<u8>>) -> Vec<u8> {
+    let video = colour.map_or_else(Vec::new, |colour| element(&[0x55, 0xB0], &colour));
+    matroska_video(codec_id, &video)
+}
+
+fn matroska_video(codec_id: &str, video: &[u8]) -> Vec<u8> {
     let mut entry = vec![
         element(&[0xD7], &[1]),
         element(&[0x83], &[1]),
         element(&[0x86], codec_id.as_bytes()),
     ];
-    if let Some(colour) = colour {
-        entry.push(element(&[0xE0], &element(&[0x55, 0xB0], &colour)));
+    if !video.is_empty() {
+        entry.push(element(&[0xE0], video));
     }
     let tracks = element(
         &[0x16, 0x54, 0xAE, 0x6B],
@@ -105,4 +123,46 @@ fn an_unknown_size_segment_is_read_to_the_end_of_the_file() {
     let fixture = write("unknown-size", &file);
     let sample = probe(&fixture.0, 0, None, None, "video/av01").expect("av1 track");
     assert_eq!(sample.mime, "video/av01");
+}
+
+#[test]
+fn a_rectangular_pose_roll_on_a_quarter_turn_reports_the_display_rotation() {
+    let cases = [
+        (0.0_f32, 0),
+        (90.0, 90),
+        (180.0, 180),
+        (-90.0, 270),
+        (360.0, 0),
+    ];
+    for (roll, expected) in cases {
+        let file = matroska_video("V_MPEG4/ISO/AVC", &projection(0, 0.0, 0.0, roll));
+        let fixture = write(&format!("roll-{roll}"), &file);
+        let sample = probe(&fixture.0, 0, None, None, "video/avc").expect("matroska video track");
+        assert_eq!(sample.display_rotation, Some(expected), "roll {roll}");
+    }
+}
+
+#[test]
+fn a_video_track_without_a_projection_reports_no_rotation() {
+    let file = matroska_file("V_MPEG4/ISO/AVC", Some(colour(9, 1)));
+    let fixture = write("no-projection", &file);
+    let sample = probe(&fixture.0, 0, None, None, "video/avc").expect("matroska video track");
+    assert_eq!(sample.display_rotation, Some(0));
+}
+
+#[test]
+fn a_projection_that_is_not_a_plain_quarter_turn_reports_no_rotation() {
+    let cases = [
+        projection(0, 0.0, 0.0, 45.0),
+        projection(1, 0.0, 0.0, 90.0),
+        projection(0, 180.0, 0.0, 0.0),
+        projection(0, 0.0, 90.0, 0.0),
+        projection(0, 0.0, 0.0, f32::NAN),
+    ];
+    for (index, video) in cases.iter().enumerate() {
+        let file = matroska_video("V_MPEG4/ISO/AVC", video);
+        let fixture = write(&format!("not-quarter-{index}"), &file);
+        let sample = probe(&fixture.0, 0, None, None, "video/avc").expect("matroska video track");
+        assert_eq!(sample.display_rotation, None, "case {index}");
+    }
 }

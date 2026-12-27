@@ -1,0 +1,46 @@
+use super::plan::prepare;
+use super::tap::Tap;
+use crate::model::Project;
+use serde_json::json;
+
+const IDENTITY: &str = "LUT_3D_SIZE 2\n0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n";
+const BLUE: &str = "LUT_3D_SIZE 2\n0 0 1\n0 0 1\n0 0 1\n0 0 1\n0 0 1\n0 0 1\n0 0 1\n0 0 1\n";
+
+fn project(lut_path: &str) -> Project {
+    serde_json::from_value(json!({
+        "activeSequenceId": "seq",
+        "media": [],
+        "sequences": [{
+            "id": "seq", "name": "Main", "fpsNum": 30, "fpsDen": 1, "width": 1920, "height": 1080,
+            "colourPolicy": {"intent": "rec709"},
+            "tracks": [{"id": "v1", "kind": "video", "clips": [{
+                "id": "c1", "kind": "adjustment", "startUs": 0, "durationUs": 1_000_000,
+                "sourceInUs": 0, "lutPath": lut_path,
+            }]}],
+        }],
+    }))
+    .expect("scope fixture")
+}
+
+fn identity_key(lut_path: &str) -> String {
+    prepare(&project(lut_path), Tap::Program, None, 0)
+        .expect("scope prepares")
+        .identity
+        .key()
+}
+
+#[test]
+fn a_lut_replaced_at_the_same_path_changes_the_scope_identity() {
+    let path =
+        std::env::temp_dir().join(format!("framewell-scope-lut-{}.cube", std::process::id()));
+    let path_text = path.to_str().expect("UTF-8 temporary path").to_owned();
+    std::fs::write(&path, IDENTITY).expect("write the LUT");
+    let original = identity_key(&path_text);
+    std::fs::write(&path, BLUE).expect("replace the LUT at the same path");
+    let replaced = identity_key(&path_text);
+    std::fs::write(&path, IDENTITY).expect("restore the LUT");
+    let restored = identity_key(&path_text);
+    let _ = std::fs::remove_file(&path);
+    assert_ne!(original, replaced);
+    assert_eq!(original, restored);
+}

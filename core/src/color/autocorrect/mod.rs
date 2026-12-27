@@ -1,11 +1,15 @@
 mod balance;
+mod basis;
 mod clipping;
 mod correction;
 mod histogram;
 mod levels;
 mod pixel;
 mod support;
+#[cfg(test)]
+mod tests_basis;
 
+pub use basis::Basis;
 pub use correction::scaled;
 pub use support::analysis_support;
 
@@ -38,6 +42,11 @@ pub enum Outcome {
 pub enum Warning {
     LowLight,
     Clipping,
+}
+
+pub fn analyze_from(basis: Basis, frames: &[Vec<u32>]) -> Result<Outcome, String> {
+    basis::check(basis)?;
+    Ok(analyze(frames))
 }
 
 pub fn analyze(frames: &[Vec<u32>]) -> Outcome {

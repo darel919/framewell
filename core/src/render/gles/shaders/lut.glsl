@@ -14,7 +14,7 @@ vec4 renderPixel() {
     vec3 signal = c.rgb;
 #ifdef LOOK
     if (lutSpace != 0) {
-        vec3 nits = decode709(signal) * lookWhite;
+        vec3 nits = to2020 * (decode709(signal) * lookWhite);
         signal = lutSpace == 1 ? pqCode(nits) : hlgCode(nits);
     }
 #endif
@@ -29,7 +29,7 @@ vec4 renderPixel() {
 #ifdef LOOK
     if (lutSpace != 0) {
         vec3 nits = lutSpace == 1 ? pqNits(value) : hlgNits(value);
-        value = encode709(nits / lookWhite);
+        value = encode709(to709 * nits / lookWhite);
     }
 #endif
     return vec4(mix(c.rgb, value, intensity), c.a);

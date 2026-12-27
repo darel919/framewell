@@ -67,7 +67,7 @@ fn describe(track: Track) -> Option<SampleDescription> {
             .colour
             .as_ref()
             .is_some_and(|colour| colour.static_metadata),
-        display_rotation: None,
+        display_rotation: track.display_rotation,
         content_light: None,
     })
 }

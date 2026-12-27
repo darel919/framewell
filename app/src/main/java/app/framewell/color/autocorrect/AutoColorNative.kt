@@ -5,5 +5,5 @@ internal object AutoColorNative {
         System.loadLibrary("framewell_core")
     }
 
-    external fun analyze(frames: Array<IntArray>): String
+    external fun analyze(frames: Array<IntArray>, basis: String): String
 }

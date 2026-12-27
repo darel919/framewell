@@ -1,7 +1,8 @@
+use super::problems::lut_checkpoint;
 use super::{Request, SOFTWARE_HDR_DELIVERY, composing_renderer};
 use crate::export::content::Content;
 use crate::export::delivery::DeliveryTarget;
-use crate::model::{ColourTransfer, Renderer};
+use crate::model::{Clip, ColourTransfer, Renderer};
 
 #[test]
 fn managed_mixed_content_keeps_gpu_for_sdr_and_uses_software_for_main10() {
@@ -30,4 +31,20 @@ fn managed_mixed_content_keeps_gpu_for_sdr_and_uses_software_for_main10() {
         composing_renderer(Renderer::OpenGlEs, &request, &mixed, &pq, true),
         (Renderer::Software, Some(SOFTWARE_HDR_DELIVERY))
     );
+}
+
+#[test]
+fn a_lut_rewritten_in_place_changes_the_resume_checkpoint() {
+    let path = std::env::temp_dir().join(format!("framewell-route-{}.cube", std::process::id()));
+    let clip = Clip {
+        lut_path: Some(path.to_string_lossy().into_owned()),
+        ..Clip::default()
+    };
+    std::fs::write(&path, "first").expect("LUT file");
+    let before = lut_checkpoint(&[&clip]).expect("first digest");
+    std::fs::write(&path, "second").expect("LUT file");
+    let after = lut_checkpoint(&[&clip]).expect("second digest");
+    std::fs::remove_file(&path).expect("remove LUT file");
+    assert_ne!(before, after);
+    assert_eq!(lut_checkpoint(&[&Clip::default()]), Ok(None));
 }

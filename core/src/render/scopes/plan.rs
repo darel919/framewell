@@ -7,6 +7,7 @@ use crate::color::hdr::Hdr;
 use crate::interpretation::effective_input;
 use crate::model::{Clip, ClipKind, ColorGrade, Project, Transform, Us};
 use crate::reference::timeline::selection::{TrackList, track_list};
+use crate::render::cache_identity::content_digest;
 use crate::render::hdr_display::{PreviewRange, SequenceMaster, preview_range, sequence_master};
 use crate::render::output::active_sequence;
 use crate::render::software::plan::{SourceNeed, needs, preview_size};
@@ -51,7 +52,7 @@ pub fn prepare<'a>(
         Tap::Source => Target::Source(subject(&scoped, clip_id, time_us, &needs)),
     };
     let plan_text = serde_json::to_string(&*scoped).map_err(|error| error.to_string())?;
-    let plan_hash = hash_text(&plan_text);
+    let plan_hash = hash_text(&format!("{plan_text}\n{}", lut_contents(&scoped)?));
     let timebase = (sequence.fps_num, sequence.fps_den);
     let range = source_range(&scoped, clip_id, &needs, tap);
     let route = decide(target);
@@ -247,6 +248,21 @@ fn source_ids(needs: &[SourceNeed]) -> Vec<String> {
     ids.sort();
     ids.dedup();
     ids
+}
+
+fn lut_contents(project: &Project) -> Result<String, String> {
+    let sequence = active_sequence(project)?;
+    Ok(sequence
+        .tracks
+        .iter()
+        .flat_map(|track| &track.clips)
+        .filter_map(|clip| clip.lut_path.as_deref())
+        .map(|path| {
+            std::fs::read(path)
+                .map_or_else(|_| "unreadable".to_owned(), |bytes| content_digest(&bytes))
+        })
+        .collect::<Vec<_>>()
+        .join(","))
 }
 
 fn hash_text(text: &str) -> u64 {

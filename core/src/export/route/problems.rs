@@ -14,6 +14,20 @@ pub(super) fn lut_problem(project: &Project, clips: &[&Clip]) -> Option<String> 
     })
 }
 
+pub(super) fn lut_checkpoint(clips: &[&Clip]) -> Result<Option<String>, String> {
+    let digests = clips
+        .iter()
+        .filter_map(|clip| clip.lut_path.as_deref())
+        .map(crate::export::digest::of_file)
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok((!digests.is_empty()).then(|| {
+        format!(
+            "|lut-v1:{}",
+            crate::export::digest::of_text(&digests.join("|"))
+        )
+    }))
+}
+
 pub(super) fn still_problem(
     project: &Project,
     clips: &[&Clip],

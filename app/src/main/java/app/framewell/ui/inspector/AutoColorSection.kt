@@ -151,7 +151,7 @@ private fun CoroutineScope.launchAutoColour(
     try {
         val sampled = frames.sample(clip, media)
         BackgroundWork.checkpoint(context)
-        val outcome = withContext(Dispatchers.Default) { AutoColorAnalyzer.analyze(sampled.pixels) }
+        val outcome = withContext(Dispatchers.Default) { AutoColorAnalyzer.analyze(sampled.pixels, media.colour) }
         when (outcome) {
             AutoColorOutcome.NoFrames ->
                 editor.post(blocker(context, R.string.auto_colour_failed, R.string.auto_colour_no_frames))

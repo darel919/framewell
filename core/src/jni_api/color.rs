@@ -1,7 +1,7 @@
-use super::boundary::{envelope, guarded};
-use crate::color::autocorrect::analyze;
+use super::boundary::{envelope, guarded, read_string};
+use crate::color::autocorrect::{Basis, analyze_from};
 use jni::JNIEnv;
-use jni::objects::{JIntArray, JObject, JObjectArray};
+use jni::objects::{JIntArray, JObject, JObjectArray, JString};
 use jni::sys::jstring;
 use serde_json::json;
 
@@ -10,10 +10,16 @@ pub extern "system" fn Java_app_framewell_color_autocorrect_AutoColorNative_anal
     mut env: JNIEnv,
     _this: JObject,
     frames: JObjectArray,
+    basis: JString,
 ) -> jstring {
     guarded(&mut env, std::ptr::null_mut(), |env| {
         let frames = read_frames(env, &frames)?;
-        envelope(env, Ok(json!(analyze(&frames))))
+        let basis: Basis =
+            serde_json::from_str(&read_string(env, &basis)?).map_err(|error| error.to_string())?;
+        envelope(
+            env,
+            analyze_from(basis, &frames).map(|outcome| json!(outcome)),
+        )
     })
 }
 

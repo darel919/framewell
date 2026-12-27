@@ -3,7 +3,7 @@ use crate::color::hdr::Hdr;
 use crate::compositor::fade_gain;
 use crate::model::{Media, MediaKind, Project, Sequence, TextStyle, Us};
 use crate::reference::timeline::selection::{TrackList, track_list};
-use crate::reference::timeline::source::source_choice;
+use crate::reference::timeline::source::{interpreted_hdr, source_choice};
 use crate::render::output::active_sequence;
 use crate::retime::TimedBlend;
 use serde::{Deserialize, Serialize};
@@ -158,11 +158,7 @@ pub(crate) fn need(
         source_revision: media.source_revision,
         blend: None,
         reversed: false,
-        hdr: if choice.is_proxy() {
-            None
-        } else {
-            Hdr::of(media.colour)
-        },
+        hdr: interpreted_hdr(media, use_proxies),
     }
 }
 

@@ -7,7 +7,7 @@ use crate::render::hdr_display::{
 };
 use crate::render::output::active_sequence;
 use crate::render::renderer::{effective, unavailable_reason};
-use problems::{lut_problem, still_problem};
+use problems::{lut_checkpoint, lut_problem, still_problem};
 use serde::{Deserialize, Serialize};
 use target::{UNRESOLVED_TARGET, resolve_target};
 use tone::require_native_tone;
@@ -161,6 +161,9 @@ fn choose(request: Request) -> Result<Route, String> {
         .collect();
     if let Some(problem) = lut_problem(project, &clips) {
         return Ok(route.hold(problem));
+    }
+    if let Some(luts) = lut_checkpoint(&clips)? {
+        route.checkpoint.push_str(&luts);
     }
     let managed = !policy.legacy && !policy.is_default();
     let content = match Content::classify(project, clips.iter().copied(), managed) {
