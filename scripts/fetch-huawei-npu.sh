@@ -119,7 +119,7 @@ convert_model() {
   if ! (
     cd "$CONVERT" \
       && ulimit -v "$OMG_VMEM_KB" \
-      && LD_LIBRARY_PATH="$omg_dir/lib64" "$omg_dir/omg" --model="$name.onnx" --framework=5 \
+      && bash "$omg_dir/../omg" --model="$name.onnx" --framework=5 \
         --output="$name" --input_shape="$shape" > "$log" 2>&1
   ); then
     if [[ -f "$log" ]]; then
