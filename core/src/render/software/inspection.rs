@@ -77,7 +77,7 @@ mod android {
             return Err("The inspection raster exceeds the preview size limit".to_owned());
         }
         let source_needs = needs(project, time_us, size)?;
-        let source = managed_source(source_needs, sources, origin, text)?;
+        let source = managed_source(source_needs, sources, origin, text, false)?;
         let frame = match inspection {
             Inspection::PqProof => pq_proof(project, time_us, size, &source)?,
             Inspection::Overlay { overlay } => {
