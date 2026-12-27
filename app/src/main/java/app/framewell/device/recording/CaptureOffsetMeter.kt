@@ -89,7 +89,8 @@ internal class CaptureOffsetMeter(context: Context) : AutoCloseable {
         } else {
             null
         }
-        val available = audio.getDevices(AudioManager.GET_DEVICES_ALL).map { it.id }.toSet()
+        val devices = audio.getDevices(AudioManager.GET_DEVICES_INPUTS) + audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+        val available = devices.map { it.id }.toSet()
         return RouteSnapshot(available, outputs, audio.communicationDevice?.id)
     }
 

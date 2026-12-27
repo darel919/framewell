@@ -13,6 +13,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.framewell.R
 import app.framewell.editor.EditorViewModel
 import app.framewell.engine.Command
@@ -27,7 +28,8 @@ import kotlinx.coroutines.withContext
 
 @Composable
 internal fun MattingSection(clip: Clip, media: Media?, editor: EditorViewModel) {
-    val view = editor.state.value.view
+    val state by editor.state.collectAsStateWithLifecycle()
+    val view = state.view
     val track = view.trackOfClip(clip.id) ?: return
     if (track.kind != TrackKind.video) return
     if (media?.kind != MediaKind.video && clip.backgroundMatte == null) return
