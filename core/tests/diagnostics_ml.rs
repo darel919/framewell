@@ -249,12 +249,12 @@ fn only_a_kirin_soc_may_try_the_huawei_npu() {
         kirin["reason"],
         json!("Device SoC: HiSilicon Kirin 9010. The Huawei NPU route may be tried")
     );
-    let other = ask(json!({ "op": "vendorSoc", "manufacturer": "unknown", "model": "" }));
+    let other = ask(json!({ "op": "vendorSoc", "manufacturer": "Qualcomm", "model": "SM8550" }));
     assert_eq!(other["allowed"], json!(false));
     assert_eq!(
         other["reason"],
         json!(
-            "Device SoC: unidentified. It is not a Kirin SoC, so the Huawei NPU route is not used"
+            "Device SoC: Qualcomm SM8550. It is not a Kirin SoC, so the Huawei NPU route is not used"
         ),
     );
 }
