@@ -62,9 +62,9 @@ fn a_display_p3_still_keeps_its_saturated_red_in_rec2020_linear_light() {
     let still = Clip::default();
     let frame = compose(&[layer(&red, &still)], output(Master::Pq), atlas());
     let [r, g, b, _] = frame.pixel(0, 0);
-    let expected = [0.7538, 0.0457, -0.0012];
+    let expected = [0.153_02, 0.009_28, -0.000_24];
     for (value, reference) in [r, g, b].into_iter().zip(expected) {
-        assert!((f64::from(value) - reference).abs() < 2e-3);
+        assert!((f64::from(value) - reference).abs() < 4e-4);
     }
 }
 

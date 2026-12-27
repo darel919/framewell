@@ -6,7 +6,9 @@ use crate::color::master::{
     Master, PEAK_NITS, encode_composite, hdr_shoulder_unfitted, luma_2020, sdr_linear,
     simulate_target,
 };
-use crate::color::transfer_constants::{HLG_KNEE_NITS, PQ_PEAK_NITS, WORKING_WHITE_NITS};
+use crate::color::transfer_constants::{
+    HLG_KNEE_NITS, PQ_PEAK_NITS, SDR_WHITE_NITS, WORKING_WHITE_NITS,
+};
 use crate::compositor::{Domain, Frame, InputWarnings, outside};
 use crate::model::{ColourTransfer, Project, Us};
 use crate::render::fault::Session;
@@ -99,7 +101,7 @@ fn output_warnings(domain: Domain, rgb: Rgb) -> (bool, bool, bool) {
         Domain::Mastered(Master::Sdr) => {
             let linear = sdr_linear(Master::Sdr, rgb);
             let clipped = outside(linear, 1.0);
-            let y = luma_2020(rgb);
+            let y = luma_2020(rgb.map(|v| v * WORKING_WHITE_NITS / SDR_WHITE_NITS));
             (clipped, false, clipped && (0.0..=1.0).contains(&y))
         }
         Domain::Mastered(master) => {
@@ -163,17 +165,17 @@ mod tests {
             ..normal
         };
         assert_eq!(
-            classify(Master::Sdr, [0.5; 3], excursion),
+            classify(Master::Sdr, [0.05; 3], excursion),
             Some([0.1, 0.85, 1.0])
         );
         assert_eq!(
-            classify(Master::Pq, [6.0; 3], normal),
+            classify(Master::Pq, [1.218; 3], normal),
             Some([1.0, 0.75, 0.0])
         );
         assert_eq!(
-            classify(Master::Sdr, [1.1; 3], normal),
+            classify(Master::Sdr, [0.11; 3], normal),
             Some([1.0, 0.15, 0.1])
         );
-        assert_eq!(classify(Master::Sdr, [1.0; 3], normal), None);
+        assert_eq!(classify(Master::Sdr, [0.1; 3], normal), None);
     }
 }

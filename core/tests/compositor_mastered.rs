@@ -28,7 +28,7 @@ fn sdr_white_is_the_reference_white_of_a_pq_master_and_encodes_at_203_nits() {
     };
     let [red, green, blue, alpha] = compose(&layers, output, atlas()).pixel(0, 0);
     for value in [red, green, blue] {
-        assert!((value - 1.0).abs() < 1e-5);
+        assert!((value - 0.203).abs() < 1e-5);
     }
     assert!((alpha - 1.0).abs() < 1e-5);
     let code = encode_composite(

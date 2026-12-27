@@ -246,7 +246,7 @@ mod tests {
                 depth: super::super::signal::Depth::Ten,
             },
             Sampling::CpuReplay,
-            [[1.0, 1.0, 1.0, 1.0]],
+            [[0.203, 0.203, 0.203, 1.0]],
         )
         .expect("one target-coded pixel");
         assert_eq!(measured.signal, Signal::Pq);

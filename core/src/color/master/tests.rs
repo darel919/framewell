@@ -87,7 +87,7 @@ fn hlg_seventy_five_percent_signal_is_diffuse_white_at_the_reference_display() {
         [0.75; 3],
         PreMapping::default(),
     );
-    assert!((composite[0] - 1.0).abs() < 0.01);
+    assert!((composite[0] - 0.203).abs() < 0.002);
 }
 
 #[test]
