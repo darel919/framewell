@@ -7,6 +7,7 @@ import app.framewell.ml.LiteRtEngine
 import app.framewell.ml.MlEngine
 import app.framewell.ml.TensorModel
 import app.framewell.ml.npu.HuaweiNpuEngine
+import app.framewell.ml.npu.NpuOpening
 import app.framewell.ml.npu.NpuTensorModel
 import app.framewell.ml.npu.callHuawei
 import com.google.ai.edge.litert.CompiledModel
@@ -25,12 +26,15 @@ internal class MattingInference(
     override fun availability(route: InferenceRoute): Reading<Unit> = when {
         route != InferenceRoute.Npu -> engine.availability(route)
         !npuAllowed -> Reading.Unavailable("The NPU route failed earlier in this matte")
-        else -> npu.availability(route)
+        else -> npu.availability
     }
 
     override fun compile(route: InferenceRoute, modelPath: String): MattingTensors {
         val model: TensorModel = if (route == InferenceRoute.Npu) {
-            NpuMattingModel(npu.compile(route, npu.install(MATTING_NPU_MODEL).path))
+            when (val opening = npu.open(MATTING_NPU_MODEL)) {
+                is NpuOpening.Ready -> NpuMattingModel(opening.model)
+                is NpuOpening.Skipped -> error(opening.reason)
+            }
         } else {
             liteRtModel(engine.compile(route, modelPath))
         }

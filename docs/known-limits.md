@@ -147,8 +147,8 @@ Generators (`docs/generators.md`, Known gaps):
 | Name and logo policy, and name checks (GitHub, trademark registers, Google Play, App Store). | CT-RC-6; Appendix B GA-13 |
 | Graphics: merge the GLES-only build as an interim step, or hold until Vulkan lands. | CT-0.3 (decision for Darrell) |
 | Audit ledger location: keep `docs/audits` in the repo, or move it out. | CT-0.2 (decision for Darrell) |
-| Huawei NPU route is built for matting and the caption encoder but has never run on a device. It is used only after its first output matches the current route, and falls back on any error. The build downloads Huawei libraries and converts models; if that fails the APK has no NPU route. Releases include Huawei libraries on the basis of their integration guide; no written redistribution consent was obtained. | `docs/huawei-npu-route.md`, Licence basis; CT-7.1, CT-7.2 |
-| ML inference: the LiteRT runner (`ml/MlRunner.kt`, `ml/LiteRtEngine.kt`) runs one model, Whisper, for captions (`ml/speech/SpeechTranscriber.kt`, called from `ui/captions/CaptionsPanel.kt`). The model is downloaded at run time (`ml/speech/SpeechModelDownload.kt`), not bundled. The accelerator choice (NPU, GPU or CPU) is unverified on any device. Huawei NPU libraries are bundled when the build can fetch them. | CT-7.5, CT-7.6 |
+| The Huawei bridge is built for matting and the caption encoder. Android APK reachability on the MatePad Mini, accelerator execution, parity, latency and per-operator placement remain unverified. The bridge requires a runtime version and agreement with LiteRT on the first result. Recoverable inference failures take the LiteRT fallback. The current release workflow bundles Huawei libraries. Written redistribution consent remains open. | `docs/huawei-npu-route.md`; CT-7.1 to CT-7.4 |
+| LiteRT runs the downloaded Whisper tiny and selfie segmenter models for captions and matting. GPU and CPU execution both need device verification. | `ml/speech/SpeechTranscriber.kt`, `ml/matting/MattingJob.kt` |
 
 ## 9. Device evidence conflicts
 
@@ -308,7 +308,7 @@ Vulkan export uses the copy route. Rust reads the completed 8-bit SDR RGBA frame
 
 The experimental encoder surface implementation targets 8-bit BT.709 limited delivery. Rust keeps it ineligible because codec RGB-to-YUV matrix, range, chroma reduction and quantization have not been shown to match the copy route. The existing bitstream and timing checks cannot establish that equivalence. Export discloses the copy route when the experiment is enabled. The encoder surface also needs device timing verification before it can be qualified.
 
-Android and HarmonyOS device behaviour is unverified. The MatePad still needs decoder-format qualification, colour parity for SDR, PQ and HLG, and a Perfetto trace. This prototype does not meet the full CT-1.11 requirement for preview and export with no CPU pixel copies.
+Android and HarmonyOS device behaviour is unverified. The MatePad still needs decoder-format qualification, colour parity for SDR, PQ and HLG, and a Perfetto trace. Presentation errors returned by Vulkan can trigger fallback. The presentation copy still waits for the queue, so a driver that hangs inside that call can stall the preview worker. This prototype does not meet the full CT-1.11 requirement for preview and export with no CPU pixel copies.
 
 ### Background pressure (CT-5.4)
 

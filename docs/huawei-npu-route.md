@@ -8,12 +8,15 @@ The sections below on model conversion record the earlier finding that the DDK c
 
 | Route | Reaches the Kirin NPU? | Result |
 |---|---|---|
-| LiteRT NPU delegate | No. Google's NPU overview lists Qualcomm, MediaTek, Google Tensor, Intel and Apple. Huawei is not listed. | Not available |
-| NNAPI | Excluded by PRD ML-1. Google deprecated it in Android 15. | Not used |
-| HiAI DDK (`libhiai.so`, loaded from the device at run time) | Designed for it. Reachability from an Android app on HarmonyOS 4.3 is unverified. | Chosen. Blocked, see below |
-| MindSpore Lite with the HiAI DDK | Also needs the DDK. | Alternative for CT-7.3. Not evaluated |
+| LiteRT NPU delegate | Google lists its supported chip families. Kirin is absent. | LiteRT remains the GPU/CPU fallback on the MatePad. [Google AI Edge](https://developers.google.com/edge/litert/android/npu/overview) |
+| NNAPI | Hardware acceleration requires an accessible vendor driver. Reachability on this tablet is unverified. | ML-1 excludes NNAPI. Android deprecated it in Android 15. [Android NDK](https://developer.android.com/ndk/guides/neuralnetworks) |
+| Android CANN DDK, formerly HiAI Foundation | Huawei documents Android APK integration using a DDK client. The Kirin 9010B and HarmonyOS 4.3 combination still needs a device run. | Chosen. [Huawei JNI integration](https://developer.huawei.com/consumer/en/doc/hiai-guides/compiling-the-jni-0000001052751847/) |
+| HarmonyOS CANN Kit APIs | Huawei documents native HarmonyOS APIs that bind the model to `HIAI_F`. | The documented example targets a HarmonyOS app. [Huawei model integration](https://developer.huawei.com/consumer/en/doc/HarmonyOS-Guides/cannkit-integration-model/) |
+| MindSpore Lite with the HiAI DDK | MindSpore Lite 2.8.0 requires DDK 100.510.010.010 for Kirin. | It still needs Huawei binaries and adds another runtime. [MindSpore integration](https://www.mindspore.cn/lite/docs/en/r2.8.0/advanced/third_party/npu_info.html) |
 
-The chosen route is the HiAI DDK. The app does not bundle it (CT-7.2). The app loads `libhiai.so` from the device when present (`ml/VendorRuntime.kt`).
+The optional APK bridge loads the packaged DDK client at runtime. Whether the tablet exposes a device copy of `libhiai.so` to this APK is unverified. Android 12 and later restrict vendor libraries to those the system exposes and the app requests. [Android manifest documentation](https://developer.android.com/guide/topics/manifest/uses-native-library-element)
+
+Huawei's Maven documentation lists `huawei-hiai-pdk:1.0.0` and `huawei-hiai-vision-ove:10.0.4.307` for HiAI Engine. We retrieved the POM for `huawei-hiai-computecapability:11.0.2.300` anonymously. Huawei documents it as an optional update to the NPU operator library that still requires the native DDK for model inference. Framewell uses the standalone CANN DDK archive. [HiAI Engine Maven guide](https://developer.huawei.com/consumer/en/doc/hiai-Guides/android-studio-access-0000001054356828/) · [Compute-capability integration](https://developer.huawei.com/consumer/en/doc/hiai-guides/integration-0000001105764366)
 
 ## Target device
 
@@ -27,7 +30,7 @@ The app reads `Build.SOC_MANUFACTURER` and `Build.SOC_MODEL`, both added in API 
 |---|---|
 | Name | Huawei CANN Kit (HiAI DDK) 6.0.1.0, HarmonyOS build (`README.txt`) |
 | Version in `ddk_info` | `HiAI_DDK_100.600.020.010` |
-| Source | https://developer.huawei.com/consumer/en/doc/development/hiai-Library/ddk-download-0000001053590180, downloaded 2026-12-27 |
+| Source | [Huawei DDK downloads](https://developer.huawei.com.cn/consumer/cn/doc/hiai-Library/ddk-download-0000001053590180), `CANN-Kit-6.0.1.0.zip`, downloaded anonymously on 2026-12-27 |
 | Archive SHA-256 | `a83671d469285b7aa774f17b7b8d6114e9d09b3d93d7bf786b400a633c100526`. Checked with `sha256sum`; it matches the value in `README.txt`. |
 | Location | `/workspace/.vendor/huawei-hiai/CANN-Kit-6.0.1.0.zip`, and the extracted tree `/workspace/.vendor/huawei-hiai/6.0.1.0/`. Both are outside the repository. |
 | Contents | 154 files, 8.8 MB. Runtime libraries in `ai_ddk_lib/lib` and `lib64`, an LLM engine library in `hiai_lm_engine/lib64`, headers under `ai_ddk_lib/include`, and one licence notice. No executables. |
@@ -61,22 +64,23 @@ An earlier version of this document said no conversion route existed. That was w
 
 | Item | Value |
 |---|---|
-| Tools package | `DDK-tools-6.0.1.0.zip`, page `tools-download-0000001060044334` |
+| Tools package | [Huawei tools downloads](https://developer.huawei.com/consumer/en/doc/hiai-Library/tools-download-0000001060044334), `DDK-tools-6.0.1.0.zip` |
 | SHA-256 | `a46c9b345096d06db802c570ab6b98485403e802b49aa691a10077a96e5d44af` |
 | Converter | `tools/tools_omg/omg`, x86_64 Linux, reads Caffe, TensorFlow, ONNX and MindSpore |
 | Selfie segmenter | `onnx-community/mediapipe_selfie_segmentation` rev `be49485c8e027524be38591817fc5cd31bd9d00e`, Apache-2.0 |
 | Whisper tiny encoder | `onnx-community/whisper-tiny` rev `ff4177021cc41f7db950912b73ea4fdf7d01d8e7`, derived from OpenAI Whisper (MIT); the conversion repository states no licence |
 
-Both converted successfully. TFLite files are not accepted, so the ONNX exports are used.
+Both ONNX files converted successfully. Their verified SHA-256 digests are `3241ac4ad8aa35bdaf33946776db29f7c283a413aa0b0dacb9483594b4531aad` for the segmenter and `6642befb640f950d4a8cbbd17834d59e7e75f575b81ccf213e06b050623ab1dd` for the encoder. See [Huawei's documented model formats](https://developer.huawei.com/consumer/en/doc/hiai-Guides/model-conversion-example-0000001053125647/).
 
 ## How the app uses it
 
 - `core/src/diagnostics/ml/vendor.rs` allows the route on a Kirin or unidentified SoC.
 - `ml/npu/` loads `libframewell_npu.so` (`app/src/main/cpp/huawei_npu/npu_jni.cpp`).
 - Matting runs the whole segmenter on the NPU. Captions run only the encoder; the decoder stays on LiteRT.
-- On the first frame or audio window the NPU output is compared with the current route (`core/src/diagnostics/ml/agreement.rs`). A mismatch or any error falls back.
+- On the first frame or audio window Rust compares the NPU output with the LiteRT reference (`core/src/diagnostics/ml/agreement.rs`). On a recoverable runtime error, matting restarts with a fresh writer on LiteRT. Captions switch the encoder to LiteRT for the rest of the clip and report the routes that supplied outputs.
+- The segmenter bridge reads planar 32-bit float sRGB code values transformed from a Rec.709 SDR source. It writes 32-bit float mask confidence values. The speech encoder reads 32-bit float log-mel features and writes 32-bit float hidden states.
 - A build without the downloaded files still works and never uses the NPU.
 
 ## Unverified
 
-No device run. Whether HarmonyOS 4.3 on the MatePad Mini loads the libraries, whether the models load on its NPU, speed, power use and the agreement thresholds are all unmeasured. Follow Gate 7 in `docs/device-gates.md`.
+No device run. APK runtime reachability, model execution, latency, power use and the agreement thresholds all need measurement. CT-7.4 needs on-device operator placement data for both converted models. Follow Gate 7 in `docs/device-gates.md`.

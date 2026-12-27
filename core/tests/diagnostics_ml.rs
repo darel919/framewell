@@ -238,6 +238,8 @@ fn a_loadable_npu_bridge_is_allowed_and_a_missing_one_is_reported() {
         missing["reason"],
         json!("The NPU bridge framewell_npu did not load: library not found")
     );
+    let unresponsive = ask(json!({ "op": "vendorBridge", "error": null, "version": "" }));
+    assert_eq!(unresponsive["allowed"], json!(false));
 }
 
 #[test]

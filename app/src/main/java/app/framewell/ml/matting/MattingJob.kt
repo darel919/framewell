@@ -1,6 +1,7 @@
 package app.framewell.ml.matting
 
 import android.content.Context
+import android.util.Log
 import app.framewell.engine.CoreJson
 import app.framewell.engine.NativeCore
 import app.framewell.ml.InferenceRoute
@@ -48,6 +49,7 @@ private suspend fun analyse(
 ): Pair<MattingResult, InferenceRoute> = try {
     analyseOn(context, media, model, checkpoint, progress, npuAllowed = true)
 } catch (failure: NpuRunFailure) {
+    Log.w("HuaweiNpu", "Restarting matting through LiteRT after a Huawei inference failure", failure)
     analyseOn(context, media, model, checkpoint, progress, npuAllowed = false)
 }
 

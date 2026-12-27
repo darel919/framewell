@@ -21,7 +21,7 @@ Paths: Kotlin paths are relative to `app/src/main/java/app/framewell/` unless th
 | 4 4K30 background export | Export yes; forced `onTimeout` no | No `onTimeout` trigger in the app |
 | 5 Pressure, idle CPU and memory | Idle CPU and memory | No simulated-load hook |
 | 6 OTG, kill, corruption | OTG pull, corruption (debug build) | Kill on release builds; power-loss method |
-| 7 Huawei NPU spike | Steps 1 and 2 | No runtime code; Huawei API facts unverified (PRD Section 9) |
+| 7 Huawei NPU spike | Requires MatePad Mini | Bridge and conversion pipeline exist. Device execution is unverified. |
 | 9 Layouts | Yes | Phone-sized screen (second device or display override) |
 | 10 Soak, second device, HarmonyOS install | Soak and install | Second device not named (PRD Section 10, item 6) |
 | Colour and monitor gates G1–G6, E01–E12 | No device run yet | No route has a device record (`docs/colour-support.md` §2). Decisions 11 and 12 in Section 4 |
@@ -281,18 +281,18 @@ Gap: CT-5.5 asks for a cache budget scaled to the Android 17 app memory limit. `
 
 ### Gate 7: Huawei NPU spike (CT-7.1)
 
-**Status:** Blocked. The repo has no Huawei runtime and no HiAI binding. The Huawei route only detects `libhiai.so` (`ml/VendorRuntime.kt`) and never runs inference on it. The LiteRT speech path (Whisper, `ml/speech/SpeechTranscriber.kt`) is the only model run in the app. Its accelerator choice is not verified on a device. PRD Section 9 lists the Huawei facts as unverified. Steps 1 and 2 need no Huawei API. The route choice, its sources, and the DDK file to download are in `docs/huawei-npu-route.md`.
+**Status:** The bridge and conversion pipeline are in place. Gate 7 needs a MatePad Mini APK run for the matting model and Whisper encoder, with LiteRT as the reference. See `docs/huawei-npu-route.md` for SDK sources and the licence review.
 
 **Steps**
 
 1. Chip ID: the NPU reason shows `Build.SOC_MANUFACTURER` and `Build.SOC_MODEL` (`ml/VendorRuntime.kt`). Cross-check with `getprop ro.board.platform`, `ro.hardware` and `ro.product.model`. Whether these give a usable chip ID on HarmonyOS: to verify. Huawei's Kuwait page lists Kirin 9010B for the MatePad Mini (`docs/huawei-npu-route.md`).
 2. Record the HarmonyOS build from Settings (PRD: 4.3.0.118).
-3. Runtime reachability: how an Android-compatible app reaches HiAI Foundation or CANN on HarmonyOS 4.3 is not verified (PRD Section 9). Record what you tried. Do not record a pass without a model run.
-4. Run one model end to end on the NPU (PRD suggests a captions encoder or matting model). Record latency, output and fallback.
-5. CT-7.2: with the runtime absent, the app runs and takes the fallback.
-6. Write the go or no-go before CP-2 and CG-5 start.
+3. Capture the bridge status and runtime version from the `HuaweiNpu` log on HarmonyOS 4.3.
+4. Run both models end to end. Record actual accelerator placement, latency and output parity. For CT-7.4, capture the operator assignments for both converted models and their LiteRT fallbacks.
+5. Run without the Huawei bridge and verify both features take the LiteRT fallback. Repeat with a recoverable Huawei inference failure on each feature.
+6. Record the Gate 7 go or no-go, with the licence evidence and device results.
 
-Do not place any Huawei binary in the APK. CT-7.2 requires a written licence review first. PRD Section 9 notes the developer agreement was not read in full.
+The release workflow currently packages the Huawei client. The review in `docs/huawei-npu-route.md` records the terms and the outstanding redistribution consent.
 
 **Pass (PRD):**
 
@@ -300,7 +300,7 @@ Do not place any Huawei binary in the APK. CT-7.2 requires a written licence rev
 - CT-7.2: "Written licence review exists before any Huawei library ships in the APK. App runs with the runtime absent and takes the fallback."
 - CT-7.3: "Converted model reproduces reference outputs within a tolerance set at the gate, on the NPU."
 
-**Covered in repo:** none for the NPU path. `PressureSignalsTest.npuUseIsUnavailableRatherThanInvented` only checks that NPU use is reported as unavailable. Caption parsing tests (`app/src/test/java/app/framewell/engine/SubtitleWireTest.kt`, `core/tests/subtitle.rs`) do not run the speech model.
+**Covered in repo:** Rust tests exercise route order, runtime status and first-output agreement. Hardware inference and fallback need the device runs above.
 
 ### Gate 9: layouts
 

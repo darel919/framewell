@@ -61,17 +61,19 @@ pub fn soc_gate(soc: &Soc) -> Gate {
 }
 
 pub fn bridge_gate(error: Option<&str>, version: Option<&str>) -> Gate {
-    match error {
-        Some(reason) => Gate {
+    let version = version.map(str::trim).filter(|version| !version.is_empty());
+    match (error, version) {
+        (Some(reason), _) => Gate {
             allowed: false,
             reason: format!("The NPU bridge {LIBRARY} did not load: {reason}"),
         },
-        None => Gate {
+        (None, Some(version)) => Gate {
             allowed: true,
-            reason: format!(
-                "The NPU bridge {LIBRARY} loaded. Huawei runtime version: {}",
-                version.unwrap_or("unknown")
-            ),
+            reason: format!("The NPU bridge {LIBRARY} loaded. Huawei runtime version: {version}"),
+        },
+        (None, None) => Gate {
+            allowed: false,
+            reason: "The Huawei runtime did not report a version".to_owned(),
         },
     }
 }

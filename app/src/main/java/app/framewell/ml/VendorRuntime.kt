@@ -1,10 +1,12 @@
 package app.framewell.ml
 
 import android.os.Build
+import android.util.Log
 import app.framewell.device.Reading
 import app.framewell.engine.CoreJson
 import app.framewell.engine.askCore
 import app.framewell.ml.npu.HuaweiNpuNative
+import app.framewell.ml.npu.callHuawei
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.put
@@ -23,7 +25,9 @@ internal object VendorRuntime {
             put("error", failure)
             put("version", version)
         }
-        return if (bridge.allowed) Reading.Available(Unit) else Reading.Unavailable(bridge.reason)
+        if (!bridge.allowed) return Reading.Unavailable(bridge.reason)
+        Log.i("HuaweiNpu", "${soc.reason}. ${bridge.reason}")
+        return Reading.Available(Unit)
     }
 
     internal fun loadFailure(library: String, load: (String) -> Unit): String? = try {
@@ -35,7 +39,7 @@ internal object VendorRuntime {
         failure.reasonText()
     }
 
-    private fun versionOrNull(): String? = runCatching { HuaweiNpuNative.version() }.getOrNull()
+    private fun versionOrNull(): String? = callHuawei { HuaweiNpuNative.version() }.getOrNull()
 
     private fun gate(op: String, fields: JsonObjectBuilder.() -> Unit): NpuGate =
         CoreJson.format.decodeFromJsonElement(NpuGate.serializer(), askCore(OP_TYPE, op, fields))

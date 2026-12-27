@@ -32,8 +32,8 @@ internal class SpeechUnavailable(val skipped: List<SkippedRoute>) :
 
 internal data class SpeechTranscript(
     val cues: List<SubtitleCue>,
-    val route: InferenceRoute,
-    val encoder: InferenceRoute,
+    val decoder: InferenceRoute?,
+    val encoders: List<InferenceRoute>,
     val skipped: List<SkippedRoute>,
     val languages: List<String>,
     val windows: Long,
@@ -66,8 +66,6 @@ internal class SpeechTranscriber(
     }
 
     private fun transcribeOn(session: MlSession<CompiledModel>, uri: Uri, clip: SpeechClip): SpeechTranscript {
-        Log.i(TAG, "Automatic captions run on ${session.routeUsed.label()}")
-        logSkipped(session.skipped)
         val encoder = HuaweiNpuEngine(context).open(ENCODER_NPU_MODEL)
         val npu = (encoder as? NpuOpening.Ready)?.model
         return try {
@@ -75,14 +73,20 @@ internal class SpeechTranscriber(
                 WhisperSession(model, npu).use { whisper -> decodeClip(whisper, uri, clip) to whisper.encoderUse() }
             }
             val (closed, usage) = result.value
+            val inferredWindows = closed.windows - closed.silentWindows
+            val skipped = session.skipped + listOfNotNull(
+                (encoder as? NpuOpening.Skipped)?.let { SkippedRoute(InferenceRoute.Npu, it.reason) },
+                usage.npuFailure?.let { SkippedRoute(InferenceRoute.Npu, it) },
+            )
+            logSkipped(skipped)
             SpeechTranscript(
                 cues = closed.cues,
-                route = result.routeUsed,
-                encoder = if (usage.npuWindows > 0) InferenceRoute.Npu else result.routeUsed,
-                skipped = session.skipped + listOfNotNull(
-                    (encoder as? NpuOpening.Skipped)?.let { SkippedRoute(InferenceRoute.Npu, it.reason) },
-                    usage.npuFailure?.let { SkippedRoute(InferenceRoute.Npu, it) },
-                ),
+                decoder = result.routeUsed.takeIf { inferredWindows > 0 },
+                encoders = listOfNotNull(
+                    InferenceRoute.Npu.takeIf { usage.npuWindows > 0 },
+                    result.routeUsed.takeIf { inferredWindows > usage.npuWindows },
+                ).distinct(),
+                skipped = skipped,
                 languages = closed.languages,
                 windows = closed.windows,
                 silentWindows = closed.silentWindows,

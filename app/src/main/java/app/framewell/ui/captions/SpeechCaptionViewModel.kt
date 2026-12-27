@@ -39,8 +39,8 @@ internal sealed interface SpeechCaptionState {
 
     data class Done(
         val added: Int,
-        val route: InferenceRoute,
-        val encoder: InferenceRoute,
+        val decoder: InferenceRoute?,
+        val encoders: List<InferenceRoute>,
         val skipped: List<SkippedRoute>,
         val languages: List<String>,
     ) : SpeechCaptionState
@@ -94,8 +94,8 @@ internal class SpeechCaptionViewModel(application: Application) : AndroidViewMod
                 val added = applyCaptions(editor, request.sequenceId, transcript.cues)
                 mutableState.value = SpeechCaptionState.Done(
                     added,
-                    transcript.route,
-                    transcript.encoder,
+                    transcript.decoder,
+                    transcript.encoders,
                     transcript.skipped,
                     transcript.languages,
                 )

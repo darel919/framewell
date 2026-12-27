@@ -3,6 +3,7 @@ package app.framewell.ml
 import app.framewell.device.Reading
 import app.framewell.engine.CoreJson
 import app.framewell.engine.askCore
+import java.util.concurrent.CancellationException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 
@@ -19,6 +20,8 @@ internal class RouteSelector(private val loader: RouteLoader) {
 
     private fun attempt(route: InferenceRoute, modelId: String): RouteAttempt = try {
         probe(route, modelId)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
     } catch (failure: Exception) {
         RouteAttempt(route, RouteOutcome.Skipped, failure.reasonText())
     } catch (failure: LinkageError) {
