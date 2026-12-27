@@ -207,7 +207,7 @@ fn m10_pq_transition_keeps_its_reversed_hold_across_chunk_resume() {
 
     let resume = resumed_time(&forward, &reversed);
     check_hold(&reversed, resume);
-    let draw = |time, session| {
+    let draw = |time, session: &mut Session| {
         render_delivery_observed(
             &reversed,
             time,
