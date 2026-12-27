@@ -7,7 +7,7 @@ use framewell_core::media::decode::sink::{
 };
 use framewell_core::media::decode::stream::{Event, Source, Stream};
 use framewell_core::media::source::frame_rate::snap_frame_rate;
-use framewell_core::media::source::probe::{Kind, Track, interpret};
+use framewell_core::media::source::probe::{Kind, Timing, Track, interpret};
 use std::collections::VecDeque;
 
 const TOLERANCE: f32 = 1e-6;
@@ -192,8 +192,11 @@ fn probe_orients_the_video_track_and_reports_no_frame_rate_without_video() {
         duration_us: 5_100_000,
         ..Track::default()
     };
-    let rate = snap_frame_rate(300, 10_010_000);
-    let probe = interpret(&[video, audio.clone()], rate).expect("video probe");
+    let timing = Timing {
+        frame_rate: snap_frame_rate(300, 10_010_000),
+        first_us: Some(0),
+    };
+    let probe = interpret(&[video, audio.clone()], timing).expect("video probe");
     assert_eq!(
         (probe.kind, probe.width, probe.height),
         (Kind::Video, 1080, 1920)
@@ -205,10 +208,10 @@ fn probe_orients_the_video_track_and_reports_no_frame_rate_without_video() {
         Some((30_000, 1_001))
     );
 
-    let audio_only = interpret(&[audio], rate).expect("audio probe");
+    let audio_only = interpret(&[audio], timing).expect("audio probe");
     assert_eq!((audio_only.kind, audio_only.width), (Kind::Audio, 0));
     assert_eq!(audio_only.frame_rate, None);
-    assert!(interpret(&[], rate).is_none());
+    assert!(interpret(&[], timing).is_none());
 }
 
 #[test]
