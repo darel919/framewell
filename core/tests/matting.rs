@@ -75,7 +75,10 @@ fn reopened_mask_edit_undoes_and_missing_masks_hold_export_without_hiding_previe
             .refusals()
             .any(|fault| fault.stage == "backgroundMatte")
     );
-    assert!(framewell_core::matting::export_problem(&reopened, Some((0, 1))).is_some());
+    assert!(framewell_core::matting::export_problem(
+        &reopened,
+        Some((0, 1))
+    ));
     let undo = history
         .prepare_undo(&reopened, "s")
         .expect("undo succeeds")
