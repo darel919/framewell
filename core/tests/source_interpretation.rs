@@ -522,7 +522,8 @@ fn accepted_assumptions_resolve_conflicting_and_unsupported_source_fields() {
             ..ColourObservation::default()
         });
     contradictory.accepted_input = override_to(ColourIntent::Hlg);
-    let resolved = effective_input(&contradictory, &Clip::default());
+    let clip = Clip::default();
+    let resolved = effective_input(&contradictory, &clip);
     assert_eq!(resolved.facts.transfer.status, FactStatus::Contradictory);
     assert_eq!(resolved.signal.transfer, Some(18));
     assert_eq!(resolved.confidence, InputConfidence::AcceptedAssumption);
@@ -532,7 +533,8 @@ fn accepted_assumptions_resolve_conflicting_and_unsupported_source_fields() {
         ..pq_signal()
     });
     unsupported.accepted_input = override_to(ColourIntent::Pq);
-    let resolved = effective_input(&unsupported, &Clip::default());
+    let clip = Clip::default();
+    let resolved = effective_input(&unsupported, &clip);
     assert_eq!(resolved.facts.transfer.status, FactStatus::Unsupported);
     assert_eq!(resolved.signal.transfer, Some(16));
     assert_eq!(resolved.confidence, InputConfidence::AcceptedAssumption);
