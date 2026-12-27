@@ -110,8 +110,7 @@ fn an_unknown_colour_intent_fails_the_load_and_names_the_field() {
     .expect("write tampered file");
 
     let message = ProjectStore::open(&dir)
-        .err()
-        .expect("an unknown intent must not load")
+        .expect_err("an unknown intent must not load")
         .to_string();
     assert!(message.contains("colourPolicy.intent"), "{message}");
     assert!(message.contains("dolbyVision"), "{message}");
