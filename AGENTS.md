@@ -37,3 +37,10 @@ Framewell must do accurate colour correction, never crash, use the hardware as f
 - Never show a value, label, scope or test result that was not really measured. Show "unavailable" instead.
 - Say when the picture is an approximation: proxy, tone-mapped, reduced resolution or a fallback renderer.
 - Record what is unverified or unsupported in `docs/known-limits.md`.
+
+## Dependencies
+
+- The user gives standing consent to add project dependencies, SDKs and models that the work needs. Add them without asking.
+- First check whether the same result can be built natively without an external dependency. If it can, build it natively.
+- If it cannot, add the dependency. Record its source, version and licence in `docs/`, pin it, and verify downloads by checksum.
+- This covers dependencies of this project only. System packages and toolchains on the development machine still follow the global rules.
