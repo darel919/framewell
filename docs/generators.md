@@ -2,7 +2,27 @@
 
 Scope: native generator clips (`ClipKind.generator`). Pattern geometry and code values live in `app/src/main/java/app/framewell/render/generator/`. The picker is `ui/timeline/GeneratorPicker.kt`. The still image is written by `render/timeline/GapImageFiles.kt`. This page covers F34 (colour bars and test generators).
 
-Status: partial. Colour bars, the grayscale ramp, PLUGE and solid are implemented. The 1 kHz reference tone and the monitor-only bypass are not. Nothing here has been checked on a device or through the encoder.
+Status: partial. Colour bars, the grayscale ramp, PLUGE and solid are implemented. The 1 kHz reference tone and the monitor-only reference route are implemented in Rust but not checked on a device or through the encoder. Nothing here has been checked on a device or through the encoder.
+
+## Reference tone
+
+`Generator.reference_tone` (default off, omitted from the wire when off, so existing projects and fixtures are unchanged) adds a 1 kHz sine at -20 dBFS peak to the clip's timeline range. The switch is in the inspector under Generator. It is set through the existing clip update command.
+
+- The tone is defined once, in `core/src/audio/mixdown/tone.rs`. It is a function of the absolute 48 kHz frame index, so it is phase-continuous across mixing blocks and across split clips. At 48 kHz the period is exactly 48 frames.
+- `core/src/reference/timeline/selection.rs` (`reference_tone`, `plays_sound`) makes a tone clip count as sounding, so its video track is mixed, shows as having sound, and counts toward `has_audio` in export facts. A timeline whose only audio is a tone still exports an audio track.
+- The level is -20 dBFS at peak with the track fader and the clip gain at 0 dB, centre pan and no audio effects or ducking. The track fader, pan, clip gain, fades, audio effects and ducking still apply, as they do to any clip.
+- Preview plays the tone through the Rust transport (`playback/transport`) when the engine mixes all audio. Export uses the native audio route when the native video route is chosen.
+- Export with a tone is stopped with a message when the native audio route is not used (`core/src/export/route/tone.rs`, `require_native_tone`). That covers the Media3 video fallback, audio-only export and an unmixable speed. The Media3 audio path never plays the tone.
+
+## Monitor-only reference route
+
+The viewer's Reference route chip is enabled when the topmost visible video clip at the playhead is a generator. Turning it on shows the generator with creative effects bypassed. A label on the viewer says so.
+
+- The decision is in Rust. `core/src/reference/route.rs` finds the spans where a generator is topmost (`spans`), and builds a copy of the project with the creative fields of every generator clip reset (`bypassed`).
+- Bypassed: transform (position, scale, rotation, crop, opacity), keyframes, colour grade, LUT, film grain, chroma key, mask, blend mode, background matte and stabilisation.
+- Kept: transitions, fades, speed, audio effects and input interpretation. Transitions and fades are timing, not creative effects.
+- The copy is only given to the preview. Export, the saved project and the editor's own project are not changed. `core/src/reference/route_tests.rs` checks the reset and the spans. `core/src/audio/mixdown/tone_tests.rs` checks that the bypass leaves the mixed audio unchanged.
+- Turning the route on reloads the preview once. Moving the playhead does not reload it, because the copy depends only on the project.
 
 ## Patterns
 
@@ -76,12 +96,14 @@ Portrait rasters use the same fractions. The picture area is 3/4 of the width, s
 2. The −2% step and the sub-black valley cannot be represented in full-range R′G′B′. The −2% bar is coded 0 and looks the same as 0%. The sub-black valley and super-white peak (sub-patterns *5 and *6) are not drawn, and the default 0% and 100% selections are used.
 3. The PNG has no colour profile. It goes through Media3's image input and the encoder's YUV conversion. The range, matrix and preview path have not been checked on a device or through an encoder.
 4. SDR only. No HDR code values or output transform are implemented.
-5. The 1 kHz −20 dBFS reference tone is not implemented. Generator clips sit on video tracks, and the audio sequence builder reads only audio tracks. A tone needs a synthesised audio source added to both the preview and export sequences. That cannot be built or verified without a device run.
-6. The monitor-only route that bypasses creative effects is not implemented. Generators follow ordinary rendering.
+5. The 1 kHz −20 dBFS reference tone is built in the Rust mixdown, which preview (Rust transport) and export (native audio) both use. It is not in the Media3 audio path. Preview leaves it out when the engine declines a clip's speed. Export with a tone stops with a message when the native audio route is not used. This is a gap, not a silent omission. Not checked on a device or through the encoder.
+6. The monitor-only reference route is built (see "Monitor-only reference route"). It is not checked on a device. Clips above the generator that cover the playhead make it unavailable, because the topmost clip is then not the generator.
 
 ## Verification
 
 - Annex B cross-check: an offline script converted the R′G′B′ codes with the BT.709 narrow-range formula. All 17 rows marked Annex B that the codes can represent matched exactly. The −2% row is the exception, since R′G′B′ cannot go below 0.
 - Unit tests: `core/src/reference/generator/tests.rs` covers the pattern pixels. `app/src/test/java/app/framewell/model/GeneratorWireTest.kt` covers the Kotlin wire names. CI runs both.
-- Wire format: the `Generator` schema did not change, so the core fixtures are unchanged. The generator round-trip tests in `core/tests/generator.rs` still cover the wire names.
-- Not run: the Gradle build, instrumented tests, device playback, export and encoder round trips.
+- Wire format: `Generator` gained `referenceTone`, which is omitted when false. Existing projects and the core fixtures are unchanged. The generator round-trip tests in `core/tests/generator.rs` still cover the wire names.
+- Reference tone tests: `core/src/audio/mixdown/tone_tests.rs` checks the 1 kHz frequency, the -20 dBFS peak, continuity across blocks, the timeline mix for a tone-only timeline, silence when the flag is off, and that the bypass leaves the mixed audio unchanged.
+- Monitor route tests: `core/src/reference/route_tests.rs` checks the reset of creative fields on a copy, that the original keeps its fields, and the topmost-generator spans.
+- Not run: `cargo build`, `cargo test`, `cargo clippy`, the Gradle build, instrumented tests, device playback, export and encoder round trips. The Rust and Kotlin changes were written without compiling. CI compiles them. A scratch `rustc --test` of the tone module (std-only, with the `RATE` constant stubbed) passed its level, frequency and continuity checks.

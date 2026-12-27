@@ -42,4 +42,27 @@
     <string name="export_metadata_hdr">HDR metadata: MaxCLL and MaxFALL are written only when measured from every encoded frame of a PQ export. Mastering display and dynamic metadata are never written. HLG exports have no static metadata.</string>
     <string name="export_target_unresolved">Choose an explicit delivery target before exporting this sequence.</string>
     <string name="export_proof_preview_loading">Rendering delivery proof…</string>
+    <string name="export_queue_title">Export queue</string>
+    <string name="export_queue_empty">No queued exports. Add the current export to run it later, in order.</string>
+    <string name="export_queue_add">Add to queue</string>
+    <string name="export_queue_add_stems">Add stems to queue</string>
+    <string name="export_queue_folder_unsupported">Queued exports save to Gallery. Turn off Save to folder to queue.</string>
+    <string name="export_queue_status_queued">Queued</string>
+    <string name="export_queue_status_running">Running</string>
+    <string name="export_queue_status_done">Saved</string>
+    <string name="export_queue_status_failed">Failed</string>
+    <string name="export_queue_status_blocked">Blocked</string>
+    <string name="export_queue_blocked_detail">Missing: %1$s</string>
+    <string name="export_queue_kind_stem">Stem · %1$s</string>
+    <string name="export_queue_kind_audio">Audio only</string>
+    <string name="export_queue_kind_video">Video</string>
+    <string name="export_queue_retry">Retry</string>
+    <string name="export_queue_remove">Remove</string>
+    <string name="export_queue_cancel">Cancel</string>
+    <string name="export_queue_start">Start queue</string>
+    <string name="export_queue_cancel_all">Cancel all</string>
+    <string name="export_queue_stems_none">This project has no audio tracks to export as stems.</string>
+    <string name="export_queue_refused">This export cannot be queued. Check the range and try again.</string>
+    <string name="export_queue_unreadable">The export queue could not be read or saved.</string>
+    <string name="export_queue_stopped">Export stopped. Retry to resume from saved progress.</string>
 </resources>

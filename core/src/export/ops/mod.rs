@@ -1,3 +1,4 @@
+mod batch;
 mod checkpoint;
 mod chunks;
 mod destination;
@@ -8,6 +9,7 @@ mod plan;
 mod presets;
 mod queue;
 mod sizes;
+mod stems;
 
 use serde::Deserialize;
 use serde_json::Value;
@@ -25,6 +27,8 @@ pub enum Request {
     Image(image::Request),
     Destination(destination::Request),
     Queue(queue::Request),
+    Batch(batch::Request),
+    Stems(stems::Request),
 }
 
 pub fn call(request: Request) -> Result<Value, String> {
@@ -39,5 +43,7 @@ pub fn call(request: Request) -> Result<Value, String> {
         Request::Image(request) => image::call(request),
         Request::Destination(request) => destination::call(request),
         Request::Queue(request) => queue::call(request),
+        Request::Batch(request) => batch::call(request),
+        Request::Stems(request) => stems::call(request),
     }
 }

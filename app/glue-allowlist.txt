@@ -32,6 +32,7 @@ app/src/main/java/app/framewell/export/EncoderCatalog.kt
 app/src/main/java/app/framewell/export/ExportCore.kt
 app/src/main/java/app/framewell/export/ExportNotifier.kt
 app/src/main/java/app/framewell/export/ExportPreview.kt
+app/src/main/java/app/framewell/export/ExportQueue.kt
 app/src/main/java/app/framewell/export/ExportService.kt
 app/src/main/java/app/framewell/export/GalleryPublisher.kt
 app/src/main/java/app/framewell/export/ImageSequenceExport.kt

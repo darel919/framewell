@@ -18,6 +18,9 @@ use crate::render::hdr_display::{
 use crate::render::output::active_sequence;
 use crate::render::renderer::{effective, unavailable_reason};
 use serde::{Deserialize, Serialize};
+use tone::require_native_tone;
+
+mod tone;
 
 pub const PLANAR: i32 = 19;
 pub const SEMIPLANAR: i32 = 21;
@@ -135,7 +138,7 @@ pub fn route(request: Request) -> Result<Route, String> {
             .push_str(&super::digest::of_text(&directions));
     }
     if request.audio_only {
-        return Ok(route);
+        return Ok(require_native_tone(route, sequence));
     }
     let visible = track_list(project, TrackList::VisibleVideo);
     let policy = &sequence.colour_policy;
@@ -178,9 +181,8 @@ pub fn route(request: Request) -> Result<Route, String> {
     }
     route.target = Some(target.clone());
     let reversed = clips.iter().any(|clip| clip.reversed);
-    Ok(configure_route(
-        route, &request, &content, &target, reversed,
-    ))
+    let route = configure_route(route, &request, &content, &target, reversed);
+    Ok(require_native_tone(route, sequence))
 }
 
 fn lut_problem(project: &Project, clips: &[&Clip]) -> Option<String> {

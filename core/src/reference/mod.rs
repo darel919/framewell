@@ -1,5 +1,9 @@
 pub mod generator;
+pub mod route;
 pub mod timeline;
+
+#[cfg(test)]
+mod route_tests;
 
 use crate::model::{Clip, Generator, Media, Project, TrackKind, Us};
 use crate::retime;
@@ -61,6 +65,12 @@ enum Request {
         window_start_us: Us,
         window_end_us: Us,
     },
+    ReferenceRouteSpans {
+        project: Box<Project>,
+    },
+    ReferenceRouteProject {
+        project: Box<Project>,
+    },
 }
 
 pub fn call(request: Value) -> Result<Value, String> {
@@ -104,5 +114,9 @@ pub fn call(request: Value) -> Result<Value, String> {
             window_start_us,
             window_end_us,
         )?),
+        Request::ReferenceRouteSpans { project } => json!(route::spans(&project)?),
+        Request::ReferenceRouteProject { project } => {
+            serde_json::to_value(route::bypassed(&project)).map_err(|e| e.to_string())?
+        }
     })
 }

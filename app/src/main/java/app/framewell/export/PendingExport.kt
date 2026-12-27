@@ -30,6 +30,9 @@ internal data class PendingExport(
     val imageDepth: ImageDepth? = null,
     val imageHold: String? = null,
     val imageHeld: Boolean = false,
+    val queueJobId: String? = null,
+    val outputName: String? = null,
+    val stemTrackId: String? = null,
 )
 
 @Serializable

@@ -1,7 +1,8 @@
 use super::direct::Direct;
 use super::ducking::gain_at;
 use super::retimed::{Feed, Integral, Retimer};
-use super::segment::Segment;
+use super::segment::{Origin, Segment};
+use super::tone::Tone;
 use super::{Files, RATE, frame, time};
 use crate::audio::EffectChain;
 use crate::compositor::fade_gain;
@@ -21,6 +22,7 @@ impl Feed for Pcm {
 enum Input {
     Direct(Direct),
     Retimed(Retimer<Pcm>),
+    Tone(Tone),
 }
 
 pub(super) struct Reader {
@@ -39,22 +41,10 @@ fn is_retimed(clip: &Clip) -> bool {
 impl Reader {
     pub(super) fn open(files: &dyn Files, segment: &Segment) -> Result<Self, String> {
         let clip = &segment.clip;
-        let curve = speed_curve(clip);
-        let retimed = is_retimed(clip);
-        let base = if retimed {
-            curve.source_at(segment.offset)
-        } else {
-            segment.offset
-        };
-        let start = clip.source_in_us + base;
-        let stream = Stream::new(files.pcm(&segment.uri, start)?, RATE as u32);
-        let skip = frame(start - stream.origin_us()).max(0) as usize * 2;
         let duration = segment.end - segment.start;
-        let input = if retimed {
-            let integral = integral(curve, segment.offset, base);
-            Input::Retimed(Retimer::new(stream, skip, integral, clip.preserve_pitch))
-        } else {
-            Input::Direct(Direct::new(stream, skip, duration))
+        let input = match &segment.origin {
+            Origin::Tone => Input::Tone(Tone::new(frame(clip.start_us + segment.offset))),
+            Origin::Media(uri) => media_input(files, segment, uri, duration)?,
         };
         let chain = EffectChain::new(&segment.effects, RATE as u32);
         Ok(Self {
@@ -101,8 +91,37 @@ impl Reader {
         match &mut self.input {
             Input::Direct(direct) => direct.fill(output),
             Input::Retimed(retimer) => retimer.fill(output),
+            Input::Tone(tone) => {
+                tone.fill(output);
+                Ok(())
+            }
         }
     }
+}
+
+fn media_input(
+    files: &dyn Files,
+    segment: &Segment,
+    uri: &str,
+    duration: i64,
+) -> Result<Input, String> {
+    let clip = &segment.clip;
+    let curve = speed_curve(clip);
+    let retimed = is_retimed(clip);
+    let base = if retimed {
+        curve.source_at(segment.offset)
+    } else {
+        segment.offset
+    };
+    let start = clip.source_in_us + base;
+    let stream = Stream::new(files.pcm(uri, start)?, RATE as u32);
+    let skip = frame(start - stream.origin_us()).max(0) as usize * 2;
+    Ok(if retimed {
+        let integral = integral(curve, segment.offset, base);
+        Input::Retimed(Retimer::new(stream, skip, integral, clip.preserve_pitch))
+    } else {
+        Input::Direct(Direct::new(stream, skip, duration))
+    })
 }
 
 fn integral(curve: SpeedCurve, offset_us: Us, base_us: Us) -> Integral {

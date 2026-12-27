@@ -43,7 +43,6 @@ This is the list CT-RC-10 asks for. Copy the sections into the release notes, an
 | Speed: constant speed, or speed keys (`Clip.speed_keys`) that ramp it. Speed keys need a free timeline gap to grow or shrink into, and a constant speed cannot be set while keys exist. No reverse or freeze. | Appendix B TL-3; `core/src/retime/`; `core/src/edit/speed_keys.rs`; audit ledger F13 |
 | Motion-compensated frame interpolation (smooth retime) runs in the Rust engine for the Software, OpenGL ES and Vulkan renderers, in preview and in native export. It is computed on the CPU, so a blended clip is slower than a plain one. The Media3 fallback still uses the Kotlin pass, and its preview does not blend. | Appendix B TL-3, TL-8; README, Slow motion and Known gaps |
 | Bins: the UI is partial. | Appendix B PM-8 |
-| Takes are not implemented. | Appendix B AU-17 |
 | Interchange is export only. EDL, OTIO and FCPXML have writers. No import parser was found in `core/src/interchange/`. Appendix B lists the formats as Present. | `core/src/interchange/` (`to_edl`, `to_otio`, `to_fcpxml`); Appendix B PM-9 |
 
 ## 3. Grading, scopes and effects
@@ -72,8 +71,8 @@ Generators (`docs/generators.md`, Known gaps):
 - The -2% step and the sub-black valley cannot be shown in full-range R'G'B'. The -2% bar looks the same as 0%. Sub-patterns 5 and 6 are not drawn.
 - The PNG has no colour profile. The range, matrix and preview path are not checked on a device.
 - SDR only. There are no HDR code values or output transform.
-- The 1 kHz -20 dBFS reference tone is not implemented.
-- The monitor-only route that bypasses creative effects is not implemented.
+- The 1 kHz -20 dBFS reference tone is built into the Rust mixdown and is not checked on a device. It is missing from the Media3 audio path. Preview uses that path only when the engine declines a clip's speed or speed keys. Export with the tone stops with a message when it cannot use the native audio route. The tone is not measured from a played or encoded file.
+- The monitor-only reference route is built, but it is not checked on a device. It bypasses creative effects on generator clips in a copy of the project. Export and the saved project are unchanged. Turning it on reloads the preview once. It is unavailable when a clip above the generator covers the playhead.
 
 ## 4. Audio
 
@@ -118,8 +117,9 @@ Generators (`docs/generators.md`, Known gaps):
 | 10-bit HDR delivery exists only for HEVC and AV1. An AVC target at 10-bit cannot be resolved (`core/src/export/delivery.rs`). HDR HEVC and AV1 output is unverified. Metadata is written only when verified: the policy is `OmitUnverified`. | Appendix B EX-3; `core/src/export/delivery.rs` |
 | PQ exports write MaxCLL and MaxFALL as the MP4 `clli` box, only when both are measured from every encoded frame. The software renderer reads the RGB encoder input as PQ code values, before 4:2:0 subsampling and 10-bit quantisation, clipped to the 10 000 cd/m² peak. Chunks combine by maximum and round to whole nits. The output check accepts a `clli` box only when it matches the combined values. Not written: `mdcv` (the project declares no mastering display, so none is invented), dynamic metadata, and any static metadata for HLG. A GPU surface or Media3 path exposes no pixels, so it omits MaxCLL and MaxFALL. A chunk without a measurement also omits them. The output check holds any other metadata. Not verified on a device. | `core/src/export/light/`; `core/src/export/mp4/content_light.rs`; `core/src/export/mp4/track.rs`; `core/src/export/output_integrity.rs`; `core/src/export/native/mod.rs`; `core/src/media/ndk/mux.rs`; `docs/colour-support.md` §12 P0-A |
 | Rotation is read from the MP4 track matrix as evidence. An output that is rotated, or whose matrix is not a quarter turn, holds. Source rotation is read by the device extractor and applied by the native decoder layout. No device run has checked that. Matroska rotation is not read. | `core/src/export/mp4/track.rs`; `core/src/export/colour.rs` (`displayRotation`); `core/src/media/source/probe.rs`; `core/src/media/ndk/yuv.rs` |
-| Image-sequence export is not implemented. A design note is in `docs/delivery.md`. | CT-4.10; `docs/delivery.md`, Limits in this change |
-| Subtitle sidecars, batch queue and stems are not implemented. | `docs/delivery.md`, Limits in this change |
+| Subtitle sidecars are not implemented. | `docs/delivery.md`, Limits |
+| The batch export queue and audio stems are not compiled, tested or run on a device. The queue is Gallery only, runs one job at a time, and does not start by itself when the app opens. A stem follows the full mix rules and is not an isolated track render: a muted ducking source still ducks it. | `docs/delivery.md`, Batch queue and Audio stems; `core/src/export/batch.rs`; `core/src/export/stems.rs`; `app/src/main/java/app/framewell/export/ExportQueue.kt` |
+| Audio-only export with an audio solo now leaves out video sound, as the mixdown already does. This changes existing output while a solo is active. Not run on a device. | `core/src/reference/timeline/selection.rs` (`sounding_video`); `docs/delivery.md`, Audio stems |
 | CT-4.10 requires a device test for audio-only export. No result is recorded in this repo. README lists the test as done. See section 9. | CT-4.10; README, Tested |
 
 ## 7. Storage, safety and updates

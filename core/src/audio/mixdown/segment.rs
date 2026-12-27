@@ -3,11 +3,16 @@ use super::reader::Reader;
 use super::tracks::audio_tracks;
 use super::{Files, frame};
 use crate::model::{AudioEffect, Clip, Media, Project, Us};
-use crate::reference::timeline::selection::{media_of, plays_sound};
+use crate::reference::timeline::selection::{media_of, plays_sound, reference_tone};
+
+pub(super) enum Origin {
+    Media(String),
+    Tone,
+}
 
 pub(super) struct Segment {
     pub(super) clip: Clip,
-    pub(super) uri: String,
+    pub(super) origin: Origin,
     pub(super) gain_db: f32,
     pub(super) pan: f32,
     pub(super) effects: Vec<AudioEffect>,
@@ -37,7 +42,11 @@ pub(super) fn segments(
             let from = clip.start_us.max(range.0);
             let to = clip.end_us().min(range.1);
             if from < to && plays_sound(clip, media) {
-                let media = media.ok_or("Missing audio source")?;
+                let origin = if reference_tone(clip) {
+                    Origin::Tone
+                } else {
+                    Origin::Media(locate(media.ok_or("Missing audio source")?))
+                };
                 let mut effects = clip.audio_effects.clone();
                 effects.extend_from_slice(&track.effects);
                 if duck.is_none()
@@ -49,7 +58,7 @@ pub(super) fn segments(
                 }
                 segments.push(Segment {
                     clip: clip.clone(),
-                    uri: locate(media),
+                    origin,
                     gain_db: track.gain_db,
                     pan: track.pan,
                     effects,
@@ -66,6 +75,13 @@ pub(super) fn segments(
 }
 
 impl Segment {
+    pub(super) fn uri(&self) -> Option<&str> {
+        match &self.origin {
+            Origin::Media(uri) => Some(uri),
+            Origin::Tone => None,
+        }
+    }
+
     pub(super) fn mix(
         &mut self,
         files: &dyn Files,

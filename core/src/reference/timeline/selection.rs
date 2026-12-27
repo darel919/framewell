@@ -43,7 +43,14 @@ pub fn track_states(project: &Project) -> Vec<TrackState> {
 }
 
 pub fn plays_sound(clip: &Clip, media: Option<&Media>) -> bool {
-    !clip.reversed && !clip.detached_audio && carries_sound(media)
+    !clip.reversed && !clip.detached_audio && (reference_tone(clip) || carries_sound(media))
+}
+
+pub fn reference_tone(clip: &Clip) -> bool {
+    clip.kind == ClipKind::Generator
+        && clip
+            .generator
+            .is_some_and(|generator| generator.reference_tone)
 }
 
 pub fn media_of<'a>(project: &'a Project, clip: &Clip) -> Option<&'a Media> {
@@ -109,7 +116,9 @@ fn sounding_video(project: &Project) -> Vec<usize> {
     let tracks = active_tracks(project);
     visible_video(project)
         .into_iter()
-        .filter(|&index| has_sound(project, &tracks[index]))
+        .filter(|&index| {
+            has_sound(project, &tracks[index]) && !is_silenced(project, &tracks[index])
+        })
         .collect()
 }
 

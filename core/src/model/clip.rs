@@ -340,6 +340,8 @@ pub enum GeneratorPattern {
 pub struct Generator {
     pub pattern: GeneratorPattern,
     pub color_argb: u32,
+    #[serde(skip_serializing_if = "is_false")]
+    pub reference_tone: bool,
 }
 
 impl Default for Generator {
@@ -347,6 +349,7 @@ impl Default for Generator {
         Self {
             pattern: GeneratorPattern::default(),
             color_argb: 0xFF80_8080,
+            reference_tone: false,
         }
     }
 }

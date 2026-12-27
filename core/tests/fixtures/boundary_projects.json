@@ -831,7 +831,8 @@
                 "text": null,
                 "generator": {
                   "pattern": "colorBars75",
-                  "colorArgb": 4286611584
+                  "colorArgb": 4286611584,
+                  "referenceTone": true
                 },
                 "audioEffects": [],
                 "keyframes": {},

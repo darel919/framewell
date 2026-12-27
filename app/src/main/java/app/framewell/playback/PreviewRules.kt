@@ -95,3 +95,23 @@ internal fun rendererFailureOffersSwitch(failed: Renderer): Boolean = CoreJson.f
         put("renderer", CoreJson.format.encodeToJsonElement(Renderer.serializer(), failed))
     },
 ).offersSwitch
+
+@Serializable
+internal data class ReferenceSpan(val startUs: Long, val endUs: Long)
+
+internal fun loadReferenceSpans(project: Project): List<ReferenceSpan> = CoreJson.format.decodeFromJsonElement(
+    ListSerializer(ReferenceSpan.serializer()),
+    askCore("reference", "referenceRouteSpans") {
+        put("project", CoreJson.format.encodeToJsonElement(Project.serializer(), project))
+    },
+)
+
+internal fun referenceRouteProject(project: Project): Project = CoreJson.format.decodeFromJsonElement(
+    Project.serializer(),
+    askCore("reference", "referenceRouteProject") {
+        put("project", CoreJson.format.encodeToJsonElement(Project.serializer(), project))
+    },
+)
+
+internal fun List<ReferenceSpan>.coversUs(positionUs: Long): Boolean =
+    any { positionUs >= it.startUs && positionUs < it.endUs }

@@ -8,6 +8,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -24,6 +25,8 @@ import app.framewell.ui.viewer.SequenceMaster
 import app.framewell.ui.viewer.ViewerInput
 import app.framewell.ui.viewer.rememberSoftwareInspection
 import app.framewell.ui.viewer.rememberViewerStatus
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 fun ExportScreen(
@@ -49,6 +52,10 @@ fun ExportScreen(
         null
     }
     val selection = editorState.selectedClip?.let { clip -> ExportRange(clip.startUs, clip.endUs) }
+    val queueActions = rememberQueueActions(editor)
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) { ExportService.refreshQueue(context) }
+    }
     Surface(modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             TopAppBar(
@@ -82,7 +89,7 @@ fun ExportScreen(
                     )
                 },
                 settings = { settingsModifier ->
-                    ExportSettingsList(starter, settingsState, timeline, selection, settingsModifier)
+                    ExportSettingsList(starter, settingsState, timeline, selection, queueActions, settingsModifier)
                 },
                 modifier = Modifier.weight(1f),
             )

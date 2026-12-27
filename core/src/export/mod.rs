@@ -1,4 +1,5 @@
 mod audio_integrity;
+pub(crate) mod batch;
 mod bitstream;
 pub(crate) mod checkpoint;
 mod chunks;
@@ -30,6 +31,7 @@ mod range;
 pub(crate) mod route;
 pub(crate) mod segments;
 mod signal;
+pub(crate) mod stems;
 mod sources;
 mod timeline;
 mod timing;

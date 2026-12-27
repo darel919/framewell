@@ -130,6 +130,7 @@ fn solid_fill_ignores_alpha_and_keeps_the_colour() {
     let solid = Generator {
         pattern: GeneratorPattern::Solid,
         color_argb: 0x80FF_0000,
+        ..Generator::default()
     };
     assert_eq!(argb_at(&solid, 0, 0, 16, 16), 0xFFFF_0000);
 }
@@ -139,6 +140,7 @@ fn cache_name_keeps_the_pattern_revision_and_size() {
     let solid = Generator {
         pattern: GeneratorPattern::Solid,
         color_argb: 0xFF00_00FF,
+        ..Generator::default()
     };
     assert_eq!(
         cache_name(&solid, FULL_WIDTH, FULL_HEIGHT),

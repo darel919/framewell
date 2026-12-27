@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.framewell.R
 import app.framewell.editor.EditorViewModel
+import app.framewell.playback.coversUs
 import app.framewell.render.visual.GradeUnavailable
 import app.framewell.ui.viewer.guides.GuideOverlay
 import app.framewell.ui.viewer.overlay.TitleOverlay
@@ -60,6 +61,7 @@ fun ViewerPanel(
     val playing by preview.playing.collectAsStateWithLifecycle()
     val softwareFrame by preview.softwareFrame.collectAsStateWithLifecycle()
     val settings by preview.settings.collectAsStateWithLifecycle()
+    val referenceSpans by preview.referenceSpans.collectAsStateWithLifecycle()
     val comparison = preview.comparison
     val pinnedReference = comparison.reference
     val comparing = comparison.showing
@@ -108,6 +110,8 @@ fun ViewerPanel(
         null
     }
     val diagnosticPicture = inspection as? InspectionPicture.Ready
+    val routeAvailable = referenceSpans.coversUs(playhead)
+    val routeActive = settings.referenceRoute && routeAvailable
     Column(modifier = modifier.fillMaxSize()) {
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             val pictureModifier = Modifier.align(Alignment.Center).aspectRatio(pictureRatio)
@@ -141,7 +145,13 @@ fun ViewerPanel(
                     onClear = comparison::clearReference,
                 )
                 DiagnosticControls(diagnostic, playing, inspection) { comparison.diagnostic = it }
+                ReferenceRouteChip(
+                    available = routeAvailable,
+                    checked = settings.referenceRoute,
+                    onToggle = preview::setReferenceRoute,
+                )
             }
+            if (routeActive) ReferenceRouteNotice(Modifier.align(Alignment.TopCenter).padding(8.dp))
             if (software && !showComparison) {
                 SoftwareNotice(
                     externalSoftware,

@@ -17,6 +17,15 @@ internal class ProjectSnapshot(val workspace: ExportWorkspace, val sha256: Strin
         return CoreJson.format.decodeFromJsonElement(Project.serializer(), reply)
     }
 
+    fun loadStem(sequenceId: String, trackId: String): Project {
+        val reply = askCore("export", "stemView") {
+            put("path", workspace.snapshotProject.absolutePath)
+            put("sequenceId", sequenceId)
+            put("trackId", trackId)
+        }
+        return CoreJson.format.decodeFromJsonElement(Project.serializer(), reply)
+    }
+
     companion object {
         fun copy(workspace: ExportWorkspace, source: File) {
             workspace.snapshotProject.writeAtomically { temp -> source.copyTo(temp, overwrite = true) }

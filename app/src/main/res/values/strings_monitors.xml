@@ -6,6 +6,10 @@
     <string name="monitor_theatre">Theatre mode</string>
     <string name="monitor_theatre_exit">Exit theatre mode</string>
     <string name="monitor_scrub">Playhead position</string>
+    <string name="viewer_reference_route">Reference route</string>
+    <string name="viewer_reference_route_hint">Show the generator at the playhead with creative effects bypassed. Monitor only.</string>
+    <string name="viewer_reference_route_unavailable">Reference route is available when a generator clip is at the playhead.</string>
+    <string name="viewer_reference_route_notice">Reference route: creative effects bypassed. Monitor only. Export and the project are unchanged.</string>
     <string name="guide_menu">Guides</string>
     <string name="guide_safe_zone_none">No safe zone</string>
     <string name="guide_safe_zone_generic">Generic safe zone</string>

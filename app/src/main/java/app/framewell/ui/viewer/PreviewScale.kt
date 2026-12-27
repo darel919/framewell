@@ -21,6 +21,7 @@ data class PreviewSettings(
     val volume: Float = 1f,
     val dimmed: Boolean = false,
     val effectsDisabled: Boolean = false,
+    val referenceRoute: Boolean = false,
     val previewFrameRate: Float? = null,
 )
 

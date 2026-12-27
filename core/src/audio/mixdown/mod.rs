@@ -3,6 +3,7 @@ mod ducking;
 mod reader;
 mod retimed;
 mod segment;
+mod tone;
 mod tracks;
 
 #[cfg(test)]
@@ -11,6 +12,8 @@ mod ducking_tests;
 mod retime_tests;
 #[cfg(test)]
 pub(crate) mod tests;
+#[cfg(test)]
+mod tone_tests;
 
 use crate::media::decode::stream::Source;
 use crate::model::{Media, Project, Us};
@@ -66,7 +69,12 @@ impl Mixdown {
     }
 
     pub fn uris(&self) -> Vec<String> {
-        let mut uris: Vec<String> = self.segments.iter().map(|s| s.uri.clone()).collect();
+        let mut uris: Vec<String> = self
+            .segments
+            .iter()
+            .filter_map(Segment::uri)
+            .map(str::to_owned)
+            .collect();
         uris.extend(self.ducks.iter().flat_map(DuckPlan::uris).cloned());
         uris.sort();
         uris.dedup();

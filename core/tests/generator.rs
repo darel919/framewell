@@ -63,6 +63,7 @@ fn generator_clips_use_the_wire_names_the_app_reads_and_legacy_clips_still_load(
         generator: Some(Generator {
             pattern: GeneratorPattern::Solid,
             color_argb: 0xFF00_FF00,
+            ..Generator::default()
         }),
         ..generator_clip("g1")
     };
@@ -127,6 +128,7 @@ fn generator_clips_duplicate_as_new_clips_with_the_same_pattern() {
     let grey_ramp = Generator {
         pattern: GeneratorPattern::GrayRamp,
         color_argb: 0,
+        ..Generator::default()
     };
     add(
         &mut video,
@@ -156,6 +158,7 @@ fn generator_clips_trim_and_split_keeping_pattern_and_splitting_keyframes() {
     let pluge = Generator {
         pattern: GeneratorPattern::Pluge,
         color_argb: 0,
+        ..Generator::default()
     };
     let keyed = Clip {
         generator: Some(pluge),

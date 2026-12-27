@@ -16,6 +16,9 @@ import app.framewell.device.response.cache.ReleaseEvent
 import app.framewell.editor.EditorViewModel
 import app.framewell.model.Project
 import app.framewell.playback.PreviewController
+import app.framewell.playback.ReferenceSpan
+import app.framewell.playback.loadReferenceSpans
+import app.framewell.playback.referenceRouteProject
 import app.framewell.playback.RendererFailure
 import app.framewell.playback.SoftwareFrame
 import app.framewell.preview.FrameTiming
@@ -71,6 +74,9 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     val rendererFailure: StateFlow<RendererFailure?> = controller.rendererFailure
     private val mutableUnavailable = MutableStateFlow<List<UnavailableSpan>>(emptyList())
     internal val unavailableSpans: StateFlow<List<UnavailableSpan>> = mutableUnavailable.asStateFlow()
+    private val mutableReferenceSpans = MutableStateFlow<List<ReferenceSpan>>(emptyList())
+    val referenceSpans: StateFlow<List<ReferenceSpan>> = mutableReferenceSpans.asStateFlow()
+    private var bypassed: Pair<Project, Project>? = null
     val settings: StateFlow<PreviewSettings> = mutableSettings.asStateFlow()
     val guides: StateFlow<GuideSettings> = mutableGuides.asStateFlow()
     private val mutableDisplay = MutableStateFlow(DisplayFacts())
@@ -128,6 +134,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
                     .collect(sampler::setTimelineFrameRate)
             }
             launch { bindUnavailableSpans(projects) }
+            launch { bindReferenceSpans(projects) }
             combine(projects, playing, mutableSettings, pressureScale(), deviceProfile) { project, isPlaying, settings, scale, profile ->
                 compose(project, isPlaying, settings, scale, profile)
             }
@@ -158,6 +165,12 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
             .collect { mutableUnavailable.value = it }
     }
 
+    private suspend fun bindReferenceSpans(projects: Flow<Project>) {
+        projects
+            .mapLatest { project -> withContext(Dispatchers.Default) { loadReferenceSpans(project) } }
+            .collect { mutableReferenceSpans.value = it }
+    }
+
     fun togglePlayback() = if (playing.value) pause() else play()
 
     fun play() = controller.play()
@@ -183,6 +196,8 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     fun toggleDim() = mutableSettings.update { it.copy(dimmed = !it.dimmed) }
 
     fun setEffectsDisabled(disabled: Boolean) = mutableSettings.update { it.copy(effectsDisabled = disabled) }
+
+    fun setReferenceRoute(on: Boolean) = mutableSettings.update { it.copy(referenceRoute = on) }
 
     fun setPreviewFrameRate(fps: Float?) {
         val usable = validPreviewRate(fps)
@@ -218,9 +233,15 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         pressureScale: Float,
         profile: DeviceProfile?,
     ): Composition = Composition(
-        project = project,
+        project = if (settings.referenceRoute) monitorProject(project) else project,
         options = previewRenderOptions(settings, isPlaying, project.height, pressureScale, profile),
     )
+
+    private fun monitorProject(project: Project): Project {
+        val cached = bypassed
+        if (cached != null && cached.first === project) return cached.second
+        return referenceRouteProject(project).also { bypassed = project to it }
+    }
 
     private fun apply(composition: Composition) {
         if (!editorOpen()) return

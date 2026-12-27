@@ -33,6 +33,8 @@ private val SOURCE_READ_CODES = setOf(
 
 private class PublishFailure(cause: Exception) : Exception(cause)
 
+private class BlockedByMissing(val names: List<String>) : Exception()
+
 internal class ExportPipeline(
     private val context: Context,
     private val job: PendingExport,
@@ -49,6 +51,8 @@ internal class ExportPipeline(
         export()
     } catch (cancelled: CancellationException) {
         throw cancelled
+    } catch (blocked: BlockedByMissing) {
+        ExportState.Blocked(blocked.names)
     } catch (failure: Exception) {
         failureState(failure)
     }
@@ -57,7 +61,10 @@ internal class ExportPipeline(
         val snapshot = verifiedSnapshot()
         val project = originalsOnly(loadProject(snapshot)).also { loaded = it }
         val missing = missingOriginals(project)
-        if (missing.isNotEmpty()) waitFor(missing, project.durationUs)
+        if (missing.isNotEmpty()) {
+            if (job.queueJobId != null) return ExportState.Blocked(missing.map { source -> source.name })
+            waitFor(missing, project.durationUs)
+        }
         val ready = resolvePreset(project) ?: return ExportState.Failed(unavailableMessage())
         val range = rangeOf(project)
         val timeline = timelineFacts(project)
@@ -120,7 +127,7 @@ internal class ExportPipeline(
         val progress = try {
             renderSources(plan, checkpoints)
         } catch (failure: Exception) {
-            if (failure is CancellationException || job.audioOnly) throw failure
+            if (failure is CancellationException || failure is BlockedByMissing || job.audioOnly) throw failure
             if (failure is ExportException && failure.errorCode in SOURCE_READ_CODES) throw failure
             return pause(plan, failedStage, failure)
         }
@@ -208,7 +215,7 @@ internal class ExportPipeline(
 
     private suspend fun publishToGallery(plan: Plan, finished: File): Uri = GalleryPublisher(context).publish(
         staged = finished,
-        displayName = galleryFileName(plan.project.name).let { if (job.audioOnly) it.substringBeforeLast('.') + ".m4a" else it },
+        displayName = job.outputName ?: galleryFileName(plan.project.name).let { if (job.audioOnly) it.substringBeforeLast('.') + ".m4a" else it },
         previous = job.mediaUri?.let(Uri::parse),
         audioOnly = job.audioOnly,
         recordRow = { row -> persistJob(copyStarted = true, mediaUri = row.toString()) },
@@ -241,6 +248,7 @@ internal class ExportPipeline(
         while (true) {
             val progress = ExportProgress(plan.units, plan.project.durationUs)
             val lost = attemptRender(plan, checkpoints, progress) ?: return progress
+            if (job.queueJobId != null) throw BlockedByMissing(lost.map { source -> source.name })
             waitFor(lost, plan.project.durationUs)
         }
     }
@@ -314,9 +322,10 @@ internal class ExportPipeline(
     }
 
     private suspend fun loadProject(snapshot: ProjectSnapshot): Project = withContext(Dispatchers.IO) {
-        val project = snapshot.load()
-        val sequenceId = job.sequenceId ?: return@withContext project
-        checkNotNull(project.showing(sequenceId)) { "The exported sequence no longer exists." }
+        val sequenceId = job.sequenceId
+        val trackId = job.stemTrackId
+        val project = if (sequenceId != null && trackId != null) snapshot.loadStem(sequenceId, trackId) else snapshot.load()
+        if (sequenceId == null) project else checkNotNull(project.showing(sequenceId)) { "The exported sequence no longer exists." }
     }
 
     private suspend fun missingOriginals(project: Project): List<PendingSource> =

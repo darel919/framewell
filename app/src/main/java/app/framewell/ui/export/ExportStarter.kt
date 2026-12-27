@@ -23,9 +23,11 @@ import app.framewell.editor.EditorViewModel
 import app.framewell.editor.UserMessage
 import app.framewell.export.ExportPreset
 import app.framewell.export.ExportPresets
+import app.framewell.export.ExportRefused
 import app.framewell.export.ExportService
 import app.framewell.export.ExportState
 import app.framewell.export.ExportStatus
+import app.framewell.export.QueueRequest
 import app.framewell.model.Rate
 import app.framewell.ui.documents.SaveDocument
 import app.framewell.ui.documents.SaveRequest
@@ -40,6 +42,7 @@ data class ExportStarter(
     val presets: List<ExportPreset>?,
     val defaultPreset: ExportPreset?,
     val start: (ExportRequest) -> Unit,
+    val queue: (ExportRequest.Render, Boolean) -> Unit,
 )
 
 @Composable
@@ -82,7 +85,50 @@ fun rememberExportStarter(editor: EditorViewModel, projectDir: File, projectName
             route(request)
         }
     }
-    return ExportStarter(presets = presets, defaultPreset = presets.orEmpty().defaultPreset(), start = start)
+    val queue: (ExportRequest.Render, Boolean) -> Unit = { request, stems ->
+        scope.launch { enqueueRequest(context, editor, projectDir, projectName, request, stems) }
+    }
+    return ExportStarter(
+        presets = presets,
+        defaultPreset = presets.orEmpty().defaultPreset(),
+        start = start,
+        queue = queue,
+    )
+}
+
+private suspend fun enqueueRequest(
+    context: Context,
+    editor: EditorViewModel,
+    projectDir: File,
+    projectName: String,
+    request: ExportRequest.Render,
+    stems: Boolean,
+) {
+    val title = context.getString(R.string.export_queue_title)
+    try {
+        val sequenceId = editor.state.value.view.sequenceId
+        val added = withContext(Dispatchers.IO) {
+            ExportService.enqueue(
+                context,
+                projectDir,
+                QueueRequest(
+                    sequenceId = sequenceId,
+                    projectName = projectName,
+                    preset = request.preset.copy(videoBitrate = request.videoBitrate),
+                    audioOnly = request.audioOnly || stems,
+                    range = request.range,
+                    stems = stems,
+                ),
+            )
+        }
+        if (added == 0) editor.post(UserMessage.Blocker(title, context.getString(R.string.export_queue_stems_none)))
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (refused: ExportRefused) {
+        editor.post(UserMessage.Blocker(title, context.getString(R.string.export_queue_refused)))
+    } catch (failure: Exception) {
+        editor.post(UserMessage.Blocker(title, failure.message ?: context.getString(R.string.export_queue_unreadable)))
+    }
 }
 
 private fun List<ExportPreset>.defaultPreset(): ExportPreset? =

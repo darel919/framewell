@@ -41,4 +41,27 @@
     <string name="export_metadata_hdr">Metadata HDR: MaxCLL dan MaxFALL hanya ditulis jika diukur dari setiap frame yang dikodekan pada ekspor PQ. Metadata mastering display dan dinamis tidak pernah ditulis. Ekspor HLG tidak memiliki metadata statis.</string>
     <string name="export_target_unresolved">Pilih target pengiriman yang eksplisit sebelum mengekspor urutan ini.</string>
     <string name="export_proof_preview_loading">Merender bukti pengiriman…</string>
+    <string name="export_queue_title">Antrean ekspor</string>
+    <string name="export_queue_empty">Belum ada ekspor dalam antrean. Tambahkan ekspor saat ini untuk dijalankan nanti, berurutan.</string>
+    <string name="export_queue_add">Tambahkan ke antrean</string>
+    <string name="export_queue_add_stems">Tambahkan stem ke antrean</string>
+    <string name="export_queue_folder_unsupported">Ekspor dalam antrean disimpan ke Galeri. Matikan Simpan ke folder untuk memasukkannya ke antrean.</string>
+    <string name="export_queue_status_queued">Menunggu</string>
+    <string name="export_queue_status_running">Berjalan</string>
+    <string name="export_queue_status_done">Tersimpan</string>
+    <string name="export_queue_status_failed">Gagal</string>
+    <string name="export_queue_status_blocked">Terhalang</string>
+    <string name="export_queue_blocked_detail">Hilang: %1$s</string>
+    <string name="export_queue_kind_stem">Stem · %1$s</string>
+    <string name="export_queue_kind_audio">Hanya audio</string>
+    <string name="export_queue_kind_video">Video</string>
+    <string name="export_queue_retry">Coba lagi</string>
+    <string name="export_queue_remove">Hapus</string>
+    <string name="export_queue_cancel">Batalkan</string>
+    <string name="export_queue_start">Mulai antrean</string>
+    <string name="export_queue_cancel_all">Batalkan semua</string>
+    <string name="export_queue_stems_none">Proyek ini tidak memiliki trek audio untuk diekspor sebagai stem.</string>
+    <string name="export_queue_refused">Ekspor ini tidak dapat dimasukkan ke antrean. Periksa rentang, lalu coba lagi.</string>
+    <string name="export_queue_unreadable">Antrean ekspor tidak dapat dibaca atau disimpan.</string>
+    <string name="export_queue_stopped">Ekspor dihentikan. Coba lagi untuk melanjutkan dari progres yang tersimpan.</string>
 </resources>

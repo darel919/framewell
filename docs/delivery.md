@@ -106,15 +106,40 @@ Platform qualification is BLOCKED. No result below is PASS.
 
 Until the blocked items are run, these presets stay labelled provisional, and optimization claims for platform quality or compression avoidance stay unqualified.
 
+## Audio stems
+
+- "Add stems to queue" makes one audio file (`.m4a`) per track of the mix. Tracks are chosen by the Rust rule in `core/src/export/stems.rs`: the same audible audio and sounding video tracks that the full mix uses. Muted, empty and silenced tracks get no stem.
+- When any audio track is soloed, only soloed audio tracks get stems, and no video track does, as in the full mix.
+- File names are `<project> - <track>.m4a`. Characters that are unsafe in file names become `_`. An unnamed track is called `Track N`, where N is its position in the sequence. A name already used by another job in the queue gets ` (n)` before the extension.
+- Each stem uses the same range and the same mixdown as the audio-only export. Rust builds the stem's project with every other track muted (`stemView`), so no second mix is written. Silence fills the gaps, so each stem lasts the whole range.
+- Master processing: the export path has no master audio bus, and the full mix has none either. Each stem keeps its track and clip effects and the track's gain, as the full mix does. No other processing is added.
+- Ducking: a ducking source ignores mute and solo, in the full mix and in stems. A stem can therefore be ducked by a track that is muted in that stem. A stem is the mix rule applied to one track, not an isolated recording of that track.
+- The existing audio-only output check runs on each stem.
+
+## Batch queue
+
+- "Add to queue" adds the current preset, range and audio-only setting. "Add stems to queue" adds one job per stem. Each job copies the project file when it is added, so later edits do not change it.
+- Jobs run one after another. Adding a job to an idle queue starts it. Otherwise press "Start queue". The queue does not start by itself when the app opens.
+- Queue state is stored in `export/queue.json` in app storage. Rust decides every change (`core/src/export/batch.rs`). Kotlin writes the file atomically and runs each render.
+- Statuses are queued, running, saved, failed and blocked. A failed or blocked job does not stop the others.
+- A job that would pause (held, or a renderer failure) is marked failed. The queue does not switch renderer or retry by itself. A failed job keeps its saved progress, so retry resumes from the checkpoints.
+- A job whose original media is missing is blocked, and it lists the missing names. The queue does not wait for files.
+- Cancel stops the running job and removes it. Cancel all removes all queued and running jobs. Remove deletes any job that is not running, including a saved one. Saved outputs in the Gallery are kept.
+- A single export that is paused holds the queue. A single export that is running runs alone, and queued jobs wait for Start queue.
+- A job that was running when the process stopped is marked failed on the next launch. It is not restarted.
+- Each output gets a unique Gallery name. An earlier output is never overwritten.
+- Queued jobs save to the Gallery only. Folder save needs a picker for each file, so it is not supported in the queue. Adding to the queue does not request notification permission, so the foreground notification may not show. Not verified on a device.
+
 ## Limits
 
 - The colour changes on this branch were not compiled or run here. Per-route evidence is in `docs/colour-support.md`.
-- Subtitle sidecars, batch queue, stems and image sequences are not implemented.
+- The batch queue and stems were not compiled, tested or run on a device in this change. See `docs/known-limits.md`.
+- Subtitle sidecars and image sequences are not implemented.
 - `docs/app-contract.md` shows `ExportPresets.available()` with no argument. The code takes the sequence (`export/ExportPresets.kt:14`).
 
 ## Image-sequence export: design note
 
-Status: design only. No code. This note covers the image-sequence part of CT-4.10. It needs one decision before build: the frame source (see "Frame source options"). Paths are under `app/src/main/java/app/framewell/`. Line numbers are from the working tree at the time of writing.
+Status: implemented as PNG sequence export. This design note covers the image-sequence part of CT-4.10. It needs one decision before build: the frame source (see "Frame source options"). Paths are under `app/src/main/java/app/framewell/`. Line numbers are from the working tree at the time of writing.
 
 ### What the export pipeline does now
 

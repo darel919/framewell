@@ -10,9 +10,11 @@ internal fun deleteWorkspaceOf(context: Context, job: PendingExport) {
 }
 
 internal fun removeStaleWorkspaces(context: Context, job: PendingExport) {
+    val queued = runCatching { ExportQueue(context).workspaceKeys() }.getOrNull() ?: return
+    val keep = queued + listOfNotNull(job.workspaceKey)
     File(context.cacheDir, "export").deleteRecursively()
     workspaceRoot(context).listFiles()
-        ?.filter { directory -> directory.name != job.workspaceKey }
+        ?.filter { directory -> directory.name !in keep }
         ?.forEach { directory -> directory.deleteRecursively() }
 }
 

@@ -42,7 +42,8 @@ class ExportService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            ACTION_CANCEL -> cancelByUser()
+            ACTION_CANCEL -> cancelByUser(all = false)
+            ACTION_CANCEL_ALL -> cancelByUser(all = true)
             ACTION_DISCARD_IMAGE -> discardImageJob()
             else -> startRun(intent?.action)
         }
@@ -71,15 +72,20 @@ class ExportService : Service() {
         run = scope.launch { execute(action) }
     }
 
-    private suspend fun execute(action: String?) {
+    private suspend fun execute(initialAction: String?) {
         val sampler = PressureSampler(this).also { it.start(scope) }
         wakeLock.hold()
         var pipelineResult: ExportState? = null
         var imageJob = false
+        var queued: PendingExport? = null
+        var action = initialAction
         try {
-            val job = withContext(Dispatchers.IO) { pendingJob(action) }
-            if (job != null) {
+            while (true) {
+                val job = withContext(Dispatchers.IO) { pendingJob(action) } ?: break
+                action = null
                 imageJob = job.imageDepth != null
+                queued = job.takeIf { it.queueJobId != null }
+                pipelineResult = null
                 val outcome = if (imageJob) {
                     publish(ExportState.Running(0f, null, null, 0, 0, previewAvailable = false, imageSequence = true))
                     ImageSequenceExport(this, job).run(::publish)
@@ -87,14 +93,18 @@ class ExportService : Service() {
                     withContext(Dispatchers.IO) { removeStaleWorkspaces(this@ExportService, job) }
                     ExportPipeline(this, job, sampler.pressure, wakeLock, this::publish).run()
                 }
-                pipelineResult = outcome
-                withContext(Dispatchers.IO) { settle(outcome) }
+                pipelineResult = withContext(Dispatchers.IO) { settleJob(job, outcome) }
+                queued = null
+                if (stoppingByCommand || job.queueJobId == null) break
             }
         } finally {
             sampler.stop()
             wakeLock.release()
             ExportStatus.busy = false
-            timeoutPauseOf(timedOut, pipelineResult)?.let { publish(it.copy(imageSequence = imageJob)) }
+            val abandoned = withContext(NonCancellable + Dispatchers.IO) {
+                queued?.takeIf { !stoppingByCommand }?.let(::abandonQueued)
+            }
+            if (abandoned == null) timeoutPauseOf(timedOut, pipelineResult)?.let { publish(it.copy(imageSequence = imageJob)) }
             if (!stoppingByCommand) {
                 stopForegroundAndSelf(keepNotification = (pipelineResult as? ExportState.Paused)?.failure != null)
             }
@@ -102,7 +112,7 @@ class ExportService : Service() {
     }
 
     private fun pendingJob(action: String?): PendingExport? {
-        val job = pendingStore.load() ?: return null
+        val job = pendingStore.load() ?: return queueNext()
         if (job.imageDepth != null) {
             if (job.imageHold == null) return job
             if (action != ACTION_RETRY) {
@@ -122,7 +132,17 @@ class ExportService : Service() {
         return retry
     }
 
-    private fun settle(outcome: ExportState) {
+    private fun queueNext(): PendingExport? = runCatching { ExportQueue(this).takeNext() }
+        .getOrElse { failure ->
+            Log.w(TAG, "Could not start the next queued export", failure)
+            publish(ExportState.Failed(failure.message ?: getString(R.string.export_queue_unreadable)))
+            null
+        }
+
+    private fun settleJob(job: PendingExport, outcome: ExportState): ExportState =
+        if (job.queueJobId != null) settleQueued(job, outcome) else settle(outcome)
+
+    private fun settle(outcome: ExportState): ExportState {
         val settlement = settlementOf(outcome)
         val pending = pendingStore.load()
         if (pending?.imageDepth != null) {
@@ -134,7 +154,23 @@ class ExportService : Service() {
             if (outcome is ExportState.Done) pending?.let { deleteWorkspaceOf(this, it) }
         }
         publish(outcome)
+        return outcome
     }
+
+    private fun settleQueued(job: PendingExport, outcome: ExportState): ExportState {
+        val current = pendingStore.load()?.takeIf { it.jobId == job.jobId } ?: job
+        val terminal = runCatching { ExportQueue(this).settle(current, outcome) }
+            .getOrElse { failure ->
+                Log.w(TAG, "Could not record the queued export", failure)
+                ExportState.Failed(failure.message ?: getString(R.string.export_queue_unreadable))
+            }
+        pendingStore.clear()
+        publish(terminal)
+        return terminal
+    }
+
+    private fun abandonQueued(job: PendingExport): ExportState =
+        settleQueued(job, ExportState.Failed(getString(R.string.export_queue_stopped)))
 
     private fun publish(state: ExportState) {
         ExportStatus.publish(state)
@@ -142,25 +178,40 @@ class ExportService : Service() {
         notifier.update(state)
     }
 
-    private fun cancelByUser() {
+    private fun cancelByUser(all: Boolean) {
         if (stoppingByCommand) return
         stoppingByCommand = true
         scope.launch {
             run?.cancelAndJoin()
-            val paused = withContext(Dispatchers.IO) {
-                val job = pendingStore.load()
-                if (job?.imageDepth != null) {
-                    val state = ExportState.Paused(getString(R.string.export_image_paused), imageSequence = true)
-                    rememberImagePause(job, state)
-                    state
-                } else {
-                    discardPending()
-                    ExportState.Idle
-                }
+            val cancelled = withContext(Dispatchers.IO) { cancelRunning(all) }
+            publish(cancelled.state)
+            if (cancelled.continuesQueue) {
+                stoppingByCommand = false
+                startRun(null)
+            } else {
+                stopForegroundAndSelf()
             }
-            publish(paused)
-            stopForegroundAndSelf()
         }
+    }
+
+    private fun cancelRunning(all: Boolean): CancelOutcome {
+        val job = pendingStore.load()
+        if (job?.imageDepth != null) {
+            val state = ExportState.Paused(getString(R.string.export_image_paused), imageSequence = true)
+            rememberImagePause(job, state)
+            return CancelOutcome(state, continuesQueue = false)
+        }
+        val queueId = job?.queueJobId
+        discardPending()
+        runCatching {
+            val queue = ExportQueue(this)
+            when {
+                all -> queue.remove(null, includeRunning = true)
+                queueId != null -> queue.remove(queueId, includeRunning = true)
+                else -> Unit
+            }
+        }.onFailure { Log.w(TAG, "Could not remove the cancelled export from the queue", it) }
+        return CancelOutcome(ExportState.Idle, continuesQueue = !all && queueId != null)
     }
 
     private fun rememberImagePause(job: PendingExport, state: ExportState.Paused) {
@@ -221,6 +272,8 @@ class ExportService : Service() {
         stopSelf()
     }
 
+    private class CancelOutcome(val state: ExportState, val continuesQueue: Boolean)
+
     companion object {
         val state: StateFlow<ExportState> = ExportStatus.state
 
@@ -257,6 +310,33 @@ class ExportService : Service() {
             PendingExportStore(context).save(job)
             (context.applicationContext as FramewellApp).diagnostics.exportStarted(job.jobId, sequenceId)
             startInForeground(context)
+        }
+
+        internal fun enqueue(context: Context, projectDir: File, request: QueueRequest): Int {
+            val added = ExportQueue(context).enqueue(projectDir, request)
+            if (added > 0) startQueue(context)
+            return added
+        }
+
+        fun startQueue(context: Context) {
+            if (!ExportStatus.busy && PendingExportStore(context).load() == null) startInForeground(context)
+        }
+
+        fun retryQueued(context: Context, id: String) {
+            ExportQueue(context).retry(id)
+            startQueue(context)
+        }
+
+        internal fun removeQueued(context: Context, job: QueuedExport) {
+            if (job.status == QueueStatus.Running) cancel(context) else ExportQueue(context).remove(job.id)
+        }
+
+        fun cancelAll(context: Context) {
+            context.startService(Intent(context, ExportService::class.java).setAction(ACTION_CANCEL_ALL))
+        }
+
+        fun refreshQueue(context: Context) {
+            ExportQueue(context).refresh()
         }
 
         internal suspend fun startImages(
@@ -299,6 +379,10 @@ class ExportService : Service() {
         }
 
         fun resumeAfterLaunch(context: Context, crashed: Boolean) {
+            if (!ExportStatus.busy) {
+                runCatching { ExportQueue(context).recover() }
+                    .onFailure { Log.w(TAG, "Could not recover the export queue", it) }
+            }
             val job = PendingExportStore(context).load()
             job?.imageHold?.let {
                 if (!ExportStatus.busy) ExportStatus.publish(ExportState.Paused(it, held = job.imageHeld, imageSequence = true))
@@ -362,5 +446,6 @@ class ExportService : Service() {
         private const val ACTION_SOFTWARE = "app.framewell.export.SOFTWARE"
         private const val ACTION_DISCARD_IMAGE = "app.framewell.export.DISCARD_IMAGE"
         private const val ACTION_CANCEL = "app.framewell.export.CANCEL"
+        private const val ACTION_CANCEL_ALL = "app.framewell.export.CANCEL_ALL"
     }
 }

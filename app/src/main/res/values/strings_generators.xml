@@ -11,4 +11,7 @@
     <string name="generator_solid_red">Solid red</string>
     <string name="generator_solid_green">Solid green</string>
     <string name="generator_solid_blue">Solid blue</string>
+    <string name="inspector_generator">Generator</string>
+    <string name="generator_reference_tone">1 kHz reference tone, -20 dBFS peak</string>
+    <string name="generator_reference_tone_detail">Mixed into preview and export at the track\'s fader and pan. Where the native audio route is unavailable, preview leaves the tone out and export stops with a message.</string>
 </resources>

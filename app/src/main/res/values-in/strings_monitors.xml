@@ -6,6 +6,10 @@
     <string name="monitor_theatre">Mode teater</string>
     <string name="monitor_theatre_exit">Keluar dari mode teater</string>
     <string name="monitor_scrub">Posisi playhead</string>
+    <string name="viewer_reference_route">Rute referensi</string>
+    <string name="viewer_reference_route_hint">Tampilkan generator di playhead tanpa efek kreatif. Hanya untuk monitor.</string>
+    <string name="viewer_reference_route_unavailable">Rute referensi tersedia saat klip generator berada di playhead.</string>
+    <string name="viewer_reference_route_notice">Rute referensi: efek kreatif dilewati. Hanya untuk monitor. Ekspor dan proyek tidak berubah.</string>
     <string name="guide_menu">Panduan</string>
     <string name="guide_safe_zone_none">Tanpa zona aman</string>
     <string name="guide_safe_zone_generic">Zona aman umum</string>

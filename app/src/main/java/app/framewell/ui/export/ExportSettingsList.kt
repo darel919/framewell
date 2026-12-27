@@ -17,16 +17,19 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.framewell.R
 import app.framewell.engine.Interchange
 import app.framewell.export.CustomCheck
 import app.framewell.export.ExportPreset
 import app.framewell.export.ExportRange
+import app.framewell.export.ExportStatus
 import app.framewell.export.OutputSize
 import app.framewell.export.outputFor
 import app.framewell.model.Project
@@ -38,8 +41,10 @@ internal fun ExportSettingsList(
     state: ExportSettingsState,
     sequence: Project,
     selection: ExportRange?,
+    queueActions: QueueActions,
     modifier: Modifier = Modifier,
 ) {
+    val queue by ExportStatus.queue.collectAsStateWithLifecycle()
     LazyColumn(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item(key = "export-images") {
             SwitchRow(stringResource(R.string.export_image_title), state.images) { state.images = it }
@@ -52,12 +57,18 @@ internal fun ExportSettingsList(
             videoItems(starter, state, sequence)
         }
         rangeItem(draft = state.draft, input = state.input, selection = selection, onDraft = { state.draft = it })
+        queueItems(jobs = queue, actions = queueActions)
         timelineItems(onExport = starter.start)
     }
 }
 
 private fun LazyListScope.videoItems(starter: ExportStarter, state: ExportSettingsState, sequence: Project) {
     startItem(canStart = state.canStart, onStart = { state.request()?.let(starter.start) })
+    queueButtonsItem(
+        enabled = state.canStart && !state.saveToFolder,
+        folder = state.saveToFolder,
+        onQueue = { stems -> state.request()?.let { starter.queue(it, stems) } },
+    )
     state.selected?.let { preset ->
         bitrateItem(
             preset = preset,
@@ -95,6 +106,32 @@ private fun LazyListScope.startItem(canStart: Boolean, onStart: () -> Unit) {
     item(key = "start") {
         Button(onClick = onStart, enabled = canStart, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.export_start))
+        }
+    }
+}
+
+private fun LazyListScope.queueButtonsItem(enabled: Boolean, folder: Boolean, onQueue: (Boolean) -> Unit) {
+    item(key = "queue-buttons") {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = { onQueue(false) },
+                    enabled = enabled,
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                ) {
+                    Text(stringResource(R.string.export_queue_add))
+                }
+                OutlinedButton(
+                    onClick = { onQueue(true) },
+                    enabled = enabled,
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                ) {
+                    Text(stringResource(R.string.export_queue_add_stems))
+                }
+            }
+            if (folder) {
+                Text(stringResource(R.string.export_queue_folder_unsupported), style = MaterialTheme.typography.bodySmall)
+            }
         }
     }
 }

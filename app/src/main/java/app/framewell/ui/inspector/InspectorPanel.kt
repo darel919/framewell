@@ -75,7 +75,8 @@ private fun ClipInspector(
         TransformSection(clip, edit)
         when (clip.kind) {
             ClipKind.media -> MediaClipSections(clip, media, hasEmbeddedSound, editor, preview, edit)
-            ClipKind.adjustment, ClipKind.generator -> Unit
+            ClipKind.adjustment -> Unit
+            ClipKind.generator -> GeneratorSection(clip, edit)
             ClipKind.title, ClipKind.caption -> TitleSection(clip, edit)
         }
         CompositeSection(clip, edit)
