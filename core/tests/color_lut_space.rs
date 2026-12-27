@@ -242,3 +242,32 @@ fn rec709_domains_and_unencoded_sources_apply_the_lut_to_raw_codes() {
         [0.25; 3]
     );
 }
+
+#[test]
+fn hdr_look_boundaries_preserve_signed_headroom_and_apply_a_linear_light_delta() {
+    let identity = identity_lut(LutDomain::UNIT);
+    for space in [LutColourSpace::Pq, LutColourSpace::Hlg] {
+        let input = [-0.25, 2.0, 12.0];
+        let output = look_in_space(input, &identity, space, SDR_WHITE_NITS);
+        assert_rgb_close(widen(output), widen(input), 1e-4);
+    }
+    let input = [12.0_f32; 3];
+    let input_nits = reference::reference_rec709_eotf(12.0) * SDR_WHITE_NITS;
+    let expected_nits = input_nits + reference::pq_eotf(0.5) - 10_000.0;
+    let expected_code = reference::reference_rec709_oetf(expected_nits / SDR_WHITE_NITS);
+    let output = look_in_space(input, &scaled_lut(0.5), LutColourSpace::Pq, SDR_WHITE_NITS);
+    assert_rgb_close(widen(output), [expected_code; 3], 1e-4);
+    let mut extended = identity_lut(LutDomain::UNIT);
+    extended
+        .rgb
+        .iter_mut()
+        .for_each(|value| *value = *value * 1.5 - 0.25);
+    let pq = convert_in_space(
+        [0.0, 0.5, 1.0],
+        &extended,
+        Contributor::Pq,
+        LutColourSpace::Pq,
+        SDR_WHITE_NITS,
+    );
+    assert_rgb_close(widen(pq), [-0.25, 0.5, 1.25], 1e-4);
+}

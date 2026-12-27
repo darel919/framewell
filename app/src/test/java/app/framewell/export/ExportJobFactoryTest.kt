@@ -1,5 +1,6 @@
 package app.framewell.export
 
+import app.framewell.engine.CoreJson
 import app.framewell.model.Rate
 import java.io.File
 import java.nio.file.Files
@@ -7,11 +8,13 @@ import java.security.MessageDigest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class ExportJobFactoryTest {
     @Test
-    fun queuedJobsKeepTheirSequenceSnapshotAndExplicitHdrTarget() {
+    fun m09QueuedJobsKeepTheirSequenceSnapshotAndExplicitHdrTargetThroughEditsAndRecovery() {
         val root = Files.createTempDirectory("framewell-export-factory-").toFile()
         try {
             val projectDir = File(root, "project").apply { mkdirs() }
@@ -57,6 +60,34 @@ class ExportJobFactoryTest {
             assertNotEquals(pq.workspaceKey, hlg.workspaceKey)
             assertEquals(listOf("pq", "hlg"), requests.map(ExportAdmissionRequest::hdrOverride))
             assertTrue(requests.all { it.preset.hdr })
+            for (edit in listOf("duplicate sequence", "apply SDR master", "undo master", "redo master")) {
+                projectFile.writeText(edit)
+                val recovered = CoreJson.format.decodeFromString(
+                    PendingExport.serializer(),
+                    CoreJson.format.encodeToString(PendingExport.serializer(), pq),
+                )
+                assertEquals("sequence-pq", recovered.sequenceId)
+                assertEquals("pq", recovered.hdrOverride)
+                assertEquals(pq.workspaceKey, recovered.workspaceKey)
+                assertEquals(recovered.snapshotSha256, digest(pqSnapshot))
+                assertEquals("original project", pqSnapshot.readText())
+                assertEquals("edited project", hlgSnapshot.readText())
+            }
+            val refusal = ExportJobFactory(
+                root = File(root, "refused"),
+                snapshotDigest = { file -> digest(file) },
+                admit = { request ->
+                    assertTrue(request.busy)
+                    assertEquals("duplicate", request.sequenceId)
+                    Admission(refusal = AdmissionRefusal.Busy)
+                },
+            )
+            val failure = assertThrows(ExportRefused::class.java) {
+                refusal.create(projectDir, "duplicate", preset, null, false, 12_000_000, null, true, "hlg")
+            }
+            assertEquals(AdmissionRefusal.Busy, failure.refusal)
+            assertFalse(File(root, "refused").exists())
+            assertEquals(pq.snapshotSha256, digest(pqSnapshot))
         } finally {
             root.deleteRecursively()
         }

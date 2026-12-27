@@ -5,12 +5,15 @@ use crate::transfer_constants::{
     PQ_PEAK_NITS, SCALE, SDR_WHITE_NITS, SRGB_OFFSET, SRGB_POWER, SRGB_SCALE, SRGB_SLOPE,
     SRGB_THRESHOLD, V2_DEFAULT_KNEE, WORKING_WHITE_NITS,
 };
+use crate::transfer_constants::{hlg_extension_slope, pq_extension_slope};
 use std::fmt::Write;
 
 pub fn source() -> String {
     let mut glsl = String::new();
     for (name, value) in [
         ("workingWhite", WORKING_WHITE_NITS),
+        ("pqExtensionSlope", pq_extension_slope()),
+        ("hlgExtensionSlope", hlg_extension_slope()),
         ("sdrWhite", SDR_WHITE_NITS),
         ("diffuseWhite", DIFFUSE_WHITE_NITS),
         ("masterPeak", PEAK_NITS),
@@ -57,5 +60,6 @@ pub fn source() -> String {
         )
         .expect("write GLSL matrix");
     }
+    glsl.push_str(include_str!("headroom.glsl"));
     glsl
 }

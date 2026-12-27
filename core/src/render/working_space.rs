@@ -1,7 +1,5 @@
 use crate::color::hdr::Hdr;
-use crate::color::transfer_constants::{
-    DIFFUSE_WHITE_NITS, PQ_PEAK_NITS, SDR_WHITE_NITS, WORKING_WHITE_NITS,
-};
+use crate::color::transfer_constants::{DIFFUSE_WHITE_NITS, SDR_WHITE_NITS, WORKING_WHITE_NITS};
 use crate::model::LutColourSpace;
 use serde::Serialize;
 
@@ -22,42 +20,16 @@ vec3 hueRotate(vec3 c, float angle) {
 
 const HLG: &str = "
 const vec3 LUMA = vec3(0.2627, 0.6780, 0.0593);
-float hlgSignal(float light) {
-    float v = abs(light);
-    float signal = v <= 1.0 / 12.0 ? sqrt(3.0 * v) : 0.17883277 * log(12.0 * v - 0.28466892) + 0.55991073;
-    return sign(light) * signal;
-}
-float hlgLight(float signal) {
-    float v = min(abs(signal), 16.0);
-    float light = v <= 0.5 ? v * v / 3.0 : (0.28466892 + exp((v - 0.55991073) / 0.17883277)) / 12.0;
-    return sign(signal) * light;
-}
-vec3 toWorking(vec3 c) { return vec3(hlgSignal(c.r), hlgSignal(c.g), hlgSignal(c.b)); }
-vec3 fromWorking(vec3 c) { return vec3(hlgLight(c.r), hlgLight(c.g), hlgLight(c.b)); }
-vec3 displayLight(vec3 c) { return c * pow(max(dot(c, LUMA), 0.0), 0.2); }
-vec3 sceneLight(vec3 c) { return c * pow(max(dot(c, LUMA), 1e-10), -1.0 / 6.0); }
+vec3 toWorking(vec3 c) { return hlgSignalExtended(c); }
+vec3 fromWorking(vec3 c) { return hlgSceneExtended(c); }
+vec3 displayLight(vec3 c) { return c * pow(dot(abs(c), LUMA), 0.2); }
+vec3 sceneLight(vec3 c) { return c * pow(max(dot(abs(c), LUMA), 1e-10), -1.0 / 6.0); }
 ";
 
 const PQ: &str = "
 const vec3 LUMA = vec3(0.2627, 0.6780, 0.0593);
-const float PQ_M1 = 0.1593017578125;
-const float PQ_M2 = 78.84375;
-const float PQ_C1 = 0.8359375;
-const float PQ_C2 = 18.8515625;
-const float PQ_C3 = 18.6875;
-vec3 toWorking(vec3 c) {
-    float black = pow(PQ_C1, PQ_M2);
-    vec3 p = pow(min(abs(c) / workingPqHeadroom, 1.0), vec3(PQ_M1));
-    vec3 code = pow((PQ_C1 + PQ_C2 * p) / (1.0 + PQ_C3 * p), vec3(PQ_M2));
-    return black + sign(c) * (code - black);
-}
-vec3 fromWorking(vec3 c) {
-    float black = pow(PQ_C1, PQ_M2);
-    vec3 shifted = c - black;
-    vec3 p = pow(min(abs(shifted) + black, 1.0), vec3(1.0 / PQ_M2));
-    vec3 light = max(p - PQ_C1, 0.0) / (PQ_C2 - PQ_C3 * p);
-    return sign(shifted) * pow(light, vec3(1.0 / PQ_M1)) * workingPqHeadroom;
-}
+vec3 toWorking(vec3 c) { return pqCodeExtended(c * workingWhite); }
+vec3 fromWorking(vec3 c) { return pqNitsExtended(c) / workingWhite; }
 vec3 displayLight(vec3 c) { return c; }
 vec3 sceneLight(vec3 c) { return c; }
 ";
@@ -94,23 +66,12 @@ vec3 hueRotateBt2020V1(vec3 c, float angle) {
     return vec3(r, (y - LUMA.r * r - LUMA.b * b) / LUMA.g, b);
 }
 vec3 hueRotate(vec3 c, float angle) { return hueRotateBt2020V1(c, angle); }
-float lutHlgEncode(float v) {
-    v = max(v, 0.0);
-    return v <= 1.0 / 12.0 ? sqrt(3.0 * v) : 0.17883277 * log(12.0 * v - 0.28466892) + 0.55991073;
-}
-float lutHlgDecode(float v) {
-    return v <= 0.5 ? v * v / 3.0 : (0.28466892 + exp((v - 0.55991073) / 0.17883277)) / 12.0;
-}
-vec3 lutHlgScene(vec3 c) { return c * pow(max(dot(c, LUMA), 1e-10), -1.0 / 6.0); }
-vec3 lutHlgDisplay(vec3 c) { return c * pow(max(dot(c, LUMA), 0.0), 0.2); }
-vec3 lutPqEncode(vec3 c) {
-    vec3 p = pow(clamp(c / workingPqHeadroom, 0.0, 1.0), vec3(0.1593017578125));
-    return pow((0.8359375 + 18.8515625 * p) / (1.0 + 18.6875 * p), vec3(78.84375));
-}
-vec3 lutPqDecode(vec3 c) {
-    vec3 p = pow(clamp(c, 0.0, 1.0), vec3(1.0 / 78.84375));
-    return pow(max(p - 0.8359375, 0.0) / (18.8515625 - 18.6875 * p), vec3(1.0 / 0.1593017578125)) * workingPqHeadroom;
-}
+float lutHlgEncode(float v) { return hlgSignalExtended(vec3(v)).r; }
+float lutHlgDecode(float v) { return hlgSceneExtended(vec3(v)).r; }
+vec3 lutHlgScene(vec3 c) { return c * pow(max(dot(abs(c), LUMA), 1e-10), -1.0 / 6.0); }
+vec3 lutHlgDisplay(vec3 c) { return c * pow(dot(abs(c), LUMA), 0.2); }
+vec3 lutPqEncode(vec3 c) { return pqCodeExtended(c * workingWhite); }
+vec3 lutPqDecode(vec3 c) { return pqNitsExtended(c) / workingWhite; }
 
 ";
 
@@ -133,23 +94,12 @@ vec3 encode709(vec3 c) {
     vec3 high = 1.099 * pow(max(c, vec3(0.0)), vec3(0.45)) - 0.099;
     return mix(low, high, step(vec3(0.018), c));
 }
-float lutHlgEncode(float v) {
-    v = max(v, 0.0);
-    return v <= 1.0 / 12.0 ? sqrt(3.0 * v) : 0.17883277 * log(12.0 * v - 0.28466892) + 0.55991073;
-}
-float lutHlgDecode(float v) {
-    return v <= 0.5 ? v * v / 3.0 : (0.28466892 + exp((v - 0.55991073) / 0.17883277)) / 12.0;
-}
-vec3 lutHlgScene(vec3 c) { return c * pow(max(dot(c, vec3(0.2627, 0.6780, 0.0593)), 1e-10), -1.0 / 6.0); }
-vec3 lutHlgDisplay(vec3 c) { return c * pow(max(dot(c, vec3(0.2627, 0.6780, 0.0593)), 0.0), 0.2); }
-vec3 lutPqEncode(vec3 c) {
-    vec3 p = pow(clamp(c / workingPqHeadroom, 0.0, 1.0), vec3(0.1593017578125));
-    return pow((0.8359375 + 18.8515625 * p) / (1.0 + 18.6875 * p), vec3(78.84375));
-}
-vec3 lutPqDecode(vec3 c) {
-    vec3 p = pow(clamp(c, 0.0, 1.0), vec3(1.0 / 78.84375));
-    return pow(max(p - 0.8359375, 0.0) / (18.8515625 - 18.6875 * p), vec3(1.0 / 0.1593017578125)) * workingPqHeadroom;
-}
+float lutHlgEncode(float v) { return hlgSignalExtended(vec3(v)).r; }
+float lutHlgDecode(float v) { return hlgSceneExtended(vec3(v)).r; }
+vec3 lutHlgScene(vec3 c) { return c * pow(max(dot(abs(c), vec3(0.2627, 0.6780, 0.0593)), 1e-10), -1.0 / 6.0); }
+vec3 lutHlgDisplay(vec3 c) { return c * pow(dot(abs(c), vec3(0.2627, 0.6780, 0.0593)), 0.2); }
+vec3 lutPqEncode(vec3 c) { return pqCodeExtended(c * workingWhite); }
+vec3 lutPqDecode(vec3 c) { return pqNitsExtended(c) / workingWhite; }
 vec3 sdrToLinear2020(vec3 c) { return TO_2020 * decode709(c) * workingSdrWhite; }
 vec3 linear2020ToSdr(vec3 c) { return encode709(TO_709 * c / workingSdrWhite); }
 ";
@@ -169,7 +119,7 @@ vec3 lutResult(vec3 c, vec3 inputColor, vec3 outputColor) {
     vec3 light = displayLight(fromWorking(c));
     return toWorking(sceneLight(light + (lutDecode(outputColor) - lutDecode(inputColor))));
 }
-vec3 lutConvert(vec3 outputColor) { return toWorking(sceneLight(max(lutDecode(outputColor), vec3(0.0)))); }
+vec3 lutConvert(vec3 outputColor) { return toWorking(sceneLight(lutDecode(outputColor))); }
 ";
 
 #[derive(Debug, Serialize)]
@@ -216,10 +166,10 @@ fn sdr_space(lut_space: LutColourSpace) -> String {
 
 fn working_constants() -> String {
     format!(
-        "const float workingDiffuseWhite = {:.16};\nconst float workingSdrWhite = {:.16};\nconst float workingPqHeadroom = {:.16};\n",
+        "{}const float workingDiffuseWhite = {:.16};\nconst float workingSdrWhite = {:.16};\n",
+        include_str!(concat!(env!("OUT_DIR"), "/colour.glsl")),
         DIFFUSE_WHITE_NITS / WORKING_WHITE_NITS,
         SDR_WHITE_NITS / WORKING_WHITE_NITS,
-        PQ_PEAK_NITS / WORKING_WHITE_NITS,
     )
 }
 

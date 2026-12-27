@@ -2,6 +2,7 @@ pub mod autocorrect;
 pub mod difference;
 pub mod gamut;
 pub mod hdr;
+pub mod headroom;
 pub mod input;
 pub mod log2;
 pub mod lut;

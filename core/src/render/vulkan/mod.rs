@@ -5,6 +5,7 @@ mod ffi;
 mod memory;
 mod pipelines;
 mod presentation;
+pub(crate) mod shared;
 mod surface;
 mod timer;
 mod types;
@@ -83,6 +84,7 @@ pub struct Renderer {
     output: Buffer,
     hdr_output: Buffer,
     program_readback: Option<Buffer>,
+    program_index: Option<usize>,
     assets: Assets<Pixels>,
     size: (usize, usize),
     strict: bool,
@@ -127,6 +129,7 @@ impl Renderer {
             output,
             hdr_output,
             program_readback: None,
+            program_index: None,
             assets: Assets::default(),
             size,
             strict,
@@ -145,6 +148,7 @@ impl Renderer {
         self.targets = targets;
         self.size = size;
         self.program_readback = None;
+        self.program_index = None;
         Ok(())
     }
 
@@ -169,6 +173,7 @@ impl Renderer {
         session: &mut Session,
         hdr: Option<HdrTransfer>,
     ) -> Result<bool, String> {
+        self.program_index = None;
         if self.size != (plan.output.width, plan.output.height) {
             return Err("Vulkan frame dimensions changed".into());
         }
@@ -213,9 +218,6 @@ impl Renderer {
                 None,
             )?;
         }
-        if let Some(readback) = &self.program_readback {
-            self.batch.copy_program(source, readback);
-        }
         self.timing.end(self.batch.command());
         if let Some(sample) = &self.surface_sample {
             sample.ownership(self.batch.command(), self.device.adapter.family, false);
@@ -223,6 +225,7 @@ impl Renderer {
         } else {
             self.batch.submit(self.device.queue)?;
         }
+        self.program_index = Some(index);
         if let Some(sample) = self.timing.collect() {
             gpu_timing::publish(sample);
         }

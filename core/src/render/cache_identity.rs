@@ -23,6 +23,7 @@ pub enum CacheStage {
 #[serde(rename_all = "camelCase")]
 struct SourceIdentity<'a> {
     stage: CacheStage,
+    headroom_revision: u8,
     media_id: &'a str,
     asset_fingerprint: &'a str,
     source_revision: u64,
@@ -64,6 +65,7 @@ struct DerivedIdentity<'a> {
     hdr_graphics_mapping_revision: Option<u8>,
     #[serde(skip_serializing_if = "Option::is_none")]
     linear_composition_revision: Option<u8>,
+    headroom_revision: u8,
     tone_mapping_revision: u8,
     gamut_mapping_revision: u8,
     time_us: Us,
@@ -125,6 +127,7 @@ fn source_key(
     let interpretation = serde_json::to_value(input).map_err(|error| error.to_string())?;
     let identity = SourceIdentity {
         stage,
+        headroom_revision: crate::color::headroom::REVISION,
         media_id: &media.id,
         asset_fingerprint: &media.edge_hash,
         source_revision: media.source_revision.unwrap_or_default(),
@@ -169,6 +172,7 @@ pub fn derived_key(
         .then_some(super::mastering::HDR_GRAPHICS_MAPPING_REVISION),
         linear_composition_revision: (!sequence.colour_policy.legacy)
             .then_some(super::mastering::LINEAR_COMPOSITION_REVISION),
+        headroom_revision: crate::color::headroom::REVISION,
         tone_mapping_revision: TONE_MAPPING_REVISION,
         gamut_mapping_revision: GAMUT_MAPPING_REVISION,
         time_us,

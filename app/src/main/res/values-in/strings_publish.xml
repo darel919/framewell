@@ -4,7 +4,6 @@
     <string name="publish_open_gallery">Buka di Galeri</string>
     <string name="publish_folder_switch">Simpan ke folder, bukan Movies/Framewell</string>
     <string name="publish_failed">Video tidak dapat diterbitkan. Video hasil render tetap disimpan. Ekspor lagi untuk menerbitkannya tanpa render ulang.</string>
-    <string name="publish_in_place">Folder ini tidak dapat mengganti nama file. Ekspor menulis langsung ke file akhir, jadi jika terhenti file tetap tidak lengkap sampai Anda ekspor lagi.</string>
     <string name="publish_existing_content">File ini sudah berisi data. Pilih nama file baru atau Galeri.</string>
     <string name="publish_name_in_use">Nama ekspor yang direncanakan sudah dipakai. Pilih tujuan lain.</string>
     <string name="publish_temp_name_in_use">Ekspor yang belum selesai sudah memakai nama sementara ini. Hapus sebelum mencoba lagi.</string>

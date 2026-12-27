@@ -8,6 +8,7 @@ mod gl;
 pub(crate) mod monitor;
 mod program;
 pub(crate) mod shared;
+mod shared_import;
 mod texture;
 mod timer;
 pub(crate) mod uniforms;

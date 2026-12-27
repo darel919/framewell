@@ -25,7 +25,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.put
 
-class SoftwareFrame(
+class SoftwareFrame internal constructor(
     val bitmap: Bitmap,
     val timeUs: Long,
     internal val project: Project? = null,

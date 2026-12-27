@@ -35,7 +35,7 @@ class TimelineState(val scroll: ScrollState) {
     var markerColorIndex by mutableIntStateOf(0)
     var selectedIds by mutableStateOf<Set<String>>(emptySet())
     var rangeMarks by mutableStateOf(RangeMarks())
-    var attributeClipboard by mutableStateOf<AttributeClipboard?>(null)
+    internal var attributeClipboard by mutableStateOf<AttributeClipboard?>(null)
     var attributeChooserOpen by mutableStateOf(false)
     var drag by mutableStateOf<DragPreview?>(null)
     var busy by mutableStateOf(false)

@@ -176,6 +176,10 @@ fn choose(request: Request) -> Result<Route, String> {
             policy.graphics_white_nits()
         ));
     }
+    route.checkpoint.push_str(&format!(
+        "|hdr-headroom-v{}",
+        crate::color::headroom::REVISION
+    ));
     route.target = Some(target.clone());
     let reversed = clips.iter().any(|clip| clip.reversed);
     let route = configure_route(route, &request, &content, &target, reversed);

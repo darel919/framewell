@@ -25,3 +25,11 @@ pub const SRGB_SLOPE: f64 = 12.92;
 pub const SRGB_OFFSET: f64 = 0.055;
 pub const SRGB_SCALE: f64 = 1.055;
 pub const SRGB_POWER: f64 = 2.4;
+
+pub fn pq_extension_slope() -> f64 {
+    PQ_PEAK_NITS / PQ_M1 / PQ_M2 * (1.0 / (1.0 - PQ_C1) + PQ_C3 / (PQ_C2 - PQ_C3))
+}
+
+pub fn hlg_extension_slope() -> f64 {
+    ((1.0 - HLG_C) / HLG_A).exp() / (12.0 * HLG_A)
+}

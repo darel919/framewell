@@ -168,9 +168,6 @@ impl Surface {
             if !capture {
                 *upload = None;
             }
-            if let Some(active) = renderer.as_mut() {
-                active.capture_program(capture);
-            }
             let transfer = renderer
                 .as_deref()
                 .and_then(vulkan::Renderer::presentation_hdr);
@@ -229,7 +226,6 @@ impl Surface {
                 ..
             } => {
                 let active = renderer.as_deref_mut().ok_or("Vulkan preview is closed")?;
-                active.capture_program(capture);
                 let transfer = active.presentation_hdr();
                 let fault = active.draw_preview(plan, pixels, session, transfer)?;
                 present(
@@ -265,7 +261,7 @@ fn present(
     let token = if fault {
         None
     } else if let Some(upload) = upload {
-        publish_program(active, plan, upload).unwrap_or_else(|reason| {
+        publish_program(active, plan, upload, copy_warning).unwrap_or_else(|reason| {
             trace::present_fallback(&reason);
             None
         })
@@ -279,10 +275,8 @@ fn publish_program(
     active: &mut vulkan::Renderer,
     plan: &FramePlan,
     upload: &mut Option<Upload>,
+    copy_warning: &mut bool,
 ) -> Result<Option<u64>, String> {
-    let words = active
-        .program_words()
-        .ok_or("Vulkan Program readback is unavailable")?;
     if upload.is_none() {
         *upload = Some(Upload::new()?);
     }
@@ -290,6 +284,16 @@ fn publish_program(
         .as_mut()
         .ok_or("Vulkan Program upload is unavailable")?;
     let size = (plan.output.width, plan.output.height);
+    if upload.gpu_available() {
+        match upload.publish_vulkan(active, size, plan.output.domain) {
+            Ok(token) => return Ok(Some(token.unwrap_or(0))),
+            Err(reason) => {
+                trace::present_fallback(&reason);
+                *copy_warning = true;
+            }
+        }
+    }
+    let words = active.program_words()?;
     trace::cpu_copy(
         "gpu-present",
         "vulkan-program-rgba32f",

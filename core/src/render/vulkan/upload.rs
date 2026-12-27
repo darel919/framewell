@@ -4,11 +4,9 @@ use super::memory::{Buffer, Image, colour, image_info};
 use crate::diagnostics::resources::{Lease, STAGING};
 use crate::render::gles::android::assets::Image as Texture;
 use crate::render::grain::{GrainAtlas, LEVELS, TILE};
-use crate::render::{Lut3d, single_texture};
+use crate::render::{Lut3d, Tiling};
 use std::mem::zeroed;
 use std::ptr::null;
-
-const VULKAN_GUARANTEED_IMAGE_DIMENSION: usize = 4096;
 
 pub struct Pixels {
     size: (usize, usize),
@@ -67,8 +65,7 @@ impl Texture for Pixels {
         if !(2..=65).contains(&lut.size) || lut.rgb.len() != lut.size.pow(3) * 3 {
             return Err("Invalid LUT dimensions".into());
         }
-        let tiling = single_texture(lut.size, VULKAN_GUARANTEED_IMAGE_DIMENSION)
-            .map_err(|reason| format!("LUT atlas exceeds the Vulkan image floor: {reason}"))?;
+        let tiling = Tiling::of(lut.size);
         let words = lut
             .tiled_rgb()
             .as_chunks::<3>()
@@ -97,6 +94,7 @@ pub struct Upload {
 impl Upload {
     pub fn new(device: &Device, pixels: &Pixels) -> Result<Self, String> {
         let (width, height) = pixels.size;
+        device.validate_image(pixels.format, pixels.size)?;
         let extent = Extent3D {
             width: width as u32,
             height: height as u32,

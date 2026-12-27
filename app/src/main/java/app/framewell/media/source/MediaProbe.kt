@@ -3,6 +3,7 @@ package app.framewell.media.source
 import android.content.Context
 import android.net.Uri
 import app.framewell.media.ImportException
+import app.framewell.media.MediaFile
 import app.framewell.model.Media
 import app.framewell.model.MediaKind
 import app.framewell.model.Rate

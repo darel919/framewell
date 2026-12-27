@@ -4,7 +4,6 @@
     <string name="publish_open_gallery">Open in Gallery</string>
     <string name="publish_folder_switch">Save to a folder instead of Movies/Framewell</string>
     <string name="publish_failed">Could not publish the video. Your rendered video is kept. Export again to publish it without rendering again.</string>
-    <string name="publish_in_place">This folder cannot rename files. The export writes the final file directly, so an interruption leaves it incomplete until you export again.</string>
     <string name="publish_existing_content">This file already has content. Choose a new file name or Gallery.</string>
     <string name="publish_name_in_use">The planned export name is already in use. Choose another destination.</string>
     <string name="publish_temp_name_in_use">An unfinished export already uses this temporary name. Remove it before retrying.</string>

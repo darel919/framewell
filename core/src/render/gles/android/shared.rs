@@ -32,6 +32,7 @@ pub(super) struct Producer {
     group: Arc<Group>,
     framebuffer: u32,
     textures: [Option<(u32, (usize, usize))>; SLOTS],
+    copy_fences: [Option<Arc<SyncFence>>; SLOTS],
 }
 
 impl Producer {
@@ -47,6 +48,7 @@ impl Producer {
             group,
             framebuffer,
             textures: [None; SLOTS],
+            copy_fences: std::array::from_fn(|_| None),
         };
         check("create shared Program framebuffer")?;
         Ok(producer)
@@ -74,9 +76,12 @@ impl Producer {
         let Ok(mut pending) = PENDING.try_lock() else {
             return Ok(None);
         };
-        pending.take_if(|frame| Arc::ptr_eq(&frame.loan.group, &self.group));
+        pending.take_if(|frame| {
+            Arc::ptr_eq(&frame.loan.group, &self.group)
+                && frame.fence.ready(0).is_ok_and(|ready| ready)
+        });
         drop(pending);
-        let Some(slot) = self.group.slots.iter().position(Slot::acquire) else {
+        let Some(slot) = self.acquire_slot()? else {
             return Ok(None);
         };
         let loan = Loan {
@@ -85,7 +90,8 @@ impl Producer {
         };
         let texture = self.texture(slot, size)?;
         write(texture)?;
-        let fence = self.group.sync.fence(&self.group.context)?;
+        let fence = Arc::new(self.group.sync.fence(&self.group.context)?);
+        self.copy_fences[slot] = Some(Arc::clone(&fence));
         unsafe { glFlush() };
         let token = NEXT_FRAME.fetch_add(1, Ordering::Relaxed);
         let Ok(mut pending) = PENDING.try_lock() else {
@@ -99,6 +105,20 @@ impl Producer {
             loan,
         });
         Ok(Some(token))
+    }
+
+    fn acquire_slot(&self) -> Result<Option<usize>, String> {
+        for (index, slot) in self.group.slots.iter().enumerate() {
+            if let Some(fence) = &self.copy_fences[index]
+                && !fence.ready(0)?
+            {
+                continue;
+            }
+            if slot.acquire() {
+                return Ok(Some(index));
+            }
+        }
+        Ok(None)
     }
 
     fn texture(&mut self, slot: usize, size: (usize, usize)) -> Result<u32, String> {
@@ -132,12 +152,17 @@ impl Drop for Producer {
             }
         }
         unsafe { glDeleteFramebuffers(1, &self.framebuffer) };
+        self.copy_fences.iter_mut().for_each(|fence| {
+            fence.take();
+        });
     }
 }
 
 pub(crate) struct Upload {
     producer: Producer,
     _window: Window,
+    import: Option<super::shared_import::Api>,
+    copy_only: bool,
 }
 
 impl Upload {
@@ -146,7 +171,41 @@ impl Upload {
         Ok(Self {
             producer: Producer::new(&window)?,
             _window: window,
+            import: None,
+            copy_only: false,
         })
+    }
+
+    pub fn gpu_available(&self) -> bool {
+        !self.copy_only
+    }
+
+    pub fn publish_vulkan(
+        &mut self,
+        renderer: &crate::render::vulkan::Renderer,
+        size: (usize, usize),
+        domain: Domain,
+    ) -> Result<Option<u64>, String> {
+        if self.copy_only {
+            return Err("Vulkan Program is using the float32 copy fallback".into());
+        }
+        let result = (|| {
+            if self.import.is_none() {
+                let (device, driver) = renderer.shared_identity()?;
+                self.import = Some(super::shared_import::Api::load(device, driver)?);
+            }
+            let api = self
+                .import
+                .as_ref()
+                .ok_or("Shared Program import is unavailable")?;
+            self.producer.publish_texture(size, domain, |texture| {
+                renderer.share_program(|frame| api.copy(frame, texture, size))
+            })
+        })();
+        if result.is_err() {
+            self.copy_only = true;
+        }
+        result
     }
 
     pub fn publish(
@@ -196,7 +255,7 @@ struct SharedFrame {
     token: u64,
     texture: u32,
     domain: Domain,
-    fence: SyncFence,
+    fence: Arc<SyncFence>,
     loan: Loan,
 }
 

@@ -185,22 +185,27 @@ impl Renderer {
         result
     }
 
-    pub(crate) fn capture_program(&mut self, capture: bool) {
-        if !capture {
-            self.program_readback = None;
-        } else if self.program_readback.is_none() {
-            let bytes = (self.size.0 * self.size.1 * 16) as u64;
-            match super::super::Buffer::new(&self.device, bytes, 2, true) {
-                Ok(buffer) => self.program_readback = Some(buffer),
-                Err(reason) => crate::trace::present_fallback(&reason),
-            }
+    pub(crate) fn program_words(&mut self) -> Result<&[u32], String> {
+        let source = self
+            .program_index
+            .and_then(|index| self.targets.get(index))
+            .ok_or("No completed Vulkan Program frame")?;
+        if self.program_readback.is_none() {
+            self.program_readback = Some(super::super::Buffer::new(
+                &self.device,
+                (self.size.0 * self.size.1 * 16) as u64,
+                2,
+                true,
+            )?);
         }
-    }
-
-    pub(crate) fn program_words(&mut self) -> Option<&[u32]> {
-        self.program_readback
+        let readback = self
+            .program_readback
             .as_mut()
-            .map(|buffer| &*buffer.words())
+            .ok_or("Missing Program copy buffer")?;
+        self.batch.begin_commands()?;
+        self.batch.copy_program(source, readback);
+        self.batch.submit(self.device.queue)?;
+        Ok(readback.words())
     }
 
     pub(crate) fn surface_output(&mut self, hdr: Option<HdrTransfer>) -> (&[u32], Option<&[u32]>) {

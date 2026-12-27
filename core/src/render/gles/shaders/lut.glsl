@@ -21,19 +21,19 @@ vec3 declaredSignal(vec3 c) {
     if (lutSpace == 0 || SOURCE_CODE > 2) return c;
     vec3 nits;
     if (SOURCE_CODE == 1) {
-        nits = pqNits(c);
+        nits = pqNitsExtended(c);
     } else if (SOURCE_CODE == 2) {
-        nits = hlgNits(c);
+        nits = hlgNitsExtended(c);
     } else {
         nits = to2020 * (decode709(c) * lookWhite);
     }
-    return lutSpace == 1 ? pqCode(nits) : hlgCode(nits);
+    return lutSpace == 1 ? pqCodeExtended(nits) : hlgCodeExtended(nits);
 }
 vec3 sourceCode(vec3 v) {
     if (lutSpace == 0 || SOURCE_CODE > 2) return v;
-    vec3 nits = lutSpace == 1 ? pqNits(v) : hlgNits(v);
-    if (SOURCE_CODE == 1) return pqCode(nits);
-    if (SOURCE_CODE == 2) return hlgCode(nits);
+    vec3 nits = lutSpace == 1 ? pqNitsExtended(v) : hlgNitsExtended(v);
+    if (SOURCE_CODE == 1) return pqCodeExtended(nits);
+    if (SOURCE_CODE == 2) return hlgCodeExtended(nits);
     return encode709(to709 * nits / lookWhite);
 }
 #else
@@ -56,7 +56,7 @@ vec4 renderPixel() {
     if (lutSpace == 0) {
         value = c.rgb + (value - bounded);
     } else {
-        vec3 delta = lutSpace == 1 ? pqNits(value) - pqNits(bounded) : hlgNits(value) - hlgNits(bounded);
+        vec3 delta = lutSpace == 1 ? pqNitsExtended(value) - pqNitsExtended(bounded) : hlgNitsExtended(value) - hlgNitsExtended(bounded);
         value = encode709(decode709(c.rgb) + (to709 * delta) / lookWhite);
     }
 #else

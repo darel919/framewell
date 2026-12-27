@@ -1,7 +1,7 @@
 use super::space::Master;
-use super::tone::{finite_nonnegative, hdr_to_sdr_v2, highlight_knee};
+use super::tone::{hdr_to_sdr_v2, highlight_knee};
 use crate::color::gamut::{Rgb, apply, display_p3_to_rec2020, rec709_to_rec2020};
-use crate::color::hdr::{hlg_signal_to_display_nits, pq_eotf};
+use crate::color::headroom::{hlg_to_nits as hlg_signal_to_display_nits, pq_decode as pq_eotf};
 use crate::color::rec709::{eotf, srgb_eotf};
 use crate::color::transfer_constants::WORKING_WHITE_NITS;
 use crate::model::{ColourTransfer, LutColourSpace, PreMapping};
@@ -76,7 +76,7 @@ pub fn display_p3_composite(code: [f32; 3]) -> Rgb {
 }
 
 fn hlg_nits(code: [f32; 3]) -> Rgb {
-    hlg_signal_to_display_nits(code.map(|value| f64::from(value).clamp(0.0, 1.0)))
+    hlg_signal_to_display_nits(code.map(f64::from))
 }
 
 pub(crate) fn exposed_hdr_nits(contributor: Contributor, code: [f32; 3], pre: PreMapping) -> Rgb {
@@ -86,7 +86,7 @@ pub(crate) fn exposed_hdr_nits(contributor: Contributor, code: [f32; 3], pre: Pr
         hlg_nits(code)
     };
     let gain = exposure_gain(pre.exposure_stops);
-    nits.map(|nit| finite_nonnegative(nit) * gain)
+    nits.map(|nit| if nit.is_finite() { nit * gain } else { 0.0 })
 }
 
 fn hdr_composite(exposed: Rgb, master: Master, pre: PreMapping) -> Rgb {

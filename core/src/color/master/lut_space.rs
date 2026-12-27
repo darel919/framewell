@@ -1,6 +1,9 @@
 use super::contributor::Contributor;
 use crate::color::gamut::{Rgb, apply, rec709_to_rec2020, rec2020_to_rec709};
-use crate::color::hdr::{hlg_display_nits_to_signal, hlg_signal_to_display_nits, pq_eotf, pq_oetf};
+use crate::color::headroom::{
+    hlg_to_nits as hlg_signal_to_display_nits, nits_to_hlg as hlg_display_nits_to_signal,
+    pq_decode as pq_eotf, pq_encode as pq_oetf,
+};
 use crate::color::rec709::{eotf, oetf};
 use crate::model::LutColourSpace;
 use crate::render::Lut3d;
@@ -48,9 +51,7 @@ fn round_trip(
 fn source_nits(code: [f32; 3], source: Contributor, white: f64) -> Rgb {
     match source {
         Contributor::Pq => code.map(|value| pq_eotf(f64::from(value))),
-        Contributor::Hlg => {
-            hlg_signal_to_display_nits(code.map(|value| f64::from(value).clamp(0.0, 1.0)))
-        }
+        Contributor::Hlg => hlg_signal_to_display_nits(code.map(f64::from)),
         _ => apply(
             rec709_to_rec2020(),
             code.map(|value| eotf(f64::from(value)) * white),
@@ -62,7 +63,7 @@ fn source_code(nits: Rgb, source: Contributor, white: f64) -> [f32; 3] {
     match source {
         Contributor::Pq => nits.map(|nit| pq_oetf(nit) as f32),
         Contributor::Hlg => hlg_display_nits_to_signal(nits).map(|value| value as f32),
-        _ => apply(rec2020_to_rec709(), nits).map(|nit| oetf((nit / white).clamp(0.0, 1.0)) as f32),
+        _ => apply(rec2020_to_rec709(), nits).map(|nit| oetf(nit / white) as f32),
     }
 }
 

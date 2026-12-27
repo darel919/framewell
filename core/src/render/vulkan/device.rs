@@ -163,6 +163,7 @@ pub struct Device {
     pub surface_decode: bool,
     pub external_descriptors: u32,
     pub display_timing: bool,
+    pub shared_memory: bool,
 }
 
 impl Device {
@@ -194,6 +195,16 @@ impl Device {
     }
 
     fn create(adapter: Adapter, requested: bool, extensions: &[*const i8]) -> Result<Self, String> {
+        let shared_memory = external::advertises(adapter.physical, c"VK_KHR_external_memory_fd")
+            && external::advertises(adapter.physical, c"VK_KHR_external_semaphore_fd");
+        let mut enabled = extensions.to_vec();
+        if shared_memory {
+            enabled.extend([
+                c"VK_KHR_external_memory_fd".as_ptr().cast::<i8>(),
+                c"VK_KHR_external_semaphore_fd".as_ptr().cast::<i8>(),
+            ]);
+        }
+        let extensions = enabled.as_slice();
         let (raw, surface_decode, external_descriptors) = if requested {
             match external::optional_device(&adapter, extensions) {
                 Ok((raw, descriptors)) => (raw, true, descriptors),
@@ -218,11 +229,60 @@ impl Device {
                 surface_decode,
                 external_descriptors,
                 display_timing: false,
+                shared_memory,
             })
         }
     }
 
+    pub fn validate_image(&self, format: u32, size: (usize, usize)) -> Result<(), String> {
+        let info = PhysicalDeviceImageFormatInfo2 {
+            s_type: 1_000_059_004,
+            p_next: null(),
+            format,
+            type_: 1,
+            tiling: 0,
+            usage: 7,
+            flags: 0,
+        };
+        let mut properties = ImageFormatProperties2 {
+            s_type: 1_000_059_003,
+            p_next: null_mut(),
+            ..unsafe { zeroed() }
+        };
+        check(
+            unsafe {
+                vkGetPhysicalDeviceImageFormatProperties2(
+                    self.adapter.physical,
+                    &info,
+                    &mut properties,
+                )
+            },
+            "query texture format limits; use the Software renderer if unavailable",
+        )?;
+        if size.0 == 0
+            || size.1 == 0
+            || size.0 > properties.max_extent.width as usize
+            || size.1 > properties.max_extent.height as usize
+            || properties.sample_counts & 1 == 0
+        {
+            return Err(format!(
+                "Vulkan texture {}×{} exceeds the format's device limit {}×{}; use the Software renderer",
+                size.0, size.1, properties.max_extent.width, properties.max_extent.height,
+            ));
+        }
+        Ok(())
+    }
+
     pub fn allocate(&self, req: MemoryRequirements, flags: u32) -> Result<Handle, String> {
+        self.allocate_chained(req, flags, null())
+    }
+
+    pub fn allocate_chained(
+        &self,
+        req: MemoryRequirements,
+        flags: u32,
+        chain: *const c_void,
+    ) -> Result<Handle, String> {
         let index = (0..self.memory.memory_type_count)
             .find(|&i| {
                 req.memory_type_bits & (1 << i) != 0
@@ -231,7 +291,7 @@ impl Device {
             .ok_or("No compatible Vulkan memory type")?;
         let info = MemoryAllocateInfo {
             s_type: 5,
-            p_next: null(),
+            p_next: chain,
             allocation_size: req.size,
             memory_type_index: index,
         };

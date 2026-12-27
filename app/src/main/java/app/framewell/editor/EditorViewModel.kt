@@ -17,6 +17,7 @@ import app.framewell.engine.ProjectSession
 import app.framewell.engine.SessionState
 import app.framewell.export.FolderPublish
 import app.framewell.export.FolderPublisher
+import app.framewell.export.FolderTempDocuments
 import app.framewell.library.ProjectLibrary
 import app.framewell.media.MediaImporter
 import app.framewell.media.ProjectMediaCopier
@@ -210,7 +211,6 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     fun exportInterchange(format: Interchange, folder: Uri, name: String, mimeType: String) = guarded(R.string.editor_export_failed) {
         val sequenceId = state.value.view.sequenceId
         val text = session?.export(format, sequenceId) ?: return@guarded
-        var notice = R.string.editor_saved
         withContext(Dispatchers.IO) {
             val application = getApplication<Application>()
             val staged = File.createTempFile("interchange", null, application.cacheDir)
@@ -223,7 +223,8 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
                         displayName = name,
                         mimeType = mimeType,
                         prior = null,
-                        onInPlace = { notice = R.string.publish_in_place },
+                        plannedName = null,
+                        recordName = {},
                         record = {},
                     ),
                 )
@@ -231,7 +232,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
                 staged.delete()
             }
         }
-        post(UserMessage.Toast(localized(notice)))
+        post(UserMessage.Toast(localized(R.string.editor_saved)))
     }
 
     fun post(message: UserMessage) {
