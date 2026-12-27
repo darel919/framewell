@@ -1,4 +1,4 @@
-use super::evidence::{Fact, FactStatus, SignalFacts};
+use super::evidence::{Fact, SignalFacts};
 use crate::model::{
     Clip, ColourIntent, ColourSignal, DecoderColourEvidence, InputOverride, LutKind, Media,
     PreMapping, SourceProfile,
@@ -138,14 +138,7 @@ fn field<T: Copy>(
         (Some(value), _, _, _) => (Some(value), InputConfidence::ClipOverride),
         (_, Some(value), _, _) => (Some(value), InputConfidence::AssetOverride),
         (_, _, Some(value), _) => (Some(value), InputConfidence::Detected),
-        (_, _, _, Some(value))
-            if matches!(
-                detected.status,
-                FactStatus::Missing | FactStatus::Unspecified
-            ) =>
-        {
-            (Some(value), InputConfidence::AcceptedAssumption)
-        }
+        (_, _, _, Some(value)) => (Some(value), InputConfidence::AcceptedAssumption),
         _ => (None, InputConfidence::Unresolved),
     }
 }

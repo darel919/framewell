@@ -3,8 +3,8 @@ use framewell_core::color::master::{Contributor, Master, encode_composite, to_co
 use framewell_core::edit::{Command, ProjectEdit, TimelineEdit, apply};
 use framewell_core::model::{
     Clip, ClipKind, ColourIntent, ColourObservation, ColourSignal, ColourStandard, ColourTags,
-    ColourTransfer, FIRST_SEQUENCE_ID, Media, MediaKind, Project, SequenceColourPolicy, Track,
-    TrackKind,
+    ColourTransfer, FIRST_SEQUENCE_ID, Media, MediaKind, Project, SequenceColourPolicy,
+    SourceColorEvidence, Track, TrackKind,
 };
 
 const TRACK_ID: &str = "video-1";
@@ -26,6 +26,31 @@ fn media(id: &str, transfer: ColourTransfer) -> Media {
         }),
         ..Media::default()
     }
+}
+
+fn probed_media(id: &str, transfer: ColourTransfer, transfer_code: u16) -> Media {
+    let mut original = media(id, transfer);
+    original.colour_evidence = Some(Box::new(SourceColorEvidence {
+        container: vec![ColourObservation {
+            signal: ColourSignal {
+                primaries: Some(if transfer == ColourTransfer::Sdr {
+                    1
+                } else {
+                    9
+                }),
+                transfer: Some(transfer_code),
+                matrix: Some(if transfer == ColourTransfer::Sdr {
+                    1
+                } else {
+                    9
+                }),
+                full_range: Some(false),
+            },
+            ..ColourObservation::default()
+        }],
+        ..SourceColorEvidence::default()
+    }));
+    original
 }
 
 fn project_with(media: Vec<Media>) -> Project {
@@ -308,6 +333,51 @@ fn m05_titles_do_not_lock_automatic_and_unknown_first_video_prompts_once() {
         out_of_probe_order.sequences[0].colour_policy.master(),
         Some(ColourIntent::Hlg)
     );
+}
+
+#[test]
+fn automatic_pending_source_follows_a_new_earlier_video_in_timeline_order() {
+    let mut unknown = media("unknown", ColourTransfer::Other);
+    unknown.colour_evidence = Some(Box::new(SourceColorEvidence::default()));
+    let mut project = project_with(vec![
+        unknown,
+        probed_media("later-pq", ColourTransfer::Pq, 16),
+        probed_media("earlier-hlg", ColourTransfer::Hlg, 18),
+    ]);
+    add_clip(
+        &mut project,
+        "unknown-clip",
+        Some("unknown"),
+        CLIP_US,
+        ClipKind::Media,
+    );
+    add_clip(
+        &mut project,
+        "later-pq-clip",
+        Some("later-pq"),
+        2 * CLIP_US,
+        ClipKind::Media,
+    );
+    assert_eq!(
+        project.sequences[0]
+            .colour_policy
+            .pending_media_id
+            .as_deref(),
+        Some("unknown")
+    );
+
+    add_clip(
+        &mut project,
+        "earlier-hlg-clip",
+        Some("earlier-hlg"),
+        0,
+        ClipKind::Media,
+    );
+
+    let policy = &project.sequences[0].colour_policy;
+    assert_eq!(policy.master(), Some(ColourIntent::Hlg));
+    assert_eq!(policy.origin_media_id.as_deref(), Some("earlier-hlg"));
+    assert_eq!(policy.pending_media_id, None);
 }
 
 #[test]

@@ -168,6 +168,9 @@ internal class ProgramMonitor(
         if (state.value !== next) return
         window?.conceal(!next.reveal)
         if (previous?.mode?.targetMillihz != next.mode.targetMillihz) window?.preferRefresh(next.mode.targetMillihz)
+        if (previous?.mode != next.mode || previous?.matching != next.matching) {
+            window?.cadence(next.mode.sourceMillihz, next.matching)
+        }
         if (previous?.ticket != next.ticket || previous?.size != next.size || previous?.feed != next.feed) {
             configureOutput()
         }
@@ -184,6 +187,8 @@ internal class ProgramMonitor(
             display,
             next.windowGeneration,
             next.hdrRequest,
+            next.mode.sourceMillihz,
+            next.matching,
             next.mode.targetMillihz,
             ::ready,
             ::lost,

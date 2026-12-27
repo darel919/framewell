@@ -28,6 +28,10 @@ Each row has one of three states:
 - `fail`: encode or decode returned an error, the decoded size differs, or a channel is outside tolerance. The row gives the reason.
 - `missing`: the export cannot be checked. Three scenes are missing because their stored output has transparent pixels, and H.264 keeps no alpha: `transition_cross_dissolve_midpoint`, `transition_wipe_midpoint` and `transition_out_wipe_midpoint`. A device with no hardware H.264 encoder that accepts NV12 or I420 input is also missing.
 
+### E12 external Program monitor capture
+
+Keep the export golden row separate from external-display evidence. For E12, pause on a recorded sequence revision and PTS, then capture the same Program frame with the external monitor enabled and disabled. Preserve the host scope/master comparison and the app-reported PTS skew with the run record. A screenshot of the TV or Android presentation cannot establish HDMI signal format or physical latency; those require an independent capture device or signal analyzer. No external-display capture is available yet, so E12 remains open on hardware.
+
 ### Why upscale, and why centres
 
 Many hardware AVC encoders reject a 4 by 4 frame. The 64 by 64 block size gives:

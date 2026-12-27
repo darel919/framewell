@@ -358,7 +358,7 @@ The release workflow currently packages the Huawei client. The review in `docs/h
 | G2 SDR accuracy | Range, matrix, identity, grade, scopes, blend and migration tests on qualified SDR routes | Host tests only. No SDR route qualified on a device | Withhold the SDR accuracy claim for that route |
 | G2b Mixed sequences | M01–M15 with SDR and HDR masters, exact file tags, unchanged-frame evidence | `core/tests/mixed_range_*.rs` (`delivery`, `identity`, `render`, `sequence`). Not run under the VPS memory limit | Do not qualify mixed editing for a failing route |
 | G3 HDR signal | PQ and HLG each pass precision, grading, scopes, mixed content and final-file tests | Neither qualified | Hide or disable the affected HDR delivery option, with a reason |
-| G4 Monitoring and E01–E12 | Correct route, simulation disclosure, display changes, no monitor leakage | Monitor code in `core/src/monitor/` and `ui/viewer/ExternalProgramMonitor.kt`. No E01–E12 run | Identify the simulation or the unverified viewing |
+| G4 Monitoring and E01–E12 | Correct route, simulation disclosure, display changes, no monitor leakage | Monitor state and host cases exist; external EGL timestamps and optional frame-rate hints are written. No E01–E12 run or Android compile result for those changes | Identify the simulation or the unverified viewing |
 | G5 Operational reliability | Resume, relink, cache, memory and long-run evidence | Resume and relink host tests (`core/tests/store_relink.rs`). No long run | Reject stale segments and keep the project recoverable |
 | G6 Reference display claim | Calibrated physical measurements for the exact device and mode | No meter run | Keep the device-dependent label |
 
@@ -379,6 +379,8 @@ No single per-run manifest exists yet. The fields below come from separate recor
 | Fixture ID and digest | Frozen fixtures in `docs/color-numerical-verification.md` | Digest of each fixture at run time |
 | Code revision and policy revision | Commit from `git rev-parse HEAD`; sequence colour policy in `core/src/model/sequence_colour.rs` | Not written into any run record |
 | Decoder, backend and surface formats | Route decision in `core/src/export/route/decision.rs`; frame and output records in `core/src/render/frame_evidence.rs` and `core/src/export/output_evidence.rs` | Decoder version and surface format per run |
+| External display and monitor route | Android Display facts and monitor state; `core/src/monitor/` | Device/build, connection method, display mode, presentation size, surface format, output signal and independent HDMI-link evidence |
+| Frame PTS and presentation timing | Monitor panel reports PTS and app-side local-to-external submission skew | Timestamped output capture and physical display latency; `eglPresentationTimeANDROID`/`Surface.setFrameRate` acceptance by the OS |
 | Target, source facts and errors | Frame evidence (plan hash, source and proxy ids, signal, precision); fault ledger in `core/src/render/fault/` | Joined into one record |
 | Expected and observed tables | Output tag rows in `OutputEvidence`, checked by `app/.../export/OutputCheck.kt` | Numeric tables per patch |
 | Export probe reports | `scripts/check-export-decode.sh` (independent decoder), `OutputEvidence` | Decoder version recorded with the report |
@@ -424,6 +426,16 @@ performance:
   peak_resident_bytes: null
   concurrent_surfaces: null
   thermal_state: ""
+external_monitor:
+  display_name: ""
+  connection_method: ""
+  display_mode_millihz: null
+  presentation_size: ""
+  signal_or_simulation: ""
+  app_pts_skew_ms: null
+  dropped_frames: null
+  physical_latency_ms: null
+  hdmi_signal_capture: unavailable
 ```
 
 For P1-C, record 1080p30 scope and playback results on the declared reference device, with the same scene and renderer for the with/without-scopes comparison. Record 4K separately. Include staging and concurrent-surface memory when measurable. No target in this template is a claimed result; the proxy performance fields remain unmeasured until a device run supplies them.

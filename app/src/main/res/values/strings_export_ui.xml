@@ -13,6 +13,7 @@
     <string name="export_proof_preview_title">Delivery proof preview</string>
     <string name="export_proof_preview_pq">PQ target at %1$s · 8-bit SDR simulation. SDR diffuse white maps to 203 cd/m².</string>
     <string name="export_proof_preview_hlg">HLG target at %1$s · 8-bit SDR simulation with a 1,000 cd/m² reference display and gamma 1.2.</string>
+    <string name="export_proof_preview_sdr">Rec.709 SDR target at %1$s · 8-bit software proof preview of the HDR-to-SDR mapping.</string>
     <string name="export_proof_preview_unavailable">Delivery proof picture unavailable for this frame.</string>
     <string name="export_preview_idle">Frames appear here while an export runs.</string>
     <string name="export_timecode">%1$s / %2$s</string>
@@ -50,9 +51,11 @@
     <string name="export_dynamic_metadata_disclosure">Dynamic HDR metadata from the source is not carried into this export.</string>
     <string name="export_hdr_delivery_title">HDR delivery target</string>
     <string name="export_hdr_delivery_note">The sequence master remains SDR. Choose the output transfer for this export.</string>
+    <string name="export_hdr_sequence_delivery_note">The sequence master stays %1$s. Choose PQ or HLG for this export; the default follows the master.</string>
     <string name="export_hdr_delivery_pq">PQ</string>
     <string name="export_hdr_delivery_hlg">HLG</string>
     <string name="export_hdr_delivery_mismatch">Explicit %1$s delivery differs from the sequence master (Rec.709 SDR). The SDR picture is mapped to %1$s. Re-encoding does not restore HDR detail.</string>
+    <string name="export_delivery_transform_mismatch">This export converts the %1$s sequence master to %2$s. The sequence master stays %1$s.</string>
     <string name="export_held_fields">Export held: %1$s requested %2$s, observed %3$s.</string>
     <string name="export_target_unresolved">Choose an explicit delivery target before exporting this sequence.</string>
     <string name="export_route_changed">The export route changed while the parts were rendering. Your existing file is unchanged. Retry the export.</string>

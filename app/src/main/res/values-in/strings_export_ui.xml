@@ -13,6 +13,7 @@
     <string name="export_proof_preview_title">Pratinjau bukti pengiriman</string>
     <string name="export_proof_preview_pq">Target PQ pada %1$s · simulasi SDR 8 bit. Putih difus SDR dipetakan ke 203 cd/m².</string>
     <string name="export_proof_preview_hlg">Target HLG pada %1$s · simulasi SDR 8 bit dengan layar acuan 1.000 cd/m² dan gamma 1,2.</string>
+    <string name="export_proof_preview_sdr">Target Rec.709 SDR pada %1$s · pratinjau bukti perangkat lunak 8 bit untuk pemetaan HDR ke SDR.</string>
     <string name="export_proof_preview_unavailable">Gambar bukti pengiriman untuk bingkai ini tidak tersedia.</string>
     <string name="export_preview_idle">Bingkai muncul di sini saat ekspor berjalan.</string>
     <string name="export_timecode">%1$s / %2$s</string>
@@ -49,9 +50,11 @@
     <string name="export_dynamic_metadata_disclosure">Metadata HDR dinamis dari sumber tidak dibawa ke ekspor ini.</string>
     <string name="export_hdr_delivery_title">Target pengiriman HDR</string>
     <string name="export_hdr_delivery_note">Master sekuens tetap SDR. Pilih transfer keluaran untuk ekspor ini.</string>
+    <string name="export_hdr_sequence_delivery_note">Master sekuens tetap %1$s. Pilih PQ atau HLG untuk ekspor ini; bawaan mengikuti master.</string>
     <string name="export_hdr_delivery_pq">PQ</string>
     <string name="export_hdr_delivery_hlg">HLG</string>
     <string name="export_hdr_delivery_mismatch">Target %1$s yang dipilih berbeda dari master sekuens (Rec.709 SDR). Gambar SDR dipetakan ke %1$s. Mengenkode ulang tidak mengembalikan detail HDR.</string>
+    <string name="export_delivery_transform_mismatch">Ekspor ini mengonversi master sekuens %1$s ke %2$s. Master sekuens tetap %1$s.</string>
     <string name="export_held_fields">Ekspor ditahan: %1$s diminta %2$s, diamati %3$s.</string>
     <string name="export_target_unresolved">Pilih target pengiriman yang eksplisit sebelum mengekspor urutan ini.</string>
     <string name="export_route_changed">Rute ekspor berubah saat bagian dirender. File yang ada tidak berubah. Coba ekspor lagi.</string>

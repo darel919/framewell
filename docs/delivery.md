@@ -3,6 +3,8 @@
 Scope: F18 (delivery controls) and F37 (Instagram Reels, Stories and TikTok presets).
 Code: `app/src/main/java/app/framewell/export/` and `ui/export/` (Kotlin adapters). Rust decides the presets, bitrates, delivery targets and output checks in `core/src/export/` (`presets/`, `delivery.rs`, `colour.rs`, `signal.rs`, `output_integrity.rs`).
 
+The external Program monitor is an independent preview output. Its surface signal, frame-rate hints and observed timing do not select or verify an export target; delivery remains governed by the resolved sequence and preset target plus the final-file checks below.
+
 ## Output size
 
 Export size follows the sequence aspect. A preset sets a target short edge in pixels, not a fixed width and height.

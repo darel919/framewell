@@ -46,9 +46,16 @@ fun ExportScreen(
     val exportDisplay = display.copy(surfaceHdr = false)
     val status = rememberViewerStatus(timeline, ViewerInput(display = exportDisplay))
     val settingsState = rememberExportSettings(starter, timeline)
+    val proofTransfer = if (settingsState.selected?.hdr == true) settingsState.deliveryTransfer else "sdr"
+    val masterTransfer = when (status.master) {
+        SequenceMaster.Sdr -> "sdr"
+        SequenceMaster.Pq -> "pq"
+        SequenceMaster.Hlg -> "hlg"
+        SequenceMaster.Unresolved -> null
+    }
     val proofTime = if (
-        !settingsState.images && settingsState.selected?.hdr == true && settingsState.canStart && !settingsState.audioOnly &&
-        status.master == SequenceMaster.Sdr && !timeline.activeSequence.colourPolicy.legacy &&
+        !settingsState.images && settingsState.canStart && !settingsState.audioOnly &&
+        masterTransfer != null && proofTransfer != masterTransfer && !timeline.activeSequence.colourPolicy.legacy &&
         exportState !is ExportState.Running && (exportState as? ExportState.Paused)?.held != true
     ) {
         settingsState.span?.startUs ?: playheadUs.coerceIn(0L, (timeline.durationUs - 1L).coerceAtLeast(0L))
@@ -80,9 +87,9 @@ fun ExportScreen(
                         status = status,
                         proxyWarning = proxyWarningAt(editorState.proxyWarnings.spans, playheadUs),
                         aspectRatio = timeline.width.toFloat() / timeline.height,
-                        proof = proofTime?.let { rememberSoftwareInspection(timeline, it, settingsState.deliveryTransfer) },
+                        proof = proofTime?.let { rememberSoftwareInspection(timeline, it, proofTransfer) },
                         proofTimeUs = proofTime,
-                        proofTransfer = settingsState.deliveryTransfer,
+                        proofTransfer = proofTransfer,
                         modifier = previewModifier,
                     )
                 },

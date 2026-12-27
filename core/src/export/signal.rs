@@ -28,6 +28,47 @@ pub fn colour_issue(
         })
 }
 
+pub(super) fn decoded_colour_issue(
+    target: &DeliveryTarget,
+    raw: &AndroidFormat,
+) -> Option<Finding> {
+    if let Some(code) = raw.range
+        && !matches!(code, -1..=2)
+    {
+        return Some(finding(
+            "range",
+            signal_value("range", u16::from(target.full_range)),
+            code,
+            Source::Decoder,
+            Reason::Unsupported,
+        ));
+    }
+    let observed = android_signal(raw);
+    signal_fields(target)
+        .into_iter()
+        .find_map(|(field, expected, read)| {
+            let observed = read(&observed)?;
+            if field != "range" && observed == 2 {
+                return None;
+            }
+            if observed == expected {
+                return None;
+            }
+            let reason = if observed == u16::MAX {
+                Reason::Unsupported
+            } else {
+                Reason::Mismatch
+            };
+            Some(finding(
+                field,
+                signal_value(field, expected),
+                signal_value(field, observed),
+                Source::Decoder,
+                reason,
+            ))
+        })
+}
+
 pub(super) type ReadSignal = fn(&Signal) -> Option<u16>;
 
 pub(super) fn signal_fields(target: &DeliveryTarget) -> [(&'static str, u16, ReadSignal); 4] {

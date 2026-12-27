@@ -16,8 +16,8 @@ pub struct Observations {
     pub encoder: Option<Value>,
 }
 
-#[derive(Debug, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Default, Deserialize, Serialize)]
+#[serde(default, rename_all = "camelCase")]
 pub struct AndroidFormat {
     pub mime: Option<String>,
     pub standard: Option<i32>,
@@ -152,6 +152,7 @@ impl Observations {
             })
             .or_else(|| self.encoder_issue(target))
             .or_else(|| self.decode_issue(video))
+            .or_else(|| self.decoder_colour_issue(target))
             .or_else(|| self.track_issue(target, light, &file.tracks))
     }
 
@@ -259,6 +260,28 @@ impl Observations {
                 Source::Decoder,
             )
         })
+    }
+
+    fn decoder_colour_issue(&self, target: &DeliveryTarget) -> Option<Finding> {
+        let decode = self.decode.as_ref()?;
+        for observed in &decode.format_changes {
+            let format = match serde_json::from_value::<AndroidFormat>(observed.clone()) {
+                Ok(format) => format,
+                Err(_) => {
+                    return Some(finding(
+                        "decoderFormat",
+                        "inspectableColourFormat",
+                        "unavailable",
+                        Source::Decoder,
+                        Reason::Unsupported,
+                    ));
+                }
+            };
+            if let Some(issue) = super::signal::decoded_colour_issue(target, &format) {
+                return Some(issue);
+            }
+        }
+        None
     }
 
     fn track_issue(

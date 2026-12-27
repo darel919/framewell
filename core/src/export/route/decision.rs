@@ -179,11 +179,32 @@ fn stages(route: &Route) -> Vec<Stage> {
         },
     ];
     if let Some(target) = &route.target {
-        if target.output_transform.is_some() {
-            stages.push(Stage {
-                name: "sdrToDiffuseWhite203",
-                owner: "core export delivery",
-            });
+        match target.output_transform {
+            Some(crate::export::delivery::OutputTransform::SdrMasterToDiffuseWhite203) => {
+                stages.push(Stage {
+                    name: "sdrToDiffuseWhite203",
+                    owner: "core export delivery",
+                });
+            }
+            Some(crate::export::delivery::OutputTransform::HdrMasterToRec709V2) => {
+                stages.push(Stage {
+                    name: "hdrToSdrRec709V2",
+                    owner: "core render mastering",
+                });
+            }
+            Some(crate::export::delivery::OutputTransform::PqMasterToHlgV1) => {
+                stages.push(Stage {
+                    name: "pqMasterToHlgV1",
+                    owner: "core render mastering",
+                });
+            }
+            Some(crate::export::delivery::OutputTransform::HlgMasterToPqV1) => {
+                stages.push(Stage {
+                    name: "hlgMasterToPqV1",
+                    owner: "core render mastering",
+                });
+            }
+            None => {}
         }
         if target.colour_transfer() != ColourTransfer::Sdr {
             stages.push(Stage {

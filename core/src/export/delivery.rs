@@ -27,6 +27,9 @@ pub struct DeliveryTarget {
 #[serde(rename_all = "camelCase")]
 pub enum OutputTransform {
     SdrMasterToDiffuseWhite203,
+    HdrMasterToRec709V2,
+    PqMasterToHlgV1,
+    HlgMasterToPqV1,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -56,11 +59,26 @@ impl DeliveryTarget {
         preset: &Preset,
         transfer: ColourTransfer,
     ) -> Result<Self, &'static str> {
-        Self::build(
-            preset,
-            transfer,
-            Some(OutputTransform::SdrMasterToDiffuseWhite203),
-        )
+        Self::resolve_master_override(preset, ColourTransfer::Sdr, transfer)
+    }
+
+    pub fn resolve_master_override(
+        preset: &Preset,
+        master: ColourTransfer,
+        transfer: ColourTransfer,
+    ) -> Result<Self, &'static str> {
+        let output_transform = match (master, transfer) {
+            (ColourTransfer::Sdr, ColourTransfer::Pq | ColourTransfer::Hlg) => {
+                Some(OutputTransform::SdrMasterToDiffuseWhite203)
+            }
+            (ColourTransfer::Pq | ColourTransfer::Hlg, ColourTransfer::Sdr) => {
+                Some(OutputTransform::HdrMasterToRec709V2)
+            }
+            (ColourTransfer::Pq, ColourTransfer::Hlg) => Some(OutputTransform::PqMasterToHlgV1),
+            (ColourTransfer::Hlg, ColourTransfer::Pq) => Some(OutputTransform::HlgMasterToPqV1),
+            _ => None,
+        };
+        Self::build(preset, transfer, output_transform)
     }
 
     fn build(

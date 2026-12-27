@@ -18,9 +18,9 @@ internal object MonitorCore {
     external fun close(handle: Long)
     external fun drawGpu(timeUs: Long, sources: Long, origin: PreviewFiles): IntArray
     external fun openHdr(surface: Surface, hdr: Int)
-    external fun presentHdr(surface: Surface, surfaceKey: Long, hdr: Int, frame: IntArray, viewport: IntArray, offset: Int): Long
-    external fun presentShared(surface: Surface, token: Long, surfaceKey: Long, hdr: Int, viewport: IntArray, viewing: Int): Long
-    external fun presentBitmap(surface: Surface, surfaceKey: Long, bitmap: Bitmap, viewport: IntArray): Long
+    external fun presentHdr(surface: Surface, surfaceKey: Long, hdr: Int, frame: IntArray, viewport: IntArray, offset: Int, presentationTimeUs: Long): Long
+    external fun presentShared(surface: Surface, token: Long, surfaceKey: Long, hdr: Int, viewport: IntArray, viewing: Int, presentationTimeUs: Long): Long
+    external fun presentBitmap(surface: Surface, surfaceKey: Long, bitmap: Bitmap, viewport: IntArray, presentationTimeUs: Long): Long
     external fun presentSlate(surface: Surface, surfaceKey: Long, hdr: Int, viewport: IntArray?, pattern: Boolean): Long
     external fun closeHdr()
     external fun openFrameQueue(): Long

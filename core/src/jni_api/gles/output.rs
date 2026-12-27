@@ -71,6 +71,7 @@ pub extern "system" fn Java_app_framewell_monitor_MonitorCore_presentHdr(
     frame: JIntArray,
     viewport: JIntArray,
     offset: jint,
+    presentation_time_us: jlong,
 ) -> jlong {
     guarded(&mut env, 0, |env| {
         const HEADER: i32 = 5;
@@ -102,7 +103,7 @@ pub extern "system" fn Java_app_framewell_monitor_MonitorCore_presentHdr(
             .map_err(|error| error.to_string())?;
         let transfer = HdrTransfer::from_request(hdr).ok_or("external.invalidHdrTransfer")?;
         with_window(env, &surface, surface_key, Some(transfer), |window| {
-            window.hdr((width, height), viewport, &data)
+            window.hdr((width, height), viewport, &data, presentation_time_us)
         })
         .map(|time| time as jlong)
     })
@@ -116,11 +117,12 @@ pub extern "system" fn Java_app_framewell_monitor_MonitorCore_presentBitmap(
     surface_key: jlong,
     bitmap: JObject,
     viewport: JIntArray,
+    presentation_time_us: jlong,
 ) -> jlong {
     guarded(&mut env, 0, |env| {
         let viewport = read_viewport(env, &viewport)?;
         with_window(env, &surface, surface_key, None, |window| {
-            window.bitmap(env, &bitmap, viewport)
+            window.bitmap(env, &bitmap, viewport, presentation_time_us)
         })
         .map(|time| time as jlong)
     })
@@ -213,6 +215,7 @@ pub extern "system" fn Java_app_framewell_monitor_MonitorCore_presentShared(
     hdr: jint,
     viewport: JIntArray,
     viewing: jint,
+    presentation_time_us: jlong,
 ) -> jlong {
     guarded(&mut env, 0, |env| {
         WINDOW.set(None);
@@ -222,6 +225,7 @@ pub extern "system" fn Java_app_framewell_monitor_MonitorCore_presentShared(
             hdr: HdrTransfer::from_request(hdr),
             viewport: read_viewport(env, &viewport)?,
             viewing: SdrViewing::from_request(viewing).ok_or("external.invalidViewing")?,
+            presentation_time_us,
         };
         EXTERNAL
             .with_borrow_mut(|external| shared::present(external, env, &surface, destination))

@@ -26,12 +26,17 @@ internal class ProgramPresentation(
     target: Display,
     val generation: Long,
     val hdr: Int,
+    sourceMillihz: Int?,
+    matching: Boolean,
     private val refreshMillihz: Int?,
     private val ready: (ProgramPresentation, Surface, Int, Int) -> Unit,
     private val lost: (ProgramPresentation) -> Unit,
 ) : Presentation(activity, target), SurfaceHolder.Callback {
     private var cover: View? = null
     private var heldNotice: View? = null
+    private var outputSurface: Surface? = null
+    private var sourceMillihz = sourceMillihz
+    private var matching = matching
 
     fun conceal(concealed: Boolean) {
         cover?.visibility = if (concealed) View.VISIBLE else View.INVISIBLE
@@ -45,6 +50,22 @@ internal class ProgramPresentation(
         val attributes = window?.attributes ?: return
         attributes.preferredDisplayModeId = targetMillihz?.let(::modeIdAt) ?: 0
         window?.attributes = attributes
+    }
+
+    fun cadence(sourceMillihz: Int?, enabled: Boolean) {
+        this.sourceMillihz = sourceMillihz
+        matching = enabled
+        outputSurface?.let { setFrameRate(it, this.sourceMillihz, matching) }
+    }
+
+    private fun setFrameRate(surface: Surface, sourceMillihz: Int?, enabled: Boolean) {
+        val rate = sourceMillihz?.takeIf { enabled && it > 0 }?.div(1_000f) ?: 0f
+        val compatibility = if (rate > 0f) {
+            Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE
+        } else {
+            Surface.FRAME_RATE_COMPATIBILITY_DEFAULT
+        }
+        surface.setFrameRate(rate, compatibility)
     }
 
     private fun modeIdAt(millihz: Int): Int? =
@@ -94,8 +115,15 @@ internal class ProgramPresentation(
     override fun surfaceCreated(holder: SurfaceHolder) = Unit
 
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
-        if (holder.surface.isValid) ready(this, holder.surface, width, height)
+        if (holder.surface.isValid) {
+            outputSurface = holder.surface
+            setFrameRate(holder.surface, this.sourceMillihz, matching)
+            ready(this, holder.surface, width, height)
+        }
     }
 
-    override fun surfaceDestroyed(holder: SurfaceHolder) = lost(this)
+    override fun surfaceDestroyed(holder: SurfaceHolder) {
+        outputSurface = null
+        lost(this)
+    }
 }

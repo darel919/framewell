@@ -53,8 +53,9 @@ internal class MonitorOutput(private val main: Handler, private val currentIdent
 
     fun bitmap(target: Target, ptsUs: Long, bitmap: Bitmap) {
         val area = target.area ?: return
-        offer(Frame(target, ptsUs, nowUs(), null, null) {
-            MonitorCore.presentBitmap(target.surface, target.surfaceReadyUs, bitmap, area)
+        val readyUs = nowUs()
+        offer(Frame(target, ptsUs, readyUs, null, null) {
+            MonitorCore.presentBitmap(target.surface, target.surfaceReadyUs, bitmap, area, readyUs)
         })
     }
 
@@ -70,8 +71,18 @@ internal class MonitorOutput(private val main: Handler, private val currentIdent
         }
         val token = wide(frame, 2)
         val local = wide(frame, 4).takeIf { it > 0 }
-        offer(Frame(target, ptsUs, nowUs(), local, renderUs) {
-            MonitorCore.presentShared(target.surface, token, target.surfaceReadyUs, target.hdr, area, viewing)
+        val readyUs = nowUs()
+        val presentationUs = local?.takeIf { it > 0 } ?: readyUs
+        offer(Frame(target, ptsUs, readyUs, local, renderUs) {
+            MonitorCore.presentShared(
+                target.surface,
+                token,
+                target.surfaceReadyUs,
+                target.hdr,
+                area,
+                viewing,
+                presentationUs,
+            )
         })
     }
 
@@ -81,8 +92,17 @@ internal class MonitorOutput(private val main: Handler, private val currentIdent
             main.post { if (target.valid) target.failed() }
             return
         }
-        offer(Frame(target, ptsUs, nowUs(), null, null) {
-            MonitorCore.presentHdr(target.surface, target.surfaceReadyUs, target.hdr, frame, area, offset)
+        val readyUs = nowUs()
+        offer(Frame(target, ptsUs, readyUs, null, null) {
+            MonitorCore.presentHdr(
+                target.surface,
+                target.surfaceReadyUs,
+                target.hdr,
+                frame,
+                area,
+                offset,
+                readyUs,
+            )
         })
     }
 

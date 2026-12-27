@@ -62,6 +62,7 @@ unsafe extern "C" {
     fn eglGetCurrentSurface(which: i32) -> Handle;
     fn eglMakeCurrent(display: Handle, draw: Handle, read: Handle, context: Handle) -> u32;
     fn eglQuerySurface(display: Handle, surface: Handle, attribute: i32, value: *mut i32) -> u32;
+    fn eglSwapInterval(display: Handle, interval: i32) -> u32;
     fn eglSwapBuffers(display: Handle, surface: Handle) -> u32;
     fn eglDestroySurface(display: Handle, surface: Handle) -> u32;
     fn eglDestroyContext(display: Handle, context: Handle) -> u32;
@@ -259,16 +260,38 @@ impl Window {
     }
 
     pub fn timestamp(&self, time_us: i64) -> Result<(), String> {
+        if !self.stamp(time_us)? {
+            return Err("renderer.unavailable: EGL presentation timestamps are unavailable".into());
+        }
+        Ok(())
+    }
+
+    pub fn present_at(&self, time_us: i64) -> Result<(), String> {
+        self.stamp(time_us).map(|_| ())?;
+        self.present()
+    }
+
+    fn stamp(&self, time_us: i64) -> Result<bool, String> {
+        if time_us < 0 {
+            return Err("renderer.invalid: EGL presentation timestamp is negative".into());
+        }
         type Stamp = unsafe extern "C" fn(Handle, Handle, i64) -> u32;
         let address = unsafe { eglGetProcAddress(c"eglPresentationTimeANDROID".as_ptr()) };
         if address.is_null() {
-            return Err("renderer.unavailable: EGL presentation timestamps are unavailable".into());
+            return Ok(false);
         }
+        let nanos = time_us
+            .checked_mul(1_000)
+            .ok_or("renderer.invalid: EGL presentation timestamp is out of range")?;
         let stamp = unsafe { std::mem::transmute::<*const c_void, Stamp>(address) };
-        if unsafe { stamp(self.display, self.surface, time_us * 1000) } == 0 {
-            return Err(error("set encoder timestamp"));
+        if unsafe { stamp(self.display, self.surface, nanos) } == 0 {
+            return Ok(false);
         }
-        Ok(())
+        Ok(true)
+    }
+
+    pub fn sync_to_display(&self) {
+        let _ = unsafe { eglSwapInterval(self.display, 1) };
     }
 
     pub fn present(&self) -> Result<(), String> {

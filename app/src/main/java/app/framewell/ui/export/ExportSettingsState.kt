@@ -8,6 +8,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import app.framewell.export.CustomCheck
 import app.framewell.export.ExportPreset
+import app.framewell.model.ColourIntent
 import app.framewell.model.Project
 import app.framewell.model.Rate
 
@@ -74,7 +75,7 @@ internal class ExportSettingsState(
 }
 
 @Composable
-private fun rememberExportSelection(): ExportSelection {
+private fun rememberExportSelection(sequence: Project): ExportSelection {
     val selectedId = rememberSaveable { mutableStateOf<String?>(null) }
     val audioOnly = rememberSaveable { mutableStateOf(false) }
     val saveToFolder = rememberSaveable { mutableStateOf(false) }
@@ -82,13 +83,30 @@ private fun rememberExportSelection(): ExportSelection {
     val customText = rememberSaveable { mutableStateOf("") }
     val draft = rememberSaveable(stateSaver = RangeDraft.saver) { mutableStateOf(RangeDraft()) }
     val images = rememberSaveable { mutableStateOf(false) }
-    val deliveryTransfer = rememberSaveable { mutableStateOf("pq") }
+    val policy = sequence.activeSequence.colourPolicy
+    val masterTransfer = when (policy.intent) {
+        ColourIntent.pq -> "pq"
+        ColourIntent.hlg -> "hlg"
+        ColourIntent.automatic -> when (policy.automaticMaster) {
+            ColourIntent.pq -> "pq"
+            ColourIntent.hlg -> "hlg"
+            else -> "pq"
+        }
+        ColourIntent.rec709 -> "pq"
+    }
+    val deliveryTransfer = rememberSaveable(
+        sequence.activeSequence.id,
+        policy.intent,
+        policy.automaticMaster,
+    ) {
+        mutableStateOf(masterTransfer)
+    }
     return ExportSelection(selectedId, audioOnly, saveToFolder, customOn, customText, draft, images, deliveryTransfer)
 }
 
 @Composable
 internal fun rememberExportSettings(starter: ExportStarter, sequence: Project): ExportSettingsState {
-    val choices = rememberExportSelection()
+    val choices = rememberExportSelection(sequence)
     val customCheck by rememberCustomCheck(choices.customText, sequence)
     val listed = starter.presets?.firstOrNull { it.id == choices.selectedId } ?: starter.defaultPreset
     val selected = if (choices.customOn) (customCheck as? CustomCheck.Valid)?.preset else listed

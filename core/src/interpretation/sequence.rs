@@ -89,30 +89,6 @@ pub fn sequence_color(sequence: &Sequence) -> Result<SequenceColor<'_>, &'static
     })
 }
 
-fn consider_original(policy: &mut SequenceColourPolicy, clip: &Clip, media: &Media) {
-    let is_pending = policy.pending_media_id.as_deref() == Some(media.id.as_str());
-    if policy.legacy
-        || policy.intent != ColourIntent::Automatic
-        || policy.automatic_master.is_some()
-        || (policy.pending_media_id.is_some() && !is_pending)
-        || clip.kind != ClipKind::Media
-        || media.kind != MediaKind::Video
-    {
-        return;
-    }
-    let input = effective_input(media, clip);
-    if !media.offline
-        && input.confidence != InputConfidence::Unresolved
-        && let Some(master) = recognized_master(input.signal)
-    {
-        policy.automatic_master = Some(master);
-        policy.origin_media_id = Some(media.id.clone());
-        policy.pending_media_id = None;
-    } else {
-        policy.pending_media_id = Some(media.id.clone());
-    }
-}
-
 fn video_media_clips(tracks: &[Track]) -> Vec<&Clip> {
     let mut clips: Vec<&Clip> = tracks
         .iter()
@@ -131,16 +107,38 @@ pub(crate) fn consider_timeline(project: &Project, sequence: &mut Sequence) {
 pub(crate) fn consider_timeline_media(media: &[Media], sequence: &mut Sequence) {
     let Sequence {
         tracks,
-        colour_policy,
+        colour_policy: policy,
         ..
     } = sequence;
+    if policy.legacy
+        || policy.intent != ColourIntent::Automatic
+        || policy.automatic_master.is_some()
+    {
+        return;
+    }
+    policy.pending_media_id = None;
     for clip in video_media_clips(tracks) {
-        let original = media
+        let Some(original) = media
             .iter()
-            .find(|media| Some(media.id.as_str()) == clip.media_id.as_deref());
-        if let Some(media) = original {
-            consider_original(colour_policy, clip, media);
+            .find(|original| Some(original.id.as_str()) == clip.media_id.as_deref())
+        else {
+            continue;
+        };
+        if original.kind != MediaKind::Video {
+            continue;
         }
+        let input = effective_input(original, clip);
+        if !original.offline
+            && input.confidence != InputConfidence::Unresolved
+            && let Some(master) = recognized_master(input.signal)
+        {
+            policy.automatic_master = Some(master);
+            policy.origin_media_id = Some(original.id.clone());
+            policy.pending_media_id = None;
+        } else {
+            policy.pending_media_id = Some(original.id.clone());
+        }
+        return;
     }
 }
 
@@ -149,14 +147,6 @@ pub(crate) fn refresh_timeline_policy(project: &Project, sequence: &mut Sequence
 }
 
 fn refresh_timeline_policy_media(media: &[Media], sequence: &mut Sequence) {
-    if let Some(pending) = sequence.colour_policy.pending_media_id.as_deref() {
-        let still_on_timeline = video_media_clips(&sequence.tracks)
-            .iter()
-            .any(|clip| clip.media_id.as_deref() == Some(pending));
-        if !still_on_timeline {
-            sequence.colour_policy.pending_media_id = None;
-        }
-    }
     consider_timeline_media(media, sequence);
 }
 

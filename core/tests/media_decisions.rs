@@ -204,6 +204,7 @@ fn probe_json(transfer: Option<i64>, standard: Option<i64>, range: Option<i64>) 
             "colourStandard": standard,
             "colourTransfer": transfer,
             "colourRange": range,
+            "colourMatrix": BT709,
             "colourConflict": false,
             "bitstreamComplete": true,
             "rotation": 0,
@@ -326,6 +327,19 @@ fn an_untagged_proxy_is_never_trusted_as_sdr() {
             cause: Cause::Untagged
         }
     );
+}
+
+#[test]
+fn an_sdr_proxy_without_an_explicit_bt709_matrix_is_not_verified() {
+    for matrix in [None, Some(BT2020)] {
+        let file = report_with_matrix(matrix);
+        assert_eq!(
+            judge(file, sdr_source(), None),
+            Verdict::Regenerate {
+                cause: Cause::UnknownSignal
+            }
+        );
+    }
 }
 
 #[test]

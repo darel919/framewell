@@ -56,6 +56,7 @@ impl ExternalWindow {
             Some(hdr) => open_hdr_window(env, surface, hdr)?,
             None => Window::open(env, surface)?,
         };
+        window.sync_to_display();
         Ok(Self {
             copy: None,
             pattern: None,
@@ -84,6 +85,7 @@ impl ExternalWindow {
         extent: (i32, i32),
         area: Viewport,
         pixels: &[i32],
+        presentation_time_us: i64,
     ) -> Result<u64, String> {
         let count = usize::try_from(extent.0)
             .ok()
@@ -101,7 +103,7 @@ impl ExternalWindow {
             pixels: pixels.as_ptr().cast(),
         };
         self.upload(frame)?;
-        self.draw(area)
+        self.draw(area, presentation_time_us)
     }
 
     pub fn bitmap(
@@ -109,6 +111,7 @@ impl ExternalWindow {
         env: &JNIEnv,
         bitmap: &JObject,
         area: Viewport,
+        presentation_time_us: i64,
     ) -> Result<u64, String> {
         let bitmap = Bitmap::lock(env, bitmap)?;
         let frame = Upload {
@@ -121,7 +124,7 @@ impl ExternalWindow {
         };
         self.upload(frame)?;
         drop(bitmap);
-        self.draw(area)
+        self.draw(area, presentation_time_us)
     }
 
     fn upload(&mut self, frame: Upload) -> Result<(), String> {
@@ -131,7 +134,7 @@ impl ExternalWindow {
         frame.upload(self.image)
     }
 
-    fn draw(&mut self, area: Viewport) -> Result<u64, String> {
+    fn draw(&mut self, area: Viewport, presentation_time_us: i64) -> Result<u64, String> {
         let (width, height) = self.window.size()?;
         let (x, y, w, h) = viewport(area, width, height)?;
         clear_black();
@@ -139,11 +142,11 @@ impl ExternalWindow {
         let program = bind(&mut self.copy, COPY)?;
         program.integer(c"sourceImage", 0);
         program.draw()?;
-        self.submit()
+        self.submit(presentation_time_us)
     }
 
-    fn submit(&self) -> Result<u64, String> {
-        submit(&self.window, self.transfer)
+    fn submit(&self, presentation_time_us: i64) -> Result<u64, String> {
+        submit(&self.window, self.transfer, presentation_time_us)
     }
 }
 
@@ -175,12 +178,17 @@ pub(super) fn slate(
         program.pair(c"extent", [w as f32, h as f32]);
         program.draw()?;
     }
-    submit(window, transfer)
+    let presentation_time_us = i64::try_from(monotonic_us()).map_err(|error| error.to_string())?;
+    submit(window, transfer, presentation_time_us)
 }
 
-fn submit(window: &Window, transfer: Option<HdrTransfer>) -> Result<u64, String> {
+fn submit(
+    window: &Window,
+    transfer: Option<HdrTransfer>,
+    presentation_time_us: i64,
+) -> Result<u64, String> {
     check("draw external Program")?;
-    window.present()?;
+    window.present_at(presentation_time_us)?;
     if let Some(transfer) = transfer {
         window.confirm_hdr(transfer)?;
     }

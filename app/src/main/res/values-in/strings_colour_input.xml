@@ -38,6 +38,14 @@
     <string name="source_input_provenance_android">Decoder Android</string>
     <string name="source_input_provenance_other">Sumber lain</string>
     <string name="source_input_observation">%1$s: %2$s</string>
+    <string name="source_input_decoder_output">Sinyal keluaran dekoder: %1$s</string>
+    <string name="source_input_decoder_depth">%1$d-bit</string>
+    <string name="source_input_decoder_depth_unknown">kedalaman bit tidak dilaporkan</string>
+    <string name="source_input_decoder_format">Hasil dekode %1$s · format piksel %2$d</string>
+    <string name="source_input_decoder_transforms">Bukti transformasi dekoder: %1$s</string>
+    <string name="source_input_decoder_transforms_unreported">tidak dilaporkan</string>
+    <string name="source_input_decoder_transforms_none">tidak ada yang dilaporkan</string>
+    <string name="source_input_decoder_transforms_list">%1$s</string>
     <string name="source_input_held">%1$s ditahan. Versi ini tidak mengenali nilainya %2$s. Pilih nilai untuk melanjutkan.</string>
     <string name="source_input_held_source_profile">Profil sumber</string>
     <string name="source_input_held_lut_kind">Jenis LUT</string>

@@ -120,7 +120,11 @@ private fun DeliveryProofPreview(timeUs: Long, transfer: String) {
             )
             Text(
                 stringResource(
-                    if (transfer == "hlg") R.string.export_proof_preview_hlg else R.string.export_proof_preview_pq,
+                    when (transfer) {
+                        "pq" -> R.string.export_proof_preview_pq
+                        "hlg" -> R.string.export_proof_preview_hlg
+                        else -> R.string.export_proof_preview_sdr
+                    },
                     formatUs(timeUs),
                 ),
                 style = MaterialTheme.typography.bodySmall,

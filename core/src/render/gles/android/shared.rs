@@ -277,6 +277,7 @@ pub(crate) struct Destination {
     pub hdr: Option<HdrTransfer>,
     pub viewport: Viewport,
     pub viewing: SdrViewing,
+    pub presentation_time_us: i64,
 }
 
 pub(crate) fn present(
@@ -310,7 +311,7 @@ pub(crate) fn present(
     };
     drop(frame);
     drawn?;
-    sink.window.present()?;
+    sink.window.present_at(destination.presentation_time_us)?;
     if let Some(hdr) = sink.hdr {
         sink.window.confirm_hdr(hdr)?;
     }
@@ -324,8 +325,10 @@ impl External {
         frame: &SharedFrame,
         destination: &Destination,
     ) -> Result<Self, String> {
+        let window = Window::open_shared(env, surface, destination.hdr, &frame.loan.group.context)?;
+        window.sync_to_display();
         Ok(Self {
-            window: Window::open_shared(env, surface, destination.hdr, &frame.loan.group.context)?,
+            window,
             sdr_program: None,
             pattern: None,
             capture: Capture::default(),

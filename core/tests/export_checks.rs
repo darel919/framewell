@@ -248,6 +248,21 @@ fn android_colour_standard_matrix_must_agree_with_the_coded_signal() {
 }
 
 #[test]
+fn decoder_output_colour_tags_must_match_the_delivery_target() {
+    let mut evidence = delivery_evidence(16);
+    evidence["decode"]["formatChanges"] = json!([{
+        "mime": "video/hevc",
+        "standard": 1,
+        "transfer": 6,
+        "range": 2,
+        "hdrStatic": false,
+    }]);
+    let issue = delivery_check(16, evidence);
+    assert_delivery(issue.clone(), "primaries", "mismatch");
+    assert_eq!(issue["hold"]["source"], "decoder");
+}
+
+#[test]
 fn an_unspecified_platform_standard_is_unspecified_and_an_unexposed_one_is_missing() {
     let mut expected = expectation(10);
     expected["target"]["requireContainerColour"] = json!(false);

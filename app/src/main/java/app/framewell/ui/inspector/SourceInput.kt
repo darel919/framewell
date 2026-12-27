@@ -30,6 +30,22 @@ data class EffectiveReport(
     val confidence: String = "unresolved",
     val signal: ColourSignal? = null,
     val facts: FactsReport = FactsReport(),
+    val decoder: DecoderReport? = null,
+)
+
+@Serializable
+data class DecoderReport(
+    val output: DecoderOutputReport = DecoderOutputReport(),
+    val pixelFormat: Int = 0,
+    val transformations: List<String>? = null,
+)
+
+@Serializable
+data class DecoderOutputReport(
+    val signal: ColourSignal? = null,
+    val bitDepth: Int? = null,
+    val subsampling: String? = null,
+    val chromaSiting: String? = null,
 )
 
 @Serializable

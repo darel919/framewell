@@ -9,7 +9,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import app.framewell.engine.CoreJson
 import app.framewell.engine.NativeCore
-import app.framewell.model.ColourIntent
 import app.framewell.model.Project
 import app.framewell.playback.PreviewFiles
 import kotlinx.coroutines.CancellationException
@@ -62,40 +61,28 @@ private fun inspectSoftware(
     diagnostic: ViewerDiagnostic?,
 ): Bitmap = PreviewFiles(context).use { files ->
     val request = buildJsonObject {
-        put("kind", if (diagnostic == null) "pqProof" else "overlay")
-        diagnostic?.let { put("overlay", it.wire) }
+        if (diagnostic == null) {
+            put("kind", "deliveryProof")
+            put("transfer", proofTransfer.uppercase())
+        } else {
+            put("kind", "overlay")
+            put("overlay", diagnostic.wire)
+        }
     }
     val sources = NativeCore.openSources()
     val projectJson = CoreJson.format.encodeToString(Project.serializer(), project)
     val result = try {
-        if (diagnostic == null && proofTransfer == "hlg") {
-            NativeCore.masterComparisonFrame(
-                projectJson,
-                timeUs,
-                hlgProofRequest(),
-                sources,
-                files,
-            )
-        } else {
-            NativeCore.inspectSoftwareFrame(
-                projectJson,
-                timeUs,
-                request.toString(),
-                sources,
-                files,
-            )
-        }
+        NativeCore.inspectSoftwareFrame(
+            projectJson,
+            timeUs,
+            request.toString(),
+            sources,
+            files,
+        )
     } finally {
         NativeCore.closeSources(sources)
     }
-    val header = if (diagnostic == null && proofTransfer == "hlg") 6 else 2
     val width = result[0]
     val height = result[1]
-    Bitmap.createBitmap(result, header, width, width, height, Bitmap.Config.ARGB_8888)
+    Bitmap.createBitmap(result, 2, width, width, height, Bitmap.Config.ARGB_8888)
 }
-
-private fun hlgProofRequest(): String = buildJsonObject {
-    put("intent", ColourIntent.hlg.name)
-    put("mode", "wipe")
-    put("divider", 0f)
-}.toString()

@@ -38,6 +38,14 @@
     <string name="source_input_provenance_android">Android decoder</string>
     <string name="source_input_provenance_other">Other source</string>
     <string name="source_input_observation">%1$s: %2$s</string>
+    <string name="source_input_decoder_output">Decoder output signal: %1$s</string>
+    <string name="source_input_decoder_depth">%1$d-bit</string>
+    <string name="source_input_decoder_depth_unknown">bit depth not reported</string>
+    <string name="source_input_decoder_format">Decoded %1$s · pixel format %2$d</string>
+    <string name="source_input_decoder_transforms">Decoder transform evidence: %1$s</string>
+    <string name="source_input_decoder_transforms_unreported">not reported</string>
+    <string name="source_input_decoder_transforms_none">none reported</string>
+    <string name="source_input_decoder_transforms_list">%1$s</string>
     <string name="source_input_held">%1$s is held. This version does not recognise its value %2$s. Choose a value to continue.</string>
     <string name="source_input_held_source_profile">Source profile</string>
     <string name="source_input_held_lut_kind">LUT kind</string>

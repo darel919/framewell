@@ -3,7 +3,7 @@ use std::path::PathBuf;
 
 use framewell_core::edit::{Command, History, ProjectEdit, TimelineEdit, apply};
 use framewell_core::interpretation::{
-    InputConfidence, SampleEncoding, effective_input, normalize_samples, signal_for,
+    FactStatus, InputConfidence, SampleEncoding, effective_input, normalize_samples, signal_for,
 };
 use framewell_core::model::{
     Clip, ClipKind, ColorGrade, ColourIntent, ColourObservation, ColourSignal, ColourStandard,
@@ -504,6 +504,38 @@ fn an_accepted_assumption_survives_an_evidence_refresh_but_not_a_relink() {
     .expect("relink applies");
     assert_eq!(project.media[0].accepted_input, None);
     assert_eq!(project.media[0].source_revision, Some(2));
+}
+
+#[test]
+fn accepted_assumptions_resolve_conflicting_and_unsupported_source_fields() {
+    let mut contradictory = tagged_video(pq_signal());
+    contradictory
+        .colour_evidence
+        .as_mut()
+        .expect("source evidence")
+        .codec
+        .push(ColourObservation {
+            signal: ColourSignal {
+                transfer: Some(18),
+                ..ColourSignal::default()
+            },
+            ..ColourObservation::default()
+        });
+    contradictory.accepted_input = override_to(ColourIntent::Hlg);
+    let resolved = effective_input(&contradictory, &Clip::default());
+    assert_eq!(resolved.facts.transfer.status, FactStatus::Contradictory);
+    assert_eq!(resolved.signal.transfer, Some(18));
+    assert_eq!(resolved.confidence, InputConfidence::AcceptedAssumption);
+
+    let mut unsupported = tagged_video(ColourSignal {
+        transfer: Some(u16::MAX),
+        ..pq_signal()
+    });
+    unsupported.accepted_input = override_to(ColourIntent::Pq);
+    let resolved = effective_input(&unsupported, &Clip::default());
+    assert_eq!(resolved.facts.transfer.status, FactStatus::Unsupported);
+    assert_eq!(resolved.signal.transfer, Some(16));
+    assert_eq!(resolved.confidence, InputConfidence::AcceptedAssumption);
 }
 
 fn scratch(name: &str) -> PathBuf {

@@ -103,6 +103,47 @@ fn an_hdr_delivery_from_an_sdr_sequence_uses_a_named_output_transform() {
 }
 
 #[test]
+fn an_sdr_delivery_from_an_hdr_sequence_uses_a_named_output_transform() {
+    let route = call(with_policy(
+        request(false, json!([{"mediaId": "hlg"}]), hlg_and_sdr()),
+        json!({"intent": "hlg"}),
+    ))
+    .unwrap();
+    assert_eq!(route["target"]["transfer"], 1);
+    assert_eq!(route["target"]["outputTransform"], "hdrMasterToRec709V2");
+    assert!(
+        route["renderDecision"]["stages"]
+            .as_array()
+            .is_some_and(|stages| stages
+                .iter()
+                .any(|stage| { stage["name"] == "hdrToSdrRec709V2" }))
+    );
+}
+
+#[test]
+fn managed_hdr_delivery_overrides_name_the_cross_transfer_mapping() {
+    for (master, target, transfer, transform, stage) in [
+        ("pq", "hlg", 18, "pqMasterToHlgV1", "pqMasterToHlgV1"),
+        ("hlg", "pq", 16, "hlgMasterToPqV1", "hlgMasterToPqV1"),
+    ] {
+        let mut request = with_policy(
+            request(true, json!([{"mediaId": "hlg"}]), hlg_and_sdr()),
+            json!({"intent": master}),
+        );
+        request["hdrOverride"] = json!(target);
+        let route = call(request).unwrap();
+        assert_eq!(route["unavailable"], false);
+        assert_eq!(route["target"]["transfer"], transfer);
+        assert_eq!(route["target"]["outputTransform"], transform);
+        assert!(
+            route["renderDecision"]["stages"]
+                .as_array()
+                .is_some_and(|stages| stages.iter().any(|entry| entry["name"] == stage))
+        );
+    }
+}
+
+#[test]
 fn an_hdr_delivery_from_a_legacy_sdr_sequence_uses_the_override() {
     let mut request = with_policy(
         request(true, json!([{"mediaId": "sdr"}]), hlg_and_sdr()),

@@ -65,6 +65,21 @@ internal fun ExportSettingsList(
 }
 
 private fun LazyListScope.videoItems(starter: ExportStarter, state: ExportSettingsState, sequence: Project) {
+    val policy = sequence.activeSequence.colourPolicy
+    val master = when (policy.intent) {
+        ColourIntent.pq -> "pq"
+        ColourIntent.hlg -> "hlg"
+        ColourIntent.rec709 -> "rec709"
+        ColourIntent.automatic -> policy.automaticMaster?.let {
+            when (it) {
+                ColourIntent.rec709 -> "rec709"
+                ColourIntent.pq -> "pq"
+                ColourIntent.hlg -> "hlg"
+                else -> null
+            }
+        }
+    }
+    val hdrMaster = master?.takeIf { it == "pq" || it == "hlg" }
     startItem(canStart = state.canStart, onStart = { state.request()?.let(starter.start) })
     queueButtonsItem(
         enabled = state.canStart && !state.saveToFolder,
@@ -85,25 +100,52 @@ private fun LazyListScope.videoItems(starter: ExportStarter, state: ExportSettin
             Text(stringResource(R.string.export_metadata_hdr), style = MaterialTheme.typography.bodySmall)
         }
     }
+    if (!policy.legacy && !state.audioOnly && state.selected?.hdr == false && hdrMaster != null) {
+        item(key = "hdr-master-sdr-delivery-mismatch") {
+            Text(
+                stringResource(
+                    R.string.export_delivery_transform_mismatch,
+                    deliveryLabel(hdrMaster),
+                    stringResource(R.string.colour_rec709),
+                ),
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+    }
     if (
         state.selected?.hdr == true && !state.audioOnly &&
-        !sequence.activeSequence.colourPolicy.legacy &&
-        sequence.activeSequence.colourPolicy.intent == ColourIntent.rec709
+        !policy.legacy && master != null
     ) {
         item(key = "hdr-delivery-transfer") {
+            val deliveryNote = if (master == "rec709") {
+                stringResource(R.string.export_hdr_delivery_note)
+            } else {
+                stringResource(R.string.export_hdr_sequence_delivery_note, deliveryLabel(master))
+            }
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(stringResource(R.string.export_hdr_delivery_title), style = MaterialTheme.typography.titleSmall)
-                Text(stringResource(R.string.export_hdr_delivery_note), style = MaterialTheme.typography.bodySmall)
+                Text(deliveryNote, style = MaterialTheme.typography.bodySmall)
                 ChoiceChips(
                     options = listOf("pq", "hlg"),
                     selected = state.deliveryTransfer,
                     labelOf = { deliveryLabel(it) },
                     onSelect = { state.deliveryTransfer = it },
                 )
-                Text(
-                    stringResource(R.string.export_hdr_delivery_mismatch, deliveryLabel(state.deliveryTransfer)),
-                    style = MaterialTheme.typography.bodySmall,
-                )
+                if (master == "rec709") {
+                    Text(
+                        stringResource(R.string.export_hdr_delivery_mismatch, deliveryLabel(state.deliveryTransfer)),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                } else if (master != state.deliveryTransfer) {
+                    Text(
+                        stringResource(
+                            R.string.export_delivery_transform_mismatch,
+                            deliveryLabel(master),
+                            deliveryLabel(state.deliveryTransfer),
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
             }
         }
     }
@@ -298,7 +340,13 @@ private fun PresetRow(
 
 @Composable
 private fun deliveryLabel(transfer: String): String =
-    stringResource(if (transfer == "pq") R.string.export_hdr_delivery_pq else R.string.export_hdr_delivery_hlg)
+    stringResource(
+        when (transfer) {
+            "pq" -> R.string.export_hdr_delivery_pq
+            "hlg" -> R.string.export_hdr_delivery_hlg
+            else -> R.string.colour_rec709
+        },
+    )
 
 @Composable
 private fun presetTitle(preset: ExportPreset): String =

@@ -24,9 +24,9 @@ private const val UNSUPPORTED = "Framewell can't import this file. Use a video, 
 internal fun probeMedia(context: Context, uri: Uri): ProbedMedia =
     probeAudioVisual(context, uri) ?: probeImage(context, uri) ?: throw ImportException(UNSUPPORTED)
 
-internal fun reprobeColourEvidence(context: Context, uri: Uri, mime: String?): SourceColorEvidence? = runCatching {
+internal fun reprobeColourEvidence(context: Context, uri: Uri): SourceColorEvidence? = runCatching {
     MediaFile.open(context, uri).use { file ->
-        val track = mime ?: sourceVideoTracks(file).firstOrNull()?.mime ?: return@use null
+        val track = sourceVideoTracks(file).firstOrNull()?.mime ?: return@use null
         probeSourceColour(file, track)
     }
 }.getOrNull()

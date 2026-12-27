@@ -112,6 +112,65 @@ private fun InputSummary(report: InputReport, effective: EffectiveReport) {
         stringResource(R.string.source_input_source, stringResource(confidenceLabel(effective.confidence))),
         style = MaterialTheme.typography.bodySmall,
     )
+    effective.decoder?.let { DecoderOutput(it) }
+}
+
+@Composable
+private fun DecoderOutput(decoder: DecoderReport) {
+    val signal = decoder.output.signal
+    val details = listOfNotNull(
+        signal?.primaries?.let {
+            stringResource(
+                R.string.source_input_fact,
+                stringResource(FactField.Primaries.labelRes),
+                valueText(FactField.Primaries, JsonPrimitive(it)),
+            )
+        },
+        signal?.transfer?.let {
+            stringResource(
+                R.string.source_input_fact,
+                stringResource(FactField.Transfer.labelRes),
+                valueText(FactField.Transfer, JsonPrimitive(it)),
+            )
+        },
+        signal?.matrix?.let {
+            stringResource(
+                R.string.source_input_fact,
+                stringResource(FactField.Matrix.labelRes),
+                valueText(FactField.Matrix, JsonPrimitive(it)),
+            )
+        },
+        signal?.fullRange?.let {
+            stringResource(
+                R.string.source_input_fact,
+                stringResource(FactField.Range.labelRes),
+                valueText(FactField.Range, JsonPrimitive(it)),
+            )
+        },
+    ).joinToString(" · ").ifEmpty { stringResource(R.string.source_input_status_missing) }
+    val depth = decoder.output.bitDepth?.let {
+        stringResource(R.string.source_input_decoder_depth, it)
+    } ?: stringResource(R.string.source_input_decoder_depth_unknown)
+    val transforms = when {
+        decoder.transformations == null -> stringResource(R.string.source_input_decoder_transforms_unreported)
+        decoder.transformations.isEmpty() -> stringResource(R.string.source_input_decoder_transforms_none)
+        else -> stringResource(
+            R.string.source_input_decoder_transforms_list,
+            decoder.transformations.joinToString(),
+        )
+    }
+    Text(
+        stringResource(R.string.source_input_decoder_output, details),
+        style = MaterialTheme.typography.bodyMedium,
+    )
+    Text(
+        stringResource(R.string.source_input_decoder_format, depth, decoder.pixelFormat),
+        style = MaterialTheme.typography.bodySmall,
+    )
+    Text(
+        stringResource(R.string.source_input_decoder_transforms, transforms),
+        style = MaterialTheme.typography.bodySmall,
+    )
 }
 
 @Composable

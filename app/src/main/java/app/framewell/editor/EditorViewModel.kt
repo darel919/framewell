@@ -192,16 +192,12 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
             post(UserMessage.Blocker(localized(R.string.editor_relink_wrong_type_title), localized(media.kind.replacementHint(), media.name)))
             return@guarded
         }
-        val evidence = media.colourEvidence?.let { previous ->
-            withContext(Dispatchers.IO) { reprobeColourEvidence(getApplication(), uri, previous.mime) }
-        } ?: replacement.colourEvidence
         session?.applyProject(
             ProjectCommand.UpdateMedia(
                 replacement.copy(
                     id = media.id,
                     binId = media.binId,
                     keywords = media.keywords,
-                    colourEvidence = evidence,
                 ),
             ),
         )
@@ -350,7 +346,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
             val source = measured.getValue(item.id)
             val changed = item.probedFingerprint != null && item.probedFingerprint != source.fingerprint
             val evidence = withContext(Dispatchers.IO) {
-                reprobeColourEvidence(getApplication(), Uri.parse(item.uri), item.colourEvidence?.mime)
+                reprobeColourEvidence(getApplication(), Uri.parse(item.uri))
             } ?: return@forEach
             val probed = item.copy(
                 sizeBytes = source.sizeBytes,
