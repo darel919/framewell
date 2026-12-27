@@ -8,6 +8,7 @@ import app.framewell.ml.LiteRtEngine
 import app.framewell.ml.MlOpening
 import app.framewell.ml.MlRunner
 import app.framewell.ml.MlSession
+import app.framewell.ml.npu.HuaweiNpuEngine
 import app.framewell.model.Media
 import app.framewell.playback.PreviewFiles
 import java.io.File
@@ -44,14 +45,28 @@ private suspend fun analyse(
     model: File,
     checkpoint: suspend () -> Unit,
     progress: suspend (Int, Int) -> Unit,
+): Pair<MattingResult, InferenceRoute> = try {
+    analyseOn(context, media, model, checkpoint, progress, npuAllowed = true)
+} catch (failure: NpuRunFailure) {
+    analyseOn(context, media, model, checkpoint, progress, npuAllowed = false)
+}
+
+private suspend fun analyseOn(
+    context: Context,
+    media: Media,
+    model: File,
+    checkpoint: suspend () -> Unit,
+    progress: suspend (Int, Int) -> Unit,
+    npuAllowed: Boolean,
 ): Pair<MattingResult, InferenceRoute> {
     val (handle, count) = NativeCore.openMatting(CoreJson.format.encodeToString(Media.serializer(), media))
     try {
         return PreviewFiles(context).use { files ->
             LiteRtEngine(context).use { engine ->
-                val firstInput = NativeCore.mattingInput(handle, files)
-                val runner = MlRunner(MattingInference(engine, firstInput))
-                when (val opening = runner.open(model.path)) {
+                val inference = MattingInference(engine, HuaweiNpuEngine(context), npuAllowed) { route ->
+                    NativeCore.mattingInput(handle, files, route.tag)
+                }
+                when (val opening = MlRunner(inference).open(model.path)) {
                     is MlOpening.Ready -> opening.session.use { session ->
                         fillMasks(handle, count.toInt(), session, files, checkpoint, progress) to session.routeUsed
                     }
@@ -75,7 +90,7 @@ private suspend fun fillMasks(
     repeat(count) { index ->
         checkpoint()
         val mask = session.run { tensors ->
-            if (index == 0) tensors.first else tensors.infer(NativeCore.mattingInput(handle, files))
+            if (index == 0) tensors.first else tensors.infer(NativeCore.mattingInput(handle, files, session.routeUsed.tag))
         }.value
         NativeCore.appendMatting(handle, mask)
         progress(index + 1, count)

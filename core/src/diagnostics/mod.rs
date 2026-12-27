@@ -1,6 +1,8 @@
 mod exit;
 mod log_pruning;
 mod ml;
+#[cfg(target_os = "android")]
+pub(crate) use ml::agreement::outputs_agree;
 mod redact;
 mod retention;
 
@@ -37,10 +39,13 @@ enum Request {
         attempts: Vec<ml::route::Attempt>,
     },
     VendorLibrary,
-    VendorStatus {
-        error: Option<String>,
+    VendorSoc {
         manufacturer: Option<String>,
         model: Option<String>,
+    },
+    VendorBridge {
+        error: Option<String>,
+        version: Option<String>,
     },
     OperatorCoverage(ml::coverage::OperatorCoverage),
     TimingRecord(ml::timing::Record),
@@ -65,16 +70,16 @@ pub fn call(request: Value) -> Result<Value, String> {
         Request::ReopensAutomatically(reopen) => json!(reopen.reopens()),
         Request::RouteStep { attempts } => json!(ml::route::next_step(&attempts)?),
         Request::VendorLibrary => json!(ml::vendor::LIBRARY),
-        Request::VendorStatus {
-            error,
+        Request::VendorSoc {
             manufacturer,
             model,
-        } => json!(ml::vendor::status(
+        } => json!(ml::vendor::soc_gate(&ml::vendor::Soc {
+            manufacturer,
+            model,
+        })),
+        Request::VendorBridge { error, version } => json!(ml::vendor::bridge_gate(
             error.as_deref(),
-            &ml::vendor::Soc {
-                manufacturer,
-                model,
-            },
+            version.as_deref(),
         )),
         Request::OperatorCoverage(coverage) => json!(coverage.format()),
         Request::TimingRecord(record) => json!(record.apply()),

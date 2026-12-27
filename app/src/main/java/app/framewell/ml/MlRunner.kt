@@ -8,6 +8,10 @@ internal interface MlEngine<M : AutoCloseable> {
     fun compile(route: InferenceRoute, modelPath: String): M
 }
 
+internal interface TensorModel : AutoCloseable {
+    fun run(input: FloatArray): FloatArray
+}
+
 internal data class MlResult<T>(val routeUsed: InferenceRoute, val value: T)
 
 internal class MlSession<M : AutoCloseable>(

@@ -11,12 +11,15 @@ import app.framewell.ml.MlOpening
 import app.framewell.ml.MlRunner
 import app.framewell.ml.MlSession
 import app.framewell.ml.SkippedRoute
+import app.framewell.ml.npu.HuaweiNpuEngine
+import app.framewell.ml.npu.NpuOpening
 import com.google.ai.edge.litert.CompiledModel
 import java.io.File
 
 internal const val SPEECH_SAMPLE_RATE = 16_000
 private const val TAG = "AutoCaptions"
 private const val MODEL_DIRECTORY = "ml/whisper-tiny"
+private const val ENCODER_NPU_MODEL = "whisper-encoder.om"
 
 internal enum class SpeechPhase { Downloading, Transcribing }
 
@@ -30,6 +33,7 @@ internal class SpeechUnavailable(val skipped: List<SkippedRoute>) :
 internal data class SpeechTranscript(
     val cues: List<SubtitleCue>,
     val route: InferenceRoute,
+    val encoder: InferenceRoute,
     val skipped: List<SkippedRoute>,
     val languages: List<String>,
     val windows: Long,
@@ -64,16 +68,28 @@ internal class SpeechTranscriber(
     private fun transcribeOn(session: MlSession<CompiledModel>, uri: Uri, clip: SpeechClip): SpeechTranscript {
         Log.i(TAG, "Automatic captions run on ${session.routeUsed.label()}")
         logSkipped(session.skipped)
-        val result = session.run { model -> WhisperSession(model).use { decodeClip(it, uri, clip) } }
-        val closed = result.value
-        return SpeechTranscript(
-            cues = closed.cues,
-            route = result.routeUsed,
-            skipped = session.skipped,
-            languages = closed.languages,
-            windows = closed.windows,
-            silentWindows = closed.silentWindows,
-        )
+        val encoder = HuaweiNpuEngine(context).open(ENCODER_NPU_MODEL)
+        val npu = (encoder as? NpuOpening.Ready)?.model
+        return try {
+            val result = session.run { model ->
+                WhisperSession(model, npu).use { whisper -> decodeClip(whisper, uri, clip) to whisper.encoderUse() }
+            }
+            val (closed, usage) = result.value
+            SpeechTranscript(
+                cues = closed.cues,
+                route = result.routeUsed,
+                encoder = if (usage.npuWindows > 0) InferenceRoute.Npu else result.routeUsed,
+                skipped = session.skipped + listOfNotNull(
+                    (encoder as? NpuOpening.Skipped)?.let { SkippedRoute(InferenceRoute.Npu, it.reason) },
+                    usage.npuFailure?.let { SkippedRoute(InferenceRoute.Npu, it) },
+                ),
+                languages = closed.languages,
+                windows = closed.windows,
+                silentWindows = closed.silentWindows,
+            )
+        } finally {
+            npu?.close()
+        }
     }
 
     private fun decodeClip(whisper: WhisperSession, uri: Uri, clip: SpeechClip): SpeechClosed {

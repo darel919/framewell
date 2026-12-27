@@ -65,6 +65,8 @@ app/src/main/java/app/framewell/ml/matting/MattingCore.kt
 app/src/main/java/app/framewell/ml/matting/MattingInference.kt
 app/src/main/java/app/framewell/ml/matting/MattingJob.kt
 app/src/main/java/app/framewell/ml/matting/MattingModelDownload.kt
+app/src/main/java/app/framewell/ml/npu/HuaweiNpuEngine.kt
+app/src/main/java/app/framewell/ml/npu/HuaweiNpuNative.kt
 app/src/main/java/app/framewell/ml/speech/SpeechCore.kt
 app/src/main/java/app/framewell/ml/speech/SpeechModelDownload.kt
 app/src/main/java/app/framewell/ml/speech/SpeechTranscriber.kt

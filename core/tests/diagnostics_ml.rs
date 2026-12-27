@@ -217,36 +217,45 @@ fn attempts_out_of_route_order_are_rejected() {
 }
 
 #[test]
-fn a_loadable_vendor_runtime_is_reported_as_detected_and_never_used() {
-    assert_eq!(ask(json!({ "op": "vendorLibrary" })), json!("hiai"));
-    let detected = text(json!({ "op": "vendorStatus", "error": null }));
-    assert!(detected.starts_with("Huawei runtime libhiai.so is detected"));
-    assert!(detected.ends_with("so the NPU route is not used"));
+fn a_loadable_npu_bridge_is_allowed_and_a_missing_one_is_reported() {
     assert_eq!(
-        text(json!({ "op": "vendorStatus", "error": "library not found" })),
-        "Huawei runtime libhiai.so is not available: library not found",
+        ask(json!({ "op": "vendorLibrary" })),
+        json!("framewell_npu")
+    );
+    let loaded =
+        ask(json!({ "op": "vendorBridge", "error": null, "version": "HiAI_DDK_100.600.020.010" }));
+    assert_eq!(loaded["allowed"], json!(true));
+    assert_eq!(
+        loaded["reason"],
+        json!(
+            "The NPU bridge framewell_npu loaded. Huawei runtime version: HiAI_DDK_100.600.020.010"
+        ),
+    );
+    let missing =
+        ask(json!({ "op": "vendorBridge", "error": "library not found", "version": null }));
+    assert_eq!(missing["allowed"], json!(false));
+    assert_eq!(
+        missing["reason"],
+        json!("The NPU bridge framewell_npu did not load: library not found")
     );
 }
 
 #[test]
-fn the_device_soc_is_reported_only_when_the_device_gave_it() {
+fn only_a_kirin_soc_may_try_the_huawei_npu() {
+    let kirin =
+        ask(json!({ "op": "vendorSoc", "manufacturer": "HiSilicon", "model": "Kirin 9010" }));
+    assert_eq!(kirin["allowed"], json!(true));
     assert_eq!(
-        text(json!({
-            "op": "vendorStatus",
-            "error": "library not found",
-            "manufacturer": "HiSilicon",
-            "model": "Kirin 9010",
-        })),
-        "Device SoC: HiSilicon Kirin 9010. Huawei runtime libhiai.so is not available: library not found",
+        kirin["reason"],
+        json!("Device SoC: HiSilicon Kirin 9010. The Huawei NPU route may be tried")
     );
+    let other = ask(json!({ "op": "vendorSoc", "manufacturer": "unknown", "model": "" }));
+    assert_eq!(other["allowed"], json!(false));
     assert_eq!(
-        text(json!({
-            "op": "vendorStatus",
-            "error": "library not found",
-            "manufacturer": "unknown",
-            "model": "",
-        })),
-        "Huawei runtime libhiai.so is not available: library not found",
+        other["reason"],
+        json!(
+            "Device SoC: unidentified. It is not a Kirin SoC, so the Huawei NPU route is not used"
+        ),
     );
 }
 

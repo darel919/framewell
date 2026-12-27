@@ -1,5 +1,8 @@
 package app.framewell.ml.speech
 
+import app.framewell.engine.NativeCore
+import app.framewell.ml.npu.NpuTensorModel
+import app.framewell.ml.reasonText
 import com.google.ai.edge.litert.CompiledModel
 import com.google.ai.edge.litert.TensorBuffer
 import com.google.ai.edge.litert.TensorType
@@ -7,13 +10,19 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.sqrt
 
-internal class WhisperSession(private val model: CompiledModel) : AutoCloseable {
+internal data class EncoderUse(val npuWindows: Long, val npuFailure: String?)
+
+internal class WhisperSession(private val model: CompiledModel, private var npuEncoder: NpuTensorModel?) :
+    AutoCloseable {
     private val encodeInputs: List<TensorBuffer> = model.createInputBuffers(ENCODE)
     private val encodeOutputs: List<TensorBuffer> = model.createOutputBuffers(ENCODE)
     private val decodeInputs: List<TensorBuffer> = model.createInputBuffers(DECODE)
     private val decodeOutputs: List<TensorBuffer> = model.createOutputBuffers(DECODE)
+    private val encodedBuffer: TensorBuffer = decodeInputs.first()
     private val tokenBuffer: TensorBuffer = decodeInputs[decodeInputs.size - 2]
     private val maskBuffer: TensorBuffer = decodeInputs[decodeInputs.size - 1]
+    private var npuWindows = 0L
+    private var npuFailure: String? = null
     val tokenCount: Int = model.getInputTensorType(inputName(decodeInputs.size - 2), DECODE).elements()
     private val logitCount: Int =
         model.getOutputTensorType(OUTPUT_NAME, DECODE).elements() / tokenCount
@@ -24,7 +33,30 @@ internal class WhisperSession(private val model: CompiledModel) : AutoCloseable 
         maskBuffer.writeFloat(causalMask(maskEntries))
     }
 
-    fun encode(mel: FloatArray): List<TensorBuffer> {
+    fun encode(mel: FloatArray): List<TensorBuffer> = encodeOnNpu(mel) ?: encodeOnLiteRt(mel)
+
+    fun encoderUse(): EncoderUse = EncoderUse(npuWindows, npuFailure)
+
+    private fun encodeOnNpu(mel: FloatArray): List<TensorBuffer>? {
+        val encoder = npuEncoder ?: return null
+        return try {
+            val encoded = encoder.run(mel)
+            if (npuWindows == 0L) {
+                check(NativeCore.npuOutputAgrees(encodeOnLiteRt(mel).first().readFloat(), encoded)) {
+                    "The Huawei NPU encoder did not match the current route"
+                }
+            }
+            encodedBuffer.writeFloat(encoded)
+            npuWindows += 1
+            listOf(encodedBuffer)
+        } catch (failure: Exception) {
+            npuEncoder = null
+            npuFailure = failure.reasonText()
+            null
+        }
+    }
+
+    private fun encodeOnLiteRt(mel: FloatArray): List<TensorBuffer> {
         encodeInputs.first().writeFloat(mel)
         model.run(encodeInputs, encodeOutputs, ENCODE)
         return encodeOutputs

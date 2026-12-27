@@ -1,5 +1,6 @@
 use super::boundary::{envelope, guarded, new_floats, new_longs, read_floats, read_string};
 use super::origin::FileOrigin;
+use crate::diagnostics::outputs_agree;
 use crate::matting::{self, MODEL_SIDE, Writer};
 use crate::model::Media;
 use crate::registry::Registry;
@@ -7,7 +8,7 @@ use crate::render::software::plan::need;
 use crate::render::sources::Sources;
 use jni::JNIEnv;
 use jni::objects::{JFloatArray, JObject, JString};
-use jni::sys::{jfloatArray, jlong, jlongArray, jstring};
+use jni::sys::{JNI_FALSE, JNI_TRUE, jboolean, jfloatArray, jlong, jlongArray, jstring};
 use serde_json::json;
 use std::path::Path;
 
@@ -60,8 +61,10 @@ pub extern "system" fn Java_app_framewell_engine_NativeCore_mattingInput(
     _this: JObject,
     handle: jlong,
     origin: JObject,
+    route: JString,
 ) -> jfloatArray {
     guarded(&mut env, std::ptr::null_mut(), |env| {
+        let order = matting::input_order(&read_string(env, &route)?)?;
         let tensor = JOBS.with(handle, |job| {
             let time = job.writer.next_time()?;
             let need = need(&job.media, time, (MODEL_SIDE, MODEL_SIDE), false);
@@ -70,7 +73,7 @@ pub extern "system" fn Java_app_framewell_engine_NativeCore_mattingInput(
             let frame = frames
                 .first()
                 .ok_or("The source produced no picture for matting")?;
-            Ok::<_, String>(matting::model_input(frame))
+            Ok::<_, String>(matting::model_input(frame, order))
         })??;
         new_floats(env, &tensor)
     })
@@ -114,4 +117,22 @@ pub extern "system" fn Java_app_framewell_engine_NativeCore_closeMatting(
     handle: jlong,
 ) {
     JOBS.remove(handle);
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_framewell_engine_NativeCore_npuOutputAgrees(
+    mut env: JNIEnv,
+    _this: JObject,
+    reference: JFloatArray,
+    candidate: JFloatArray,
+) -> jboolean {
+    guarded(&mut env, JNI_FALSE, |env| {
+        let reference = read_floats(env, &reference)?;
+        let candidate = read_floats(env, &candidate)?;
+        Ok(if outputs_agree(&reference, &candidate) {
+            JNI_TRUE
+        } else {
+            JNI_FALSE
+        })
+    })
 }

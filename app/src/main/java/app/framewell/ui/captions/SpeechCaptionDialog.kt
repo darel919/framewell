@@ -68,7 +68,7 @@ private fun DoneDialog(state: SpeechCaptionState.Done, onDismiss: () -> Unit) {
                 if (state.languages.isNotEmpty()) {
                     Text(stringResource(R.string.captions_speech_language, state.languages.joinToString()))
                 }
-                RouteDetails(state.route, state.skipped)
+                RouteDetails(state.route, state.encoder, state.skipped)
             }
         },
         confirmButton = {
@@ -98,9 +98,10 @@ private fun FailedDialog(state: SpeechCaptionState.Failed, onRetry: () -> Unit, 
 }
 
 @Composable
-private fun RouteDetails(route: InferenceRoute, skipped: List<SkippedRoute>) {
+private fun RouteDetails(route: InferenceRoute, encoder: InferenceRoute, skipped: List<SkippedRoute>) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(stringResource(R.string.captions_speech_route, route.label()))
+        Text(stringResource(R.string.captions_speech_encoder, encoder.label()))
         SkippedRoutes(skipped)
     }
 }

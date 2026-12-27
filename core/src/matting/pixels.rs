@@ -1,8 +1,24 @@
 use super::{MASK_PIXELS, MASK_SIDE};
 use crate::compositor::Frame;
 
+#[cfg(any(test, target_os = "android"))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ChannelOrder {
+    Interleaved,
+    Planar,
+}
+
 #[cfg(target_os = "android")]
-pub(crate) fn model_input(frame: &Frame) -> Vec<f32> {
+pub(crate) fn input_order(route: &str) -> Result<ChannelOrder, String> {
+    match route {
+        "NPU" => Ok(ChannelOrder::Planar),
+        "GPU" | "CPU" => Ok(ChannelOrder::Interleaved),
+        _ => Err(format!("Matting has no input layout for the {route} route")),
+    }
+}
+
+#[cfg(any(test, target_os = "android"))]
+pub(crate) fn model_input(frame: &Frame, order: ChannelOrder) -> Vec<f32> {
     use super::MODEL_SIDE;
     let mut rgb = Vec::with_capacity(MODEL_SIDE * MODEL_SIDE * 3);
     for y in 0..MODEL_SIDE {
@@ -13,10 +29,15 @@ pub(crate) fn model_input(frame: &Frame) -> Vec<f32> {
             rgb.extend([r, g, b].map(rec709_to_srgb));
         }
     }
-    rgb
+    match order {
+        ChannelOrder::Interleaved => rgb,
+        ChannelOrder::Planar => (0..3)
+            .flat_map(|channel| rgb.iter().skip(channel).step_by(3).copied())
+            .collect(),
+    }
 }
 
-#[cfg(target_os = "android")]
+#[cfg(any(test, target_os = "android"))]
 fn rec709_to_srgb(code: f32) -> f32 {
     let linear = crate::color::rec709::eotf(f64::from(code.clamp(0.0, 1.0)));
     if linear <= 0.003_130_8 {
@@ -103,5 +124,21 @@ mod tests {
             [0.125, 0.75, 0.25, 0.0]
         );
         assert!(smooth(&[f32::NAN], &[]).is_err());
+    }
+
+    #[test]
+    fn planar_input_puts_each_channel_in_its_own_plane() {
+        let frame = Frame::from_fn(1, 1, |_, _| [0.0, 0.25, 1.0, 1.0]);
+        let interleaved = model_input(&frame, ChannelOrder::Interleaved);
+        let planar = model_input(&frame, ChannelOrder::Planar);
+        let plane = 256 * 256;
+        assert_eq!(planar.len(), 3 * plane);
+        for channel in 0..3 {
+            assert!(
+                planar[channel * plane..(channel + 1) * plane]
+                    .iter()
+                    .all(|&value| value == interleaved[channel])
+            );
+        }
     }
 }

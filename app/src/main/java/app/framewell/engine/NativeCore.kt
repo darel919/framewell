@@ -34,7 +34,8 @@ object NativeCore {
     ): IntArray
     external fun configureMatting(directory: String)
     external fun openMatting(mediaJson: String): LongArray
-    external fun mattingInput(handle: Long, origin: PreviewFiles): FloatArray
+    external fun mattingInput(handle: Long, origin: PreviewFiles, route: String): FloatArray
+    external fun npuOutputAgrees(reference: FloatArray, candidate: FloatArray): Boolean
     external fun appendMatting(handle: Long, mask: FloatArray)
     external fun finishMatting(handle: Long): String
     external fun closeMatting(handle: Long)

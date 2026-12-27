@@ -56,6 +56,9 @@ jobs:
         run: bash scripts/check-touch-targets.sh --self-test
       - name: Check touch targets
         run: bash scripts/check-touch-targets.sh
+      - name: Fetch the Huawei NPU runtime and convert the models
+        continue-on-error: true
+        run: bash scripts/fetch-huawei-npu.sh app/build/huawei-npu
       - name: Build, lint and unit test
         run: ./gradlew --continue :app:assembleDebug :app:assembleRelease :app:lintDebug :app:testDebugUnitTest
       - name: Upload lint report

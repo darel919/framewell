@@ -40,6 +40,7 @@ internal sealed interface SpeechCaptionState {
     data class Done(
         val added: Int,
         val route: InferenceRoute,
+        val encoder: InferenceRoute,
         val skipped: List<SkippedRoute>,
         val languages: List<String>,
     ) : SpeechCaptionState
@@ -91,7 +92,13 @@ internal class SpeechCaptionViewModel(application: Application) : AndroidViewMod
                     }.transcribe(request.uri, request.clip)
                 }
                 val added = applyCaptions(editor, request.sequenceId, transcript.cues)
-                mutableState.value = SpeechCaptionState.Done(added, transcript.route, transcript.skipped, transcript.languages)
+                mutableState.value = SpeechCaptionState.Done(
+                    added,
+                    transcript.route,
+                    transcript.encoder,
+                    transcript.skipped,
+                    transcript.languages,
+                )
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (unavailable: SpeechUnavailable) {
