@@ -157,3 +157,46 @@ fn a_fault_in_the_job_ledger_holds_only_its_frame_until_a_clean_retry_clears_it(
     let cleared = retried.ledger.expect("export returns the job ledger");
     assert_eq!(cleared.refusals().count(), 0);
 }
+
+#[test]
+fn a_segment_with_no_callbacks_holds_at_the_start_or_end_and_after_resume() {
+    let clip = masked_clip();
+    let project = json!({
+        "activeSequenceId": "main",
+        "media": [{"id": "m", "uri": "video.mp4", "kind": "video"}],
+        "sequences": [{"id": "main", "tracks": [{"id": "v", "kind": "video", "clips": [
+            {"id": "clip-a", "mediaId": "m", "startUs": 0, "durationUs": 200,
+             "color": clip.color},
+            {"id": "clip-b", "mediaId": "m", "startUs": 300, "durationUs": 200,
+             "color": clip.color}
+        ]}]}]
+    });
+    let mut second = clip.clone();
+    second.id = "clip-b".to_owned();
+    let begin = |ledger| {
+        begin_obligations(
+            serde_json::from_value(json!({
+                "project": project, "span": CHUNK, "useProxies": false, "ledger": ledger
+            }))
+            .expect("obligation request"),
+        )
+        .expect("saved clip obligations")
+    };
+    for (seen, pts, missing) in [(&clip, 0, "clip-b"), (&second, 400, "clip-a")] {
+        let mut chunk = Session::resume(Intent::Export, begin(Ledger::default()));
+        record_media3(&mut chunk, &clean(seen, Intent::Export, pts));
+        let held = finish_obligations(chunk.ledger().clone());
+        let resumed = Session::resume(Intent::Export, held.clone());
+        let mut writes = 0;
+        let hold = checkpoint(&resumed, CHUNK, || writes += 1).expect_err("omitted clip holds");
+        assert!(hold.retry_reason().contains(missing));
+        assert!(publish(&resumed, || writes += 1).is_err());
+        assert_eq!(writes, 0);
+        let mut retried = Session::resume(Intent::Export, begin(held));
+        record_media3(&mut retried, &clean(&clip, Intent::Export, 0));
+        record_media3(&mut retried, &clean(&second, Intent::Export, 400));
+        let complete =
+            Session::resume(Intent::Export, finish_obligations(retried.ledger().clone()));
+        assert!(checkpoint(&complete, CHUNK, || ()).is_ok());
+    }
+}

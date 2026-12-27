@@ -8,18 +8,22 @@ use super::identity::Preset;
 use super::light::Luminance;
 use super::light::meter::Meter;
 use super::range::ExportRange;
-use super::route::{SURFACE, Video, zero_copy_eligible};
+use super::route::{P010, SURFACE, Video, zero_copy_eligible};
 use super::timing::{index_at_or_after, time_us};
 use crate::media::ndk::encode::{Encoder, Settings, Signal, Surface};
 use crate::model::{ColourTransfer, Project, Renderer, TextStyle};
 use crate::render::fault::{Intent, Ledger, Session, Span, checkpoint};
+use crate::render::frame_evidence::{FaultStatus, FrameEvidence, FrameFacts, source_ids};
 use crate::render::gles::android::{self, composition::Pictures as GpuPictures};
 use crate::render::gles::frame_plan;
 use crate::render::mastering::managed;
+use crate::render::scopes::signal::Signal as FrameSignal;
+use crate::render::software::plan::needs;
 use crate::render::software::{frame_from_argb, render_delivery_observed};
 use crate::render::vulkan;
 use pictures::Pictures;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 pub const CANCELLED: &str = "Export cancelled";
 
@@ -51,14 +55,20 @@ pub struct Outcome {
     ledger: Ledger,
     held: Option<String>,
     luminance: Option<Luminance>,
+    frame_evidence: Option<Value>,
     zero_copy_fallback: bool,
+}
+
+struct RenderedVideo {
+    luminance: Option<Luminance>,
+    frame: FrameEvidence,
 }
 
 impl Outcome {
     fn settle(
         session: &Session,
         range: ExportRange,
-        luminance: Option<Luminance>,
+        video: Option<RenderedVideo>,
         zero_copy_fallback: bool,
     ) -> Self {
         let span = Span {
@@ -71,7 +81,8 @@ impl Outcome {
         Self {
             ledger: session.ledger().clone(),
             held,
-            luminance,
+            luminance: video.as_ref().and_then(|video| video.luminance),
+            frame_evidence: video.map(|video| video.frame.to_json()),
             zero_copy_fallback,
         }
     }
@@ -93,10 +104,11 @@ pub fn render(mut request: Request, host: &dyn Host) -> Result<Outcome, String> 
             ledger: session.ledger().clone(),
             held: Some(reason),
             luminance: None,
+            frame_evidence: None,
             zero_copy_fallback: false,
         });
     }
-    let (luminance, zero_copy_fallback) = match request.video.as_ref() {
+    let (video, zero_copy_fallback) = match request.video.as_ref() {
         Some(video) => {
             match render_video_with_fallback(&request, video, host, &mut session, &ledger) {
                 Err(reason) if crate::retime::has_reverse_picture(&request.project) => {
@@ -104,10 +116,14 @@ pub fn render(mut request: Request, host: &dyn Host) -> Result<Outcome, String> 
                         ledger: session.ledger().clone(),
                         held: Some(reason),
                         luminance: None,
+                        frame_evidence: None,
                         zero_copy_fallback: false,
                     });
                 }
-                result => result?,
+                result => {
+                    let (video, fallback) = result?;
+                    (Some(video), fallback)
+                }
             }
         }
         None => {
@@ -118,7 +134,7 @@ pub fn render(mut request: Request, host: &dyn Host) -> Result<Outcome, String> 
     Ok(Outcome::settle(
         &session,
         request.range,
-        luminance,
+        video,
         zero_copy_fallback,
     ))
 }
@@ -129,9 +145,13 @@ fn render_video_with_fallback(
     host: &dyn Host,
     session: &mut Session,
     ledger: &Ledger,
-) -> Result<(Option<Luminance>, bool), String> {
+) -> Result<(RenderedVideo, bool), String> {
     match render_video(request, video, host, session) {
-        Err(reason) if video.zero_copy && reason != CANCELLED => {
+        Err(reason)
+            if video.zero_copy
+                && reason != CANCELLED
+                && session.ledger().refusals().next().is_none() =>
+        {
             let Some(copy) = video.fallback.as_deref() else {
                 return Err(reason);
             };
@@ -147,7 +167,7 @@ fn render_video(
     video: &Video,
     host: &dyn Host,
     session: &mut Session,
-) -> Result<Option<Luminance>, String> {
+) -> Result<RenderedVideo, String> {
     let target = request.target.as_ref().ok_or("Delivery target missing")?;
     if video.renderer == Renderer::Vulkan && video.format == SURFACE && !zero_copy_eligible(target)
     {
@@ -207,6 +227,7 @@ fn render_video(
         return Err("The export range contains no video frames".into());
     }
     let mut meter = Meter::for_transfer(target.colour_transfer());
+    let mut last_sources = Vec::new();
     for index in start..end {
         host.progress((index - start) as f32 / (end - start) as f32)?;
         let time = origin + time_us(rate, index);
@@ -225,6 +246,9 @@ fn render_video(
                 GpuPictures::Argb(&argb)
             };
             renderer.encode(&mut encoder, &plan, input, pts, session)?;
+            if index == end - 1 {
+                last_sources = source_ids(plan.sources());
+            }
         } else {
             let frame = render_delivery_observed(
                 &request.project,
@@ -236,6 +260,13 @@ fn render_video(
             )?;
             meter.observe(&frame);
             encoder.picture(&frame, pts, video.convert_sdr)?;
+            if index == end - 1 {
+                last_sources = source_ids(&needs(
+                    &request.project,
+                    time,
+                    (frame.width(), frame.height()),
+                )?);
+            }
         }
         pictures.finish_frame();
     }
@@ -244,7 +275,55 @@ fn render_video(
         surface,
         time_us(rate, end).saturating_sub(request.range.start_us - origin),
     )?;
-    Ok(meter.finish())
+    let luminance = meter.finish();
+    let time = origin + time_us(rate, end - 1);
+    let frame = submitted_frame(request, video, target, session, time, last_sources)?;
+    Ok(RenderedVideo { luminance, frame })
+}
+
+fn submitted_frame(
+    request: &Request,
+    video: &Video,
+    target: &DeliveryTarget,
+    session: &Session,
+    time: i64,
+    source_ids: Vec<String>,
+) -> Result<FrameEvidence, String> {
+    let span = Span {
+        start_us: time,
+        end_us: time.saturating_add(1),
+    };
+    let fault = if checkpoint(session, span, || ()).is_ok() {
+        FaultStatus::Clear
+    } else {
+        FaultStatus::Held
+    };
+    let signal = match target.colour_transfer() {
+        ColourTransfer::Sdr => Some(FrameSignal::Sdr),
+        ColourTransfer::Pq => Some(FrameSignal::Pq),
+        ColourTransfer::Hlg => Some(FrameSignal::Hlg),
+        ColourTransfer::Other => None,
+    };
+    super::frame_evidence::describe(
+        &request.project,
+        FrameFacts {
+            time_us: time,
+            dimensions: (request.size.width as usize, request.size.height as usize),
+            sampled_extent: None,
+            plan_hash: 0,
+            source_ids,
+            proxy_ids: Vec::new(),
+            signal,
+            precision: (video.format != SURFACE).then_some(if video.format == P010 {
+                10
+            } else {
+                8
+            }),
+            fault,
+        },
+        "encoderInput",
+        time - request.range.start_us,
+    )
 }
 
 enum Gpu {

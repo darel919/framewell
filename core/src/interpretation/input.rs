@@ -156,7 +156,7 @@ pub fn recognized_master(signal: ColourSignal) -> Option<ColourIntent> {
         return None;
     }
     match (signal.primaries?, signal.transfer?, matrix) {
-        (1, 1, 0 | 1) => Some(ColourIntent::Rec709),
+        (1, 1 | 6, 0 | 1 | 5 | 6) => Some(ColourIntent::Rec709),
         (9, 16, 0 | 9) => Some(ColourIntent::Pq),
         (9, 18, 0 | 9) => Some(ColourIntent::Hlg),
         _ => None,

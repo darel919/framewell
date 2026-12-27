@@ -36,5 +36,5 @@ sealed interface ExportState {
 
     data class Failed(val message: String) : ExportState
 
-    data class Done(val uri: Uri, val frameCount: Long? = null) : ExportState
+    data class Done(val uri: Uri, val frameCount: Long? = null, val warning: String? = null) : ExportState
 }

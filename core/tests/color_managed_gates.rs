@@ -1,5 +1,12 @@
 use framewell_core::compositor::Frame;
+use framewell_core::model::{
+    Clip, ColourIntent, ColourStandard, ColourTags, ColourTransfer, Media, MediaKind, Project,
+    Sequence, SequenceColourPolicy, Track, TrackKind, Us,
+};
+use framewell_core::render::Lut3d;
+use framewell_core::render::fault::{Intent, Session};
 use framewell_core::render::golden::managed::{Domain, measure, preview_matches_delivery};
+use framewell_core::render::software::{FrameSource, render_delivery_observed, render_preview_at};
 
 fn sdr_patches() -> Frame {
     Frame::from_fn(4, 4, |x, y| {
@@ -104,4 +111,77 @@ fn mismatched_geometry_and_translucent_frames_are_rejected() {
         [red, green, blue, 0.5]
     });
     assert!(measure(Domain::Sdr, &patches, &translucent).is_err());
+}
+
+struct Patch;
+
+impl FrameSource for Patch {
+    fn frame(&self, _media: &Media, _source_time_us: Us) -> Result<Frame, String> {
+        Ok(Frame::from_fn(4, 4, |x, y| {
+            [0.2 + 0.1 * x as f32, 0.3 + 0.1 * y as f32, 0.5, 1.0]
+        }))
+    }
+
+    fn lut(&self, path: &str) -> Result<Lut3d, String> {
+        Err(format!("no LUT source for {path}"))
+    }
+}
+
+fn managed_sdr_project() -> Project {
+    let media = Media {
+        id: "sdr".into(),
+        uri: "content://sdr".into(),
+        duration_us: 2_000_000,
+        kind: MediaKind::Video,
+        colour: Some(ColourTags {
+            standard: ColourStandard::Bt709,
+            transfer: ColourTransfer::Sdr,
+        }),
+        ..Media::default()
+    };
+    let clip = Clip {
+        id: "clip".into(),
+        media_id: Some("sdr".into()),
+        start_us: 0,
+        duration_us: 1_000_000,
+        ..Clip::default()
+    };
+    let sequence = Sequence {
+        id: "main".into(),
+        colour_policy: SequenceColourPolicy {
+            intent: ColourIntent::Rec709,
+            ..SequenceColourPolicy::default()
+        },
+        tracks: vec![Track {
+            id: "video-1".into(),
+            kind: TrackKind::Video,
+            clips: vec![clip],
+            ..Track::default()
+        }],
+        ..Sequence::default()
+    };
+    Project {
+        media: vec![media],
+        sequences: vec![sequence],
+        active_sequence_id: "main".into(),
+        ..Project::default()
+    }
+}
+
+#[test]
+fn an_sdr_preview_passes_the_managed_gate_against_its_delivery_on_the_same_frame() {
+    let project = managed_sdr_project();
+    let preview = render_preview_at(&project, 500_000, (4, 4), &Patch).expect("preview renders");
+    let mut session = Session::new(Intent::Export);
+    let delivery = render_delivery_observed(
+        &project,
+        500_000,
+        (4, 4),
+        &Patch,
+        &mut session,
+        ColourTransfer::Sdr,
+    )
+    .expect("delivery renders");
+    preview_matches_delivery(Domain::Sdr, &preview, &delivery)
+        .expect("the SDR preview matches its delivery");
 }

@@ -5,6 +5,7 @@ mod effect_spans;
 mod engine;
 mod fallback;
 mod frame_timing;
+pub(crate) mod held_frame;
 mod mix;
 mod ops;
 mod overlay;

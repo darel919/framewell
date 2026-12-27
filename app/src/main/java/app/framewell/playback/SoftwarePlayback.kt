@@ -9,7 +9,6 @@ import app.framewell.engine.NativeCore
 import app.framewell.engine.askCore
 import app.framewell.model.Project
 import app.framewell.model.TextStyle
-import app.framewell.monitor.MonitorCore
 import app.framewell.monitor.MonitorGpuSink
 import app.framewell.render.visual.TextBitmapRenderer
 import kotlinx.coroutines.CancellationException
@@ -151,21 +150,18 @@ internal class SoftwarePlayback(
             },
         )
         val matteUnavailable = BooleanArray(1)
-        val argb = NativeCore.softwareFrame(projectJson.toString(), timeUs, sources, files, matteUnavailable)
+        val sink = monitor
+        val argb = NativeCore.softwareFrame(projectJson.toString(), timeUs, sources, files, matteUnavailable, sink?.hdr ?: 0)
         val bitmap = Bitmap.createBitmap(plan.width, plan.height, Bitmap.Config.ARGB_8888)
         bitmap.setPixels(argb, 0, plan.width, 0, 0, plan.width, plan.height)
         drawTitles(bitmap, plan)
         val missingMatte = matteUnavailable.single()
-        monitor?.let {
-            if (missingMatte) it.submit(next, timeUs, IntArray(0))
-            else submitHdr(it, next, timeUs, projectJson.toString())
+        if (sink != null) {
+            val offset = plan.width * plan.height
+            if (missingMatte || argb.size <= offset) sink.submit(next, timeUs, IntArray(0))
+            else sink.submit(next, timeUs, argb, offset = offset)
         }
         return SoftwareFrame(bitmap, timeUs, next, missingMatte)
-    }
-
-    private fun submitHdr(sink: MonitorGpuSink, next: Project, timeUs: Long, projectJson: String) {
-        val pixels = MonitorCore.drawSoftwareHdr(projectJson, timeUs, sources, files, sink.hdr)
-        sink.submit(next, timeUs, pixels ?: IntArray(0))
     }
 
     private fun drawTitles(target: Bitmap, plan: SoftwarePlan) {

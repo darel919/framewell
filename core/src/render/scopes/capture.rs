@@ -72,10 +72,11 @@ fn encoding_signal(tap: Tap, project: &Project, analysis: Analysis) -> Signal {
     }
 }
 
-fn replayable(tap: Tap, route: Route) -> Result<Analysis, String> {
+fn replayable(_tap: Tap, route: Route) -> Result<Analysis, String> {
     match route {
         Route::Unavailable(reason) => Err(format!("scope unavailable: {}", reason.name())),
-        Route::Analyze(analysis) if tap == Tap::Source && analysis.signal != Signal::Sdr => {
+        #[cfg(not(target_os = "android"))]
+        Route::Analyze(analysis) if _tap == Tap::Source && analysis.signal != Signal::Sdr => {
             Err("HDR source scopes are measured by the native 10-bit decoder".to_owned())
         }
         Route::Analyze(analysis) => Ok(analysis),
@@ -210,7 +211,15 @@ fn measure_replay(
         needs
             .iter()
             .zip(frames)
-            .map(|(need, frame)| (need.media_id.clone(), need.source_us, need.reversed, frame))
+            .map(|(need, frame)| {
+                (
+                    need.media_id.clone(),
+                    need.source_us,
+                    need.reversed,
+                    need.signal,
+                    frame,
+                )
+            })
             .collect(),
         encoding_signal(prepared.tap, &prepared.project, analysis),
         titles,

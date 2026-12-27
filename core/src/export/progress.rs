@@ -14,7 +14,8 @@ pub struct Progress {
 #[serde(rename_all = "camelCase")]
 pub struct Notice {
     pub percent: i64,
-    pub text: String,
+    pub eta_seconds: Option<i64>,
+    pub note: Option<String>,
 }
 
 pub fn estimate(units: i64, completed: i64, unit_fraction: f32, active_millis: i64) -> Progress {
@@ -37,7 +38,8 @@ pub fn notice(
     }
     Some(Notice {
         percent,
-        text: notice_text(percent, eta_seconds, note),
+        eta_seconds,
+        note: note.map(str::to_owned),
     })
 }
 
@@ -47,20 +49,4 @@ fn eta_seconds(active_millis: i64, fraction: f32) -> Option<i64> {
     }
     let remaining_millis = active_millis as f32 * (1.0 - fraction) / fraction;
     Some((remaining_millis / 1000.0) as i64)
-}
-
-fn notice_text(percent: i64, eta_seconds: Option<i64>, note: Option<&str>) -> String {
-    let eta = eta_seconds
-        .map(|seconds| format!(" · {} left", eta_label(seconds)))
-        .unwrap_or_default();
-    let note = note.map(|text| format!(" · {text}")).unwrap_or_default();
-    format!("{percent}%{eta}{note}")
-}
-
-fn eta_label(seconds: i64) -> String {
-    if seconds >= 60 {
-        format!("{} min", seconds / 60)
-    } else {
-        format!("{seconds} s")
-    }
 }

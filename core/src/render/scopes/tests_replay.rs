@@ -13,6 +13,10 @@ use crate::model::{
 use crate::monitor::{Display, Event, HdrTransfer, Monitor, SdrViewing};
 use crate::render::Lut3d;
 use crate::render::fault::{Intent, Session};
+use crate::render::frame_evidence::{
+    FaultStatus, FrameEvidence, FrameFacts, lut_contents, plan_hash, source_ids,
+};
+use crate::render::software::plan::needs;
 use crate::render::software::program_words::{pack_rgb10, program_words};
 use crate::render::software::{FrameSource, render_delivery_observed, render_frame_at};
 use serde_json::{Value, json};
@@ -456,4 +460,47 @@ fn program_and_source_taps_are_not_approximate_and_warn_about_their_own_stage() 
     assert_eq!(program["warnings"], json!(["outputClipping"]));
     let source = reply("source");
     assert_eq!(source["warnings"], json!(["inputExcursion"]));
+}
+
+#[test]
+fn an_sdr_program_preview_matches_delivery_before_encoder_quantization() {
+    let time = SECOND / 4;
+    let scene = sdr_master(project(graded(base_clip()), title_clip(WHITE)));
+    let preview = render_frame_at(&scene, time, SIZE, &Patch).expect("Rec.709 preview");
+    let mut export = Session::new(Intent::Export);
+    let delivery =
+        render_delivery_observed(&scene, time, SIZE, &Patch, &mut export, ColourTransfer::Sdr)
+            .expect("Rec.709 delivery");
+    assert_eq!(frame_rgb(&preview), frame_rgb(&delivery));
+    assert!(export.ledger().substitutions().is_empty());
+}
+
+#[test]
+fn export_and_scope_frames_build_the_same_evidence_for_one_frame() {
+    let time = SECOND / 4;
+    let scene = sdr_master(project(graded(base_clip()), title_clip(WHITE)));
+    let scope = prepare(&scene, Tap::Program, None, time)
+        .expect("program prepare")
+        .evidence;
+    let export = FrameEvidence::describe(
+        &scene,
+        FrameFacts {
+            time_us: time,
+            dimensions: SIZE,
+            sampled_extent: None,
+            plan_hash: plan_hash(&scene, &lut_contents(&scene).expect("lut digest"))
+                .expect("plan hash"),
+            source_ids: source_ids(&needs(&scene, time, SIZE).expect("needs")),
+            proxy_ids: Vec::new(),
+            signal: None,
+            precision: None,
+            fault: FaultStatus::Clear,
+        },
+    )
+    .expect("export evidence");
+    assert_eq!(export.plan_hash, scope.plan_hash);
+    assert_eq!(export.source_ids, scope.source_ids);
+    assert_eq!(export.stages, scope.stages);
+    assert_eq!(export.frame_index, scope.frame_index);
+    assert_eq!(export.sequence_revision, scope.sequence_revision);
 }

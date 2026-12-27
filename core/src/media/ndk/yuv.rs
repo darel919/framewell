@@ -66,6 +66,11 @@ impl Layout {
         })
     }
 
+    pub fn interpreted(mut self, signal: crate::model::ColourSignal) -> Result<Self, String> {
+        self.matrix = self.matrix.interpreted(signal, self.format == P010)?;
+        Ok(self)
+    }
+
     fn bytes(self) -> usize {
         self.stride * self.rows * 3 / 2 * self.unit()
     }

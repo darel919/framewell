@@ -1,3 +1,4 @@
+use super::lut::MAX_BANKS;
 use super::{Lut3d, Tiling};
 
 const RGBA8_BYTES: usize = 4;
@@ -23,7 +24,7 @@ pub struct Texels {
 }
 
 pub fn curve_texels(table: &[f32]) -> Texels {
-    pack(table.len(), 1, table.iter().map(|&value| [value; 3]))
+    pack(table.len(), 1, table.iter().map(|&value| [unit(value); 3]))
 }
 
 pub fn lut_texels(lut: &Lut3d) -> Texels {
@@ -36,13 +37,32 @@ pub fn lut_texels(lut: &Lut3d) -> Texels {
     )
 }
 
+pub(crate) fn lut_texture_banks(lut: &Lut3d, limit: usize) -> Result<Vec<Texels>, String> {
+    let capacity = limit
+        .checked_mul(limit)
+        .filter(|&capacity| capacity != 0)
+        .ok_or("Invalid GLES texture limit")?;
+    let entries = lut.rgb.as_chunks::<3>().0;
+    if entries.len().div_ceil(capacity) > MAX_BANKS {
+        return Err("The complete LUT exceeds the available GLES texture banks".into());
+    }
+    Ok(entries
+        .chunks(capacity)
+        .map(|page| {
+            let height = page.len().div_ceil(limit);
+            let padding = std::iter::repeat_n([0.0; 3], limit * height - page.len());
+            pack(limit, height, page.iter().copied().chain(padding))
+        })
+        .collect())
+}
+
 fn pack(width: usize, height: usize, texels: impl Iterator<Item = [f32; 3]>) -> Texels {
     let count = width * height;
     let mut rgba8 = Vec::with_capacity(count * RGBA8_BYTES);
     let mut rgba16f = Vec::with_capacity(count * RGBA16F_BYTES);
     for rgb in texels {
-        for value in rgb.map(unit) {
-            rgba8.push(byte_of(value));
+        for value in rgb {
+            rgba8.push(byte_of(unit(value)));
             rgba16f.extend_from_slice(&half_of(value).to_le_bytes());
         }
         rgba8.push(BYTE_ONE);
@@ -87,4 +107,27 @@ fn half_of(value: f32) -> u16 {
     let dropped = rebased & HALF_DROPPED_MASK;
     let round_up = dropped > HALF_TIE || (dropped == HALF_TIE && (kept & 1) == 1);
     sign | (kept + u32::from(round_up)) as u16
+}
+
+#[cfg(test)]
+#[test]
+fn oversized_atlases_keep_every_entry_and_signed_half_float_values() {
+    for size in [17, 33, 65] {
+        let count = size * size * size;
+        let mut rgb = vec![0.0; count * 3];
+        let offset = (count - 1) * 3;
+        rgb[offset..].copy_from_slice(&[-0.25, 0.5, 2.0]);
+        let lut = Lut3d {
+            size,
+            rgb,
+            domain: crate::render::LutDomain::UNIT,
+        };
+        let edge = 256;
+        let pages = lut_texture_banks(&lut, edge).expect("available texture banks");
+        assert_eq!(pages.len(), count.div_ceil(edge * edge));
+        let page = pages.last().expect("last bank");
+        let texel = (count - 1) % (edge * edge);
+        let bytes = &page.rgba16f[texel * RGBA16F_BYTES..(texel + 1) * RGBA16F_BYTES];
+        assert_eq!(bytes, [0, 0xb4, 0, 0x38, 0, 0x40, 0, 0x3c]);
+    }
 }

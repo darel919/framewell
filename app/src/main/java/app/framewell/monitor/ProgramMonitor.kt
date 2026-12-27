@@ -246,20 +246,24 @@ internal class ProgramMonitor(
         )
         target = attached
         when {
-            !next.feed -> if (next.hdrRequest == 0) output.black(attached)
+            !next.feed -> output.black(attached)
             next.pattern -> output.pattern(attached)
             software -> if (next.hdrRequest == 0) {
                 softwareFrame(latestSoftwareFrame())
             } else {
                 softwareSink(hdrSink(attached, next.hdrRequest, viewingCode(next.viewing)))
             }
-            gpu -> gpuSink(hdrSink(attached, next.hdrRequest, viewingCode(next.viewing)))
+            gpu -> gpuSink(hdrSink(attached, next.hdrRequest, viewingCode(next.viewing), shared = true))
         }
     }
 
-    private fun hdrSink(attached: MonitorOutput.Target, hdr: Int, viewing: Int) = MonitorGpuSink(hdr, viewing) { rendered, timeUs, pixels, renderUs ->
-        if (rendered == project) output.gpu(attached, timeUs, pixels, renderUs)
-    }
+    private fun hdrSink(attached: MonitorOutput.Target, hdr: Int, viewing: Int, shared: Boolean = false) =
+        MonitorGpuSink(hdr, viewing) { rendered, timeUs, pixels, renderUs, offset ->
+            if (rendered == project) {
+                if (shared) output.shared(attached, timeUs, pixels, renderUs, viewing)
+                else output.softwareHdr(attached, timeUs, pixels, offset)
+            }
+        }
 
     private fun submitted(
         ticket: MonitorTicket, timeUs: Long, dropped: Long, sample: MonitorSubmission,
@@ -290,7 +294,7 @@ internal class ProgramMonitor(
         surfaceSize = null
         surfaceReadyUs = null
         detachOutput()
-        if (previous != null && previous.hdr != 0) output.closeHdr()
+        if (previous != null) output.closeHdr()
         previous?.dismiss()
     }
 

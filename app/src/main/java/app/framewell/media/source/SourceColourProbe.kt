@@ -13,13 +13,37 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
 
-internal fun probeSourceColour(file: MediaFile, mime: String): SourceColorEvidence? =
+internal data class SourceVideoTrack(val index: Int, val mime: String)
+
+internal fun sourceVideoTracks(file: MediaFile): List<SourceVideoTrack> {
+    val extractor = MediaExtractor()
+    try {
+        extractor.setSource(file)
+        return (0 until extractor.trackCount).mapNotNull { index ->
+            val mime = runCatching { extractor.getTrackFormat(index).getString(MediaFormat.KEY_MIME) }
+                .getOrNull()
+                ?.takeIf { it.startsWith("video/") }
+                ?: return@mapNotNull null
+            SourceVideoTrack(index, mime)
+        }
+    } finally {
+        extractor.release()
+    }
+}
+
+internal fun probeSourceColour(
+    file: MediaFile,
+    mime: String,
+    selectedTrackIndex: Int? = null,
+): SourceColorEvidence? =
     runCatching {
         val extractor = MediaExtractor()
         try {
             extractor.setSource(file)
-            val index = selectVideoTrack(extractor, mime) ?: return null
+            val index = selectedTrackIndex ?: selectVideoTrack(extractor, mime) ?: return null
+            if (index !in 0 until extractor.trackCount) return null
             val format = extractor.getTrackFormat(index)
+            if (format.getString(MediaFormat.KEY_MIME) != mime) return null
             extractor.selectTrack(index)
             val decoder = probeDecoderColour(extractor, format, mime)
             val result = askCore("interpretation", "probeAndroid") {
@@ -63,6 +87,7 @@ internal fun MediaFormat.colourFacts(): JsonObject = buildJsonObject {
     put("standard", integer(MediaFormat.KEY_COLOR_STANDARD))
     put("transfer", integer(MediaFormat.KEY_COLOR_TRANSFER))
     put("range", integer(MediaFormat.KEY_COLOR_RANGE))
+    put("profile", integer(MediaFormat.KEY_PROFILE))
     if (containsKey(MediaFormat.KEY_HDR_STATIC_INFO)) {
         put("staticMetadata", getByteBuffer(MediaFormat.KEY_HDR_STATIC_INFO)?.hasRemaining() == true)
     }

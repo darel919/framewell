@@ -3,7 +3,7 @@ use super::light::{ContentLight, metadata_issue};
 use super::mp4::{Inspection, SampleDescription};
 use super::signal::colour_issue;
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::Value;
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -42,14 +42,76 @@ pub struct Decode {
     pub timestamps_us: Vec<i64>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Finding {
     pub field: &'static str,
-    pub expected: String,
-    pub observed: String,
-    pub source: String,
+    pub expected: FieldValue,
+    pub observed: FieldValue,
+    pub source: Source,
     pub reason: Reason,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", content = "value", rename_all = "camelCase")]
+pub enum FieldValue {
+    Code(&'static str),
+    Number(i64),
+    Text(String),
+}
+
+impl From<&'static str> for FieldValue {
+    fn from(code: &'static str) -> Self {
+        Self::Code(code)
+    }
+}
+
+impl From<String> for FieldValue {
+    fn from(text: String) -> Self {
+        Self::Text(text)
+    }
+}
+
+impl From<i32> for FieldValue {
+    fn from(number: i32) -> Self {
+        Self::Number(i64::from(number))
+    }
+}
+
+impl From<i64> for FieldValue {
+    fn from(number: i64) -> Self {
+        Self::Number(number)
+    }
+}
+
+impl From<usize> for FieldValue {
+    fn from(number: usize) -> Self {
+        Self::Number(i64::try_from(number).unwrap_or(i64::MAX))
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Source {
+    File,
+    Container,
+    ContainerOrBitstream,
+    Contradictory,
+    Mp4SampleTable,
+    Media3Encoder,
+    Media3Fallback,
+    Decoder,
+    SampleDescription,
+    Bitstream,
+    AndroidMediaFormat,
+    RenderFaultLedger,
+    EncodedVideo,
+    EncodedAudio,
+    ExportPlan,
+    SequencePolicy,
+    SourceMedia,
+    EncoderCatalog,
+    RendererAvailability,
+    Segment(usize),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -73,14 +135,21 @@ impl Observations {
         let Some(file) = &self.file else {
             return Some(finding(
                 "container",
-                "inspectable MP4",
+                "inspectableMp4",
                 "unavailable",
-                "file",
+                Source::File,
                 Reason::Unsupported,
             ));
         };
-        verify("container", "mp4", &file.container, "container")
-            .or_else(|| verify("sampleCount", video.len(), file.samples, "MP4 sample table"))
+        verify("container", "mp4", &file.container, Source::Container)
+            .or_else(|| {
+                verify(
+                    "sampleCount",
+                    video.len(),
+                    file.samples,
+                    Source::Mp4SampleTable,
+                )
+            })
             .or_else(|| self.encoder_issue(target))
             .or_else(|| self.decode_issue(video))
             .or_else(|| self.track_issue(target, light, &file.tracks))
@@ -89,7 +158,7 @@ impl Observations {
     fn encoder_issue(&self, target: &DeliveryTarget) -> Option<Finding> {
         let encoder = self.encoder.as_ref()?;
         if let Some(mime) = encoder.get("videoMime").and_then(Value::as_str)
-            && let Some(issue) = verify("codec", &target.mime, mime, "Media3 encoder")
+            && let Some(issue) = verify("codec", &target.mime, mime, Source::Media3Encoder)
         {
             return Some(issue);
         }
@@ -108,7 +177,7 @@ impl Observations {
                                 field,
                                 plain(original.get(field)),
                                 plain(effective.get(field)),
-                                "Media3 fallback",
+                                Source::Media3Fallback,
                                 Reason::Mismatch,
                             )
                         })
@@ -120,18 +189,18 @@ impl Observations {
         let Some(decode) = &self.decode else {
             return Some(finding(
                 "decode",
-                "decoded stream",
+                "decodedStream",
                 "unavailable",
-                "decoder",
+                Source::Decoder,
                 Reason::Missing,
             ));
         };
-        if let Some(failure) = &decode.failure {
+        if decode.failure.is_some() {
             return Some(finding(
                 "decode",
-                "decoded stream",
-                failure,
-                "decoder",
+                "decodedStream",
+                "decodeFailed",
+                Source::Decoder,
                 Reason::Failed,
             ));
         }
@@ -142,7 +211,7 @@ impl Observations {
                 "decodedPts",
                 expected,
                 observed,
-                "decoder",
+                Source::Decoder,
                 Reason::Mismatch,
             ));
         }
@@ -151,7 +220,7 @@ impl Observations {
                 "decodedSampleCount",
                 video.len(),
                 decoded.len(),
-                "decoder",
+                Source::Decoder,
                 Reason::Mismatch,
             ));
         }
@@ -162,29 +231,34 @@ impl Observations {
         {
             return Some(finding(
                 "decoderFormat",
-                "constant format",
-                json!(decode.format_changes),
-                "decoder",
+                "constantFormat",
+                "changedFormat",
+                Source::Decoder,
                 Reason::Mismatch,
             ));
         }
-        verify("decodedSampleCount", video.len(), decode.samples, "decoder")
-            .or_else(|| {
-                verify(
-                    "firstDecodedPts",
-                    format!("{:?}", video.first()),
-                    format!("{:?}", decode.first_us),
-                    "decoder",
-                )
-            })
-            .or_else(|| {
-                verify(
-                    "lastDecodedPts",
-                    format!("{:?}", video.last()),
-                    format!("{:?}", decode.last_us),
-                    "decoder",
-                )
-            })
+        verify(
+            "decodedSampleCount",
+            video.len(),
+            decode.samples,
+            Source::Decoder,
+        )
+        .or_else(|| {
+            verify_timestamp(
+                "firstDecodedPts",
+                video.first().copied(),
+                decode.first_us,
+                Source::Decoder,
+            )
+        })
+        .or_else(|| {
+            verify_timestamp(
+                "lastDecodedPts",
+                video.last().copied(),
+                decode.last_us,
+                Source::Decoder,
+            )
+        })
     }
 
     fn track_issue(
@@ -196,15 +270,15 @@ impl Observations {
         if tracks.is_empty() {
             return Some(finding(
                 "video",
-                "coded track",
+                "codedTrack",
                 "unavailable",
-                "container",
+                Source::Container,
                 Reason::Missing,
             ));
         }
         let android = self.android.as_ref();
         if let Some(mime) = android.and_then(|raw| raw.mime.as_ref())
-            && let Some(issue) = verify("codec", &target.mime, mime, "Android MediaFormat")
+            && let Some(issue) = verify("codec", &target.mime, mime, Source::AndroidMediaFormat)
         {
             return Some(issue);
         }
@@ -217,9 +291,9 @@ impl Observations {
         (!self.faults.is_empty()).then(|| {
             finding(
                 "requiredEffect",
-                "all required effects completed",
-                json!(self.faults),
-                "render fault ledger",
+                "allEffectsCompleted",
+                "faulted",
+                Source::RenderFaultLedger,
                 Reason::Failed,
             )
         })
@@ -232,11 +306,16 @@ fn track_issue(
     android: Option<&AndroidFormat>,
     light: Option<ContentLight>,
 ) -> Option<Finding> {
-    verify("codec", &target.mime, &track.mime, "sample description")
-        .or_else(|| header_issue(target, track))
-        .or_else(|| rotation_issue(track))
-        .or_else(|| colour_issue(target, track, android))
-        .or_else(|| metadata_issue(track, android, light))
+    verify(
+        "codec",
+        &target.mime,
+        &track.mime,
+        Source::SampleDescription,
+    )
+    .or_else(|| header_issue(target, track))
+    .or_else(|| rotation_issue(track))
+    .or_else(|| colour_issue(target, track, android))
+    .or_else(|| metadata_issue(track, android, light))
 }
 
 fn rotation_issue(track: &SampleDescription) -> Option<Finding> {
@@ -244,16 +323,16 @@ fn rotation_issue(track: &SampleDescription) -> Option<Finding> {
         Some(0) => None,
         Some(degrees) => Some(finding(
             "displayRotation",
-            "0",
+            0_i64,
             degrees.to_string(),
-            "sample description",
+            Source::SampleDescription,
             Reason::Mismatch,
         )),
         None => Some(finding(
             "displayRotation",
-            "0",
+            0_i64,
             "unsupported",
-            "sample description",
+            Source::SampleDescription,
             Reason::Unsupported,
         )),
     }
@@ -263,21 +342,21 @@ fn header_issue(target: &DeliveryTarget, track: &SampleDescription) -> Option<Fi
     if track.headers.is_empty() {
         return Some(finding(
             "codecHeader",
-            "coded sequence header",
+            "codedSequenceHeader",
             "unavailable",
-            "bitstream",
+            Source::Bitstream,
             Reason::Missing,
         ));
     }
     track.headers.iter().find_map(|header| {
-        verify("depth", target.depth, header.depth, "bitstream")
-            .or_else(|| verify("profile", target.profile, header.profile, "bitstream"))
+        verify("depth", target.depth, header.depth, Source::Bitstream)
+            .or_else(|| verify("profile", target.profile, header.profile, Source::Bitstream))
             .or_else(|| {
                 verify(
                     "subsampling",
                     target.subsampling,
                     header.subsampling,
-                    "bitstream",
+                    Source::Bitstream,
                 )
             })
     })
@@ -287,10 +366,22 @@ fn verify(
     field: &'static str,
     expected: impl ToString,
     observed: impl ToString,
-    source: &str,
+    source: Source,
 ) -> Option<Finding> {
     let expected = expected.to_string();
     let observed = observed.to_string();
+    (expected != observed).then(|| finding(field, expected, observed, source, Reason::Mismatch))
+}
+
+fn verify_timestamp(
+    field: &'static str,
+    expected: Option<i64>,
+    observed: Option<i64>,
+    source: Source,
+) -> Option<Finding> {
+    let value = |sample| sample.map_or(FieldValue::Code("unavailable"), FieldValue::Number);
+    let expected = value(expected);
+    let observed = value(observed);
     (expected != observed).then(|| finding(field, expected, observed, source, Reason::Mismatch))
 }
 
@@ -304,16 +395,16 @@ fn plain(value: Option<&Value>) -> String {
 
 pub fn finding(
     field: &'static str,
-    expected: impl ToString,
-    observed: impl ToString,
-    source: impl Into<String>,
+    expected: impl Into<FieldValue>,
+    observed: impl Into<FieldValue>,
+    source: Source,
     reason: Reason,
 ) -> Finding {
     Finding {
         field,
-        expected: expected.to_string(),
-        observed: observed.to_string(),
-        source: source.into(),
+        expected: expected.into(),
+        observed: observed.into(),
+        source,
         reason,
     }
 }

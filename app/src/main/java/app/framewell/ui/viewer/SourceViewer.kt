@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,9 +13,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -37,8 +40,10 @@ import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
@@ -106,6 +111,8 @@ private fun SourceMonitor(
 ) {
     val state by editor.state.collectAsStateWithLifecycle()
     val status = rememberViewerStatus(state.view, ViewerInput(source = true))
+    val inputInterpretationUnapplied = media.inputOverride != null || media.acceptedInput != null ||
+        state.selectedClip?.let { it.mediaId == media.id && it.inputOverride != null } == true
     val frameUs = frameDurationUs(frameRate)
     val durationUs = media.durationUs.takeIf { it > 0L } ?: playback.durationUs
     val marks = marksStore.marksFor(media.id)
@@ -116,20 +123,56 @@ private fun SourceMonitor(
     }
     Column(modifier.fillMaxSize().focusable().onKeyEvent { handleSourceKey(it, edits) }) {
         SourceHeader(media.name, marks, durationUs, frameRate)
-        SourceSurface(playback, media, status, Modifier.weight(1f).fillMaxWidth())
+        SourceSurface(
+            playback,
+            media,
+            status,
+            state.proxyWarnings.media[media.id],
+            inputInterpretationUnapplied,
+            Modifier.weight(1f).fillMaxWidth(),
+        )
         SourceRangeLane(marks, playback.positionUs, durationUs, frameUs, edits::setMarks, playback::seekTo)
         SourceControls(playback, marks, frameRate, edits)
     }
 }
 
 @Composable
-private fun SourceSurface(playback: SourcePlayback, media: Media, status: ViewerStatus, modifier: Modifier) {
+private fun SourceSurface(
+    playback: SourcePlayback,
+    media: Media,
+    status: ViewerStatus,
+    proxyWarning: ProxyStatus?,
+    inputInterpretationUnapplied: Boolean,
+    modifier: Modifier,
+) {
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
         PlayerSurface(player = playback.player, modifier = Modifier.fillMaxSize())
         if (media.offline) {
             Text(stringResource(R.string.viewer_source_offline), style = MaterialTheme.typography.titleMedium)
         }
-        ViewerStatusLine(status, Modifier.align(Alignment.TopStart).padding(8.dp))
+        Column(
+            modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            ViewerStatusLine(status, proxyWarning = proxyWarning)
+            if (inputInterpretationUnapplied) SourceInterpretationNotice()
+        }
+    }
+}
+
+@Composable
+private fun SourceInterpretationNotice() {
+    Surface(
+        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        shape = RoundedCornerShape(6.dp),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+    ) {
+        Text(
+            text = stringResource(R.string.source_view_interpretation_not_applied),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+        )
     }
 }
 

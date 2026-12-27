@@ -5,6 +5,7 @@ use crate::render::fault::Session;
 use crate::render::gles::FramePlan;
 use crate::render::gles::android::composition::Pictures;
 use crate::render::gles::android::monitor::monotonic_us;
+use crate::render::gles::android::shared::Upload;
 use crate::render::hdr_display::local_hdr_transfer;
 use crate::render::mastering::managed;
 use crate::render::renderer::for_project;
@@ -19,6 +20,7 @@ pub(super) enum Surface {
         renderer: Option<Box<vulkan::Renderer>>,
         window: Option<vulkan::Window>,
         hardware: Hardware,
+        upload: Option<Upload>,
         copy_warning: bool,
     },
     Gles(Box<gles::android::Renderer>, bool),
@@ -91,6 +93,7 @@ impl Surface {
             renderer: Some(Box::new(renderer)),
             window,
             hardware: Hardware::default(),
+            upload: None,
             copy_warning,
         })
     }
@@ -141,7 +144,7 @@ impl Surface {
     }
 }
 
-pub(super) type DrawnFrame = (bool, Option<Vec<i32>>, u64);
+pub(super) type DrawnFrame = (bool, Option<u64>, u64);
 
 impl Surface {
     pub fn draw(
@@ -149,7 +152,7 @@ impl Surface {
         plan: &FramePlan,
         sources: &mut Sources,
         origin: &dyn Origin,
-        capture: Option<i32>,
+        capture: bool,
         session: &mut Session,
         project: &Project,
     ) -> Result<DrawnFrame, String> {
@@ -158,16 +161,32 @@ impl Surface {
             renderer,
             window,
             hardware,
+            upload,
             copy_warning,
         } = self
         {
-            let transfer = frame_transfer(renderer.as_deref(), capture);
+            if !capture {
+                *upload = None;
+            }
+            if let Some(active) = renderer.as_mut() {
+                active.capture_program(capture);
+            }
+            let transfer = renderer
+                .as_deref()
+                .and_then(vulkan::Renderer::presentation_hdr);
             let result = hardware.draw(renderer, plan, origin, session, transfer, managed)?;
             *copy_warning |= hardware.take_copy_warning();
             if let Some(fault) = result {
                 sources.release();
                 let active = renderer.as_deref_mut().ok_or("Vulkan preview is closed")?;
-                return present(active, plan, window.as_ref(), capture, fault, copy_warning);
+                return present(
+                    active,
+                    plan,
+                    window.as_ref(),
+                    fault,
+                    copy_warning,
+                    capture.then_some(upload),
+                );
             }
         }
         let decoded;
@@ -192,19 +211,13 @@ impl Surface {
         &mut self,
         plan: &FramePlan,
         pixels: Pictures<'_>,
-        capture: Option<i32>,
+        capture: bool,
         session: &mut Session,
     ) -> Result<DrawnFrame, String> {
         match self {
             Self::Gles(renderer, local) => match capture {
-                Some(request) => renderer.draw_program(
-                    plan,
-                    pixels,
-                    *local,
-                    HdrTransfer::from_request(request),
-                    session,
-                ),
-                None => renderer
+                true => renderer.draw_program(plan, pixels, *local, session),
+                false => renderer
                     .draw(plan, pixels, session)
                     .map(|fault| (fault, None, 0)),
             },
@@ -212,33 +225,33 @@ impl Surface {
                 renderer,
                 window,
                 copy_warning,
+                upload,
                 ..
             } => {
                 let active = renderer.as_deref_mut().ok_or("Vulkan preview is closed")?;
-                let transfer = frame_transfer(Some(&*active), capture);
+                active.capture_program(capture);
+                let transfer = active.presentation_hdr();
                 let fault = active.draw_preview(plan, pixels, session, transfer)?;
-                present(active, plan, window.as_ref(), capture, fault, copy_warning)
+                present(
+                    active,
+                    plan,
+                    window.as_ref(),
+                    fault,
+                    copy_warning,
+                    capture.then_some(upload),
+                )
             }
         }
     }
-}
-
-fn frame_transfer(
-    renderer: Option<&vulkan::Renderer>,
-    capture: Option<i32>,
-) -> Option<HdrTransfer> {
-    renderer
-        .and_then(vulkan::Renderer::presentation_hdr)
-        .or_else(|| capture.and_then(HdrTransfer::from_request))
 }
 
 fn present(
     active: &mut vulkan::Renderer,
     plan: &FramePlan,
     window: Option<&vulkan::Window>,
-    capture: Option<i32>,
     fault: bool,
     copy_warning: &mut bool,
+    upload: Option<&mut Option<Upload>>,
 ) -> Result<DrawnFrame, String> {
     let local_us = match window {
         Some(window) => present_window(
@@ -249,24 +262,42 @@ fn present(
         )?,
         None => 0,
     };
-    if capture.is_none() {
-        return Ok((fault, None, local_us));
-    }
-    let (output, packed) = active.surface_output(capture.and_then(HdrTransfer::from_request));
-    let frame = match (capture, packed) {
-        (_, Some(words)) => Some(words.iter().map(|&word| word as i32).collect()),
-        (Some(0), None) => Some(
-            output
-                .iter()
-                .map(|&pixel| {
-                    let [r, g, b, a] = pixel.to_le_bytes();
-                    i32::from_le_bytes([b, g, r, a])
-                })
-                .collect(),
-        ),
-        _ => None,
+    let token = if fault {
+        None
+    } else if let Some(upload) = upload {
+        publish_program(active, plan, upload).unwrap_or_else(|reason| {
+            trace::present_fallback(&reason);
+            None
+        })
+    } else {
+        None
     };
-    Ok((fault, frame, local_us))
+    Ok((fault, token, local_us))
+}
+
+fn publish_program(
+    active: &mut vulkan::Renderer,
+    plan: &FramePlan,
+    upload: &mut Option<Upload>,
+) -> Result<Option<u64>, String> {
+    let words = active
+        .program_words()
+        .ok_or("Vulkan Program readback is unavailable")?;
+    if upload.is_none() {
+        *upload = Some(Upload::new()?);
+    }
+    let upload = upload
+        .as_mut()
+        .ok_or("Vulkan Program upload is unavailable")?;
+    let size = (plan.output.width, plan.output.height);
+    trace::cpu_copy(
+        "gpu-present",
+        "vulkan-program-rgba32f",
+        std::mem::size_of_val(words),
+    );
+    upload
+        .publish(size, plan.output.domain, words)
+        .map(|token| Some(token.unwrap_or(0)))
 }
 
 fn present_window(

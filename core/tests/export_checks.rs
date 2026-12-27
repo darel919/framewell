@@ -96,8 +96,8 @@ fn delivery_check(transfer: u8, evidence: Value) -> Value {
 
 fn assert_delivery(issue: Value, field: &str, reason: &str) {
     assert_eq!(issue["type"], "delivery", "{issue}");
-    assert_eq!(issue["finding"]["field"], field, "{issue}");
-    assert_eq!(issue["finding"]["reason"], reason, "{issue}");
+    assert_eq!(issue["hold"]["field"], field, "{issue}");
+    assert_eq!(issue["hold"]["reason"], reason, "{issue}");
 }
 
 #[test]
@@ -206,6 +206,50 @@ fn wrong_primaries_range_matrix_or_coded_depth_hold_output() {
 }
 
 #[test]
+fn android_colour_standard_matrix_must_agree_with_the_coded_signal() {
+    let mut evidence = delivery_evidence(16);
+    evidence["android"] = json!({"standard": 7, "transfer": 6, "range": 2, "hdrStatic": false});
+    assert_delivery(delivery_check(16, evidence), "matrix", "contradictory");
+
+    let mut matching = delivery_evidence(16);
+    matching["android"] = json!({"standard": 6, "transfer": 6, "range": 2, "hdrStatic": false});
+    assert_eq!(delivery_check(16, matching), Value::Null);
+}
+
+#[test]
+fn an_unspecified_platform_standard_is_unspecified_and_an_unexposed_one_is_missing() {
+    let mut expected = expectation(10);
+    expected["target"]["requireContainerColour"] = json!(false);
+    let mut evidence = delivery_evidence(1);
+    evidence["file"]["tracks"][0]["containerColour"][0]["matrix"] = Value::Null;
+    evidence["file"]["tracks"][0]["headers"][0]["signal"]["matrix"] = Value::Null;
+    evidence["android"] = json!({"standard": 0, "transfer": 3, "range": 2, "hdrStatic": false});
+    let mut actual = timeline();
+    actual["evidence"] = evidence.clone();
+    assert_delivery(
+        run(expected.clone(), actual.clone(), ten_frames(), Vec::new()),
+        "matrix",
+        "unspecified",
+    );
+
+    evidence["android"] = json!({"transfer": 3, "range": 2, "hdrStatic": false});
+    actual["evidence"] = evidence;
+    assert_delivery(
+        run(expected, actual, ten_frames(), Vec::new()),
+        "matrix",
+        "missing",
+    );
+}
+
+#[test]
+fn an_hdr_target_without_any_matrix_holds_as_missing() {
+    let mut evidence = delivery_evidence(16);
+    evidence["file"]["tracks"][0]["containerColour"][0]["matrix"] = Value::Null;
+    evidence["file"]["tracks"][0]["headers"][0]["signal"]["matrix"] = Value::Null;
+    assert_delivery(delivery_check(16, evidence), "matrix", "missing");
+}
+
+#[test]
 fn final_mux_must_retain_mandatory_fields_and_faulted_chunks_do_not_pass() {
     let mut dropped = delivery_evidence(16);
     dropped["file"]["tracks"][0]["containerColour"][0]["matrix"] = json!(2);
@@ -218,6 +262,24 @@ fn final_mux_must_retain_mandatory_fields_and_faulted_chunks_do_not_pass() {
     let mut faulted = delivery_evidence(16);
     faulted["faults"] = json!([{"clipId": "clip", "stages": ["grade"]}]);
     assert_delivery(delivery_check(16, faulted), "requiredEffect", "failed");
+}
+
+#[test]
+fn a_faulted_chunk_names_the_clip_stage_renderer_and_range() {
+    let mut faulted = delivery_evidence(16);
+    faulted["faults"] = json!([{
+        "clipId": "clip-a", "stage": "grade", "backend": "media3",
+        "startUs": 1_000_000, "endUs": 2_000_000, "severity": "refused",
+        "cause": "notDrawn", "reason": "grade was scheduled but not drawn"
+    }]);
+    let issue = delivery_check(16, faulted);
+    assert_eq!(issue["type"], "requiredStage", "{issue}");
+    assert_eq!(issue["clipId"], "clip-a", "{issue}");
+    assert_eq!(issue["stage"], "grade", "{issue}");
+    assert_eq!(issue["renderer"], "media3", "{issue}");
+    assert_eq!(issue["hold"]["field"], "requiredEffect", "{issue}");
+    assert_eq!(issue["hold"]["range"]["startUs"], 1_000_000, "{issue}");
+    assert_eq!(issue["hold"]["range"]["endUs"], 2_000_000, "{issue}");
 }
 
 #[test]

@@ -132,6 +132,7 @@ private fun DoneStatus(state: ExportState.Done, onOpen: (Uri) -> Unit, onShare: 
         if (count != null) {
             Text(stringResource(R.string.export_image_done, count))
         } else {
+            state.warning?.let { Text(it) }
             Button(onClick = { onOpen(state.uri) }) { Text(openLabel(state.uri)) }
             OutlinedButton(onClick = { onShare(state.uri) }) { Text(stringResource(R.string.publish_share)) }
         }

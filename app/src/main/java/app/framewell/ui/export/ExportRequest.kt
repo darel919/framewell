@@ -13,6 +13,7 @@ sealed interface ExportRequest {
         val videoBitrate: Int = preset.videoBitrate,
         val saveToFolder: Boolean = false,
         val range: ExportRange? = null,
+        val hdrOverride: String? = null,
     ) : ExportRequest
 
     data class Images(val depth: ImageDepth, val range: ExportRange?, val folder: Uri) : ExportRequest

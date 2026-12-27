@@ -13,7 +13,8 @@ import java.nio.ByteOrder
 class WaveformCache(private val context: Context) {
     suspend fun peaks(media: Media): FloatArray = withContext(Dispatchers.IO) {
         require(media.id.isNotBlank()) { "Media needs a core-assigned id before it can have waveforms" }
-        val file = File(File(context.cacheDir, "waveforms"), "${media.id}-${media.edgeHash}.peaks")
+        val key = decodedSourceKey(WAVEFORM_STAGE, media, clip = null, timeUs = 0L)
+        val file = File(File(context.cacheDir, "waveforms"), "$key.peaks")
         BackgroundWork.checkpoint(context)
         readPeaks(file) ?: computePeaks(media).also { peaks ->
             file.writeAtomically { temp -> temp.writeBytes(encode(peaks)) }
@@ -40,6 +41,7 @@ class WaveformCache(private val context: Context) {
     }
 
     private companion object {
+        const val WAVEFORM_STAGE = "waveform"
         const val WAVEFORM_RATE_HZ = 48_000
         const val PEAKS_PER_SECOND = 50
         const val FRAMES_PER_PEAK = WAVEFORM_RATE_HZ / PEAKS_PER_SECOND

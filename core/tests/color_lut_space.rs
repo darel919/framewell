@@ -1,3 +1,4 @@
+use framewell_core::color::hdr::Hdr;
 use framewell_core::color::master::{Contributor, SDR_WHITE_NITS, convert_in_space, look_in_space};
 use framewell_core::color::reference::{self as reference};
 use framewell_core::model::LutColourSpace;
@@ -77,6 +78,26 @@ fn sdr_lut_lookup_uses_the_clip_declared_transfer_function() {
     let hlg_expected = reference::reference_rec709_oetf(hlg_nits[0] / 100.0);
     let hlg_output = look_in_space([0.5; 3], &lut, LutColourSpace::Hlg, SDR_WHITE_NITS);
     assert_rgb_close(widen(hlg_output), [hlg_expected; 3], 1e-5);
+}
+
+#[test]
+fn creative_grade_luma_follows_the_signal_domain() {
+    assert!(
+        shaders::fragment(Shader::Grade)
+            .contains("const vec3 CREATIVE_LUMA_709 = vec3(0.2126, 0.7152, 0.0722);")
+    );
+    assert!(
+        working_spaces(None, LutColourSpace::Rec709)
+            .sdr
+            .contains("const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);")
+    );
+    for hdr in [Hdr::Pq, Hdr::Hlg] {
+        assert!(
+            working_spaces(Some(hdr), LutColourSpace::Rec709)
+                .hdr
+                .contains("const vec3 LUMA = vec3(0.2627, 0.6780, 0.0593);")
+        );
+    }
 }
 
 #[test]

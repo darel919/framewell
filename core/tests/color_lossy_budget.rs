@@ -123,7 +123,7 @@ fn a_bt601_matrix_fault_is_caught_by_the_uniform_budget() {
     let source = fixture();
     let faulty = subsampled(&source, BT709, BT601);
     let verdict = judge(
-        &split_errors(&source, &faulty),
+        Some(&split_errors(&source, &faulty)),
         Some(Budget {
             uniform: UNIFORM_BUDGET,
             edge: UNCONSTRAINED,
@@ -133,15 +133,40 @@ fn a_bt601_matrix_fault_is_caught_by_the_uniform_budget() {
 }
 
 #[test]
-fn a_matching_decode_passes_a_budget_and_no_budget_is_unmeasured() {
+fn a_matching_decode_passes_a_budget_and_no_budget_is_unqualified() {
     let source = fixture();
     let floor = split_errors(&source, &subsampled(&source, BT709, BT709));
     let budget = Budget {
         uniform: UNIFORM_BUDGET,
         edge: UNCONSTRAINED,
     };
-    assert_eq!(judge(&floor, Some(budget)), Verdict::Pass);
-    assert_eq!(judge(&floor, None), Verdict::Unmeasured);
+    assert_eq!(judge(Some(&floor), Some(budget)), Verdict::Pass);
+    assert_eq!(judge(Some(&floor), None), Verdict::Unqualified);
+    assert_eq!(judge(None, Some(budget)), Verdict::Unmeasured);
+}
+
+#[test]
+fn a_measured_route_budget_that_the_faulty_error_exceeds_fails() {
+    let source = fixture();
+    let faulty = subsampled(&source, BT709, BT601);
+    let route = Route {
+        codec: "video/hevc".into(),
+        profile: "2".into(),
+        bitrate: 12_000_000,
+        device: "hardware".into(),
+    };
+    let table = [(
+        route.clone(),
+        Budget {
+            uniform: UNIFORM_BUDGET,
+            edge: UNCONSTRAINED,
+        },
+    )];
+    let verdict = judge(
+        Some(&split_errors(&source, &faulty)),
+        budget_for(&table, &route),
+    );
+    assert!(matches!(verdict, Verdict::Fail(_)), "{verdict:?}");
 }
 
 #[test]
@@ -153,19 +178,19 @@ fn a_part_without_samples_is_reported_as_uncovered_not_as_a_pass() {
         uniform: UNIFORM_BUDGET,
         edge: UNCONSTRAINED,
     };
-    assert_eq!(judge(&split, Some(budget)), Verdict::Unmeasured);
+    assert_eq!(judge(Some(&split), Some(budget)), Verdict::Unmeasured);
 }
 
 #[test]
 fn budgets_are_looked_up_per_codec_profile_bitrate_and_device() {
     let measured = Route {
-        codec: "video/avc",
-        profile: "high",
+        codec: "video/avc".into(),
+        profile: "high".into(),
         bitrate: 8_000_000,
-        device: "reference-a",
+        device: "reference-a".into(),
     };
     let other_device = Route {
-        device: "reference-b",
+        device: "reference-b".into(),
         ..measured.clone()
     };
     let budget = Budget {

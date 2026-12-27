@@ -57,6 +57,9 @@ unsafe extern "C" {
         window: *mut NativeWindow,
         attrs: *const i32,
     ) -> Handle;
+    fn eglGetCurrentDisplay() -> Handle;
+    fn eglGetCurrentContext() -> Handle;
+    fn eglGetCurrentSurface(which: i32) -> Handle;
     fn eglMakeCurrent(display: Handle, draw: Handle, read: Handle, context: Handle) -> u32;
     fn eglQuerySurface(display: Handle, surface: Handle, attribute: i32, value: *mut i32) -> u32;
     fn eglSwapBuffers(display: Handle, surface: Handle) -> u32;
@@ -89,18 +92,55 @@ impl Window {
         if native.is_null() {
             return Err("Could not acquire the external presentation surface".into());
         }
-        Self::initialize(native, false, None, Some(transfer))
+        Self::initialize(native, false, None, Some(transfer), null_mut())
     }
 
     pub fn acquire(native: *mut NativeWindow, recordable: bool) -> Result<Self, String> {
         if native.is_null() {
             return Err("Could not acquire the Android preview surface".into());
         }
-        Self::initialize(native, recordable, None, None)
+        Self::initialize(native, recordable, None, None, null_mut())
     }
 
     pub fn offscreen(size: (usize, usize)) -> Result<Self, String> {
-        Self::initialize(null_mut(), false, Some(size), None)
+        Self::initialize(null_mut(), false, Some(size), None, null_mut())
+    }
+
+    pub(super) fn share_context(&self) -> Result<ShareContext, String> {
+        let display = retain_display()?;
+        let mut share = ShareContext {
+            display: display as usize,
+            context: 0,
+            surface: 0,
+            cleanup: Mutex::new(()),
+        };
+        let config = choose_config(display, false, false, false)?;
+        let attrs = [CONTEXT_VERSION, 3, NONE];
+        let context = unsafe { eglCreateContext(display, config, self.context, attrs.as_ptr()) };
+        if context.is_null() {
+            return Err(error("create preview share context"));
+        }
+        share.context = context as usize;
+        let attrs = [WIDTH, 1, HEIGHT, 1, NONE];
+        let surface = unsafe { eglCreatePbufferSurface(display, config, attrs.as_ptr()) };
+        if surface.is_null() {
+            return Err(error("create preview share surface"));
+        }
+        share.surface = surface as usize;
+        Ok(share)
+    }
+
+    pub(super) fn open_shared(
+        env: &jni::JNIEnv,
+        surface: &jni::objects::JObject,
+        hdr: Option<HdrTransfer>,
+        share: &ShareContext,
+    ) -> Result<Self, String> {
+        let native = unsafe { ANativeWindow_fromSurface(env.get_raw(), surface.as_raw()) };
+        if native.is_null() {
+            return Err("Could not acquire the external presentation surface".into());
+        }
+        Self::initialize(native, false, None, hdr, share.context as Handle)
     }
 
     fn initialize(
@@ -108,6 +148,7 @@ impl Window {
         recordable: bool,
         size: Option<(usize, usize)>,
         hdr: Option<HdrTransfer>,
+        share: Handle,
     ) -> Result<Self, String> {
         let mut window = Self {
             native,
@@ -116,7 +157,7 @@ impl Window {
             surface: null_mut(),
         };
         window.display = retain_display()?;
-        window.connect(recordable, size, hdr)?;
+        window.connect(recordable, size, hdr, share)?;
         Ok(window)
     }
 
@@ -125,14 +166,20 @@ impl Window {
         recordable: bool,
         size: Option<(usize, usize)>,
         hdr: Option<HdrTransfer>,
+        share: Handle,
     ) -> Result<(), String> {
         if let Some(transfer) = hdr {
             self.check_extension(transfer)?;
         }
-        let config = self.config(recordable, hdr.is_some())?;
+        let config = choose_config(
+            self.display,
+            !self.native.is_null(),
+            recordable,
+            hdr.is_some(),
+        )?;
         let attrs = [CONTEXT_VERSION, 3, NONE];
         unsafe {
-            self.context = eglCreateContext(self.display, config, null_mut(), attrs.as_ptr());
+            self.context = eglCreateContext(self.display, config, share, attrs.as_ptr());
             if self.context.is_null() {
                 return Err(error("create OpenGL ES 3 context"));
             }
@@ -155,67 +202,6 @@ impl Window {
             }
         }
         Ok(())
-    }
-
-    fn config(&self, recordable: bool, hdr: bool) -> Result<Handle, String> {
-        let attrs = [
-            SURFACE_TYPE,
-            if self.native.is_null() { 1 } else { WINDOW_BIT },
-            RENDERABLE_TYPE,
-            ES3_BIT,
-            RED,
-            if hdr { 10 } else { 8 },
-            GREEN,
-            if hdr { 10 } else { 8 },
-            BLUE,
-            if hdr { 10 } else { 8 },
-            ALPHA,
-            if hdr { 2 } else { 8 },
-            if recordable { 0x3142 } else { NONE },
-            1,
-            NONE,
-        ];
-        let mut count = 0;
-        let ok =
-            unsafe { eglChooseConfig(self.display, attrs.as_ptr(), null_mut(), 0, &mut count) };
-        if ok == 0 || !(1..=65536).contains(&count) {
-            return Err(error("find window pixel configurations"));
-        }
-        let mut configs = vec![null_mut(); if hdr { count as usize } else { 1 }];
-        let ok = unsafe {
-            eglChooseConfig(
-                self.display,
-                attrs.as_ptr(),
-                configs.as_mut_ptr(),
-                configs.len() as i32,
-                &mut count,
-            )
-        };
-        if ok == 0 {
-            return Err(error("choose window pixel configuration"));
-        }
-        configs
-            .into_iter()
-            .take(count.max(0) as usize)
-            .find(|&config| !config.is_null() && (!hdr || self.is_rgb10(config)))
-            .ok_or_else(|| "No matching window pixel configuration".into())
-    }
-
-    fn is_rgb10(&self, config: Handle) -> bool {
-        const NATIVE_VISUAL_ID: i32 = 0x302E;
-        [
-            (RED, 10),
-            (GREEN, 10),
-            (BLUE, 10),
-            (ALPHA, 2),
-            (NATIVE_VISUAL_ID, RGBA_1010102),
-        ]
-        .into_iter()
-        .all(|(attribute, expected)| {
-            let mut value = 0;
-            let ok = unsafe { eglGetConfigAttrib(self.display, config, attribute, &mut value) };
-            ok != 0 && value == expected
-        })
     }
 
     fn check_extension(&self, transfer: HdrTransfer) -> Result<(), String> {
@@ -307,6 +293,71 @@ impl Drop for Window {
     }
 }
 
+fn choose_config(
+    display: Handle,
+    window: bool,
+    recordable: bool,
+    hdr: bool,
+) -> Result<Handle, String> {
+    let attrs = [
+        SURFACE_TYPE,
+        if window { WINDOW_BIT } else { 1 },
+        RENDERABLE_TYPE,
+        ES3_BIT,
+        RED,
+        if hdr { 10 } else { 8 },
+        GREEN,
+        if hdr { 10 } else { 8 },
+        BLUE,
+        if hdr { 10 } else { 8 },
+        ALPHA,
+        if hdr { 2 } else { 8 },
+        if recordable { 0x3142 } else { NONE },
+        1,
+        NONE,
+    ];
+    let mut count = 0;
+    let ok = unsafe { eglChooseConfig(display, attrs.as_ptr(), null_mut(), 0, &mut count) };
+    if ok == 0 || !(1..=65536).contains(&count) {
+        return Err(error("find window pixel configurations"));
+    }
+    let mut configs = vec![null_mut(); if hdr { count as usize } else { 1 }];
+    let ok = unsafe {
+        eglChooseConfig(
+            display,
+            attrs.as_ptr(),
+            configs.as_mut_ptr(),
+            configs.len() as i32,
+            &mut count,
+        )
+    };
+    if ok == 0 {
+        return Err(error("choose window pixel configuration"));
+    }
+    configs
+        .into_iter()
+        .take(count.max(0) as usize)
+        .find(|&config| !config.is_null() && (!hdr || is_rgb10(display, config)))
+        .ok_or_else(|| "No matching window pixel configuration".into())
+}
+
+fn is_rgb10(display: Handle, config: Handle) -> bool {
+    const NATIVE_VISUAL_ID: i32 = 0x302E;
+    [
+        (RED, 10),
+        (GREEN, 10),
+        (BLUE, 10),
+        (ALPHA, 2),
+        (NATIVE_VISUAL_ID, RGBA_1010102),
+    ]
+    .into_iter()
+    .all(|(attribute, expected)| {
+        let mut value = 0;
+        let ok = unsafe { eglGetConfigAttrib(display, config, attribute, &mut value) };
+        ok != 0 && value == expected
+    })
+}
+
 fn retain_display() -> Result<Handle, String> {
     let mut users = EGL_USERS.lock().map_err(|_| "EGL display is unavailable")?;
     let display = unsafe { eglGetDisplay(null_mut()) };
@@ -335,10 +386,64 @@ fn egl_colourspace(transfer: HdrTransfer) -> i32 {
     }
 }
 
-fn error(action: &str) -> String {
+pub(super) fn error(action: &str) -> String {
     format!("Could not {action} (EGL {:#x})", unsafe { eglGetError() })
 }
 
 pub fn proc_address(name: &CStr) -> *const c_void {
     unsafe { eglGetProcAddress(name.as_ptr()) }
+}
+
+pub(super) struct ShareContext {
+    pub(super) display: usize,
+    context: usize,
+    surface: usize,
+    cleanup: Mutex<()>,
+}
+
+impl ShareContext {
+    pub(super) fn delete_texture(&self, name: u32) {
+        let _cleanup = self
+            .cleanup
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        let display = self.display as Handle;
+        let surface = self.surface as Handle;
+        unsafe {
+            let previous = eglGetCurrentDisplay();
+            let draw = eglGetCurrentSurface(0x3059);
+            let read = eglGetCurrentSurface(0x305A);
+            let context = eglGetCurrentContext();
+            if eglMakeCurrent(display, surface, surface, self.context as Handle) == 0 {
+                crate::trace::present_fallback(&error("bind preview share surface for cleanup"));
+                return;
+            }
+            super::gl::glDeleteTextures(1, &name);
+            super::gl::glFlush();
+            let restore = if previous.is_null() {
+                display
+            } else {
+                previous
+            };
+            if eglMakeCurrent(restore, draw, read, context) == 0 {
+                eglMakeCurrent(display, null_mut(), null_mut(), null_mut());
+                crate::trace::present_fallback(&error("restore EGL context after preview cleanup"));
+            }
+        }
+    }
+}
+
+impl Drop for ShareContext {
+    fn drop(&mut self) {
+        let display = self.display as Handle;
+        unsafe {
+            if self.surface != 0 {
+                eglDestroySurface(display, self.surface as Handle);
+            }
+            if self.context != 0 {
+                eglDestroyContext(display, self.context as Handle);
+            }
+        }
+        release_display(display);
+    }
 }

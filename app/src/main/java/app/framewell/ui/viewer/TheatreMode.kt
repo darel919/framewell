@@ -49,7 +49,7 @@ fun TheatreMode(
     TheatreBrightness()
     MaterialTheme(colorScheme = FramewellDark) {
         CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
-            TheatreScreen(state.view, preview, onExit, modifier)
+            TheatreScreen(state.view, state.proxyWarnings, preview, onExit, modifier)
         }
     }
 }
@@ -57,6 +57,7 @@ fun TheatreMode(
 @Composable
 private fun TheatreScreen(
     project: Project,
+    warnings: ProxyWarnings,
     preview: PreviewViewModel,
     onExit: () -> Unit,
     modifier: Modifier,
@@ -95,7 +96,11 @@ private fun TheatreScreen(
             modifier = Modifier.align(Alignment.Center).aspectRatio(pictureAspectRatio(project.width, project.height)),
         )
         GuideOverlay(guides, project.width, project.height)
-        ViewerStatusLine(status, Modifier.align(Alignment.TopStart).padding(16.dp))
+        ViewerStatusLine(
+            status,
+            Modifier.align(Alignment.TopStart).padding(16.dp),
+            proxyWarning = proxyWarningAt(warnings.spans, playhead),
+        )
         if (software && softwareFrame?.takeIf { it.project == project }?.matteUnavailable == true) {
             EffectsUnavailableNotice(Modifier.align(Alignment.BottomEnd).padding(16.dp), R.string.matting_preview_unavailable)
         }

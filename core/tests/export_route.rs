@@ -61,6 +61,23 @@ fn an_explicit_sdr_sequence_exports_natively() {
 }
 
 #[test]
+fn a_lossy_delivery_without_a_measured_budget_is_disclosed_as_unqualified_and_not_held() {
+    let mut media = hlg_and_sdr();
+    media[1]["frameRate"] = json!({"num": 30, "den": 1});
+    let route = call(with_policy(
+        request(false, json!([{"mediaId": "sdr"}]), media),
+        json!({"intent": "rec709"}),
+    ))
+    .unwrap();
+    assert!(route["problem"].is_null());
+    assert_eq!(route["renderDecision"]["lossy"]["verdict"], "unqualified");
+    assert_eq!(
+        route["renderDecision"]["lossy"]["disclosure"],
+        "lossyAccuracyNotQualified"
+    );
+}
+
+#[test]
 fn an_unresolved_sequence_blocks_the_export_start() {
     let route = call(request(false, json!([{"mediaId": "sdr"}]), hlg_and_sdr())).unwrap();
     assert_eq!(route["unavailable"], true);

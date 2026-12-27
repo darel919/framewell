@@ -4,10 +4,10 @@ use crate::compositor::Frame;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Route {
-    pub codec: &'static str,
-    pub profile: &'static str,
-    pub bitrate: u32,
-    pub device: &'static str,
+    pub codec: String,
+    pub profile: String,
+    pub bitrate: i64,
+    pub device: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -20,6 +20,7 @@ pub struct Budget {
 pub enum Verdict {
     Pass,
     Fail(String),
+    Unqualified,
     Unmeasured,
 }
 
@@ -56,8 +57,11 @@ pub fn split(samples: &[(Coordinate, f64)], edges: &[bool], width: usize) -> Spl
     }
 }
 
-pub fn judge(split: &Split, budget: Option<Budget>) -> Verdict {
+pub fn judge(split: Option<&Split>, budget: Option<Budget>) -> Verdict {
     let Some(budget) = budget else {
+        return Verdict::Unqualified;
+    };
+    let Some(split) = split else {
         return Verdict::Unmeasured;
     };
     let parts = [

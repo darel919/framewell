@@ -9,6 +9,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import app.framewell.engine.CoreJson
 import app.framewell.engine.NativeCore
+import app.framewell.model.ColourIntent
 import app.framewell.model.Project
 import app.framewell.playback.PreviewFiles
 import kotlinx.coroutines.CancellationException
@@ -30,15 +31,16 @@ internal sealed interface InspectionPicture {
 internal fun rememberSoftwareInspection(
     project: Project,
     timeUs: Long,
+    proofTransfer: String = "pq",
     diagnostic: ViewerDiagnostic? = null,
 ): InspectionPicture {
     val context = LocalContext.current.applicationContext
-    val result = remember(project, timeUs, diagnostic) { mutableStateOf<InspectionPicture>(InspectionPicture.Loading) }
-    LaunchedEffect(context, project, timeUs, diagnostic) {
+    val result = remember(project, timeUs, proofTransfer, diagnostic) { mutableStateOf<InspectionPicture>(InspectionPicture.Loading) }
+    LaunchedEffect(context, project, timeUs, proofTransfer, diagnostic) {
         delay(120)
         result.value = try {
             val bitmap = withContext(Dispatchers.IO) {
-                inspectionLock.withLock { inspectSoftware(context, project, timeUs, diagnostic) }
+                inspectionLock.withLock { inspectSoftware(context, project, timeUs, proofTransfer, diagnostic) }
             }
             InspectionPicture.Ready(bitmap)
         } catch (cancelled: CancellationException) {
@@ -56,6 +58,7 @@ private fun inspectSoftware(
     context: Context,
     project: Project,
     timeUs: Long,
+    proofTransfer: String,
     diagnostic: ViewerDiagnostic?,
 ): Bitmap = PreviewFiles(context).use { files ->
     val request = buildJsonObject {
@@ -63,18 +66,36 @@ private fun inspectSoftware(
         diagnostic?.let { put("overlay", it.wire) }
     }
     val sources = NativeCore.openSources()
+    val projectJson = CoreJson.format.encodeToString(Project.serializer(), project)
     val result = try {
-        NativeCore.inspectSoftwareFrame(
-            CoreJson.format.encodeToString(Project.serializer(), project),
-            timeUs,
-            request.toString(),
-            sources,
-            files,
-        )
+        if (diagnostic == null && proofTransfer == "hlg") {
+            NativeCore.masterComparisonFrame(
+                projectJson,
+                timeUs,
+                hlgProofRequest(),
+                sources,
+                files,
+            )
+        } else {
+            NativeCore.inspectSoftwareFrame(
+                projectJson,
+                timeUs,
+                request.toString(),
+                sources,
+                files,
+            )
+        }
     } finally {
         NativeCore.closeSources(sources)
     }
+    val header = if (diagnostic == null && proofTransfer == "hlg") 6 else 2
     val width = result[0]
     val height = result[1]
-    Bitmap.createBitmap(result, 2, width, width, height, Bitmap.Config.ARGB_8888)
+    Bitmap.createBitmap(result, header, width, width, height, Bitmap.Config.ARGB_8888)
 }
+
+private fun hlgProofRequest(): String = buildJsonObject {
+    put("intent", ColourIntent.hlg.name)
+    put("mode", "wipe")
+    put("divider", 0f)
+}.toString()

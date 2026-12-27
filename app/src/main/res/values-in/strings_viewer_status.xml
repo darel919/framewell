@@ -22,4 +22,5 @@
     <string name="viewer_status_approximate_detail">Media3 menggunakan pemrosesan warna perangkat. Gambar dapat berbeda dari hasil ekspor.</string>
     <string name="viewer_status_reason_sdr_output">Permukaan pratinjau menampilkan SDR. Master sekuens tetap HDR.</string>
     <string name="viewer_status_lut_eight_bit_detail">LUT tampilan disimpan dengan 8 bit di perangkat ini, sehingga presisi penilaian warna berkurang.</string>
+    <string name="viewer_warning_icon">Peringatan</string>
 </resources>

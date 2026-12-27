@@ -114,8 +114,8 @@ private object OutputDecode {
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (failure: Exception) {
-            result.failure = failure.message ?: failure.javaClass.simpleName
+        } catch (_: Exception) {
+            result.failure = "decodeFailed"
         } finally {
             extractor.release()
         }

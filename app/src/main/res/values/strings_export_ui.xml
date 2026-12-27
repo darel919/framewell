@@ -1,12 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="export_title">Export</string>
+    <string name="export_notifier_title">Exporting</string>
+    <string name="export_notification_channel">Exports</string>
+    <string name="export_saving_destination">Saving to destination</string>
+    <string name="export_mixing_audio">Mixing audio</string>
+    <string name="export_encoding_part">Encoding part %1$d of %2$d</string>
     <string name="export_back_name">Back</string>
     <string name="export_back_detail">Return to the editor</string>
     <string name="export_preview_description">Live preview of the frames being exported</string>
     <string name="export_program_preview_title">Program preview</string>
     <string name="export_proof_preview_title">Delivery proof preview</string>
     <string name="export_proof_preview_pq">PQ target at %1$s · 8-bit SDR simulation. SDR diffuse white maps to 203 cd/m².</string>
+    <string name="export_proof_preview_hlg">HLG target at %1$s · 8-bit SDR simulation with a 1,000 cd/m² reference display and gamma 1.2.</string>
     <string name="export_proof_preview_unavailable">Delivery proof picture unavailable for this frame.</string>
     <string name="export_preview_idle">Frames appear here while an export runs.</string>
     <string name="export_timecode">%1$s / %2$s</string>
@@ -40,8 +46,15 @@
     <string name="export_busy_detail">Wait for the current export to finish or cancel it before starting another.</string>
     <string name="export_held_title">Export held</string>
     <string name="export_metadata_hdr">HDR metadata: MaxCLL and MaxFALL are written only when measured from every encoded frame of a PQ export. Mastering display and dynamic metadata are never written. HLG exports have no static metadata.</string>
+    <string name="export_metadata_disclosure">MaxCLL and MaxFALL are written only when measured from every encoded frame of a PQ export. Mastering display and dynamic metadata are never written. HLG exports have no static metadata.</string>
+    <string name="export_dynamic_metadata_disclosure">Dynamic HDR metadata from the source is not carried into this export.</string>
+    <string name="export_hdr_delivery_title">HDR delivery target</string>
+    <string name="export_hdr_delivery_note">The sequence master remains SDR. Choose the output transfer for this export.</string>
+    <string name="export_hdr_delivery_pq">PQ</string>
+    <string name="export_hdr_delivery_hlg">HLG</string>
     <string name="export_target_unresolved">Choose an explicit delivery target before exporting this sequence.</string>
     <string name="export_route_changed">The export route changed while the parts were rendering. Your existing file is unchanged. Retry the export.</string>
+    <string name="export_route_unavailable">The selected export route cannot meet this sequence and delivery target. Choose a compatible renderer or delivery target, then retry.</string>
     <string name="export_proof_preview_loading">Rendering delivery proof…</string>
     <string name="export_queue_title">Export queue</string>
     <string name="export_queue_empty">No queued exports. Add the current export to run it later, in order.</string>
@@ -66,4 +79,24 @@
     <string name="export_queue_refused">This export cannot be queued. Check the range and try again.</string>
     <string name="export_queue_unreadable">The export queue could not be read or saved.</string>
     <string name="export_queue_stopped">Export stopped. Retry to resume from saved progress.</string>
+    <string name="export_native_held">The render was held by a check that failed. Your existing file is unchanged. Retry the export to render the affected parts again.</string>
+    <string name="export_route_unresolved_target">Choose a sequence colour target before exporting this sequence.</string>
+    <string name="export_route_colour_policy">This sequence uses a colour policy this version cannot export. Change the sequence colour settings.</string>
+    <string name="export_route_sdr_override">This HDR delivery on an SDR sequence needs an explicit PQ or HLG output transform.</string>
+    <string name="export_route_unresolved_hdr">The HDR target is unresolved. Choose an explicit sequence target.</string>
+    <string name="export_route_unknown_transfer">The HDR target is unresolved because %1$s has no supported source transfer. Choose an explicit sequence target.</string>
+    <string name="export_route_mixed_transfers">The HDR target is unresolved because source transfers disagree. Choose an explicit sequence target.</string>
+    <string name="export_route_delivery_unsupported">This delivery codec and depth are not supported. Choose another delivery preset.</string>
+    <string name="export_route_content_unsupported">A source in this sequence cannot be exported on this route. Replace it or change the delivery.</string>
+    <string name="export_route_matte_unsupported">Background matting in this range cannot be exported on this route. Change the matte or the range.</string>
+    <string name="export_route_lut_invalid">%1$s uses a LUT that cannot be read or has changed. Replace the LUT.</string>
+    <string name="export_route_lut_precision">%1$s uses an 8-bit LUT texture that cannot preserve HDR precision. Replace or reload the LUT.</string>
+    <string name="export_route_still_hdr">%1$s cannot be delivered as HDR. Replace it or deliver SDR.</string>
+    <string name="export_route_held_hdr">%1$s needs an HDR frame held for a transition. An 8-bit hold would lose its HDR precision, so export is held. Choose SDR delivery or remove the transition.</string>
+    <string name="export_route_interpretation_unresolved">Resolve the source colour interpretation for %1$s before exporting this sequence.</string>
+    <string name="export_route_interpretation_unsupported">The export renderer cannot apply the selected source interpretation for %1$s.</string>
+    <string name="export_route_renderer_unavailable">The requested renderer is unavailable.</string>
+    <string name="export_route_reverse_native">Reverse playback requires a native video encoder route. Choose Software or a compatible delivery preset.</string>
+    <string name="export_route_no_encoder">No encoder supports the requested delivery profile and input layout. Choose a compatible delivery preset.</string>
+    <string name="export_route_reference_tone">The 1 kHz reference tone needs the native audio route, which this export does not use. Choose a native video preset, or turn off the reference tone.</string>
 </resources>

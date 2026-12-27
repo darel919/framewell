@@ -21,6 +21,7 @@ internal class ExportSelection(
     customText: MutableState<String>,
     draft: MutableState<RangeDraft>,
     images: MutableState<Boolean>,
+    deliveryTransfer: MutableState<String>,
 ) {
     var selectedId by selectedId
     var audioOnly by audioOnly
@@ -29,6 +30,7 @@ internal class ExportSelection(
     var customText by customText
     var draft by draft
     var images by images
+    var deliveryTransfer by deliveryTransfer
 }
 
 internal class ExportSettingsState(
@@ -44,6 +46,7 @@ internal class ExportSettingsState(
     var customText by choices::customText
     var draft by choices::draft
     var images by choices::images
+    var deliveryTransfer by choices::deliveryTransfer
     val span = (input as? RangeInput.Span)?.range
     val canStart = selected != null && input !is RangeInput.Invalid
 
@@ -65,6 +68,7 @@ internal class ExportSettingsState(
             videoBitrate = bitrateOf(preset),
             saveToFolder = saveToFolder,
             range = span,
+            hdrOverride = deliveryTransfer.takeIf { preset.hdr && !audioOnly },
         )
     }
 }
@@ -78,7 +82,8 @@ private fun rememberExportSelection(): ExportSelection {
     val customText = rememberSaveable { mutableStateOf("") }
     val draft = rememberSaveable(stateSaver = RangeDraft.saver) { mutableStateOf(RangeDraft()) }
     val images = rememberSaveable { mutableStateOf(false) }
-    return ExportSelection(selectedId, audioOnly, saveToFolder, customOn, customText, draft, images)
+    val deliveryTransfer = rememberSaveable { mutableStateOf("pq") }
+    return ExportSelection(selectedId, audioOnly, saveToFolder, customOn, customText, draft, images, deliveryTransfer)
 }
 
 @Composable

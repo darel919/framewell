@@ -185,6 +185,24 @@ impl Renderer {
         result
     }
 
+    pub(crate) fn capture_program(&mut self, capture: bool) {
+        if !capture {
+            self.program_readback = None;
+        } else if self.program_readback.is_none() {
+            let bytes = (self.size.0 * self.size.1 * 16) as u64;
+            match super::super::Buffer::new(&self.device, bytes, 2, true) {
+                Ok(buffer) => self.program_readback = Some(buffer),
+                Err(reason) => crate::trace::present_fallback(&reason),
+            }
+        }
+    }
+
+    pub(crate) fn program_words(&mut self) -> Option<&[u32]> {
+        self.program_readback
+            .as_mut()
+            .map(|buffer| &*buffer.words())
+    }
+
     pub(crate) fn surface_output(&mut self, hdr: Option<HdrTransfer>) -> (&[u32], Option<&[u32]>) {
         (self.output.words(), hdr.map(|_| &*self.hdr_output.words()))
     }

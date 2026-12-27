@@ -78,7 +78,7 @@ pub fn source(shader: Shader, constants: &str) -> String {
             r#"
 vec4 renderPixel() {
     vec4 c = readPixel(previous);
-    vec3 code = contributor == 0 ? clamp(c.rgb, 0.0, 1.0) : encode709(creativeLight(c.rgb));
+    vec3 code = contributor == 0 ? c.rgb : encode709(creativeLight(c.rgb));
     return vec4(code, c.a);
 }
 "#
@@ -88,13 +88,15 @@ vec4 renderPixel() {
             r#"
 vec4 renderPixel() {
     vec4 c = readPixel(previous);
-    vec3 light = creativeLight(readPixel(referenceImage).rgb);
-    vec3 residual = light - clamp(light, 0.0, 1.0);
-    return vec4(to2020 * ((decode709(c.rgb) + residual) * graphicsWhiteScale), c.a);
+    return vec4(to2020 * (decode709(c.rgb) * graphicsWhiteScale), c.a);
 }
 "#
         ),
-        Shader::Grade => include_str!("grade.glsl"),
+        Shader::Grade => concat!(
+            include_str!("grade_balance.glsl"),
+            include_str!("grade_rec709.glsl"),
+            include_str!("grade.glsl")
+        ),
         Shader::Curve => include_str!("curve.glsl"),
         Shader::Mask => include_str!("mask.glsl"),
         Shader::Grain => include_str!("grain.glsl"),

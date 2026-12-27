@@ -1,5 +1,5 @@
 use super::ContentLight;
-use crate::export::colour::{AndroidFormat, Finding, Reason, finding};
+use crate::export::colour::{AndroidFormat, Finding, Reason, Source, finding};
 use crate::export::mp4::SampleDescription;
 
 pub fn metadata_issue(
@@ -15,9 +15,9 @@ pub fn metadata_issue(
         (Some(expected), observed) => Some(light_mismatch(expected, observed)),
         (None, Some(observed)) => Some(finding(
             "contentLight",
-            "omit unverified light level",
+            "omitUnverifiedLight",
             observed.describe(),
-            "encoded video",
+            Source::EncodedVideo,
             Reason::Unsupported,
         )),
         (None, None) => android
@@ -32,14 +32,14 @@ fn light_mismatch(expected: ContentLight, observed: Option<ContentLight>) -> Fin
             "contentLight",
             expected.describe(),
             observed.describe(),
-            "encoded video",
+            Source::EncodedVideo,
             Reason::Mismatch,
         ),
         None => finding(
             "contentLight",
             expected.describe(),
             "absent",
-            "encoded video",
+            Source::EncodedVideo,
             Reason::Missing,
         ),
     }
@@ -48,9 +48,9 @@ fn light_mismatch(expected: ContentLight, observed: Option<ContentLight>) -> Fin
 fn unverified_metadata() -> Finding {
     finding(
         "hdrMetadata",
-        "omit unverified metadata",
-        "metadata present",
-        "encoded video",
+        "omitUnverifiedMetadata",
+        "metadataPresent",
+        Source::EncodedVideo,
         Reason::Unsupported,
     )
 }

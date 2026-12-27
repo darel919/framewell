@@ -6,7 +6,7 @@ pub(crate) mod delivery;
 use super::image_plan::Plan;
 use super::image_png::{Depth, Signal};
 use super::range::ExportRange;
-use crate::model::{ClipKind, ColourStandard, ColourTransfer, Media, MediaKind, Project, Rate};
+use crate::model::{ClipKind, ColourSignal, Media, MediaKind, Project, Rate};
 use crate::reference::timeline::selection::{TrackList, media_of, track_list};
 use crate::render::hdr_display::{SequenceMaster, sequence_master, window_clips};
 use serde::{Deserialize, Serialize};
@@ -113,7 +113,13 @@ fn signal(project: &Project, depth: Depth) -> Result<Signal, String> {
     }
 }
 
-pub(super) type Contributors<'a> = (Vec<&'a Media>, Vec<&'a str>);
+pub(super) struct Contributor<'a> {
+    pub media: &'a Media,
+    pub input: ColourSignal,
+    pub transfer_override: bool,
+}
+
+pub(super) type Contributors<'a> = (Vec<Contributor<'a>>, Vec<&'a str>);
 
 pub(super) fn contributors<'a>(
     project: &'a Project,
@@ -135,9 +141,19 @@ pub(super) fn contributors<'a>(
             match clip.kind {
                 ClipKind::Media => {
                     let source = original(project, clip)?;
-                    if !media.iter().any(|known: &&Media| known.id == source.id) {
-                        validate_media(source, signal, depth)?;
-                        media.push(source);
+                    let input = crate::interpretation::input::effective_input(source, clip).signal;
+                    let transfer_override = has_transfer_override(source, clip);
+                    if !media.iter().any(|known: &Contributor<'_>| {
+                        known.media.id == source.id
+                            && known.input == input
+                            && known.transfer_override == transfer_override
+                    }) {
+                        validate_media(source, input, signal, depth)?;
+                        media.push(Contributor {
+                            media: source,
+                            input,
+                            transfer_override,
+                        });
                     }
                 }
                 ClipKind::Title | ClipKind::Caption if clip.text.is_none() => {
@@ -167,19 +183,27 @@ pub(super) fn contributors<'a>(
     Ok((media, luts))
 }
 
+fn has_transfer_override(media: &Media, clip: &crate::model::Clip) -> bool {
+    media
+        .input_override
+        .as_ref()
+        .is_some_and(|input| input.signal.transfer.is_some())
+        || clip
+            .input_override
+            .as_ref()
+            .is_some_and(|input| input.signal.transfer.is_some())
+}
+
 fn original<'a>(project: &'a Project, clip: &crate::model::Clip) -> Result<&'a Media, String> {
     let source = media_of(project, clip).ok_or("An original picture is missing.")?;
-    if !clip.source_profile.is_auto()
-        || clip.input_override.is_some()
-        || source.input_override.is_some()
-        || source.accepted_input.is_some()
-    {
+    if !clip.source_profile.is_auto() {
         return Err(format!(
             "{}: PNG export requires the confirmed original input signal.",
             super::content::element_name(clip, Some(source))
         ));
     }
-    if crate::color::hdr::Hdr::of(source.colour).is_none() && !clip.pre_mapping.is_default() {
+    let input = crate::interpretation::input::effective_input(source, clip).signal;
+    if hdr_of(input).is_none() && !clip.pre_mapping.is_default() {
         return Err(format!(
             "{}: the shared renderer cannot apply HDR pre-mapping to SDR input.",
             super::content::element_name(clip, Some(source))
@@ -188,23 +212,22 @@ fn original<'a>(project: &'a Project, clip: &crate::model::Clip) -> Result<&'a M
     Ok(source)
 }
 
-fn validate_media(media: &Media, signal: Signal, depth: Depth) -> Result<(), String> {
+fn validate_media(
+    media: &Media,
+    input: ColourSignal,
+    signal: Signal,
+    depth: Depth,
+) -> Result<(), String> {
     if media.kind != MediaKind::Video {
         return Err(format!(
             "{}: source pictures require a precision-preserving decoder. Imported stills are held.",
             media.name
         ));
     }
-    if media.colour.is_some_and(|tags| {
-        !matches!(
-            (tags.standard, tags.transfer),
-            (ColourStandard::Bt709, ColourTransfer::Sdr)
-                | (
-                    ColourStandard::Bt2020,
-                    ColourTransfer::Pq | ColourTransfer::Hlg
-                )
-        )
-    }) {
+    if !matches!(
+        (input.primaries, input.transfer),
+        (Some(1), Some(1 | 6)) | (Some(9), Some(16 | 18))
+    ) {
         return Err(format!(
             "{}: PNG export cannot interpret the recorded video colour signal.",
             media.name
@@ -228,13 +251,21 @@ fn validate_media(media: &Media, signal: Signal, depth: Depth) -> Result<(), Str
             check_depth(bits, depth).map_err(|reason| format!("{}: {reason}", media.name))?;
         }
     }
-    if signal == Signal::Rec709 && crate::color::hdr::Hdr::of(media.colour).is_some() {
+    if signal == Signal::Rec709 && hdr_of(input).is_some() {
         return Err(format!(
             "{}: HDR source requires an HDR sequence master.",
             media.name
         ));
     }
     Ok(())
+}
+
+fn hdr_of(input: ColourSignal) -> Option<crate::color::hdr::Hdr> {
+    match input.transfer {
+        Some(16) => Some(crate::color::hdr::Hdr::Pq),
+        Some(18) => Some(crate::color::hdr::Hdr::Hlg),
+        _ => None,
+    }
 }
 
 pub(crate) fn check_depth(bits: u8, depth: Depth) -> Result<(), String> {
@@ -261,8 +292,11 @@ pub(super) fn destination_path(tree_id: &str) -> Result<String, String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Depth, Options, Signal, contributors, plan};
-    use crate::model::{Clip, ClipKind, ColourIntent, Project, Track, TrackKind};
+    use super::{Depth, Options, Signal, contributors, hdr_of, plan};
+    use crate::model::{
+        Clip, ClipKind, ColourIntent, ColourObservation, ColourSignal, InputOverride, Media,
+        MediaKind, Project, SourceColorEvidence, Track, TrackKind,
+    };
 
     #[test]
     fn pq_delivery_requires_16_bits_for_the_selected_window() {
@@ -295,5 +329,49 @@ mod tests {
         assert_eq!(plan.frames.count(), 3);
         assert_eq!(plan.frames.frame(0).expect("first frame").0, 10_000);
         contributors(&project, &plan, options.depth).expect("graphics-only window");
+    }
+
+    #[test]
+    fn png_preflight_uses_a_saved_clip_interpretation_over_conflicting_transfer_facts() {
+        let evidence = SourceColorEvidence {
+            container: vec![ColourObservation {
+                signal: ColourSignal {
+                    primaries: Some(9),
+                    transfer: Some(18),
+                    matrix: Some(9),
+                    full_range: Some(false),
+                },
+                ..ColourObservation::default()
+            }],
+            codec: vec![ColourObservation {
+                signal: ColourSignal {
+                    primaries: Some(9),
+                    transfer: Some(16),
+                    matrix: Some(9),
+                    full_range: Some(false),
+                },
+                ..ColourObservation::default()
+            }],
+            ..SourceColorEvidence::default()
+        };
+        let media = Media {
+            kind: MediaKind::Video,
+            colour_evidence: Some(Box::new(evidence)),
+            ..Media::default()
+        };
+        let clip = Clip {
+            input_override: Some(InputOverride {
+                signal: ColourSignal {
+                    primaries: Some(9),
+                    transfer: Some(16),
+                    matrix: Some(9),
+                    full_range: Some(false),
+                },
+            }),
+            ..Clip::default()
+        };
+        let input = crate::interpretation::input::effective_input(&media, &clip).signal;
+        assert_eq!(hdr_of(input), Some(crate::color::hdr::Hdr::Pq));
+        assert!(has_transfer_override(&media, &clip));
     }
 }

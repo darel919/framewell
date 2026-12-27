@@ -2,8 +2,14 @@ use super::colour::Observations;
 use super::delivery::DeliveryTarget;
 use super::geometry::Size;
 use super::range::ExportRange;
-use crate::model::Rate;
+use crate::model::{Rate, SourceColorEvidence};
 use serde::Deserialize;
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SourceFact {
+    pub evidence: SourceColorEvidence,
+}
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -23,6 +29,8 @@ pub struct Expectation {
     pub segments: Vec<serde_json::Value>,
     #[serde(default)]
     pub render_decision: Option<serde_json::Value>,
+    #[serde(default)]
+    pub source_facts: Vec<SourceFact>,
 }
 
 #[derive(Debug, Deserialize)]

@@ -28,6 +28,26 @@ impl Matrix {
         }
     }
 
+    pub fn interpreted(
+        self,
+        signal: crate::model::ColourSignal,
+        ten_bit: bool,
+    ) -> Result<Self, String> {
+        let (red, blue) = match signal.matrix {
+            None => (self.red, self.blue),
+            Some(1) => (0.2126, 0.0722),
+            Some(5 | 6) => (0.299, 0.114),
+            Some(9) => (0.2627, 0.0593),
+            Some(code) => return Err(format!("Unsupported decoded YCbCr matrix {code}")),
+        };
+        let mut matrix = signal.full_range.map_or(self, |full| {
+            Self::new(None, Some(if full { 1 } else { 2 }), ten_bit)
+        });
+        matrix.red = red;
+        matrix.blue = blue;
+        Ok(matrix)
+    }
+
     pub fn rgb(self, y: f32, u: f32, v: f32) -> [f32; 4] {
         let l = (y - self.black) / self.white;
         let r = l + (v - self.center) * 2.0 * (1.0 - self.red) / self.chroma;
@@ -59,4 +79,23 @@ mod tests {
         assert!((r - 1.0 / 876.0).abs() < 1e-7);
         assert!(matrix.rgb(1023.0, 512.0, 512.0)[0] > 1.0);
     }
+}
+
+#[cfg(test)]
+#[test]
+fn a_saved_full_range_bt601_override_controls_yuv_decoding() {
+    let matrix = Matrix::new(Some(6), Some(2), false)
+        .interpreted(
+            crate::model::ColourSignal {
+                matrix: Some(6),
+                full_range: Some(true),
+                ..Default::default()
+            },
+            false,
+        )
+        .expect("BT.601 can reinterpret a YCbCr plane");
+    assert_eq!(matrix.rgb(0.0, 128.0, 128.0), [0.0, 0.0, 0.0, 1.0]);
+    let [r, _, b, _] = matrix.rgb(128.0, 128.0, 192.0);
+    assert!((r - (128.0 + 1.402 * 64.0) / 255.0).abs() < 1e-6);
+    assert!((b - 128.0 / 255.0).abs() < 1e-6);
 }

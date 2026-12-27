@@ -25,6 +25,7 @@ import app.framewell.model.Media
 import app.framewell.ui.controls.ChoiceChips
 import app.framewell.ui.controls.ValueSlider
 import app.framewell.ui.sequences.labelRes
+import app.framewell.ui.viewer.proxyWarningLabel
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.intOrNull
@@ -68,8 +69,8 @@ fun SourceInputSection(clip: Clip, media: Media, editor: EditorViewModel) {
                 Text(stringResource(R.string.mixed_range_offline_proxy), style = MaterialTheme.typography.bodySmall)
             }
             if (media.offline && media.proxyPath == null) {
-                state.proxyReasons[media.id]?.let { cause ->
-                    Text(stringResource(proxyReasonLabel(cause)), style = MaterialTheme.typography.bodySmall)
+                proxyWarningLabel(state.proxyWarnings.media[media.id])?.let { label ->
+                    Text(stringResource(label), style = MaterialTheme.typography.bodySmall)
                 }
             }
             if (media.proxyPath != null && effective.signal?.transfer in setOf(16, 18)) {
@@ -134,15 +135,6 @@ private fun factValueText(field: FactField, fact: FactReport): String {
     val code = primitive.intOrNull ?: return stringResource(R.string.source_input_status_unsupported)
     val label = codeLabel(field, code) ?: return stringResource(R.string.source_input_code, code)
     return stringResource(label)
-}
-
-@StringRes
-private fun proxyReasonLabel(cause: String): Int = when (cause) {
-    "contradictory" -> R.string.mixed_range_proxy_unusable_contradictory
-    "unverified" -> R.string.mixed_range_proxy_unusable_unverified
-    "hdrCoded" -> R.string.mixed_range_proxy_unusable_hdr
-    "untagged", "unknownSignal" -> R.string.mixed_range_proxy_unusable_unknown
-    else -> R.string.mixed_range_proxy_unusable_generic
 }
 
 private fun statusLabel(status: String): Int = when (status) {

@@ -117,6 +117,7 @@ private suspend fun enqueueRequest(
                     preset = request.preset.copy(videoBitrate = request.videoBitrate),
                     audioOnly = request.audioOnly || stems,
                     range = request.range,
+                    hdrOverride = request.hdrOverride,
                     stems = stems,
                 ),
             )
@@ -126,8 +127,8 @@ private suspend fun enqueueRequest(
         throw cancelled
     } catch (refused: ExportRefused) {
         editor.post(UserMessage.Blocker(title, context.getString(R.string.export_queue_refused)))
-    } catch (failure: Exception) {
-        editor.post(UserMessage.Blocker(title, failure.message ?: context.getString(R.string.export_queue_unreadable)))
+    } catch (_: Exception) {
+        editor.post(UserMessage.Blocker(title, context.getString(R.string.export_queue_unreadable)))
     }
 }
 
@@ -159,6 +160,7 @@ private fun dispatch(
             request.audioOnly,
             request.videoBitrate,
             request.range,
+            request.hdrOverride,
         )
         is ExportRequest.Images -> scope.launch {
             try {
@@ -172,11 +174,11 @@ private fun dispatch(
                 )
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (failure: Exception) {
+            } catch (_: Exception) {
                 editor.post(
                     UserMessage.Blocker(
                         context.getString(R.string.export_image_title),
-                        failure.message ?: context.getString(R.string.export_snapshot_failed),
+                        context.getString(R.string.export_image_paused),
                     ),
                 )
             }

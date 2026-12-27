@@ -267,6 +267,13 @@ unsafe extern "C" {
         image_memory_barrier_count: u32,
         p_image_memory_barriers: *const ImageMemoryBarrier,
     );
+    pub fn vkCmdCopyBuffer(
+        command_buffer: Handle,
+        src_buffer: Handle,
+        dst_buffer: Handle,
+        region_count: u32,
+        p_regions: *const BufferCopy,
+    );
     pub fn vkCmdCopyBufferToImage(
         command_buffer: Handle,
         src_buffer: Handle,
@@ -326,4 +333,11 @@ unsafe extern "C" {
         query_pool: Handle,
         query: u32,
     );
+}
+
+#[repr(C)]
+pub struct BufferCopy {
+    pub src_offset: u64,
+    pub dst_offset: u64,
+    pub size: u64,
 }

@@ -21,6 +21,7 @@ import app.framewell.library.ProjectLibrary
 import app.framewell.media.MediaImporter
 import app.framewell.media.ProjectMediaCopier
 import app.framewell.media.ProxyService
+import app.framewell.media.proxy.ProxyVerdict
 import app.framewell.media.removePartials
 import app.framewell.media.source.reprobeColourEvidence
 import kotlinx.coroutines.withContext
@@ -189,7 +190,19 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
             post(UserMessage.Blocker(localized(R.string.editor_relink_wrong_type_title), localized(media.kind.replacementHint(), media.name)))
             return@guarded
         }
-        session?.applyProject(ProjectCommand.UpdateMedia(replacement.copy(id = media.id, binId = media.binId, keywords = media.keywords)))
+        val evidence = media.colourEvidence?.trackIndex?.let { trackIndex ->
+            withContext(Dispatchers.IO) { reprobeColourEvidence(getApplication(), replacement, trackIndex) }
+        } ?: replacement.colourEvidence
+        session?.applyProject(
+            ProjectCommand.UpdateMedia(
+                replacement.copy(
+                    id = media.id,
+                    binId = media.binId,
+                    keywords = media.keywords,
+                    colourEvidence = evidence,
+                ),
+            ),
+        )
         if (!exact) post(UserMessage.Toast(localized(R.string.editor_relink_different_file, media.name)))
     }
 
@@ -202,7 +215,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
             val staged = File.createTempFile("interchange", null, application.cacheDir)
             try {
                 staged.writeText(text)
-                FolderPublisher(application.contentResolver, folder).publish(
+                FolderPublisher(application, folder, FolderTempDocuments(application)).publish(
                     FolderPublish(
                         staged = staged,
                         jobId = "interchange-$sequenceId-${format.name}",
@@ -255,8 +268,9 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
             viewModelScope.launch {
                 combine(opened.state, overlay.offline, ::Pair).collect { (snapshot, offline) ->
                     verifiedProxies = overlay.verifiedProxies(snapshot.project.media)
-                    proxyReasons = overlay.unusableProxyReasons(snapshot.project.media)
+                    proxyVerdicts = overlay.proxyVerdicts(snapshot.project.media)
                     publish(snapshot, offline)
+                    publishWarnings()
                 }
             },
             viewModelScope.launch { overlay.watch { opened.state.value.project.media } },
@@ -270,7 +284,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private var verifiedProxies = emptyMap<String, String>()
-    private var proxyReasons = emptyMap<String, String>()
+    private var proxyVerdicts = emptyMap<String, ProxyVerdict>()
 
     private suspend fun removePartialFiles(directory: File) = withContext(Dispatchers.IO) {
         listOf(ProjectMediaCopier.MEDIA_DIR, VOICEOVER_DIR).forEach { File(directory, it).removePartials() }
@@ -283,7 +297,6 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
             session = snapshot,
             view = view,
             offlineIds = offline,
-            proxyReasons = proxyReasons,
             selectedClipId = it.selectedClipId?.takeIf { id -> !switched && view.clipById(id) != null },
             selectedTrackId = it.selectedTrackId.takeUnless { switched },
         )
@@ -291,12 +304,18 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun refreshView() = publish(state.value.session, state.value.offlineIds)
 
+    private suspend fun publishWarnings() {
+        val warnings = overlay.proxyWarnings(state.value.view, proxyVerdicts)
+        mutableState.update { it.copy(proxyWarnings = warnings) }
+    }
+
     private suspend fun refreshProxies() {
         val previous = verifiedProxies
         verifiedProxies = overlay.verifiedProxies(state.value.session.project.media)
-        proxyReasons = overlay.unusableProxyReasons(state.value.session.project.media)
+        proxyVerdicts = overlay.proxyVerdicts(state.value.session.project.media)
         reprobeReplacedProxies(previous)
         refreshView()
+        publishWarnings()
     }
 
     private suspend fun reprobeReplacedProxies(previous: Map<String, String>) {

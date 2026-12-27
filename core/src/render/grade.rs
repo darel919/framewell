@@ -47,7 +47,7 @@ fn grade_with_curve_version(
     curve: Option<&[f32; 256]>,
     version: CreativeGradeVersion,
 ) -> [f32; 3] {
-    let ungraded = clamp_unit(rgb);
+    let ungraded = finite_rgb(rgb);
     let corrected = match grade.auto {
         Some(auto) => lift_gamma_gain(ungraded, auto.lift, auto.gamma, auto.gain),
         None => ungraded,
@@ -56,24 +56,18 @@ fn grade_with_curve_version(
     let shaped = match version {
         CreativeGradeVersion::Rec709V1 => shape_rec709_v1(balanced, grade),
     };
-    let graded = clamp_unit(shaped.map(|channel| channel + grade.lightness));
+    let graded = finite_rgb(shaped.map(|channel| channel + grade.lightness));
     curve.map_or(graded, |table| apply_curve(graded, table))
 }
 
-fn clamp_unit(rgb: [f32; 3]) -> [f32; 3] {
-    rgb.map(|channel| {
-        if channel.is_finite() {
-            channel.clamp(0.0, 1.0)
-        } else {
-            0.0
-        }
-    })
+fn finite_rgb(rgb: [f32; 3]) -> [f32; 3] {
+    rgb.map(|channel| if channel.is_finite() { channel } else { 0.0 })
 }
 
 fn lift_gamma_gain(rgb: [f32; 3], lift: [f32; 3], gamma: [f32; 3], gain: [f32; 3]) -> [f32; 3] {
     std::array::from_fn(|index| {
         let lifted = gain[index] * (rgb[index] + lift[index] * (1.0 - rgb[index]));
-        lifted.max(0.0).powf(1.0 / gamma[index].max(MIN_GAMMA))
+        lifted.signum() * lifted.abs().powf(1.0 / gamma[index].max(MIN_GAMMA))
     })
 }
 
@@ -117,9 +111,10 @@ fn hue_rotate_rec709_v1(rgb: [f32; 3], radians: f32) -> [f32; 3] {
 
 fn apply_curve(rgb: [f32; 3], table: &[f32; 256]) -> [f32; 3] {
     rgb.map(|channel| {
-        let position = channel * CURVE_STEPS;
+        let bounded = channel.clamp(0.0, 1.0);
+        let position = bounded * CURVE_STEPS;
         let lower = position as usize;
         let upper = (lower + 1).min(table.len() - 1);
-        table[lower] + position.fract() * (table[upper] - table[lower])
+        table[lower] + position.fract() * (table[upper] - table[lower]) + (channel - bounded)
     })
 }

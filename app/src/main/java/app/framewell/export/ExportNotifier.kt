@@ -9,6 +9,7 @@ import android.graphics.drawable.Icon
 import app.framewell.R
 import app.framewell.engine.CoreJson
 import app.framewell.engine.askCore
+import app.framewell.ui.time.formatElapsed
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.put
@@ -16,7 +17,6 @@ import kotlinx.serialization.json.put
 internal const val NOTIFICATION_ID = 4101
 
 private const val CHANNEL_ID = "export"
-private const val TITLE = "Exporting"
 private const val PROGRESS_MAX = 100
 private const val CANCEL_REQUEST_CODE = 4102
 
@@ -25,7 +25,9 @@ internal class ExportNotifier(private val context: Context) {
     private var lastPercent: Int? = null
 
     fun createChannel() {
-        manager.createNotificationChannel(NotificationChannel(CHANNEL_ID, "Exports", NotificationManager.IMPORTANCE_LOW))
+        manager.createNotificationChannel(
+            NotificationChannel(CHANNEL_ID, context.getString(R.string.export_notification_channel), NotificationManager.IMPORTANCE_LOW),
+        )
     }
 
     fun clear() {
@@ -55,7 +57,12 @@ internal class ExportNotifier(private val context: Context) {
     private fun runningNotification(state: ExportState.Running): Notification? {
         val notice = progressNotice(state, lastPercent) ?: return null
         lastPercent = notice.percent
-        return build(text = notice.text, percent = notice.percent, imageSequence = state.imageSequence)
+        val percent = context.getString(R.string.export_progress_percent, notice.percent)
+        val progress = notice.etaSeconds?.let { eta ->
+            context.getString(R.string.export_progress_eta, percent, formatElapsed(eta))
+        } ?: percent
+        val text = notice.note?.takeIf(String::isNotBlank)?.let { "$progress · $it" } ?: progress
+        return build(text = text, percent = notice.percent, imageSequence = state.imageSequence)
     }
 
     private fun pausedNotification(state: ExportState.Paused): Notification {
@@ -86,7 +93,7 @@ internal class ExportNotifier(private val context: Context) {
     private fun build(text: String, percent: Int?, imageSequence: Boolean = false): Notification {
         val builder = Notification.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_upload)
-            .setContentTitle(TITLE)
+            .setContentTitle(context.getString(R.string.export_notifier_title))
             .setContentText(text)
             .setCategory(Notification.CATEGORY_PROGRESS)
             .setOngoing(true)
@@ -115,7 +122,7 @@ internal class ExportNotifier(private val context: Context) {
 }
 
 @Serializable
-private data class RunningNotice(val percent: Int, val text: String)
+private data class RunningNotice(val percent: Int, val etaSeconds: Long?, val note: String?)
 
 private fun progressNotice(state: ExportState.Running, lastPercent: Int?): RunningNotice? {
     val reply = askCore("export", "progressNotice") {
@@ -124,5 +131,6 @@ private fun progressNotice(state: ExportState.Running, lastPercent: Int?): Runni
         put("note", state.note)
         put("lastPercent", lastPercent)
     }
-    return if (reply is JsonNull) null else CoreJson.format.decodeFromJsonElement(RunningNotice.serializer(), reply)
+    if (reply is JsonNull) return null
+    return CoreJson.format.decodeFromJsonElement(RunningNotice.serializer(), reply)
 }

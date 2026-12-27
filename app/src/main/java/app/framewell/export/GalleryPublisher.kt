@@ -40,7 +40,7 @@ internal class GalleryPublisher(private val context: Context) {
         recordRow: (Uri) -> Unit,
     ): Uri {
         val row = previous?.takeIf { rowState(it) != RowState.Missing } ?: createPending(displayName, audioOnly)
-        val copier = DestinationCopier(resolver)
+        val copier = DestinationCopier(context)
         if (rowState(row) == RowState.Published) {
             copier.verify(staged, row)
             return row

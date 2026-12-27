@@ -1,12 +1,12 @@
-use crate::interpretation::effective_input;
-use crate::model::{Clip, ColourTransfer, Media, MediaKind, Project, Track, Us};
+use crate::model::{Clip, Media, MediaKind, Project, Track, Us};
 use crate::playback::fallback::tail_us;
+use crate::playback::held_frame::{HeldBlock, HeldPrecision, capture, source_precision};
 use crate::playback::tracks::active_tracks;
 use crate::reference::timeline::classify::classify;
 use crate::reference::timeline::dissolve::{dissolve_end_us, outgoing_of};
 use crate::reference::timeline::segment::Segment;
 use crate::reference::timeline::selection::{TrackList, find_track, media_of, track_list};
-use crate::reference::timeline::source::{source_choice, source_time};
+use crate::reference::timeline::source::{clip_source_choice, source_time};
 use serde::Serialize;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -32,29 +32,16 @@ pub enum TailPiece {
         clip_index: usize,
         source_us: Us,
         name: String,
-        blocked: bool,
         precision: HeldPrecision,
+        source_precision: HeldPrecision,
+        approximate: bool,
+        block: Option<HeldBlock>,
         media3_carries: bool,
     },
     Gap {
         start_us: Us,
         end_us: Us,
     },
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum HeldPrecision {
-    Sdr8,
-    F16,
-    Pq,
-    Hlg,
-}
-
-impl HeldPrecision {
-    pub fn media3_carries(self) -> bool {
-        matches!(self, Self::Sdr8)
-    }
 }
 
 #[derive(Clone, Copy)]
@@ -78,20 +65,41 @@ pub fn has_tail(project: &Project) -> bool {
         .any(|index| !tails_of(project, &tracks[index]).is_empty())
 }
 
+pub fn requires_native_hold(project: &Project, window: Option<(Us, Us)>) -> bool {
+    let (start, end) = window.unwrap_or((0, Us::MAX));
+    let tracks = active_tracks(project);
+    track_list(project, TrackList::PictureTracks)
+        .into_iter()
+        .any(|index| {
+            let Some(track) = tracks.get(index) else {
+                return false;
+            };
+            tails_of(project, track).iter().any(|tail| {
+                let span = (tail.start_us.max(start), tail.end_us.min(end));
+                span.0 < span.1
+                    && footage(project, tail, span, false, false).is_ok_and(|pieces| {
+                        pieces
+                            .iter()
+                            .any(|piece| matches!(piece, TailPiece::Hold { .. }))
+                    })
+            })
+        })
+}
+
 pub fn tail_pieces(
     project: &Project,
     track_id: &str,
     window: (Us, Us),
     with_tail: bool,
     use_proxies: bool,
-    _exporting: bool,
+    exporting: bool,
 ) -> Result<Vec<TailPiece>, String> {
     let track = find_track(project, track_id)?;
     let tails = tails_of(project, track);
     if tails.is_empty() {
         return Ok(Vec::new());
     }
-    let window_end_us = window.1 + tail_us(project, with_tail);
+    let window_end_us = window.1.saturating_add(tail_us(project, with_tail));
     let mut pieces = Vec::new();
     let mut cursor = window.0;
     for tail in &tails {
@@ -100,7 +108,7 @@ pub fn tail_pieces(
             continue;
         }
         push_gap(&mut pieces, cursor, span.0);
-        pieces.extend(footage(project, tail, span, use_proxies));
+        pieces.extend(footage(project, tail, span, use_proxies, exporting)?);
         cursor = span.1;
     }
     push_gap(&mut pieces, cursor, window_end_us);
@@ -147,7 +155,8 @@ fn footage(
     tail: &Tail,
     (start_us, end_us): (Us, Us),
     use_proxies: bool,
-) -> Vec<TailPiece> {
+    exporting: bool,
+) -> Result<Vec<TailPiece>, String> {
     let clip_index = tail.outgoing_index;
     let live = |end_us| TailPiece::Clip {
         start_us,
@@ -155,14 +164,14 @@ fn footage(
         clip_index,
     };
     let Footage::Media(media) = tail.footage else {
-        return vec![TailPiece::Generator {
+        return Ok(vec![TailPiece::Generator {
             start_us,
             end_us,
             clip_index,
-        }];
+        }]);
     };
     if media.kind == MediaKind::Image {
-        return vec![live(end_us)];
+        return Ok(vec![live(end_us)]);
     }
     let last_us = tail_limit(tail.outgoing, media);
     let held_us = snapped(
@@ -175,23 +184,45 @@ fn footage(
         pieces.push(live(held_us));
     }
     if held_us < end_us {
-        let precision = held_precision(media, tail.outgoing);
-        let (name, blocked) = match held_name(tail.outgoing, media, last_us, use_proxies) {
-            Ok(name) => (name, false),
-            Err(_) => (String::new(), true),
-        };
-        pieces.push(TailPiece::Hold {
-            start_us: held_us,
-            end_us,
-            clip_index,
-            source_us: last_us,
-            name,
-            blocked,
-            precision,
-            media3_carries: precision.media3_carries(),
-        });
+        pieces.push(held_piece(
+            tail,
+            media,
+            (held_us, end_us),
+            use_proxies,
+            exporting,
+        )?);
     }
-    pieces
+    Ok(pieces)
+}
+
+fn held_piece(
+    tail: &Tail,
+    media: &Media,
+    (start_us, end_us): (Us, Us),
+    use_proxies: bool,
+    exporting: bool,
+) -> Result<TailPiece, String> {
+    let clip = tail.outgoing;
+    let source_us = tail_limit(clip, media);
+    let source = if clip_source_choice(media, clip, use_proxies).is_proxy() {
+        HeldPrecision::Sdr8
+    } else {
+        source_precision(media, clip)
+    };
+    let held = capture(source, exporting);
+    let name = held_name(clip, media, source_us, use_proxies, held.precision)?;
+    Ok(TailPiece::Hold {
+        start_us,
+        end_us,
+        clip_index: tail.outgoing_index,
+        source_us,
+        name,
+        precision: held.precision,
+        source_precision: held.source,
+        approximate: held.approximate,
+        block: held.block,
+        media3_carries: false,
+    })
 }
 
 pub(crate) fn tail_limit(clip: &Clip, media: &Media) -> Us {
@@ -231,56 +262,17 @@ fn held_name(
     media: &Media,
     source_us: Us,
     use_proxies: bool,
+    precision: HeldPrecision,
 ) -> Result<String, String> {
-    let location = source_choice(media, use_proxies);
+    let location = clip_source_choice(media, clip, use_proxies);
     let key = crate::render::cache_identity::held_source_key(
         media,
         clip,
         location.location(),
         source_us,
+        precision.label(),
     )?;
     Ok(format!("held-{key}"))
-}
-
-fn held_precision(media: &Media, clip: &Clip) -> HeldPrecision {
-    let transfer = effective_input(media, clip).signal.transfer.or_else(|| {
-        media.colour.and_then(|colour| match colour.transfer {
-            ColourTransfer::Pq => Some(16),
-            ColourTransfer::Hlg => Some(18),
-            ColourTransfer::Sdr | ColourTransfer::Other => None,
-        })
-    });
-    match transfer {
-        Some(16) => HeldPrecision::Pq,
-        Some(18) => HeldPrecision::Hlg,
-        _ if source_depth(media) > 8 => HeldPrecision::F16,
-        _ => HeldPrecision::Sdr8,
-    }
-}
-
-fn source_depth(media: &Media) -> u8 {
-    let Some(evidence) = media.colour_evidence.as_deref() else {
-        return 8;
-    };
-    evidence
-        .container
-        .iter()
-        .chain(&evidence.codec)
-        .filter_map(|observation| observation.bit_depth)
-        .chain(
-            evidence
-                .android_format
-                .iter()
-                .filter_map(|observation| observation.bit_depth),
-        )
-        .chain(
-            evidence
-                .decoder
-                .iter()
-                .filter_map(|decoder| decoder.output.bit_depth),
-        )
-        .max()
-        .unwrap_or(8)
 }
 
 fn push_gap(pieces: &mut Vec<TailPiece>, start_us: Us, end_us: Us) {

@@ -18,6 +18,12 @@ pub enum Request {
         software: bool,
         software_requested: bool,
     },
+    FolderTempDecision {
+        current_name: Option<String>,
+        current_size: Option<i64>,
+        temp_name: String,
+        expected_size: i64,
+    },
 }
 
 pub fn call(request: Request) -> Result<Value, String> {
@@ -32,5 +38,16 @@ pub fn call(request: Request) -> Result<Value, String> {
             software,
             software_requested,
         } => json!(queue::resume(failed, software, software_requested)),
+        Request::FolderTempDecision {
+            current_name,
+            current_size,
+            temp_name,
+            expected_size,
+        } => json!(queue::temp_delete_decision(
+            current_name.as_deref(),
+            current_size,
+            &temp_name,
+            expected_size,
+        )),
     })
 }

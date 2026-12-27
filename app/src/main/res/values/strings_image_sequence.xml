@@ -18,4 +18,6 @@
     <string name="export_image_keep">Keep export</string>
     <string name="export_image_discard_failed">Framewell could not clear the paused image export.</string>
     <string name="export_image_no_preview">Live preview is unavailable during PNG export.</string>
+    <string name="export_image_destination_unavailable">Choose a supported folder inside Pictures on primary shared storage.</string>
+    <string name="export_image_quote_unavailable">This image sequence cannot be prepared. Resolve the sequence target and range, then retry.</string>
 </resources>

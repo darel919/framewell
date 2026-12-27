@@ -13,7 +13,6 @@ import app.framewell.model.Track
 import app.framewell.render.audio.AudioSequenceBuilder
 import app.framewell.render.audio.ducking.DuckingCurves
 import app.framewell.render.timeline.GapImageFiles
-import app.framewell.render.timeline.HeldFrameFiles
 import app.framewell.render.timeline.MediaItemFactory
 import app.framewell.render.timeline.TailPiece
 import app.framewell.render.timeline.TailSegmenter
@@ -22,15 +21,17 @@ import app.framewell.render.timeline.TrackSegmenter
 import app.framewell.render.timeline.TrackSelection
 import app.framewell.render.timeline.VideoSequenceBuilder
 import app.framewell.render.visual.VisualEffectsFactory
+import app.framewell.render.visual.Media3Ledger
+import app.framewell.render.visual.RenderIntent
 
 class CompositionFactory(context: Context) {
     private val appContext = context.applicationContext
     private val gapFiles = GapImageFiles(appContext)
     private val ducking = DuckingCurves(appContext)
-    private val heldFrames = HeldFrameFiles(appContext)
 
     fun build(project: Project, options: RenderOptions, previewTail: Boolean = false): Composition {
         val context = RenderContext.of(project, options, gapFiles)
+        if (options.includeVideo && options.intent == RenderIntent.export) Media3Ledger.plan(context)
         val videoTracks = if (options.includeVideo) TrackSelection.pictureTracks(project) else emptyList()
         val textTracks = if (options.includeVideo) TrackSelection.textTracks(project) else emptyList()
         val audioTracks = if (options.includeAudio) audioSources(project, options) else emptyList()
@@ -73,7 +74,7 @@ class CompositionFactory(context: Context) {
         val items = MediaItemFactory(context)
         val audio = AudioSequenceBuilder(segmenter, items, ducking, context)
         val video = VideoSequenceBuilder(segmenter, items, visuals, audio.takeIf { context.options.includeAudio }, context)
-        val tail = TailSequenceBuilder(items, visuals, heldFrames, context)
+        val tail = TailSequenceBuilder(items, visuals)
         val picture = videoTracks.asReversed().flatMap { track ->
             listOfNotNull(video.build(track), tails[track.id]?.let { tail.build(track, it) })
         }

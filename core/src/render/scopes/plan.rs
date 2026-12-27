@@ -1,19 +1,18 @@
-use super::evidence::{Cadence, Evidence, FaultStatus, frame_index};
 use super::identity::Identity;
 use super::route::{Route, Subject, Target, Timeline, decide};
-use super::signal::Signal;
+use super::signal::{Depth, Signal};
 use super::tap::Tap;
 use crate::color::hdr::Hdr;
-use crate::interpretation::effective_input;
-use crate::model::{Clip, ClipKind, ColorGrade, Project, Sequence, Transform, Us};
-use crate::reference::timeline::selection::{TrackList, track_list};
-use crate::render::cache_identity::{CacheStage, Derivation, content_digest, derived_key};
+use crate::model::{Clip, ClipKind, Project, Sequence, Us};
+use crate::reference::timeline::source::{clip_signal, clip_source_choice};
+use crate::render::cache_identity::{CacheStage, Derivation, derived_key};
+use crate::render::frame_evidence::{
+    self, FaultStatus, FrameEvidence, FrameFacts, lut_contents, source_ids,
+};
 use crate::render::hdr_display::{PreviewRange, SequenceMaster, preview_range, sequence_master};
 use crate::render::output::active_sequence;
 use crate::render::software::plan::{SourceNeed, needs, preview_size};
 use std::borrow::Cow;
-use std::collections::BTreeSet;
-use std::hash::{DefaultHasher, Hash, Hasher};
 
 pub struct Prepared<'a> {
     pub tap: Tap,
@@ -22,7 +21,7 @@ pub struct Prepared<'a> {
     pub needs: Vec<SourceNeed>,
     pub route: Route,
     pub identity: Identity,
-    pub evidence: Evidence,
+    pub evidence: FrameEvidence,
     pub range: Option<bool>,
     pub size: (usize, usize),
 }
@@ -51,10 +50,8 @@ pub fn prepare<'a>(
         ),
         Tap::Source => Target::Source(subject(&scoped, clip_id, time_us, &needs)),
     };
-    let plan_text = serde_json::to_string(&*scoped).map_err(|error| error.to_string())?;
     let lut_digest = lut_contents(&scoped)?;
-    let plan_hash = hash_text(&format!("{plan_text}\n{lut_digest}"));
-    let timebase = (sequence.fps_num, sequence.fps_den);
+    let plan_hash = frame_evidence::plan_hash(&scoped, &lut_digest)?;
     let range = source_range(&scoped, clip_id, &needs, tap);
     let route = decide(target);
     let (signal, precision) = match &route {
@@ -63,6 +60,21 @@ pub fn prepare<'a>(
     };
     let precision_name = format!("{precision:?}");
     let derived = sequence_key(sequence, tap, time_us, &precision_name, &lut_digest)?;
+    let mut evidence = FrameEvidence::describe(
+        &scoped,
+        FrameFacts {
+            time_us,
+            dimensions: size,
+            sampled_extent: Some(size),
+            plan_hash,
+            source_ids: source_ids(&needs),
+            proxy_ids: frame_evidence::proxy_ids(&scoped, &needs),
+            signal,
+            precision: precision.map(Depth::bits),
+            fault: FaultStatus::Unmeasured,
+        },
+    )?;
+    evidence.stage = Some(tap.name());
     Ok(Prepared {
         tap,
         time_us,
@@ -76,21 +88,7 @@ pub fn prepare<'a>(
             plan_hash,
             derived,
         },
-        evidence: Evidence {
-            sequence_id: sequence.id.clone(),
-            sequence_revision: sequence.revision,
-            time_us,
-            frame_index: frame_index(time_us, timebase),
-            timebase,
-            source_ids: source_ids(&needs),
-            plan_hash,
-            stages: stages(&scoped, time_us)?,
-            cadence: Cadence::Paused,
-            signal,
-            precision,
-            sampled_extent: size,
-            fault: FaultStatus::Unmeasured,
-        },
+        evidence,
         project: scoped,
         needs,
         range,
@@ -136,7 +134,9 @@ fn source_range(
     let media_id = &needs.first()?.media_id;
     let media = project.media.iter().find(|media| &media.id == media_id)?;
     let clip = find_clip(project, clip_id?)?;
-    effective_input(media, clip).signal.full_range
+    (!clip_source_choice(media, clip, false).is_proxy())
+        .then(|| clip_signal(media, clip).full_range)
+        .flatten()
 }
 
 pub fn signal_of(hdr: Hdr) -> Signal {
@@ -202,73 +202,6 @@ fn find_clip<'p>(project: &'p Project, clip_id: &str) -> Option<&'p Clip> {
         .find(|clip| clip.id == clip_id)
 }
 
-fn stages(project: &Project, time_us: Us) -> Result<Vec<&'static str>, String> {
-    let sequence = active_sequence(project)?;
-    let mut stages = BTreeSet::new();
-    for index in track_list(project, TrackList::VisibleVideo) {
-        let Some(track) = sequence.tracks.get(index) else {
-            continue;
-        };
-        for clip in track
-            .clips
-            .iter()
-            .filter(|clip| clip.enabled && (clip.start_us..clip.end_us()).contains(&time_us))
-        {
-            clip_stages(clip, &mut stages);
-        }
-    }
-    Ok(stages.into_iter().collect())
-}
-
-fn clip_stages(clip: &Clip, stages: &mut BTreeSet<&'static str>) {
-    let flags = [
-        (clip.kind == ClipKind::Adjustment, "adjustment"),
-        (clip.color != ColorGrade::default(), "grade"),
-        (clip.lut_path.is_some(), "lut"),
-        (clip.mask.is_some(), "mask"),
-        (clip.film_grain.is_some(), "grain"),
-        (clip.chroma_key.is_some(), "chromaKey"),
-        (clip.background_matte.is_some(), crate::matting::STAGE),
-        (
-            clip.transition_in.is_some() || clip.transition_out.is_some(),
-            "transition",
-        ),
-        (clip.fade_in_us > 0 || clip.fade_out_us > 0, "fade"),
-        (clip.transform != Transform::default(), "transform"),
-        (!clip.keyframes.is_empty(), "keyframes"),
-        ((clip.speed - 1.0).abs() > f32::EPSILON, "retime"),
-        (clip.text.is_some(), "text"),
-    ];
-    stages.extend(
-        flags
-            .into_iter()
-            .filter(|(present, _)| *present)
-            .map(|(_, name)| name),
-    );
-}
-
-fn source_ids(needs: &[SourceNeed]) -> Vec<String> {
-    let mut ids: Vec<String> = needs.iter().map(|need| need.media_id.clone()).collect();
-    ids.sort();
-    ids.dedup();
-    ids
-}
-
-fn lut_contents(project: &Project) -> Result<String, String> {
-    let sequence = active_sequence(project)?;
-    Ok(sequence
-        .tracks
-        .iter()
-        .flat_map(|track| &track.clips)
-        .filter_map(|clip| clip.lut_path.as_deref())
-        .map(|path| {
-            std::fs::read(path)
-                .map_or_else(|_| "unreadable".to_owned(), |bytes| content_digest(&bytes))
-        })
-        .collect::<Vec<_>>()
-        .join(","))
-}
-
 fn sequence_key(
     sequence: &Sequence,
     tap: Tap,
@@ -295,10 +228,4 @@ fn sequence_key(
         },
     )
     .map(Some)
-}
-
-fn hash_text(text: &str) -> u64 {
-    let mut hasher = DefaultHasher::new();
-    text.hash(&mut hasher);
-    hasher.finish()
 }

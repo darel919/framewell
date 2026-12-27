@@ -146,3 +146,9 @@ fn a_look_keeps_a_pq_highlight_above_sdr_white_through_the_residual() {
         assert!((value - expected).abs() < 1e-4, "{value} != {expected}");
     }
 }
+
+#[test]
+fn an_identity_look_keeps_an_above_white_value_through_the_residual() {
+    let identity = parse_cube(IDENTITY).expect("identity cube parses");
+    assert_close3(identity.apply_look([2.0, 0.5, 2.0]), [2.0, 0.5, 2.0]);
+}

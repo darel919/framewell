@@ -4,16 +4,21 @@ import app.framewell.engine.CoreJson
 import app.framewell.media.Relinker
 import app.framewell.media.SourceMonitor
 import app.framewell.media.proxy.ProxyLayout
+import app.framewell.media.proxy.ProxyVerdict
 import app.framewell.media.proxy.ProxyVerifier
 import app.framewell.model.MediaColour
 import app.framewell.model.Media
 import app.framewell.model.Project
+import app.framewell.ui.viewer.ProxyWarnings
+import app.framewell.ui.viewer.loadProxyWarnings
 import android.content.Context
 import android.net.Uri
 import java.io.File
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
 
 class SourceOverlay(context: Context) {
@@ -43,11 +48,13 @@ class SourceOverlay(context: Context) {
         if (usable) item.id to file.path else null
     }.toMap()
 
-    suspend fun unusableProxyReasons(media: List<Media>): Map<String, String> = media.mapNotNull { item ->
+    internal suspend fun proxyVerdicts(media: List<Media>): Map<String, ProxyVerdict> = media.mapNotNull { item ->
         if (!proxyFile(item.id).isFile) return@mapNotNull null
-        val verdict = verifier.verdict(item.id, item.edgeHash, sourceOf(item)) ?: return@mapNotNull null
-        if (verdict.usable) null else item.id to verdict.cause.orEmpty()
+        verifier.verdict(item.id, item.edgeHash, sourceOf(item))?.let { item.id to it }
     }.toMap()
+
+    internal suspend fun proxyWarnings(view: Project, verdicts: Map<String, ProxyVerdict>): ProxyWarnings =
+        withContext(Dispatchers.IO) { loadProxyWarnings(view, verdicts) }
 
     private fun sourceOf(item: Media): JsonElement? =
         item.colour?.let { CoreJson.format.encodeToJsonElement(MediaColour.serializer(), it) }

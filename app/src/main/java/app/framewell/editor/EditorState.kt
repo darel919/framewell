@@ -4,6 +4,7 @@ import app.framewell.engine.SessionState
 import app.framewell.library.ProjectSummary
 import app.framewell.model.Clip
 import app.framewell.model.Project
+import app.framewell.ui.viewer.ProxyWarnings
 import java.io.File
 
 data class EditorState(
@@ -11,7 +12,7 @@ data class EditorState(
     val session: SessionState = SessionState(),
     val view: Project = Project(),
     val offlineIds: Set<String> = emptySet(),
-    val proxyReasons: Map<String, String> = emptyMap(),
+    val proxyWarnings: ProxyWarnings = ProxyWarnings(),
     val selectedClipId: String? = null,
     val selectedTrackId: String? = null,
     val busy: Boolean = false,

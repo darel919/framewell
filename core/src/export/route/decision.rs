@@ -1,6 +1,8 @@
 use super::{Request, Route, VULKAN_SURFACE_COLOUR_PARITY_VERIFIED, Video};
 use crate::export::delivery::DeliveryTarget;
 use crate::export::digest;
+use crate::export::issue::Hold;
+use crate::export::lossy::{self, Qualification};
 use crate::export::range::ExportRange;
 use crate::model::{ColourTransfer, Renderer};
 use serde::Serialize;
@@ -12,6 +14,7 @@ pub struct Facts {
     range: Option<ExportRange>,
     audio_only: bool,
     encoders: usize,
+    bitrate: i64,
 }
 
 impl Facts {
@@ -21,6 +24,7 @@ impl Facts {
             range: request.range,
             audio_only: request.audio_only,
             encoders: request.encoders.len(),
+            bitrate: request.preset.video_bitrate,
         }
     }
 }
@@ -39,7 +43,7 @@ fn route_fingerprint(route: &Route) -> Result<String, String> {
         &route.video,
         route.native_audio,
         route.compatibility,
-        route.problem.as_deref(),
+        &route.problem,
         route.target.as_ref(),
         route.zero_copy_requested,
     ))
@@ -63,7 +67,8 @@ pub struct RenderDecision {
     route_reason: Option<&'static str>,
     warnings: Vec<&'static str>,
     target_fingerprint: Option<String>,
-    hard_failures: Vec<String>,
+    hard_failures: Vec<Hold>,
+    lossy: Option<Qualification>,
 }
 
 #[derive(Serialize)]
@@ -100,6 +105,11 @@ struct Capability {
 impl RenderDecision {
     fn of(route: &Route, facts: Facts) -> Result<Self, String> {
         let target = route.target.as_ref();
+        let device = route
+            .video
+            .as_ref()
+            .map_or("unavailable", |video| video.name.as_str());
+        let bitrate = facts.bitrate;
         Ok(Self {
             version: DECISION_VERSION,
             intent: if facts.audio_only {
@@ -124,6 +134,7 @@ impl RenderDecision {
             warnings: route.compatibility.into_iter().collect(),
             target_fingerprint: target.map(target_fingerprint).transpose()?,
             hard_failures: route.problem.iter().cloned().collect(),
+            lossy: target.map(|target| lossy::qualify(target, bitrate, device)),
         })
     }
 }

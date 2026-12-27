@@ -1,6 +1,6 @@
 use super::source::{FrameSource, SourceFrame};
 use crate::compositor::Frame;
-use crate::model::{Media, Us};
+use crate::model::{Clip, ColourSignal, Media, Us};
 use crate::render::{Lut3d, parse_cube};
 use std::cell::RefCell;
 
@@ -47,24 +47,45 @@ impl Decoded<'_> {
         Self { frames, text: None }
     }
 
-    fn picture(&self, media: &Media, source_us: Us, reversed: bool) -> Result<Frame, String> {
+    fn picture(
+        &self,
+        media: &Media,
+        source_us: Us,
+        reversed: bool,
+        signal: ColourSignal,
+    ) -> Result<Frame, String> {
         self.frames
             .iter()
-            .find(|(id, time, reverse, _)| {
-                *id == media.id && *time == source_us && *reverse == reversed
+            .find(|(id, time, reverse, input, _)| {
+                *id == media.id && *time == source_us && *reverse == reversed && *input == signal
             })
-            .map(|(_, _, _, frame)| frame.clone())
+            .map(|(_, _, _, _, frame)| frame.clone())
             .ok_or_else(|| format!("no decoded frame for {} at {source_us} us", media.id))
     }
 }
 
 impl FrameSource for Decoded<'_> {
     fn frame(&self, media: &Media, source_us: Us) -> Result<Frame, String> {
-        self.picture(media, source_us, false)
+        self.picture(media, source_us, false, ColourSignal::default())
+    }
+
+    fn interpreted_frame(
+        &self,
+        media: &Media,
+        clip: &Clip,
+        source_us: Us,
+    ) -> Result<Frame, String> {
+        use crate::reference::timeline::source::{clip_source_choice, decoder_signal};
+        let signal = if clip_source_choice(media, clip, false).is_proxy() {
+            ColourSignal::default()
+        } else {
+            decoder_signal(media, clip)
+        };
+        self.picture(media, source_us, clip.reversed, signal)
     }
 
     fn reversed_frame(&self, media: &Media, source_us: Us) -> Result<Frame, String> {
-        self.picture(media, source_us, true)
+        self.picture(media, source_us, true, ColourSignal::default())
     }
 
     fn text(

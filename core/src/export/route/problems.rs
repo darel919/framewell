@@ -1,16 +1,87 @@
-use crate::color::lut::{CHANGED_RECORD, check_record};
+use super::Route;
+use super::hold::RouteProblem;
+use crate::color::lut::{check_record, stored_atlas_is_eight_bit};
 use crate::color::still::{hdr_limitation, inspect_path};
 use crate::export::content::element_name;
 use crate::export::delivery::DeliveryTarget;
-use crate::model::{Clip, ClipKind, ColourTransfer, MediaKind, Project};
-use crate::reference::timeline::selection::media_of;
+use crate::export::range::ExportRange;
+use crate::model::{Clip, ClipKind, ColourTransfer, MediaKind, Project, Us};
+use crate::playback::dissolve::{TailPiece, tail_pieces};
+use crate::playback::held_frame::HeldBlock;
+use crate::reference::timeline::selection::{TrackList, media_of, track_list};
+use crate::render::output::active_sequence;
 
-pub(super) fn lut_problem(project: &Project, clips: &[&Clip]) -> Option<String> {
+pub(super) fn media3_held_hdr(
+    route: Route,
+    project: &Project,
+    window: Option<(Us, Us)>,
+    range: Option<ExportRange>,
+) -> Result<Route, String> {
+    if route.unavailable || route.video.is_some() {
+        return Ok(route);
+    }
+    Ok(match held_problem(project, window)? {
+        Some(problem) => route.hold(problem, range),
+        None => route,
+    })
+}
+
+fn held_problem(
+    project: &Project,
+    window: Option<(Us, Us)>,
+) -> Result<Option<RouteProblem>, String> {
+    let window = window.unwrap_or((0, Us::MAX));
+    let sequence = active_sequence(project)?;
+    for index in track_list(project, TrackList::PictureTracks) {
+        let Some(track) = sequence.tracks.get(index) else {
+            continue;
+        };
+        for piece in tail_pieces(project, &track.id, window, false, false, true)? {
+            let TailPiece::Hold {
+                clip_index,
+                block: Some(HeldBlock::HdrPrecision),
+                ..
+            } = piece
+            else {
+                continue;
+            };
+            let clip = track
+                .clips
+                .get(clip_index)
+                .ok_or("held frame clip is missing")?;
+            let name = element_name(clip, media_of(project, clip));
+            return Ok(Some(RouteProblem::HeldHdrFrame(name)));
+        }
+    }
+    Ok(None)
+}
+
+pub(super) fn lut_problem(project: &Project, clips: &[&Clip]) -> Option<RouteProblem> {
     clips.iter().find_map(|clip| {
         let path = clip.lut_path.as_deref()?;
-        let problem = lut_record_problem(path)?;
+        if !lut_record_invalid(path) {
+            return None;
+        }
         let name = element_name(clip, media_of(project, clip));
-        Some(format!("{name}: {problem}"))
+        Some(RouteProblem::LutRecordInvalid(name))
+    })
+}
+
+pub(super) fn lut_precision_problem(
+    project: &Project,
+    clips: &[&Clip],
+    target: &DeliveryTarget,
+) -> Option<RouteProblem> {
+    if target.colour_transfer() == ColourTransfer::Sdr {
+        return None;
+    }
+    clips.iter().find_map(|clip| {
+        let path = clip.lut_path.as_deref()?;
+        if !stored_atlas_is_eight_bit(path) {
+            return None;
+        }
+        let name = element_name(clip, media_of(project, clip));
+        Some(RouteProblem::LutEightBitTexture(name))
     })
 }
 
@@ -32,7 +103,7 @@ pub(super) fn still_problem(
     project: &Project,
     clips: &[&Clip],
     target: &DeliveryTarget,
-) -> Option<String> {
+) -> Option<RouteProblem> {
     if target.colour_transfer() == ColourTransfer::Sdr {
         return None;
     }
@@ -45,17 +116,17 @@ pub(super) fn still_problem(
             return None;
         }
         let report = inspect_path(&media.uri)?;
-        let reason = hdr_limitation(&report)?;
-        let name = element_name(clip, Some(media));
-        Some(format!(
-            "{name} cannot be delivered as HDR because {reason}. Replace it or deliver SDR."
-        ))
+        hdr_limitation(&report)?;
+        Some(RouteProblem::StillHdrLimitation(element_name(
+            clip,
+            Some(media),
+        )))
     })
 }
 
-fn lut_record_problem(path: &str) -> Option<&'static str> {
-    let Ok(text) = std::fs::read_to_string(path) else {
-        return Some(CHANGED_RECORD);
-    };
-    check_record(path, &text).err()
+fn lut_record_invalid(path: &str) -> bool {
+    match std::fs::read_to_string(path) {
+        Ok(text) => check_record(path, &text).is_err(),
+        Err(_) => true,
+    }
 }

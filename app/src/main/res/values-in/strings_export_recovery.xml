@@ -2,4 +2,10 @@
 <resources>
     <string name="export_snapshot_missing">Snapshot ekspor hilang atau rusak. Mulai ekspor lagi.</string>
     <string name="export_snapshot_failed">Proyek tidak dapat disalin untuk ekspor. Periksa penyimpanan lalu coba lagi.</string>
+    <string name="export_failed_detail">Ekspor tidak dapat diselesaikan. Progres dan proyek yang sudah disimpan tetap ada. Periksa sumber, penyimpanan, atau rute ekspor, lalu coba lagi.</string>
+    <string name="export_source_unavailable">File sumber tidak dapat dibaca. Sambungkan kembali lalu lanjutkan. Progres yang tersimpan tetap ada.</string>
+    <string name="export_source_paused">%1$s tidak dapat dibaca. Sambungkan kembali lalu lanjutkan. Progres yang tersimpan tetap ada.</string>
+    <string name="export_start_later">Buka Framewell untuk melanjutkan ekspor.</string>
+    <string name="export_timeout_paused">Android menjeda ekspor di latar belakang. Buka Framewell untuk melanjutkan.</string>
+    <string name="export_pressure_paused">Ekspor dijeda karena perangkat sedang terbebani. Ekspor akan dilanjutkan otomatis.</string>
 </resources>

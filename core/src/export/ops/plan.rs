@@ -34,6 +34,8 @@ pub enum Request {
         start_us: i64,
         end_us: Option<i64>,
         sequence_id: Option<String>,
+        #[serde(default)]
+        hdr_override: Option<String>,
     },
     Admission {
         preset_available: bool,
@@ -79,10 +81,9 @@ pub fn call(request: Request) -> Result<Value, String> {
             json!(crate::media::source::depth::probe(&mime, profile, &config))
         }
         Request::RenderRoute(request) => json!(route::route(request)?),
-        Request::SegmentFormats { segments, target } => json!(
-            segments::segments_issue(&segments, target.as_ref())
-                .map(|finding| segments::describe(&finding))
-        ),
+        Request::SegmentFormats { segments, target } => {
+            json!(segments::segments_issue(&segments, target.as_ref()).map(segments::hold))
+        }
         Request::DeliveryFaults { ledger, range } => match range {
             Some(span) => json!(ledger.refusals_within(span)),
             None => json!(ledger.refusals().collect::<Vec<_>>()),
@@ -97,13 +98,15 @@ pub fn call(request: Request) -> Result<Value, String> {
             start_us,
             end_us,
             sequence_id,
+            hdr_override,
         } => json!(identity::export_identity(
             &snapshot_sha256,
             &preset,
             audio_only,
             start_us,
             end_us,
-            sequence_id.as_deref()
+            sequence_id.as_deref(),
+            hdr_override.as_deref()
         )),
         Request::Admission {
             preset_available,

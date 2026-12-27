@@ -2,7 +2,7 @@ use super::assets::Image;
 use super::gl::*;
 use crate::diagnostics::resources::{Lease, STAGING};
 use crate::render::grain::{GrainAtlas, LEVELS, TILE};
-use crate::render::{Lut3d, Tiling};
+use crate::render::{Lut3d, single_texture};
 use std::ffi::c_void;
 use std::ptr::null;
 use std::time::{Duration, Instant};
@@ -10,10 +10,10 @@ use std::time::{Duration, Instant};
 const SCOPE_READBACK_WAIT: Duration = Duration::from_millis(100);
 const SCOPE_READBACK_SLICE: Duration = Duration::from_millis(10);
 
-pub struct Texture(u32);
+pub struct Texture(pub(super) u32);
 
 impl Texture {
-    fn allocate(
+    pub(super) fn allocate(
         (width, height): (usize, usize),
         format: (i32, u32, u32),
         data: *const c_void,
@@ -73,7 +73,10 @@ impl Image for Texture {
         if !(2..=65).contains(&lut.size) || lut.rgb.len() != lut.size.pow(3) * 3 {
             return Err("Invalid LUT dimensions".into());
         }
-        let tiling = Tiling::of(lut.size);
+        let mut limit = 0;
+        unsafe { glGetIntegerv(0x0D33, &mut limit) };
+        let tiling = single_texture(lut.size, usize::try_from(limit).unwrap_or(0))
+            .map_err(|reason| format!("LUT atlas exceeds GLES limit {limit}px: {reason}"))?;
         let texels = lut.tiled_rgb();
         Self::allocate(
             (tiling.width(), tiling.height()),
@@ -107,7 +110,6 @@ impl Drop for Texture {
 pub struct Targets {
     framebuffer: u32,
     textures: Vec<Texture>,
-    program_output: Option<Texture>,
     size: (usize, usize),
 }
 
@@ -119,7 +121,6 @@ impl Targets {
         Ok(Self {
             framebuffer,
             textures: Vec::new(),
-            program_output: None,
             size: (0, 0),
         })
     }
@@ -127,7 +128,6 @@ impl Targets {
     pub fn begin(&mut self, size: (usize, usize)) -> Result<(), String> {
         if self.size != size {
             self.textures.clear();
-            self.program_output = None;
             self.size = size;
         }
         unsafe {
@@ -164,29 +164,40 @@ impl Targets {
         Ok(index)
     }
 
-    pub fn program_output(&mut self, index: usize) -> Result<(), String> {
-        if self.program_output.is_none() {
-            self.program_output = Some(Texture::allocate(
-                self.size,
-                (RGBA8, RGBA, UNSIGNED_BYTE),
-                null(),
-            )?);
-        }
-        let output = self
-            .program_output
-            .as_ref()
-            .ok_or("Missing Program output texture")?;
-        let program = self.textures.get(index).ok_or("Missing Program texture")?;
+    pub(super) fn copy_program(
+        &self,
+        index: usize,
+        target: u32,
+        framebuffer: u32,
+    ) -> Result<(), String> {
+        let source = self.textures.get(index).ok_or("Missing Program texture")?;
+        let (width, height) = (self.size.0 as i32, self.size.1 as i32);
         unsafe {
-            glBindFramebuffer(FRAMEBUFFER, self.framebuffer);
-            glFramebufferTexture2D(FRAMEBUFFER, COLOR_ATTACHMENT0, TEXTURE_2D, output.0, 0);
-            glViewport(0, 0, self.size.0 as i32, self.size.1 as i32);
-            if glCheckFramebufferStatus(FRAMEBUFFER) != FRAMEBUFFER_COMPLETE {
-                return Err("Incomplete Program output framebuffer".into());
+            glBindFramebuffer(READ_FRAMEBUFFER, self.framebuffer);
+            glFramebufferTexture2D(READ_FRAMEBUFFER, COLOR_ATTACHMENT0, TEXTURE_2D, source.0, 0);
+            glBindFramebuffer(DRAW_FRAMEBUFFER, framebuffer);
+            glFramebufferTexture2D(DRAW_FRAMEBUFFER, COLOR_ATTACHMENT0, TEXTURE_2D, target, 0);
+            let complete = glCheckFramebufferStatus(DRAW_FRAMEBUFFER) == FRAMEBUFFER_COMPLETE;
+            if complete {
+                glBlitFramebuffer(
+                    0,
+                    0,
+                    width,
+                    height,
+                    0,
+                    0,
+                    width,
+                    height,
+                    COLOR_BUFFER_BIT,
+                    NEAREST as u32,
+                );
+            }
+            glBindFramebuffer(FRAMEBUFFER, 0);
+            if !complete {
+                return Err("Incomplete shared Program framebuffer".into());
             }
         }
-        program.bind(0);
-        check("bind Program output framebuffer")
+        check("copy Program texture for external output")
     }
 
     pub fn composite(&self, index: usize) -> Result<Vec<[f32; 4]>, String> {
@@ -210,10 +221,6 @@ impl Targets {
         check("bind scope framebuffer")?;
         let data = read_scope_pixels(width, height, words)?;
         scope_frame(self.size, data)
-    }
-
-    pub fn release_program_output(&mut self) {
-        self.program_output = None;
     }
 
     pub fn inputs(&self, previous: usize, reference: usize) {

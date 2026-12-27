@@ -58,14 +58,8 @@ fn decode(bytes: Vec<u8>) -> Result<Envelope, StoreError> {
 }
 
 fn ensure_valid(project: &Project, format_version: u32) -> Result<(), StoreError> {
-    if project
-        .sequences
-        .iter()
-        .any(|sequence| !sequence.colour_policy.is_supported())
-    {
-        return Err(StoreError::Invalid(
-            "unsupported required sequence colour policy",
-        ));
+    if let Some(reason) = unsupported_policy(project) {
+        return Err(StoreError::UnsupportedPolicy(reason));
     }
     if format_version > FORMAT_VERSION {
         return Ok(());
@@ -76,6 +70,15 @@ fn ensure_valid(project: &Project, format_version: u32) -> Result<(), StoreError
         } else {
             StoreError::Corrupt(reason)
         }
+    })
+}
+
+fn unsupported_policy(project: &Project) -> Option<String> {
+    project.sequences.iter().find_map(|sequence| {
+        sequence
+            .colour_policy
+            .unsupported_reason()
+            .map(|reason| format!("sequence {}: {reason}", sequence.id))
     })
 }
 

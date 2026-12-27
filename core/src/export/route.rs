@@ -1,4 +1,6 @@
-use super::{content::Content, delivery::DeliveryTarget, identity::Preset, range::ExportRange};
+use super::{
+    content::Content, delivery::DeliveryTarget, identity::Preset, issue::Hold, range::ExportRange,
+};
 use crate::audio::mixdown::engine_mixes_all;
 use crate::model::{Clip, ColourIntent, ColourTransfer, Project, Renderer};
 use crate::reference::timeline::selection::{TrackList, track_list};
@@ -7,12 +9,16 @@ use crate::render::hdr_display::{
 };
 use crate::render::output::active_sequence;
 use crate::render::renderer::{effective, unavailable_reason};
-use problems::{lut_checkpoint, lut_problem, still_problem};
+use hold::RouteProblem;
+use problems::{
+    lut_checkpoint, lut_precision_problem, lut_problem, media3_held_hdr, still_problem,
+};
 use serde::{Deserialize, Serialize};
-use target::{UNRESOLVED_TARGET, resolve_target};
+use target::resolve_target;
 use tone::require_native_tone;
 
 mod decision;
+mod hold;
 mod problems;
 mod target;
 #[cfg(test)]
@@ -32,7 +38,9 @@ const SOFTWARE_HDR_DELIVERY: &str =
     "HDR delivery uses Software because the GPU encoder paths output RGBA8 SDR.";
 const SOFTWARE_LEGACY_COMPOSITION: &str =
     "This legacy sequence uses Software for mixed or HDR signals.";
-const REVERSE_NEEDS_NATIVE: &str = "Reverse playback requires a native video encoder route. Choose Software or a compatible delivery preset.";
+const SOFTWARE_INPUT_INTERPRETATION: &str =
+    "A saved input interpretation uses the native Software compositor.";
+const SOFTWARE_HELD_FRAMES: &str = "Held dissolve frames use the native Software compositor.";
 const SOFTWARE_SDR_ENCODER: &str =
     "This GPU route has no compatible SDR encoder input. The same SDR target uses Software.";
 
@@ -93,7 +101,8 @@ pub struct Route {
     video: Option<Video>,
     native_audio: bool,
     compatibility: Option<&'static str>,
-    problem: Option<String>,
+    problem_code: Option<&'static str>,
+    problem: Option<Hold>,
     target: Option<DeliveryTarget>,
     zero_copy_requested: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -123,6 +132,7 @@ fn choose(request: Request) -> Result<Route, String> {
         video: None,
         native_audio: false,
         compatibility: None,
+        problem_code: None,
         problem: None,
         target: None,
         zero_copy_requested: request.experimental_zero_copy
@@ -148,14 +158,15 @@ fn choose(request: Request) -> Result<Route, String> {
     if request.audio_only {
         return Ok(require_native_tone(route, sequence));
     }
+    route.checkpoint.push_str("|frame-evidence-v1");
     let visible = track_list(project, TrackList::VisibleVideo);
     let policy = &sequence.colour_policy;
     if !policy.legacy && policy.master().is_none() {
-        return Ok(route.hold(UNRESOLVED_TARGET));
+        return Ok(route.hold(RouteProblem::UnresolvedTarget, request.range));
     }
     let window = request.range.map(|range| (range.start_us, range.end_us));
-    if let Some(problem) = crate::matting::export_problem(project, window) {
-        return Ok(route.hold(problem));
+    if crate::matting::export_problem(project, window).is_some() {
+        return Ok(route.hold(RouteProblem::MatteUnsupported, request.range));
     }
     let clips: Vec<&Clip> = visible
         .iter()
@@ -163,7 +174,7 @@ fn choose(request: Request) -> Result<Route, String> {
         .flat_map(|track| window_clips(track, window))
         .collect();
     if let Some(problem) = lut_problem(project, &clips) {
-        return Ok(route.hold(problem));
+        return Ok(route.hold(problem, request.range));
     }
     if let Some(luts) = lut_checkpoint(&clips)? {
         route.checkpoint.push_str(&luts);
@@ -171,14 +182,17 @@ fn choose(request: Request) -> Result<Route, String> {
     let managed = !policy.legacy && !policy.is_default();
     let content = match Content::classify(project, clips.iter().copied(), managed) {
         Ok(content) => content,
-        Err(problem) => return Ok(route.hold(problem)),
+        Err(_) => return Ok(route.hold(RouteProblem::ContentUnsupported, request.range)),
     };
     let target = match resolve_target(&request, policy, &content) {
         Ok(target) => target,
-        Err(problem) => return Ok(route.hold(problem)),
+        Err(problem) => return Ok(route.hold(problem, request.range)),
     };
     if let Some(problem) = still_problem(project, &clips, &target) {
-        return Ok(route.hold(problem));
+        return Ok(route.hold(problem, request.range));
+    }
+    if let Some(problem) = lut_precision_problem(project, &clips, &target) {
+        return Ok(route.hold(problem, request.range));
     }
     route
         .checkpoint
@@ -195,13 +209,15 @@ fn choose(request: Request) -> Result<Route, String> {
     route.target = Some(target.clone());
     let reversed = clips.iter().any(|clip| clip.reversed);
     let route = configure_route(route, &request, &content, &target, reversed);
+    let route = media3_held_hdr(route, project, window, request.range)?;
     Ok(require_native_tone(route, sequence))
 }
 
 impl Route {
-    fn hold(mut self, problem: impl Into<String>) -> Self {
+    fn hold(mut self, problem: RouteProblem, range: Option<ExportRange>) -> Self {
         self.unavailable = true;
-        self.problem = Some(problem.into());
+        self.problem_code = Some(problem.code());
+        self.problem = Some(problem.hold(range));
         self
     }
 }
@@ -215,19 +231,28 @@ fn configure_route(
 ) -> Route {
     let renderer = route.renderer;
     if let Some(element) = &content.unresolved_element {
-        return route.hold(format!(
-            "Resolve the source colour interpretation for {element} before exporting this sequence."
-        ));
+        let problem = RouteProblem::SourceInterpretationUnresolved(element.clone());
+        return route.hold(problem, request.range);
     }
     if let Some(element) = &content.unsupported_element {
-        return route.hold(format!(
-            "The export renderer cannot apply the selected source interpretation for {element}."
-        ));
+        let problem = RouteProblem::SourceInterpretationUnsupported(element.clone());
+        return route.hold(problem, request.range);
     }
     let managed = crate::render::mastering::managed(&request.project);
     let window = request.range.map(|range| (range.start_us, range.end_us));
+    let native_hold = crate::playback::dissolve::requires_native_hold(&request.project, window);
+    if content.native_interpretation || native_hold {
+        route.checkpoint.push_str(&format!(
+            "|native-software-v1:interpretation={}:held={native_hold}",
+            content.native_interpretation
+        ));
+    }
     let mut mattes = crate::matting::visible_clips(&request.project, window).peekable();
-    let (native_renderer, compatibility) = if mattes.peek().is_some() {
+    let (native_renderer, compatibility) = if content.native_interpretation {
+        (Renderer::Software, Some(SOFTWARE_INPUT_INTERPRETATION))
+    } else if native_hold {
+        (Renderer::Software, Some(SOFTWARE_HELD_FRAMES))
+    } else if mattes.peek().is_some() {
         route.checkpoint.push_str("|background-matte-v1");
         for matte in mattes.filter_map(|clip| clip.background_matte.as_ref()) {
             route.checkpoint.push('|');
@@ -242,7 +267,7 @@ fn configure_route(
     };
     route.compatibility = compatibility;
     if unavailable_reason(native_renderer).is_some() {
-        return route.hold("The requested renderer is unavailable.");
+        return route.hold(RouteProblem::RendererUnavailable, request.range);
     }
     let video = video_plan(&request.encoders, native_renderer, target).or_else(|reason| {
         if (managed || reversed) && native_renderer != Renderer::Software && target.depth == 8 {
@@ -271,7 +296,9 @@ fn configure_route(
             route.video = Some(video);
             route.native_audio = engine_mixes_all(&request.project);
         }
-        Err(reason) if reversed => return route.hold(format!("{REVERSE_NEEDS_NATIVE} {reason}")),
+        Err(_) if reversed => {
+            return route.hold(RouteProblem::ReverseNeedsNative, request.range);
+        }
         Err(reason)
             if !managed
                 && target.depth == 8
@@ -281,9 +308,9 @@ fn configure_route(
                     .iter()
                     .any(|encoder| encoder.profiles.contains(&target.android_profile)) =>
         {
-            route.compatibility = Some(reason);
+            route.compatibility = Some(reason.code());
         }
-        Err(reason) => return route.hold(reason),
+        Err(problem) => return route.hold(problem, request.range),
     }
     route
 }
@@ -297,6 +324,9 @@ fn composing_renderer(
 ) -> (Renderer, Option<&'static str>) {
     if requested == Renderer::Software {
         return (requested, None);
+    }
+    if content.native_interpretation {
+        return (Renderer::Software, Some(SOFTWARE_INPUT_INTERPRETATION));
     }
     if target.depth > 8 {
         return (Renderer::Software, Some(SOFTWARE_HDR_DELIVERY));
@@ -319,7 +349,7 @@ fn video_plan(
     encoders: &[Encoder],
     renderer: Renderer,
     target: &DeliveryTarget,
-) -> Result<Video, &'static str> {
+) -> Result<Video, RouteProblem> {
     let formats = match (renderer, target.depth) {
         (_, 10) => MAIN10,
         (Renderer::OpenGlEs, _) => SURFACE_ONLY,
@@ -333,12 +363,12 @@ fn encoder_video(
     renderer: Renderer,
     target: &DeliveryTarget,
     formats: &[i32],
-) -> Result<Video, &'static str> {
+) -> Result<Video, RouteProblem> {
     let (name, format) = encoders
         .iter()
         .filter(|encoder| encoder.profiles.contains(&target.android_profile))
         .find_map(|encoder| encoder_input(std::slice::from_ref(encoder), formats))
-        .ok_or("No encoder supports the requested delivery profile and input layout.")?;
+        .ok_or(RouteProblem::NoEncoderForProfile)?;
     Ok(Video {
         renderer,
         name,

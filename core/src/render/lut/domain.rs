@@ -5,6 +5,10 @@ pub struct LutDomain {
 }
 
 impl LutDomain {
+    pub(crate) fn bounded(self, rgb: [f32; 3]) -> [f32; 3] {
+        std::array::from_fn(|axis| rgb[axis].max(self.min[axis]).min(self.max[axis]))
+    }
+
     pub const UNIT: Self = Self {
         min: [0.0; 3],
         max: [1.0; 3],

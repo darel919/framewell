@@ -51,8 +51,8 @@ internal class ImageSequenceCallbacks(
             adapter.invoke(request)
         }
         JSONObject().put("data", result ?: JSONObject.NULL).toString()
-    } catch (failure: Exception) {
-        JSONObject().put("error", failure.message ?: "Image sequence storage failed.").toString()
+    } catch (_: Exception) {
+        JSONObject().put("error", "image.storageFailed").toString()
     }
 
     override fun close() = files.close()
@@ -76,9 +76,9 @@ internal class ImageSequenceExport(private val context: Context, private val job
         ExportState.Done(Uri.parse(requireNotNull(job.destination)), frameCount = count)
     } catch (cancelled: CancellationException) {
         throw cancelled
-    } catch (failure: Exception) {
+    } catch (_: Exception) {
         ExportState.Paused(
-            failure.message ?: context.getString(R.string.export_image_paused),
+            context.getString(R.string.export_image_paused),
             held = true,
             imageSequence = true,
         )

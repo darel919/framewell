@@ -13,8 +13,14 @@ impl Hold {
     pub fn retry_reason(&self) -> String {
         match self.refusals.first() {
             Some(first) => format!(
-                "Export held: {} on clip {} ({}-{} us), cause {:?}: {}. Retry only after every required stage completes.",
-                first.stage, first.clip_id, first.start_us, first.end_us, first.cause, first.reason,
+                "Export held: {} on clip {} ({}-{} us), renderer {:?}, cause {:?}: {}. Retry only after every required stage completes.",
+                first.stage,
+                first.clip_id,
+                first.start_us,
+                first.end_us,
+                first.backend,
+                first.cause,
+                first.reason,
             ),
             None => "Export held".to_owned(),
         }

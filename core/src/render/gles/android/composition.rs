@@ -76,6 +76,17 @@ pub(crate) trait Backend {
         session: &mut Session,
     ) -> Result<(usize, bool), String> {
         let output = plan.output;
+        if session.intent() == fault::Intent::Export {
+            for clip in &plan.required {
+                if !plan
+                    .layers
+                    .iter()
+                    .any(|layer| std::ptr::eq(layer.clip, *clip))
+                {
+                    fault::missing_layer(session, self.backend(), clip, output.time_us);
+                }
+            }
+        }
         let mut stack = Stack::default();
         for layer in &plan.layers {
             let (params, texture) = upload::<Self::Texture>(layer, output, &mut pixels)?;

@@ -1,19 +1,18 @@
 mod hardware;
+mod output;
 mod surface;
 
-use super::boundary::{guarded, new_ints, read_string};
+use super::boundary::{guarded, read_string};
 use super::origin::FileOrigin;
 use super::sources::SOURCES;
 use crate::model::{Project, Us};
-use crate::monitor::{HdrTransfer, SdrViewing, Viewport};
 use crate::render::fault::{GradeStatus, Intent, Session};
-use crate::render::gles::android::monitor::{HdrWindow, monotonic_us};
 use crate::render::gles::{FramePlan, frame_plan};
 use crate::render::gpu_timing::{self, FrameGpuTime};
 use crate::render::sources::Sources;
 use jni::JNIEnv;
-use jni::objects::{JIntArray, JObject, JString};
-use jni::sys::{JNI_FALSE, JNI_TRUE, jboolean, jint, jintArray, jlong, jstring};
+use jni::objects::{JObject, JString};
+use jni::sys::{JNI_FALSE, JNI_TRUE, jboolean, jint, jlong, jstring};
 use std::cell::RefCell;
 use std::collections::BTreeSet;
 use surface::{DrawnFrame, Surface};
@@ -44,7 +43,7 @@ impl Preview {
         time_us: Us,
         sources: &mut Sources,
         origin: &FileOrigin<'_, '_, '_>,
-        capture: Option<i32>,
+        capture: bool,
     ) -> Result<DrawnFrame, String> {
         let mut plan = frame_plan(
             &self.project,
@@ -80,7 +79,6 @@ fn unavailable_clips(plan: &FramePlan, session: &Session) -> Vec<String> {
 
 thread_local! {
     static PREVIEW: RefCell<Option<Preview>> = const { RefCell::new(None) };
-    static HDR_WINDOW: RefCell<Option<HdrWindow>> = const { RefCell::new(None) };
 }
 
 fn with_preview<T>(run: impl FnOnce(&mut Preview) -> Result<T, String>) -> Result<T, String> {
@@ -142,7 +140,7 @@ pub extern "system" fn Java_app_framewell_engine_NativeCore_drawOpenGl(
     origin: JObject,
 ) -> jboolean {
     guarded(&mut env, JNI_FALSE, |env| {
-        let (fault, _, _) = draw_frame(env, time_us, sources, origin, None)?;
+        let (fault, _, _) = draw_frame(env, time_us, sources, origin, false)?;
         Ok(if fault { JNI_TRUE } else { JNI_FALSE })
     })
 }
@@ -187,44 +185,12 @@ fn draw_frame(
     time_us: jlong,
     sources: jlong,
     origin: JObject,
-    capture: Option<i32>,
+    capture: bool,
 ) -> Result<DrawnFrame, String> {
     SOURCES.with(sources, |held| {
         let origin = FileOrigin::new(&mut *env, origin);
         with_preview(|preview| preview.draw(time_us, held, &origin, capture))
     })?
-}
-
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_app_framewell_monitor_MonitorCore_drawGpu(
-    mut env: JNIEnv,
-    _this: JObject,
-    time_us: jlong,
-    sources: jlong,
-    origin: JObject,
-    hdr: jint,
-    viewing: jint,
-) -> jintArray {
-    guarded(&mut env, std::ptr::null_mut(), |env| {
-        let (width, height) = with_preview(|preview| Ok(preview.size))?;
-        let viewing = SdrViewing::from_request(viewing).ok_or("Invalid external SDR viewing")?;
-        let (fault, pixels, local_us) = draw_frame(env, time_us, sources, origin, Some(hdr))?;
-        let mut frame = vec![
-            i32::from(fault),
-            width as i32,
-            height as i32,
-            local_us as i32,
-            (local_us >> 32) as i32,
-        ];
-        if let Some(mut pixels) = pixels.filter(|_| !fault) {
-            viewing.apply_argb(&mut pixels);
-            frame
-                .try_reserve_exact(pixels.len())
-                .map_err(|error| error.to_string())?;
-            frame.extend(pixels);
-        }
-        new_ints(env, &frame)
-    })
 }
 
 #[unsafe(no_mangle)]
@@ -270,79 +236,4 @@ pub extern "system" fn Java_app_framewell_engine_NativeCore_gradeUnavailable(
             .map(JString::into_raw)
             .map_err(|e| e.to_string())
     })
-}
-
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_app_framewell_monitor_MonitorCore_openHdr(
-    mut env: JNIEnv,
-    _this: JObject,
-    surface: JObject,
-    hdr: jint,
-) {
-    guarded(&mut env, (), |env| {
-        HDR_WINDOW.set(None);
-        let transfer = HdrTransfer::from_request(hdr).ok_or("Invalid external HDR transfer")?;
-        HDR_WINDOW.set(Some(HdrWindow::open(env, &surface, transfer)?));
-        Ok(())
-    });
-}
-
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_app_framewell_monitor_MonitorCore_presentHdr(
-    mut env: JNIEnv,
-    _this: JObject,
-    frame: JIntArray,
-    viewport: JIntArray,
-) -> jlong {
-    guarded(&mut env, 0, |env| {
-        const HEADER: usize = 5;
-        let mut extent = [0; 2];
-        let mut area = [0; 4];
-        env.get_int_array_region(&frame, 1, &mut extent)
-            .map_err(|error| error.to_string())?;
-        env.get_int_array_region(&viewport, 0, &mut area)
-            .map_err(|error| error.to_string())?;
-        let [x, y, width, height] = area.map(|value| value.max(0) as u32);
-        let viewport = Viewport {
-            x,
-            y,
-            width,
-            height,
-        };
-        let [width, height] = extent;
-        let count = (width.max(0) as usize)
-            .checked_mul(height.max(0) as usize)
-            .filter(|&count| count != 0)
-            .ok_or("Invalid external HDR frame dimensions")?;
-        if env
-            .get_array_length(&frame)
-            .map_err(|error| error.to_string())? as usize
-            != count + HEADER
-        {
-            return Err("Unexpected external HDR frame length".into());
-        }
-        let mut data = Vec::new();
-        data.try_reserve_exact(count)
-            .map_err(|error| error.to_string())?;
-        data.resize(count, 0);
-        env.get_int_array_region(&frame, HEADER as i32, &mut data)
-            .map_err(|error| error.to_string())?;
-        HDR_WINDOW.with_borrow(|slot| {
-            slot.as_ref()
-                .ok_or("External HDR surface is closed")?
-                .present((width, height), viewport, &data)
-        })?;
-        Ok(monotonic_us() as jlong)
-    })
-}
-
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_app_framewell_monitor_MonitorCore_closeHdr(
-    mut env: JNIEnv,
-    _this: JObject,
-) {
-    guarded(&mut env, (), |_| {
-        HDR_WINDOW.set(None);
-        Ok(())
-    });
 }

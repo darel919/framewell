@@ -2,4 +2,10 @@
 <resources>
     <string name="export_snapshot_missing">The export snapshot is missing or damaged. Start the export again.</string>
     <string name="export_snapshot_failed">Could not save a copy of the project for export. Check the storage and try again.</string>
+    <string name="export_failed_detail">Export could not finish. Saved progress and the project are kept. Check the source, storage, or export route, then retry.</string>
+    <string name="export_source_unavailable">A source file could not be read. Reconnect it and resume. Saved progress is kept.</string>
+    <string name="export_source_paused">Could not read %1$s. Reconnect it and resume. Saved progress is kept.</string>
+    <string name="export_start_later">Open Framewell to resume the export.</string>
+    <string name="export_timeout_paused">Android paused the background export. Open Framewell to continue.</string>
+    <string name="export_pressure_paused">Export paused while the device is under pressure. It resumes automatically.</string>
 </resources>

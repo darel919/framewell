@@ -10,7 +10,7 @@ Two paths, chosen by the sequence and the target (`docs/colour-support.md` §3 a
 
 - SDR-only sequence, SDR target: gamma-encoded RGB in [0, 1], composed in the encoded domain. The decoder's transfer function is not removed and there is no linear-light step. This is the Media3 path and the earlier native path.
 - PQ or HLG sequence, a sequence with any HDR clip, or an HDR target: linear BT.2020 in float32, composed in Rust (`core/src/color/master/`). Here 1.0 is 1,000 nit for every master (`WORKING_WHITE_NITS` in `core/src/color/transfer_constants.rs`). Diffuse white is 0.1 for an SDR master and 0.203 for a PQ or HLG master. Blend modes take that diffuse white as their reference, and the GLES and Vulkan shaders and the Media3 GLSL strings read the same constants.
-- Creative grade saturation and hue use Rec.709 weights (0.2126, 0.7152, 0.0722) on encoded values (`CREATIVE_LUMA_REC709_V1` in `core/src/render/grade.rs`). This closes C04.
+- Creative grade saturation and hue use Rec.709 weights (0.2126, 0.7152, 0.0722) on encoded values in the native GLES grade (`core/src/render/gles/shaders/grade_rec709.glsl`, `CREATIVE_LUMA_709`) and in the CPU `CreativeGradeVersion::Rec709V1` (`CREATIVE_LUMA_REC709_V1` in `core/src/render/grade.rs`). Media3 on an HDR timeline uses BT.2020 luma weights (`core/src/render/working_space.rs`), so HDR creative saturation differs between the paths. C04 is not closed for HDR Media3 timelines. A versioned change is required (`docs/known-limits.md` §3).
 - Primaries, transfer functions and the HDR-to-SDR transform run in the Rust mastered path. The Media3 paths do not apply them. Managed PQ and HLG previews on Media3 are labelled approximate.
 
 ## Alpha convention

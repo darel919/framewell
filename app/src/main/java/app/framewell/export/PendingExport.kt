@@ -14,6 +14,7 @@ internal data class PendingExport(
     val jobId: String = UUID.randomUUID().toString(),
     val sequenceId: String? = null,
     val presetId: String,
+    val hdrOverride: String? = null,
     val destination: String? = null,
     val audioOnly: Boolean,
     val workspaceKey: String? = null,

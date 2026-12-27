@@ -15,26 +15,22 @@ vec2 chromaOf(vec3 c) {
     return vec2((c.b - y) / 1.8556, (c.r - y) / 1.5748);
 }
 vec3 hueRotate(vec3 c, float angle) {
-    if (angle == 0.0) return c;
-    float y = dot(c, LUMA);
-    vec2 chroma = chromaOf(c);
-    float cs = cos(angle);
-    float sn = sin(angle);
-    float pb = cs * chroma.x + sn * chroma.y;
-    float pr = cs * chroma.y - sn * chroma.x;
-    return vec3(y + 1.5748 * pr, y - 0.18732427 * pb - 0.46812427 * pr, y + 1.8556 * pb);
+    return hueRotateRec709V1(c, vec2(cos(angle), sin(angle)));
 }
-vec3 restoreHighlights(vec3 source, vec3 graded) { return graded; }
+
 ";
 
 const HLG: &str = "
 const vec3 LUMA = vec3(0.2627, 0.6780, 0.0593);
 float hlgSignal(float light) {
-    float v = max(light, 0.0);
-    return v <= 1.0 / 12.0 ? sqrt(3.0 * v) : 0.17883277 * log(12.0 * v - 0.28466892) + 0.55991073;
+    float v = abs(light);
+    float signal = v <= 1.0 / 12.0 ? sqrt(3.0 * v) : 0.17883277 * log(12.0 * v - 0.28466892) + 0.55991073;
+    return sign(light) * signal;
 }
 float hlgLight(float signal) {
-    return signal <= 0.5 ? signal * signal / 3.0 : (0.28466892 + exp((signal - 0.55991073) / 0.17883277)) / 12.0;
+    float v = min(abs(signal), 16.0);
+    float light = v <= 0.5 ? v * v / 3.0 : (0.28466892 + exp((v - 0.55991073) / 0.17883277)) / 12.0;
+    return sign(signal) * light;
 }
 vec3 toWorking(vec3 c) { return vec3(hlgSignal(c.r), hlgSignal(c.g), hlgSignal(c.b)); }
 vec3 fromWorking(vec3 c) { return vec3(hlgLight(c.r), hlgLight(c.g), hlgLight(c.b)); }
@@ -50,13 +46,17 @@ const float PQ_C1 = 0.8359375;
 const float PQ_C2 = 18.8515625;
 const float PQ_C3 = 18.6875;
 vec3 toWorking(vec3 c) {
-    vec3 p = pow(clamp(c / workingPqHeadroom, 0.0, 1.0), vec3(PQ_M1));
-    return pow((PQ_C1 + PQ_C2 * p) / (1.0 + PQ_C3 * p), vec3(PQ_M2));
+    float black = pow(PQ_C1, PQ_M2);
+    vec3 p = pow(min(abs(c) / workingPqHeadroom, 1.0), vec3(PQ_M1));
+    vec3 code = pow((PQ_C1 + PQ_C2 * p) / (1.0 + PQ_C3 * p), vec3(PQ_M2));
+    return black + sign(c) * (code - black);
 }
 vec3 fromWorking(vec3 c) {
-    vec3 p = pow(clamp(c, 0.0, 1.0), vec3(1.0 / PQ_M2));
+    float black = pow(PQ_C1, PQ_M2);
+    vec3 shifted = c - black;
+    vec3 p = pow(min(abs(shifted) + black, 1.0), vec3(1.0 / PQ_M2));
     vec3 light = max(p - PQ_C1, 0.0) / (PQ_C2 - PQ_C3 * p);
-    return pow(light, vec3(1.0 / PQ_M1)) * workingPqHeadroom;
+    return sign(shifted) * pow(light, vec3(1.0 / PQ_M1)) * workingPqHeadroom;
 }
 vec3 displayLight(vec3 c) { return c; }
 vec3 sceneLight(vec3 c) { return c; }
@@ -88,7 +88,7 @@ vec3 hueRotateBt2020V1(vec3 c, float angle) {
     vec2 chroma = chromaOf(c);
     float cs = cos(angle);
     float sn = sin(angle);
-    vec2 rotated = vec2(cs * chroma.x - sn * chroma.y, sn * chroma.x + cs * chroma.y);
+    vec2 rotated = vec2(cs * chroma.x + sn * chroma.y, cs * chroma.y - sn * chroma.x);
     float r = y + 1.4746 * rotated.y;
     float b = y + 1.8814 * rotated.x;
     return vec3(r, (y - LUMA.r * r - LUMA.b * b) / LUMA.g, b);
@@ -111,12 +111,12 @@ vec3 lutPqDecode(vec3 c) {
     vec3 p = pow(clamp(c, 0.0, 1.0), vec3(1.0 / 78.84375));
     return pow(max(p - 0.8359375, 0.0) / (18.8515625 - 18.6875 * p), vec3(1.0 / 0.1593017578125)) * workingPqHeadroom;
 }
-vec3 restoreHighlights(vec3 source, vec3 graded) { return graded + source - clamp(source, 0.0, 1.0); }
+
 ";
 
 const SDR_REC709_LUT: &str = "
 vec3 lutDomain(vec3 c) { return c; }
-vec3 lutResult(vec3 c, vec3 inputColor, vec3 outputColor) { return outputColor; }
+vec3 lutResult(vec3 c, vec3 inputColor, vec3 outputColor) { return c + (outputColor - inputColor); }
 vec3 lutConvert(vec3 outputColor) { return outputColor; }
 ";
 
@@ -158,17 +158,16 @@ const SDR_LUT_MAPPING: &str = "
 vec3 lutDomain(vec3 c) { return lutEncode(sdrToLinear2020(c)); }
 vec3 lutResult(vec3 c, vec3 inputColor, vec3 outputColor) {
     vec3 light = sdrToLinear2020(c);
-    vec3 adjusted = max(light + lutDecode(outputColor) - lutDecode(inputColor), vec3(0.0));
-    return clamp(linear2020ToSdr(adjusted), 0.0, 1.0);
+    return linear2020ToSdr(light + (lutDecode(outputColor) - lutDecode(inputColor)));
 }
-vec3 lutConvert(vec3 outputColor) { return clamp(linear2020ToSdr(lutDecode(outputColor)), 0.0, 1.0); }
+vec3 lutConvert(vec3 outputColor) { return linear2020ToSdr(lutDecode(outputColor)); }
 ";
 
 const HDR_LUT_MAPPING: &str = "
 vec3 lutDomain(vec3 c) { return lutEncode(displayLight(fromWorking(c))); }
 vec3 lutResult(vec3 c, vec3 inputColor, vec3 outputColor) {
     vec3 light = displayLight(fromWorking(c));
-    return toWorking(sceneLight(max(light + lutDecode(outputColor) - lutDecode(inputColor), vec3(0.0))));
+    return toWorking(sceneLight(light + (lutDecode(outputColor) - lutDecode(inputColor))));
 }
 vec3 lutConvert(vec3 outputColor) { return toWorking(sceneLight(max(lutDecode(outputColor), vec3(0.0)))); }
 ";
@@ -227,14 +226,20 @@ fn working_constants() -> String {
 pub fn working_spaces(timeline: Option<Hdr>, lut_space: LutColourSpace) -> WorkingSpaces {
     let constants = working_constants();
     let lut_coordinates = include_str!("gles/shaders/lut_coordinates.glsl");
-    let sdr = format!("{constants}{lut_coordinates}{}", sdr_space(lut_space));
+    let balance = include_str!("gles/shaders/grade_balance.glsl");
+    let media3_grade = include_str!("gles/shaders/media3_grade.glsl");
+    let rec709_grade = include_str!("gles/shaders/grade_rec709.glsl");
+    let sdr = format!(
+        "{constants}{lut_coordinates}{balance}{rec709_grade}{}{media3_grade}",
+        sdr_space(lut_space)
+    );
     let hdr = match timeline {
         Some(Hdr::Hlg) => format!(
-            "{constants}{lut_coordinates}{HLG}{HDR_FUNCTIONS}{}{HDR_LUT_MAPPING}",
+            "{constants}{lut_coordinates}{balance}{HLG}{HDR_FUNCTIONS}{}{HDR_LUT_MAPPING}{media3_grade}",
             hdr_lut_functions(lut_space)
         ),
         Some(Hdr::Pq) => format!(
-            "{constants}{lut_coordinates}{PQ}{HDR_FUNCTIONS}{}{HDR_LUT_MAPPING}",
+            "{constants}{lut_coordinates}{balance}{PQ}{HDR_FUNCTIONS}{}{HDR_LUT_MAPPING}{media3_grade}",
             hdr_lut_functions(lut_space)
         ),
         None => sdr.clone(),

@@ -32,6 +32,8 @@ pub struct Job {
     pub sequence_id: String,
     pub snapshot_sha256: String,
     pub preset_id: String,
+    #[serde(default)]
+    pub hdr_override: Option<String>,
     pub video_bitrate: Option<i64>,
     pub audio_only: bool,
     pub start_us: i64,
@@ -53,6 +55,8 @@ pub struct NewJob {
     pub sequence_id: String,
     pub snapshot_sha256: String,
     pub preset: Preset,
+    #[serde(default)]
+    pub hdr_override: Option<String>,
     pub video_bitrate: Option<i64>,
     pub audio_only: bool,
     pub start_us: Option<i64>,
@@ -85,6 +89,7 @@ impl Batch {
                 sequence_id: new.sequence_id.clone(),
                 snapshot_sha256: new.snapshot_sha256.clone(),
                 preset: new.preset,
+                hdr_override: new.hdr_override.clone(),
                 audio_only,
                 start_us: new.start_us,
                 end_us: new.end_us,
@@ -107,6 +112,7 @@ impl Batch {
             sequence_id: new.sequence_id,
             snapshot_sha256: new.snapshot_sha256,
             preset_id,
+            hdr_override: new.hdr_override,
             video_bitrate: new.video_bitrate,
             audio_only,
             start_us: admission.start_us,
@@ -220,6 +226,7 @@ mod tests {
                 short_edge: 1080,
                 delivery: None,
             },
+            hdr_override: None,
             video_bitrate: Some(12_000_000),
             audio_only: false,
             start_us: None,
@@ -282,5 +289,49 @@ mod tests {
     fn a_damaged_queue_is_refused_instead_of_being_dropped() {
         assert!(Batch::parse("{\"jobs\": [").is_err());
         assert_eq!(Batch::parse("").map(|batch| batch.jobs.len()), Ok(0));
+    }
+
+    #[test]
+    fn queued_exports_keep_their_original_sequence_and_hdr_targets() {
+        let mut hlg = new_job("one", None);
+        hlg.hdr_override = Some("hlg".into());
+        let mut pq = new_job("two", None);
+        pq.sequence_id = "sequence-pq".into();
+        pq.hdr_override = Some("pq".into());
+        let mut batch = Batch::default();
+        batch.add(hlg).expect("the HLG job is valid");
+        batch.add(pq).expect("the PQ job is valid");
+        let encoded = batch.encode().expect("queue serializes");
+        let mut recovered = Batch::parse(&encoded).expect("queue round trips");
+        let first = recovered.next().expect("first queued export");
+        assert_eq!(first.sequence_id, "seq");
+        assert_eq!(first.hdr_override.as_deref(), Some("hlg"));
+        assert!(!recovered.finish("one", Outcome::Done, None));
+        let second = recovered.next().expect("second queued export");
+        assert_eq!(second.sequence_id, "sequence-pq");
+        assert_eq!(second.hdr_override.as_deref(), Some("pq"));
+    }
+
+    #[test]
+    fn a_policy_change_after_queueing_leaves_the_queued_job_on_its_captured_snapshot() {
+        const CHANGED: &str = "3a7bd3e2360a3d29eea436fcfb7e44c735d117c42d1c1835420b6b9942dd4f1c";
+        let mut batch = Batch::default();
+        let mut captured = new_job("captured", None);
+        captured.hdr_override = Some("pq".into());
+        batch.add(captured).expect("the captured job is valid");
+        let mut after_change = new_job("after-change", None);
+        after_change.snapshot_sha256 = CHANGED.into();
+        after_change.hdr_override = Some("hlg".into());
+        batch.add(after_change).expect("the changed job is valid");
+        let mut recovered =
+            Batch::parse(&batch.encode().expect("queue serializes")).expect("queue round trips");
+        let first = recovered.next().expect("the captured job runs first");
+        assert_eq!(first.id, "captured");
+        assert_eq!(first.snapshot_sha256, SNAPSHOT);
+        assert_eq!(first.hdr_override.as_deref(), Some("pq"));
+        assert!(!recovered.finish("captured", Outcome::Done, None));
+        let second = recovered.next().expect("the changed job runs next");
+        assert_eq!(second.snapshot_sha256, CHANGED);
+        assert_eq!(second.hdr_override.as_deref(), Some("hlg"));
     }
 }

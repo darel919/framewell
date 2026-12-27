@@ -1,14 +1,14 @@
 use super::bitstream::Signal;
 use super::colour::{AndroidFormat, Decode};
 use super::delivery::DeliveryTarget;
-use super::issue::Issue;
+use super::issue::Reported;
 use super::mp4::Inspection;
 use super::range::ExportRange;
 use super::signal::{ReadSignal, android_signal, signal_fields, signal_name};
 use serde::Serialize;
 use serde_json::Value;
 
-pub const OUTPUT_EVIDENCE_VERSION: u32 = 2;
+pub const OUTPUT_EVIDENCE_VERSION: u32 = 3;
 const UNAVAILABLE: &str = "unavailable";
 const UNSPECIFIED: &str = "unspecified";
 
@@ -23,6 +23,7 @@ pub struct OutputEvidence<'a> {
     pub decode: Option<&'a Decode>,
     pub faults: &'a [Value],
     pub encoder: Option<&'a Value>,
+    pub frame_evidence: Option<Value>,
     pub render_decision: Option<&'a Value>,
     pub range: Option<ExportRange>,
     pub route: Option<&'a str>,
@@ -30,9 +31,10 @@ pub struct OutputEvidence<'a> {
     pub segments: &'a [Value],
     pub final_mux: bool,
     pub metadata_disclosure: Option<&'static str>,
+    pub dynamic_metadata_disclosure: Option<&'static str>,
     pub decision: &'static str,
-    pub issue: Option<&'a Issue>,
-    pub recovery: Option<&'static str>,
+    pub issue: Option<&'a Reported<'a>>,
+    pub lossy: Value,
 }
 
 #[derive(Serialize)]
@@ -73,10 +75,14 @@ pub fn tag_rows(
             ),
             android: platform.as_ref().map_or_else(
                 || UNAVAILABLE.to_owned(),
-                |signal| observed(field, std::iter::once(signal), read),
+                |signal| platform_reading(field, signal, read),
             ),
         })
         .collect()
+}
+
+fn platform_reading(field: &str, signal: &Signal, read: ReadSignal) -> String {
+    read(signal).map_or_else(|| UNAVAILABLE.to_owned(), |code| signal_name(field, code))
 }
 
 fn observed<'a>(

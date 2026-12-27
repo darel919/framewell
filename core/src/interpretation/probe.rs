@@ -1,6 +1,8 @@
 use crate::export::matroska;
 use crate::export::mp4::{self, SampleDescription};
-use crate::model::{ColourObservation, ColourSignal, DecoderColourEvidence, SourceColorEvidence};
+use crate::model::{
+    ColourObservation, ColourSignal, DecoderColourEvidence, DynamicHdr, SourceColorEvidence,
+};
 use serde::Deserialize;
 use std::path::Path;
 
@@ -10,6 +12,7 @@ pub(super) struct AndroidColour {
     standard: Option<i32>,
     transfer: Option<i32>,
     range: Option<i32>,
+    profile: Option<i32>,
     static_metadata: Option<bool>,
     dynamic_metadata: Option<bool>,
 }
@@ -47,12 +50,15 @@ pub(super) fn container_facts(
 
 pub(super) fn android_evidence(
     track_index: u32,
+    mime: &str,
     stream_id: Option<u32>,
     container: Option<SampleDescription>,
     format: AndroidColour,
     decoder: Option<DecoderProbe>,
 ) -> SourceColorEvidence {
+    let dynamic_hdr = classify_dynamic_hdr(mime, &format, decoder.as_ref());
     let mut evidence = SourceColorEvidence {
+        dynamic_hdr,
         track_index,
         stream_id,
         android_format: Some(format.into_observation()),
@@ -76,7 +82,29 @@ pub(super) fn android_evidence(
                 }),
         );
     }
+    let unidentified = unidentified_dynamic(&evidence);
+    evidence.dynamic_hdr = evidence.dynamic_hdr.or(unidentified);
     evidence
+}
+
+fn unidentified_dynamic(evidence: &SourceColorEvidence) -> Option<DynamicHdr> {
+    let observations: Vec<&ColourObservation> = evidence
+        .container
+        .iter()
+        .chain(&evidence.codec)
+        .chain(evidence.android_format.iter())
+        .chain(evidence.decoder.as_ref().map(|decoder| &decoder.output))
+        .collect();
+    if observations
+        .iter()
+        .any(|observation| observation.gain_map == Some(true))
+    {
+        return Some(DynamicHdr::GainMap);
+    }
+    observations
+        .iter()
+        .any(|observation| observation.dynamic_metadata == Some(true))
+        .then_some(DynamicHdr::Unknown)
 }
 
 fn container_observations(description: &SampleDescription) -> Vec<ColourObservation> {
@@ -106,6 +134,25 @@ fn subsampling_name(code: u8) -> Option<String> {
     Some(name.to_owned())
 }
 
+fn classify_dynamic_hdr(
+    mime: &str,
+    format: &AndroidColour,
+    decoder: Option<&DecoderProbe>,
+) -> Option<DynamicHdr> {
+    if mime == "video/dolby-vision" {
+        return Some(DynamicHdr::DolbyVision);
+    }
+    let hdr10_plus_profile = match mime {
+        "video/hevc" | "video/av01" => format.profile == Some(0x2000),
+        "video/x-vnd.on2.vp9" => matches!(format.profile, Some(0x4000 | 0x8000)),
+        _ => false,
+    };
+    (hdr10_plus_profile
+        || format.dynamic_metadata == Some(true)
+        || decoder.is_some_and(|decoded| decoded.format.dynamic_metadata == Some(true)))
+    .then_some(DynamicHdr::Hdr10Plus)
+}
+
 impl AndroidColour {
     fn into_observation(self) -> ColourObservation {
         ColourObservation {
@@ -113,6 +160,7 @@ impl AndroidColour {
                 ("standard", self.standard),
                 ("transfer", self.transfer),
                 ("range", self.range),
+                ("profile", self.profile),
             ]
             .into_iter()
             .filter_map(|(key, value)| value.map(|value| (key.to_owned(), value)))
@@ -166,4 +214,42 @@ impl DecoderProbe {
             transformations: None,
         }
     }
+}
+
+#[cfg(test)]
+#[test]
+fn video_dynamic_hdr_classification_requires_positive_platform_evidence() {
+    let plain_pq = AndroidColour {
+        standard: Some(6),
+        transfer: Some(6),
+        ..Default::default()
+    };
+    assert_eq!(classify_dynamic_hdr("video/hevc", &plain_pq, None), None);
+    let plus = AndroidColour {
+        profile: Some(0x2000),
+        ..Default::default()
+    };
+    assert_eq!(
+        classify_dynamic_hdr("video/hevc", &plus, None),
+        Some(DynamicHdr::Hdr10Plus)
+    );
+    assert_eq!(
+        classify_dynamic_hdr("video/dolby-vision", &plain_pq, None),
+        Some(DynamicHdr::DolbyVision)
+    );
+}
+
+#[test]
+fn dolby_vision_without_static_metadata_is_dynamic_and_never_a_clean_hdr10_claim() {
+    let format = AndroidColour {
+        standard: Some(6),
+        transfer: Some(6),
+        ..Default::default()
+    };
+    let evidence = android_evidence(0, "video/dolby-vision", None, None, format, None);
+    assert_eq!(evidence.dynamic_hdr, Some(DynamicHdr::DolbyVision));
+    assert_eq!(
+        crate::export::content::dynamic_metadata_disclosure([&evidence]),
+        Some(crate::export::content::DYNAMIC_METADATA_DISCLOSURE)
+    );
 }

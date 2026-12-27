@@ -1,6 +1,7 @@
 package app.framewell.export
 
 import android.content.Context
+import app.framewell.R
 import app.framewell.engine.CoreJson
 import app.framewell.engine.askCore
 import app.framewell.model.Project
@@ -47,7 +48,11 @@ internal class RenderStage(
         if (!withContext(Dispatchers.IO) { checkpoints.hasAudio() }) {
             gate.awaitClear(report)
             val update: (Float) -> Unit = { fraction ->
-                tick(fraction, "Mixing audio", range.startUs + (range.durationUs * fraction).toLong())
+                tick(
+                    fraction,
+                    context.getString(R.string.export_mixing_audio),
+                    range.startUs + (range.durationUs * fraction).toLong(),
+                )
             }
             if (route.nativeAudio) native.render(range, workspace.audio, null, null, update)
             else transformer.renderAudio(workspace.audio, range, update)
@@ -59,7 +64,11 @@ internal class RenderStage(
     private suspend fun renderChunk(span: ChunkSpan, total: Int) {
         gate.awaitClear(report)
         val update: (Float) -> Unit = { fraction ->
-            tick(fraction, "Encoding part ${span.index + 1} of $total", span.playheadAt(fraction))
+            tick(
+                fraction,
+                context.getString(R.string.export_encoding_part, span.index + 1, total),
+                span.playheadAt(fraction),
+            )
         }
         val file = workspace.chunk(span.index)
         val chunkRange = ExportRange(span.startUs, span.endUs)
@@ -70,31 +79,42 @@ internal class RenderStage(
             preset.frameRate, chunkRange.durationUs, frames,
             false, size, delivery?.wire, false, chunkRange, route.description, span.index,
             renderDecision = route.renderDecision,
+            sourceFacts = sourceFactsOf(project),
         )
         val reportFile = workspace.chunkEvidence(span.index)
-        val encoder = try {
-            if (nativeRoute) renderNativeChunk(chunkRange, file, update)
-            else renderTransformerChunk(span, file, update)
+        val (encoder, held) = try {
+            if (nativeRoute) {
+                val outcome = renderNativeChunk(chunkRange, file, update)
+                outcome.evidence to (outcome.held != null)
+            } else {
+                renderTransformerChunk(span, file, update) to false
+            }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
-            withContext(Dispatchers.IO) { OutputCheck.recordFailure(reportFile, expectation, failure) }
+            withContext(Dispatchers.IO) { OutputCheck.recordFailure(reportFile, expectation) }
             throw failure
         }
         withContext(Dispatchers.IO) {
+            if (held) {
+                OutputCheck.recordFailure(reportFile, expectation, encoder)
+                throw OutputRejected(context.getString(R.string.export_native_held))
+            }
             val refusals = if (nativeRoute) JsonArray(emptyList()) else effectRefusals(checkpoints.ledger(), chunkRange)
-            OutputCheck.requireValid(context, file, expectation, reportFile, encoder, refusals)
+            OutputCheck.requireValid(
+                context, file, expectation, reportFile, encoder, refusals,
+                compatibilityProject = project.takeUnless { nativeRoute },
+            )
             checkpoints.recordChunk(span.index)
         }
     }
 
-    private suspend fun renderNativeChunk(range: ExportRange, file: File, update: (Float) -> Unit): JsonObject {
+    private suspend fun renderNativeChunk(range: ExportRange, file: File, update: (Float) -> Unit): RenderOutcome {
         val ledger = withContext(Dispatchers.IO) { checkpoints.ledger() }
         val outcome = native.render(range, file, route.video, ledger, update)
         withContext(Dispatchers.IO) { checkpoints.saveLedger(outcome.ledger) }
-        outcome.held?.let { throw OutputRejected(it) }
         if (outcome.zeroCopyFallback) zeroCopyFellBack = true
-        return outcome.evidence
+        return outcome
     }
 
     private suspend fun renderTransformerChunk(span: ChunkSpan, file: File, update: (Float) -> Unit): JsonObject {

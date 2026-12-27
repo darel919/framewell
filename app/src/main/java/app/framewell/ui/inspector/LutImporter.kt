@@ -78,7 +78,7 @@ internal object LutImporter {
                 put("stage", CoreJson.format.encodeToJsonElement(LutKind.serializer(), stage))
             }
         } catch (error: CoreException) {
-            throw IOException(context.getString(R.string.lut_invalid_detail, error.message.orEmpty()), error)
+            throw IOException(context.getString(R.string.lut_invalid), error)
         }
         return CoreJson.format.decodeFromJsonElement(LutRecord.serializer(), reply)
     }

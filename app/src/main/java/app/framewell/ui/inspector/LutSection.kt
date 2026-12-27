@@ -3,7 +3,9 @@ package app.framewell.ui.inspector
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -32,13 +34,14 @@ private data class LutTarget(val sequenceId: String, val clipId: String, val kin
 
 private val COLOUR_SPACES = listOf(LutColourSpace.rec709, LutColourSpace.hlg, LutColourSpace.pq)
 private val KINDS = listOf(LutKind.look, LutKind.conversion)
-private val IMPORT_COLOUR_SPACE = LutColourSpace.rec709
 
 @Composable
 fun LutSection(clip: Clip, directory: File?, editor: EditorViewModel) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var pendingTarget by remember { mutableStateOf<LutTarget?>(null) }
+    var pendingImportSpace by remember { mutableStateOf<LutColourSpace?>(null) }
+    var choosingImportSpace by remember { mutableStateOf(false) }
     var record by remember(clip.lutPath) { mutableStateOf(clip.lutPath?.let { LutRecord.readFor(it) }) }
     fun refreshRecord(path: String, space: LutColourSpace, kind: LutKind) {
         scope.launchReporting(context, editor, R.string.lut_record_failed) {
@@ -47,14 +50,17 @@ fun LutSection(clip: Clip, directory: File?, editor: EditorViewModel) {
     }
     val pickLut = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         val target = pendingTarget
-        if (uri != null && target != null && directory != null) {
+        val space = pendingImportSpace
+        if (uri != null && target != null && directory != null && space != null) {
             scope.launchReporting(context, editor, R.string.lut_import_failed) {
-                val imported = LutImporter.import(context, directory, uri, IMPORT_COLOUR_SPACE, target.kind)
+                val imported = LutImporter.import(context, directory, uri, space, target.kind)
                 editor.editClipIn(target.sequenceId, target.clipId) {
-                    it.copy(lutPath = imported.path, lutColourSpace = IMPORT_COLOUR_SPACE)
+                    it.copy(lutPath = imported.path, lutColourSpace = space)
                 }
             }
         }
+        pendingTarget = null
+        pendingImportSpace = null
     }
     InspectorSection(R.string.inspector_lut) {
         Text(clip.lutPath?.let { File(it).name } ?: stringResource(R.string.lut_none))
@@ -65,7 +71,8 @@ fun LutSection(clip: Clip, directory: File?, editor: EditorViewModel) {
             OutlinedButton(
                 onClick = {
                     pendingTarget = LutTarget(editor.state.value.view.sequenceId, clip.id, clip.lutKind)
-                    pickLut.launch(arrayOf("*/*"))
+                    pendingImportSpace = null
+                    choosingImportSpace = true
                 },
                 enabled = directory != null,
             ) { Text(stringResource(R.string.lut_import)) }
@@ -99,6 +106,45 @@ fun LutSection(clip: Clip, directory: File?, editor: EditorViewModel) {
                 editor.editClip(clip.id) { it.copy(lutIntensity = value) }
             }
         }
+    }
+    if (choosingImportSpace) {
+        AlertDialog(
+            onDismissRequest = {
+                choosingImportSpace = false
+                pendingTarget = null
+                pendingImportSpace = null
+            },
+            title = { Text(stringResource(R.string.lut_import_domain_title)) },
+            text = {
+                Column {
+                    Text(stringResource(R.string.lut_import_domain_note))
+                    ChoiceChips(
+                        options = COLOUR_SPACES,
+                        selected = pendingImportSpace,
+                        labelOf = { space -> stringResource(lutColourSpaceLabel(space)) },
+                        onSelect = { pendingImportSpace = it },
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = pendingImportSpace != null,
+                    onClick = {
+                        choosingImportSpace = false
+                        pickLut.launch(arrayOf("*/*"))
+                    },
+                ) { Text(stringResource(R.string.lut_import_domain_continue)) }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        choosingImportSpace = false
+                        pendingTarget = null
+                        pendingImportSpace = null
+                    },
+                ) { Text(stringResource(R.string.lut_import_domain_cancel)) }
+            },
+        )
     }
 }
 

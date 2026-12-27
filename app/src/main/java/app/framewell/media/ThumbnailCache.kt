@@ -7,22 +7,34 @@ import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.util.LruCache
+import app.framewell.engine.askCore
+import app.framewell.model.Clip
 import app.framewell.model.Media
+import app.framewell.render.timeline.modelJson
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 import java.io.File
 
+internal fun decodedSourceKey(stage: String, media: Media, clip: Clip?, timeUs: Long): String =
+    askCore("render", "decodedSourceKey") {
+        put("stage", stage)
+        put("media", modelJson(Media.serializer(), media))
+        put("clip", clip?.let { modelJson(Clip.serializer(), it) } ?: JsonNull)
+        put("timeUs", timeUs)
+    }.jsonPrimitive.content
+
 class ThumbnailCache(private val context: Context) {
-    suspend fun thumbnail(media: Media, timeUs: Long): Bitmap? = withContext(Dispatchers.IO) {
+    suspend fun thumbnail(media: Media, timeUs: Long, clip: Clip? = null): Bitmap? = withContext(Dispatchers.IO) {
         require(media.id.isNotBlank()) { "Media needs a core-assigned id before it can have thumbnails" }
-        val revision = media.sourceRevision ?: 0L
-        val key = ThumbnailKey(media.id, revision, timeUs)
-        memory.get(key) ?: loadOrExtract(media, timeUs)?.also { memory.put(key, it) }
+        val key = decodedSourceKey(THUMBNAIL_STAGE, media, clip, timeUs)
+        memory.get(key) ?: loadOrExtract(media, key, timeUs)?.also { memory.put(key, it) }
     }
 
-    private suspend fun loadOrExtract(media: Media, timeUs: Long): Bitmap? {
-        val revision = media.sourceRevision ?: 0L
-        val file = File(File(context.cacheDir, "thumbnails/${media.id}/$revision"), "$timeUs.jpg")
+    private suspend fun loadOrExtract(media: Media, key: String, timeUs: Long): Bitmap? {
+        val file = File(File(context.cacheDir, "thumbnails"), "$key.jpg")
         BackgroundWork.checkpoint(context)
         return BitmapFactory.decodeFile(file.path) ?: extract(media, timeUs)?.also { bitmap ->
             file.writeAtomically { temp ->
@@ -60,16 +72,15 @@ class ThumbnailCache(private val context: Context) {
     private fun rgb565Params(): MediaMetadataRetriever.BitmapParams =
         MediaMetadataRetriever.BitmapParams().apply { preferredConfig = Bitmap.Config.RGB_565 }
 
-    internal data class ThumbnailKey(val mediaId: String, val sourceRevision: Long, val timeUs: Long)
-
     companion object {
+        private const val THUMBNAIL_STAGE = "thumbnail"
         private const val THUMBNAIL_HEIGHT = 240
         private const val JPEG_QUALITY = 85
         private const val MEMORY_DIVISOR = 16L
         private const val PERCENT = 100L
 
-        private val memory = object : LruCache<ThumbnailKey, Bitmap>((Runtime.getRuntime().maxMemory() / MEMORY_DIVISOR).toInt()) {
-            override fun sizeOf(key: ThumbnailKey, value: Bitmap): Int = value.byteCount
+        private val memory = object : LruCache<String, Bitmap>((Runtime.getRuntime().maxMemory() / MEMORY_DIVISOR).toInt()) {
+            override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
         }
 
         fun trimMemory(retainedPercent: Int) {

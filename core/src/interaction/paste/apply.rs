@@ -44,13 +44,14 @@ fn apply_group(clip: Clip, source: &Clip, group: AttributeGroup) -> Clip {
             color: source.color.clone(),
             ..clip
         },
-        AttributeGroup::Lut => Clip {
+        AttributeGroup::Lut if source.lut_kind.is_look() && clip.lut_kind.is_look() => Clip {
             lut_path: source.lut_path.clone(),
             lut_intensity: source.lut_intensity,
             lut_kind: source.lut_kind,
             lut_colour_space: source.lut_colour_space,
             ..clip
         },
+        AttributeGroup::Lut => clip,
         AttributeGroup::Grain => Clip {
             film_grain: source.film_grain,
             ..clip

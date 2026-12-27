@@ -1,5 +1,5 @@
-use super::gap::{StageGap, stage_gaps};
 use super::ledger::{Ledger, Substitution};
+use super::schedule::{Missing, verify_schedule};
 use super::vocabulary::{Backend, Cause, GradeStatus, Intent, Span};
 use std::collections::BTreeSet;
 
@@ -50,25 +50,44 @@ impl Session {
         &self.ledger
     }
 
-    pub fn observe(&mut self, frame: &Frame<'_>) -> Result<(), Vec<StageGap>> {
-        let gaps = self.gaps_of(frame);
-        if gaps.is_empty() {
-            self.ledger.supersede(frame.clip_id, frame.span);
-            self.unavailable.remove(frame.clip_id);
-            return Ok(());
+    pub fn observe(&mut self, frame: &Frame<'_>) -> Result<(), Vec<Missing>> {
+        for obligation in &mut self.ledger.obligations {
+            if obligation.clip_id == frame.clip_id
+                && obligation.span.overlaps(frame.span)
+                && frame.completed.contains(&obligation.stage.as_str())
+            {
+                obligation.completed = true;
+            }
         }
-        for gap in &gaps {
-            let reason = gap_reason(gap);
-            self.fail(Report {
-                clip_id: frame.clip_id,
-                backend: frame.backend,
-                span: frame.span,
-                stage: gap.stage,
-                cause: gap.cause,
-                reason: &reason,
-            });
+        match verify_schedule(frame, self.intent) {
+            Ok(()) => {
+                self.ledger.supersede(frame.clip_id, frame.span);
+                self.unavailable.remove(frame.clip_id);
+                Ok(())
+            }
+            Err(missing) => {
+                for gap in &missing {
+                    let reason = gap_reason(gap);
+                    self.fail(Report {
+                        clip_id: gap.clip_id.as_str(),
+                        backend: gap.backend,
+                        span: gap.span,
+                        stage: gap.stage,
+                        cause: gap.cause,
+                        reason: &reason,
+                    });
+                }
+                Err(missing)
+            }
         }
-        Err(gaps)
+    }
+
+    pub(super) fn finish_obligations(&mut self) {
+        for obligation in std::mem::take(&mut self.ledger.obligations) {
+            if !obligation.completed {
+                self.fail(super::obligation::report(&obligation));
+            }
+        }
     }
 
     pub fn fail(&mut self, report: Report<'_>) {
@@ -92,18 +111,33 @@ impl Session {
             GradeStatus::Current
         }
     }
-
-    fn gaps_of(&self, frame: &Frame<'_>) -> Vec<StageGap> {
-        if frame.user_disabled && self.intent != Intent::Export {
-            return Vec::new();
-        }
-        stage_gaps(frame.intended, frame.scheduled, frame.completed)
-    }
 }
 
-fn gap_reason(gap: &StageGap) -> String {
+fn gap_reason(gap: &Missing) -> String {
     match gap.cause {
         Cause::NotScheduled => format!("{} was not scheduled", gap.stage),
         _ => format!("{} was scheduled but not drawn", gap.stage),
     }
+}
+
+pub fn missing_layer(
+    session: &mut Session,
+    backend: Backend,
+    clip: &crate::model::Clip,
+    time_us: crate::model::Us,
+) {
+    let intended = crate::render::gles::intended_stages(clip);
+    let frame = Frame {
+        clip_id: &clip.id,
+        backend,
+        span: Span {
+            start_us: time_us,
+            end_us: time_us.saturating_add(1),
+        },
+        user_disabled: false,
+        intended: &intended,
+        scheduled: &[],
+        completed: &[],
+    };
+    let _ = session.observe(&frame);
 }

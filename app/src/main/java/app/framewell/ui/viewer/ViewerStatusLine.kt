@@ -1,14 +1,21 @@
 package app.framewell.ui.viewer
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -19,12 +26,14 @@ import androidx.compose.ui.unit.dp
 import app.framewell.R
 
 private val StatusMaxWidth = 320.dp
+private val WarningIconSize = 14.dp
 
 @Composable
 internal fun ViewerStatusLine(
     status: ViewerStatus,
     modifier: Modifier = Modifier,
     @StringRes headlineRes: Int? = null,
+    proxyWarning: ProxyStatus? = null,
 ) {
     val headlineText = headlineRes?.let { stringResource(it) } ?: headline(status)
     val details = detailIds(status).map { stringResource(it) }
@@ -49,7 +58,28 @@ internal fun ViewerStatusLine(
                     color = MaterialTheme.colorScheme.onSurface,
                 )
             }
+            proxyWarningLabel(proxyWarning)?.let { ProxyWarningRow(stringResource(it)) }
         }
+    }
+}
+
+@Composable
+private fun ProxyWarningRow(text: String) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Icon(
+            imageVector = Icons.Filled.Warning,
+            contentDescription = stringResource(R.string.viewer_warning_icon),
+            tint = MaterialTheme.colorScheme.error,
+            modifier = Modifier.size(WarningIconSize),
+        )
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
     }
 }
 

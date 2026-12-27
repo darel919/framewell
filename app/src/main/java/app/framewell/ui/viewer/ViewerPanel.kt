@@ -105,7 +105,7 @@ fun ViewerPanel(
     val visibleReference = activeReference?.takeIf { showComparison }
     val inspectionTime = if (showComparison) currentFrame?.takeIf { it.project == project }?.timeUs else playhead
     val inspection = if (diagnostic != null && !playing && !settings.effectsDisabled && inspectionTime != null) {
-        rememberSoftwareInspection(project, inspectionTime, diagnostic)
+        rememberSoftwareInspection(project, inspectionTime, diagnostic = diagnostic)
     } else {
         null
     }
@@ -128,7 +128,7 @@ fun ViewerPanel(
                 TitleOverlay(editor = editor, preview = preview, modifier = Modifier.fillMaxSize())
             }
             Column(modifier = Modifier.align(Alignment.TopStart).padding(8.dp)) {
-                ViewerStatusLine(status)
+                ViewerStatusLine(status, proxyWarning = proxyWarningAt(state.proxyWarnings.spans, playhead))
                 if (simplified) SimplifiedNotice(Modifier)
                 ReferenceControls(
                     hasReference = pinnedReference != null,

@@ -1,7 +1,7 @@
 use framewell_core::interaction::call;
 use framewell_core::model::{
-    Clip, ClipKind, ColorGrade, ColourIntent, Keyframe, LutColourSpace, Project, Track, TrackKind,
-    Transform,
+    Clip, ClipKind, ColorGrade, ColourIntent, Keyframe, LutColourSpace, LutKind, Project, Track,
+    TrackKind, Transform,
 };
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -180,5 +180,45 @@ fn a_grade_and_lut_pasted_from_another_sequence_keep_their_authored_domain() {
             .sequence("sequence-sdr")
             .map(|s| s.colour_policy.intent),
         Some(ColourIntent::Rec709)
+    );
+}
+
+#[test]
+fn a_look_paste_never_moves_or_overwrites_an_input_conversion_lut() {
+    let mut input = clip("input", ClipKind::Media);
+    input.lut_path = Some("input.cube".into());
+    input.lut_kind = LutKind::Conversion;
+    let doc = document(vec![track("video", false, vec![input])]);
+    let grade = Clip {
+        id: "grade".into(),
+        kind: ClipKind::Media,
+        lut_path: Some("look.cube".into()),
+        color: ColorGrade {
+            saturation: 0.5,
+            ..ColorGrade::default()
+        },
+        ..Clip::default()
+    };
+    let edits = paste(&doc, &["input"], &grade, json!(["Color", "Lut"]));
+    let updated = edit_for(&edits, "updateClip", "input").expect("the colour grade still pastes");
+    let pasted: Clip =
+        serde_json::from_value(updated["clip"].clone()).expect("pasted clip deserializes");
+    assert_eq!(pasted.lut_path.as_deref(), Some("input.cube"));
+    assert_eq!(pasted.lut_kind, LutKind::Conversion);
+    assert_eq!(pasted.color.saturation, 0.5);
+
+    let mut look = clip("look", ClipKind::Media);
+    look.lut_kind = LutKind::Look;
+    let doc = document(vec![track("video", false, vec![look])]);
+    let conversion = Clip {
+        id: "conversion".into(),
+        kind: ClipKind::Media,
+        lut_path: Some("input.cube".into()),
+        lut_kind: LutKind::Conversion,
+        ..Clip::default()
+    };
+    assert_eq!(
+        paste(&doc, &["look"], &conversion, json!(["Lut"])),
+        json!([])
     );
 }

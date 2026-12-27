@@ -15,6 +15,12 @@ precision highp float;
 uniform highp sampler2D uTexSampler;
 uniform highp sampler2D uCurve;
 uniform highp sampler2D uLut;
+uniform highp sampler2D uLutBank1;
+uniform highp sampler2D uLutBank2;
+uniform highp sampler2D uLutBank3;
+uniform highp sampler2D uLutBank4;
+uniform float uLutBankCapacity;
+uniform vec4 uLutBankHeights;
 uniform vec2 uInputSize;
 uniform float uOutputAspect;
 uniform vec2 uPosition;
@@ -102,29 +108,20 @@ vec3 suppressSpill(vec3 rgb, vec3 keyColor, float spill) {
     return rgb + mask * (limited - dominant);
 }
 
-vec3 liftGammaGain(vec3 c, vec3 lift, vec3 gamma, vec3 gain) {
-    vec3 lifted = gain * (c + lift * (1.0 - c));
-    return pow(max(lifted, vec3(0.0)), 1.0 / max(gamma, vec3(0.01)));
-}
-
-vec3 grade(vec3 c) {
-    vec3 corrected = uAutoEnabled > 0.5 ? liftGammaGain(c, uAutoLift, uAutoGamma, uAutoGain) : c;
-    vec3 balanced = liftGammaGain(corrected, uLift, uGamma, uGain);
-    float luma = dot(balanced, LUMA);
-    vec3 saturated = mix(vec3(luma), balanced, uSaturation);
-    return hueRotate(saturated, uHue) + uLightness;
-}
-
-vec3 applyCurve(vec3 c) {
-    return vec3(
-        texture2D(uCurve, vec2((c.r * 255.0 + 0.5) / 256.0, 0.5)).r,
-        texture2D(uCurve, vec2((c.g * 255.0 + 0.5) / 256.0, 0.5)).g,
-        texture2D(uCurve, vec2((c.b * 255.0 + 0.5) / 256.0, 0.5)).b
-    );
+vec3 lutBankFetch(float index) {
+    float bank = floor(index / uLutBankCapacity);
+    float offset = index - bank * uLutBankCapacity;
+    vec2 texel = vec2(mod(offset, uLutWidth) + 0.5, floor(offset / uLutWidth) + 0.5);
+    if (bank < 0.5) return texture2D(uLut, texel / vec2(uLutWidth, uLutHeight)).rgb;
+    if (bank < 1.5) return texture2D(uLutBank1, texel / vec2(uLutWidth, uLutBankHeights.x)).rgb;
+    if (bank < 2.5) return texture2D(uLutBank2, texel / vec2(uLutWidth, uLutBankHeights.y)).rgb;
+    if (bank < 3.5) return texture2D(uLutBank3, texel / vec2(uLutWidth, uLutBankHeights.z)).rgb;
+    return texture2D(uLutBank4, texel / vec2(uLutWidth, uLutBankHeights.w)).rgb;
 }
 
 vec3 lutFetch(float r, float g, float b) {
     float n = uLutSize;
+    if (uLutBankCapacity > 0.0) return lutBankFetch((b * n + g) * n + r);
     float column = mod(b, uLutColumns);
     float row = floor(b / uLutColumns);
     vec2 texel = vec2(column * n + r + 0.5, row * n + g + 0.5);
@@ -199,16 +196,15 @@ void main() {
     alpha *= mix(1.0, keyAlpha, uKeyEnabled);
     rgb = mix(rgb, suppressSpill(rgb, keyColor, uKeyParams.z), uKeyEnabled);
 
-    vec3 ungraded = clamp(rgb, 0.0, 1.0);
-    vec3 graded = clamp(grade(ungraded), 0.0, 1.0);
+    vec3 graded = grade(rgb);
     graded = mix(graded, applyCurve(graded), uCurveEnabled);
     if (uLutMix > 0.0) {
         vec3 lutInput = lutDomain(graded);
-        graded = mix(graded, lutResult(graded, lutInput, applyLut(lutInput)), uLutMix);
+        graded = mix(graded, lutResult(graded, clamp(lutInput, uLutDomainMin, uLutDomainMax), applyLut(lutInput)), uLutMix);
     }
     float gradeCoverage = 1.0;
     if (uMaskEnabled > 0.5) gradeCoverage = maskCoverage(uv, inputAspect);
-    vec3 c = restoreHighlights(rgb, mix(ungraded, graded, gradeCoverage));
+    vec3 c = mix(rgb, graded, gradeCoverage);
     if (uGrainStrength > 0.0) c = applyGrain(c);
     c = mix(source, c, mix(1.0, uOpacity, uOverlay));
     c *= step(0.00001, texel.a);

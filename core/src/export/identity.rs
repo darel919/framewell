@@ -20,9 +20,11 @@ pub fn export_identity(
     start_us: i64,
     end_us: Option<i64>,
     sequence_id: Option<&str>,
+    hdr_override: Option<&str>,
 ) -> String {
     let end = end_us.map_or_else(|| "end".to_owned(), |end| end.to_string());
     let sequence = sequence_id.map(|id| format!("sequence={id}"));
+    let hdr = hdr_override.map(|intent| format!("hdr-override={intent}"));
     [
         snapshot_sha256.to_owned(),
         encoder_identity(preset),
@@ -32,6 +34,7 @@ pub fn export_identity(
     ]
     .into_iter()
     .chain(sequence)
+    .chain(hdr)
     .collect::<Vec<_>>()
     .join("|")
 }

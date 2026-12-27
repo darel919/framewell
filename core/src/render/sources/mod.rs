@@ -101,8 +101,8 @@ fn slot_key(need: &SourceNeed) -> String {
         format!("{}#{}x{}", need.location, need.width, need.height)
     } else {
         format!(
-            "{}|{:?}|{:?}|{}",
-            need.location, need.source_revision, need.hdr, need.reversed
+            "{}|{:?}|{:?}|{:?}|{}",
+            need.location, need.source_revision, need.hdr, need.signal, need.reversed
         )
     }
 }
@@ -118,5 +118,6 @@ fn open(origin: &dyn Origin, need: &SourceNeed) -> Result<Box<dyn Stream + Send>
         need.source_us,
         need.hdr,
         need.reversed,
+        need.signal,
     )
 }

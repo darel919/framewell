@@ -7,9 +7,15 @@ use crate::render::Lut3d;
 
 pub fn look_in_space(code: [f32; 3], lut: &Lut3d, space: LutColourSpace, white: f64) -> [f32; 3] {
     if space == LutColourSpace::Rec709 {
-        return lut.apply(code);
+        return lut.apply_look(code);
     }
-    round_trip(code, lut, Contributor::Sdr, space, white)
+    let nits = source_nits(code, Contributor::Sdr, white);
+    let signal = to_space(nits, space).map(|value| value as f32);
+    let bounded = lut.domain.bounded(signal);
+    let input = from_space(bounded.map(f64::from), space);
+    let output = from_space(lut.apply(signal).map(f64::from), space);
+    let adjusted = std::array::from_fn(|axis| nits[axis] + (output[axis] - input[axis]));
+    apply(rec2020_to_rec709(), adjusted).map(|nit| oetf(nit / white) as f32)
 }
 
 pub fn convert_in_space(

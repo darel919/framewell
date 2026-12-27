@@ -27,29 +27,25 @@ pub(crate) fn mastered_frame(
     sources: &mut crate::render::sources::Sources,
     origin: &dyn crate::render::sources::Origin,
     text: &super::decoded::TextRaster<'_>,
+    transfer: Option<crate::model::ColourTransfer>,
 ) -> Result<(Vec<i32>, bool), String> {
     let size = preview_size(active_sequence(project)?);
     let needs = needs(project, time_us, size)?;
     let source = managed_source(needs, sources, origin, text)?;
-    let (frame, missing_matte) =
-        super::frame::preview_with_status(project, time_us, size, &source)?;
-    Ok((argb_from_frame(&frame), missing_matte))
-}
-
-#[cfg(target_os = "android")]
-pub(crate) fn mastered_program_words(
-    project: &Project,
-    time_us: Us,
-    sources: &mut crate::render::sources::Sources,
-    origin: &dyn crate::render::sources::Origin,
-    text: &super::decoded::TextRaster<'_>,
-    transfer: crate::model::ColourTransfer,
-) -> Result<(usize, usize, Vec<i32>), String> {
-    let size = preview_size(active_sequence(project)?);
-    let needs = needs(project, time_us, size)?;
-    let source = managed_source(needs, sources, origin, text)?;
-    let words = super::program_words(project, time_us, size, &source, transfer)?;
-    Ok((size.0, size.1, words))
+    let (composite, domain, missing_matte) =
+        super::frame::preview_composite_with_status(project, time_us, size, &source)?;
+    let words = transfer
+        .filter(|_| !missing_matte)
+        .and_then(|transfer| super::program_words::encode_words(&composite, domain, transfer));
+    let mut pixels = argb_from_frame(&super::frame::encode_preview(composite, domain));
+    if let Some(words) = words {
+        pixels
+            .try_reserve_exact(words.len().saturating_add(5))
+            .map_err(|error| error.to_string())?;
+        pixels.extend([0, size.0 as i32, size.1 as i32, 0, 0]);
+        pixels.extend(words);
+    }
+    Ok((pixels, missing_matte))
 }
 
 #[cfg(target_os = "android")]
@@ -62,7 +58,10 @@ pub(super) fn viewer_source<'a>(
     text: &'a super::decoded::TextRaster<'a>,
 ) -> Result<Decoded<'a>, String> {
     let needs = needs(project, time_us, size)?;
-    if crate::render::mastering::managed(project) || crate::matting::has_visible(project) {
+    if crate::render::mastering::managed(project)
+        || crate::matting::has_visible(project)
+        || needs.iter().any(|need| need.signal != Default::default())
+    {
         return managed_source(needs, sources, origin, text);
     }
     let pixels = sources.pixels(origin, &needs)?;
@@ -83,7 +82,15 @@ pub(super) fn managed_source<'a>(
     let frames = needs
         .into_iter()
         .zip(frames)
-        .map(|(need, frame)| (need.media_id, need.source_us, need.reversed, frame))
+        .map(|(need, frame)| {
+            (
+                need.media_id,
+                need.source_us,
+                need.reversed,
+                need.signal,
+                frame,
+            )
+        })
         .collect();
     Ok(Decoded {
         frames,
@@ -115,6 +122,7 @@ fn decode_sources(sources: &[SourceNeed], pixels: &[i32]) -> Result<Vec<SourceFr
                         source.media_id.clone(),
                         source.source_us,
                         source.reversed,
+                        source.signal,
                         frame,
                     )
                 })
@@ -159,12 +167,14 @@ mod tests {
                 "white".into(),
                 999_999,
                 false,
+                Default::default(),
                 Frame::from_fn(1, 1, |_, _| [1.0; 4]),
             ),
             (
                 "black".into(),
                 500_000,
                 false,
+                Default::default(),
                 Frame::from_fn(1, 1, |_, _| [0.0, 0.0, 0.0, 1.0]),
             ),
         ]);
@@ -212,7 +222,13 @@ mod tests {
                 standard: ColourStandard::Bt2020,
                 transfer: ColourTransfer::Pq,
             }));
-        let source = Decoded::new(vec![("pq".to_owned(), 0, false, source)]);
+        let source = Decoded::new(vec![(
+            "pq".to_owned(),
+            0,
+            false,
+            Default::default(),
+            source,
+        )]);
         let preview = render_preview_at(&project, 0, size, &source).expect("software preview");
         let mut session = Session::new(Intent::Export);
         let delivery = render_delivery_observed(

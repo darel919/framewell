@@ -1,12 +1,12 @@
 use super::axis::{Placed, markers};
-use super::evidence::{Cadence, Evidence};
 use super::gate::judge;
 use super::plan::{Prepared, prepare};
 use super::route::{Analysis, Route, Warning, warnings};
-use super::signal::{Depth, Signal};
+use super::signal::Signal;
 use super::tap::Tap;
 use super::targets::{Target, chroma_targets};
 use crate::model::{Project, Us};
+use crate::render::frame_evidence::{Cadence, FrameEvidence};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -34,7 +34,7 @@ pub fn route(request: RouteRequest) -> Result<Value, String> {
         request.clip_id.as_deref(),
         request.time_us,
     )?;
-    prepared.evidence.cadence = cadence;
+    prepared.evidence.cadence = Some(cadence);
     let mut value = route_json(&prepared);
     if let Some(response) = request.response_identity.as_deref() {
         value["verdict"] = json!(judge(&prepared.identity.key(), response).name());
@@ -83,9 +83,6 @@ fn analyzed_json(prepared: &Prepared<'_>, analysis: Analysis, identity: &str) ->
         && let Some(need) = prepared.needs.first()
     {
         value["sourceUs"] = json!(need.source_us);
-        if analysis.signal != Signal::Sdr {
-            value["location"] = json!(need.location);
-        }
     }
     value
 }
@@ -133,25 +130,8 @@ fn target_json(target: Target) -> Value {
     json!({ "name": target.name, "cb": target.cb, "cr": target.cr })
 }
 
-fn evidence_json(evidence: &Evidence) -> Value {
-    json!({
-        "sequenceId": evidence.sequence_id,
-        "sequenceRevision": evidence.sequence_revision,
-        "timeUs": evidence.time_us,
-        "frameIndex": evidence.frame_index,
-        "timebase": { "num": evidence.timebase.0, "den": evidence.timebase.1 },
-        "sourceIds": evidence.source_ids,
-        "planHash": format!("{:016x}", evidence.plan_hash),
-        "stages": evidence.stages,
-        "resolution": "preview",
-        "cadence": evidence.cadence.name(),
-        "signal": evidence.signal.map(Signal::name),
-        "gamut": evidence.signal.map(Signal::gamut),
-        "precision": evidence.precision.map(Depth::bits),
-        "sampledExtent": {
-            "width": evidence.sampled_extent.0,
-            "height": evidence.sampled_extent.1,
-        },
-        "faultStatus": evidence.fault.name(),
-    })
+fn evidence_json(evidence: &FrameEvidence) -> Value {
+    let mut value = evidence.to_json();
+    value["resolution"] = json!("preview");
+    value
 }

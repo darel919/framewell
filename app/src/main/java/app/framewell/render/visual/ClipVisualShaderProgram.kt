@@ -10,8 +10,12 @@ import androidx.media3.effect.BaseGlShaderProgram
 import app.framewell.engine.askCore
 import app.framewell.model.Clip
 import app.framewell.model.LutColourSpace
+import app.framewell.model.Project
+import app.framewell.render.RenderContext
+import kotlinx.serialization.json.buildJsonObject
 import app.framewell.render.health.EffectFaults
 import app.framewell.render.timeline.modelJson
+import java.io.File
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -28,7 +32,8 @@ internal class ClipVisualShaderProgram(private val settings: VisualSettings, pri
     BaseGlShaderProgram(useHdr, 1) {
     private var program: GlProgram? = null
     private var curveTexture = 0
-    private var lutTexture = 0
+    private val lutTextures = IntArray(5)
+    private var uploadedLut: CubeLut? = null
     private var grainTexture = 0
     private var inputWidth = 0
     private var inputHeight = 0
@@ -129,7 +134,7 @@ internal class ClipVisualShaderProgram(private val settings: VisualSettings, pri
         try {
             program?.delete()
             GlUtil.deleteTexture(curveTexture)
-            GlUtil.deleteTexture(lutTexture)
+            lutTextures.filter { it != 0 }.forEach { GlUtil.deleteTexture(it) }
             GlUtil.deleteTexture(grainTexture)
             passthrough.release()
         } catch (e: GlUtil.GlException) {
@@ -144,13 +149,17 @@ internal class ClipVisualShaderProgram(private val settings: VisualSettings, pri
         program.use()
         program.setSamplerTexIdUniform("uTexSampler", inputTexId, 0)
         program.setSamplerTexIdUniform("uCurve", curveTexture, 1)
-        program.setSamplerTexIdUniform("uLut", lutTexture, 2)
+        program.setSamplerTexIdUniform("uLut", lutTextures[0], 2)
+        for (bank in 1..4) {
+            program.setSamplerTexIdUniform("uLutBank$bank", lutTextures[bank].takeIf { it != 0 } ?: lutTextures[0], bank + 3)
+        }
         program.setSamplerTexIdUniform("uGrain", grainTexture, 3)
         program.bindInputTransform(inputTransform)
-        program.bindConversionLut(settings.plan.input, settings.grade.lut)
+        val lut = uploadedLut.takeIf { settings.grade.lut != null }
+        program.bindConversionLut(settings.plan.input, lut)
         program.bindGeometry(motion, inputWidth, inputHeight, settings.plan.aspect)
         program.bindChromaKey(settings.plan.chromaKey)
-        program.bindGrade(settings.grade)
+        program.bindGrade(settings.grade, lut)
         program.bindGradeMask(settings.plan.mask)
         program.bindGrain(settings.plan.grain, settings.timing.timelineTimeUs(presentationTimeUs))
         program.bindTransitions(settings.plan.transition, settings.plan.transitionOut, clipTimeUs)
@@ -175,9 +184,10 @@ internal class ClipVisualShaderProgram(private val settings: VisualSettings, pri
             uploadGradeTextures()
             grainTexture = uploadGrain()
         } catch (failure: Exception) {
-            GLES20.glDeleteTextures(2, intArrayOf(curveTexture, lutTexture), 0)
+            GLES20.glDeleteTextures(1, intArrayOf(curveTexture), 0)
+            GLES20.glDeleteTextures(lutTextures.size, lutTextures, 0)
             curveTexture = 0
-            lutTexture = 0
+            lutTextures.fill(0)
             created.delete()
             throw failure
         }
@@ -196,14 +206,36 @@ internal class ClipVisualShaderProgram(private val settings: VisualSettings, pri
         )
     }
 
+    private fun fitLut(lut: CubeLut): CubeLut {
+        val limit = IntArray(1)
+        GLES20.glGetIntegerv(GLES20.GL_MAX_TEXTURE_SIZE, limit, 0)
+        val edge = limit[0]
+        if (lut.texels.width <= edge && lut.texels.height <= edge) return lut
+        check(edge > 0) { "The GLES texture limit is unavailable" }
+        val path = checkNotNull(settings.clip.lutPath)
+        val fitted = ColorNative.cubeLut(File(path).readText(), edge)
+        Log.d("FramewellColour", "LUT atlas uses ${fitted.pages.size} GLES texture banks")
+        return fitted
+    }
+
     private fun uploadGradeTextures() {
         val curve = GlTextures.uploadTexels(settings.grade.curve?.texels, requiresHalfFloat = useHdr)
         curveTexture = curve.id
         val hdrLut = useHdr || settings.clip.lutColourSpace != LutColourSpace.rec709
-        val lut = GlTextures.uploadTexels(settings.grade.lut?.texels, requiresHalfFloat = hdrLut)
-        lutTexture = lut.id
-        if (settings.grade.lut != null) GlTextures.reportLutStorage(lut.storage)
-        Log.d("FramewellColour", "Curve texture ${curve.storage}, LUT texture ${lut.storage}")
+        uploadedLut = settings.grade.lut?.let(::fitLut)
+        val pages = uploadedLut?.pages.orEmpty()
+        if (pages.isEmpty()) {
+            lutTextures[0] = GlTextures.upload(null, 1, 1)
+            return
+        }
+        for ((bank, page) in pages.withIndex()) {
+            val uploaded = GlTextures.uploadTexels(
+                page,
+                requiresHalfFloat = hdrLut || settings.intent == RenderIntent.export,
+            )
+            lutTextures[bank] = uploaded.id
+            GlTextures.reportLutStorage(uploaded.storage)
+        }
     }
 }
 
@@ -216,7 +248,7 @@ internal data class FrameReport(val draw: String, val failures: List<String>, va
 
 internal class Media3Verdict(val unavailable: Boolean, val halt: String?)
 
-internal fun observeMedia3(settings: VisualSettings, report: FrameReport, timeUs: Long): Media3Verdict {
+internal fun observeMedia3(settings: VisualSettings, report: FrameReport, timeUs: Long): Media3Verdict = synchronized(Media3Ledger) {
     val exporting = settings.intent == RenderIntent.export
     val reply = askCore("render", "media3Observe") {
         put("clip", modelJson(Clip.serializer(), settings.clip))
@@ -229,7 +261,7 @@ internal fun observeMedia3(settings: VisualSettings, report: FrameReport, timeUs
         if (exporting) Media3Ledger.current()?.let { put("ledger", it) }
     }.jsonObject
     if (exporting) reply["ledger"]?.takeUnless { it is JsonNull }?.let(Media3Ledger::update)
-    return Media3Verdict(
+    Media3Verdict(
         unavailable = reply.getValue("unavailable").jsonPrimitive.boolean,
         halt = reply["halt"]?.takeUnless { it is JsonNull }?.jsonPrimitive?.content,
     )
@@ -244,6 +276,20 @@ internal object Media3Ledger {
     }
 
     @Synchronized
+    fun plan(context: RenderContext) {
+        val previous = session ?: return
+        session = askCore("render", "beginMedia3Obligations") {
+            put("project", modelJson(Project.serializer(), context.project))
+            put("span", buildJsonObject {
+                put("startUs", context.window.startUs)
+                put("endUs", context.window.endUs)
+            })
+            put("useProxies", context.options.useProxies)
+            put("ledger", previous)
+        }
+    }
+
+    @Synchronized
     fun current(): JsonElement? = session
 
     @Synchronized
@@ -252,7 +298,11 @@ internal object Media3Ledger {
     }
 
     @Synchronized
-    fun end(): JsonElement? = session.also { session = null }
+    fun end(): JsonElement? {
+        val previous = session ?: return null
+        session = null
+        return askCore("render", "finishMedia3Obligations") { put("ledger", previous) }
+    }
 }
 
 internal object GradeUnavailable {

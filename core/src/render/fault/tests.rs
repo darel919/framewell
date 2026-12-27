@@ -1,3 +1,4 @@
+use super::schedule::verify_schedule;
 use super::*;
 use crate::model::Clip;
 use crate::render::gles::{intended_stages, passes};
@@ -187,6 +188,36 @@ fn a_preview_fault_does_not_hold_a_clean_export() {
     let mut publications = 0;
     assert!(publish(&export, || publications += 1).is_ok());
     assert_eq!(publications, 1);
+}
+
+#[test]
+fn verify_schedule_names_a_saved_grade_missing_from_the_draws() {
+    let clip = graded_clip();
+    let suppressed = inputs(&clip, true, Some("grade"));
+    let missing = verify_schedule(&frame(&clip, &suppressed, 0, 100), Intent::Export)
+        .expect_err("a suppressed grade draw is missing");
+    assert_eq!(missing.len(), 1);
+    assert_eq!(missing[0].stage, "grade");
+    assert_eq!(missing[0].clip_id, "clip-a");
+    assert_eq!(missing[0].backend, Backend::Media3);
+    assert_eq!(
+        missing[0].span,
+        Span {
+            start_us: 0,
+            end_us: 100
+        }
+    );
+    assert_eq!(missing[0].cause, Cause::NotDrawn);
+}
+
+#[test]
+fn an_intentional_neutral_grade_skip_passes_verify_schedule() {
+    let clip = Clip {
+        id: "clip-a".into(),
+        ..Clip::default()
+    };
+    let draws = inputs(&clip, true, None);
+    assert!(verify_schedule(&frame(&clip, &draws, 0, 100), Intent::Export).is_ok());
 }
 
 #[test]

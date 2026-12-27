@@ -104,7 +104,7 @@ class ExportService : Service() {
             val abandoned = withContext(NonCancellable + Dispatchers.IO) {
                 queued?.takeIf { !stoppingByCommand }?.let(::abandonQueued)
             }
-            if (abandoned == null) timeoutPauseOf(timedOut, pipelineResult)?.let { publish(it.copy(imageSequence = imageJob)) }
+            if (abandoned == null) timeoutPauseOf(this@ExportService, timedOut, pipelineResult)?.let { publish(it.copy(imageSequence = imageJob)) }
             if (!stoppingByCommand) {
                 stopForegroundAndSelf(keepNotification = (pipelineResult as? ExportState.Paused)?.failure != null)
             }
@@ -135,7 +135,7 @@ class ExportService : Service() {
     private fun queueNext(): PendingExport? = runCatching { ExportQueue(this).takeNext() }
         .getOrElse { failure ->
             Log.w(TAG, "Could not start the next queued export", failure)
-            publish(ExportState.Failed(failure.message ?: getString(R.string.export_queue_unreadable)))
+            publish(ExportState.Failed(getString(R.string.export_queue_unreadable)))
             null
         }
 
@@ -162,7 +162,7 @@ class ExportService : Service() {
         val terminal = runCatching { ExportQueue(this).settle(current, outcome) }
             .getOrElse { failure ->
                 Log.w(TAG, "Could not record the queued export", failure)
-                ExportState.Failed(failure.message ?: getString(R.string.export_queue_unreadable))
+                ExportState.Failed(getString(R.string.export_queue_unreadable))
             }
         pendingStore.clear()
         publish(terminal)
@@ -236,7 +236,7 @@ class ExportService : Service() {
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
-                ExportState.Paused(failure.message ?: getString(R.string.export_image_paused), held = true, imageSequence = true)
+                ExportState.Paused(getString(R.string.export_image_paused), held = true, imageSequence = true)
             }
             publish(outcome)
             stopForegroundAndSelf()
@@ -246,6 +246,7 @@ class ExportService : Service() {
     private fun discardPending() {
         val job = pendingStore.load()
         val plan = cancelPlanOf(hasJob = job != null, unpublishedOutput = job?.mediaUri != null)
+        job?.let { FolderTempDocuments(this).removeForJob(it.jobId) }
         if (job != null && plan.discardsOutput) discardUnpublishedOutput(job)
         if (job != null && plan.deletesWorkspace) deleteWorkspaceOf(this, job)
         pendingStore.clear()
@@ -286,6 +287,7 @@ class ExportService : Service() {
             audioOnly: Boolean = false,
             videoBitrate: Int = preset.videoBitrate,
             range: ExportRange? = null,
+            hdrOverride: String? = null,
         ) {
             destination?.let { keepWriteAccess(context, it) }
             val job = try {
@@ -298,6 +300,7 @@ class ExportService : Service() {
                     videoBitrate = videoBitrate,
                     range = range,
                     busy = ExportStatus.busy || PendingExportStore(context).load() != null,
+                    hdrOverride = hdrOverride,
                 )
             } catch (refused: ExportRefused) {
                 ExportStatus.publish(ExportState.Failed(context.getString(refusalMessage(refused.refusal))))
@@ -432,7 +435,9 @@ class ExportService : Service() {
             try {
                 context.startForegroundService(intent)
             } catch (refused: ForegroundServiceStartNotAllowedException) {
-                ExportStatus.publish(ExportState.Paused("Open Framewell to resume the export.", imageSequence = imageSequence))
+                ExportStatus.publish(
+                    ExportState.Paused(context.getString(R.string.export_start_later), imageSequence = imageSequence),
+                )
             }
         }
 

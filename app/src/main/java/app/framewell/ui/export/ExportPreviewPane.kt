@@ -31,6 +31,7 @@ import app.framewell.export.ExportPreview
 import app.framewell.export.ExportState
 import app.framewell.ui.time.formatUs
 import app.framewell.ui.viewer.InspectionPicture
+import app.framewell.ui.viewer.ProxyStatus
 import app.framewell.ui.viewer.ViewerStatus
 import app.framewell.ui.viewer.ViewerStatusLine
 
@@ -38,9 +39,11 @@ import app.framewell.ui.viewer.ViewerStatusLine
 internal fun ExportPreviewPane(
     state: ExportState,
     status: ViewerStatus,
+    proxyWarning: ProxyStatus?,
     aspectRatio: Float,
     proof: InspectionPicture?,
     proofTimeUs: Long?,
+    proofTransfer: String,
     modifier: Modifier = Modifier,
 ) {
     val running = state as? ExportState.Running
@@ -55,9 +58,13 @@ internal fun ExportPreviewPane(
     ) {
         if (proofTimeUs == null) {
             Text(stringResource(R.string.export_program_preview_title), style = MaterialTheme.typography.labelMedium)
-            ViewerStatusLine(status, headlineRes = held?.let { R.string.export_held_title })
+            ViewerStatusLine(
+                status,
+                headlineRes = held?.let { R.string.export_held_title },
+                proxyWarning = proxyWarning,
+            )
         } else {
-            DeliveryProofPreview(proofTimeUs)
+            DeliveryProofPreview(proofTimeUs, proofTransfer)
         }
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             when {
@@ -91,7 +98,7 @@ internal fun ExportPreviewPane(
 }
 
 @Composable
-private fun DeliveryProofPreview(timeUs: Long) {
+private fun DeliveryProofPreview(timeUs: Long, transfer: String) {
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -109,7 +116,14 @@ private fun DeliveryProofPreview(timeUs: Long) {
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
             )
-            Text(stringResource(R.string.export_proof_preview_pq, formatUs(timeUs)), style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+            Text(
+                stringResource(
+                    if (transfer == "hlg") R.string.export_proof_preview_hlg else R.string.export_proof_preview_pq,
+                    formatUs(timeUs),
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                textAlign = TextAlign.Center,
+            )
         }
     }
 }

@@ -1,12 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="export_title">Ekspor</string>
+    <string name="export_notifier_title">Mengekspor</string>
+    <string name="export_notification_channel">Ekspor</string>
+    <string name="export_saving_destination">Menyimpan ke tujuan</string>
+    <string name="export_mixing_audio">Mencampur audio</string>
+    <string name="export_encoding_part">Mengodekan bagian %1$d dari %2$d</string>
     <string name="export_back_name">Kembali</string>
     <string name="export_back_detail">Kembali ke editor</string>
     <string name="export_preview_description">Pratinjau langsung bingkai yang sedang diekspor</string>
     <string name="export_program_preview_title">Pratinjau Program</string>
     <string name="export_proof_preview_title">Pratinjau bukti pengiriman</string>
     <string name="export_proof_preview_pq">Target PQ pada %1$s · simulasi SDR 8 bit. Putih difus SDR dipetakan ke 203 cd/m².</string>
+    <string name="export_proof_preview_hlg">Target HLG pada %1$s · simulasi SDR 8 bit dengan layar acuan 1.000 cd/m² dan gamma 1,2.</string>
     <string name="export_proof_preview_unavailable">Gambar bukti pengiriman untuk bingkai ini tidak tersedia.</string>
     <string name="export_preview_idle">Bingkai muncul di sini saat ekspor berjalan.</string>
     <string name="export_timecode">%1$s / %2$s</string>
@@ -39,8 +45,15 @@
     </plurals>
     <string name="export_held_title">Ekspor ditahan</string>
     <string name="export_metadata_hdr">Metadata HDR: MaxCLL dan MaxFALL hanya ditulis jika diukur dari setiap frame yang dikodekan pada ekspor PQ. Metadata mastering display dan dinamis tidak pernah ditulis. Ekspor HLG tidak memiliki metadata statis.</string>
+    <string name="export_metadata_disclosure">MaxCLL dan MaxFALL hanya ditulis jika diukur dari setiap bingkai yang dikodekan pada ekspor PQ. Metadata mastering display dan dinamis tidak pernah ditulis. Ekspor HLG tidak memiliki metadata statis.</string>
+    <string name="export_dynamic_metadata_disclosure">Metadata HDR dinamis dari sumber tidak dibawa ke ekspor ini.</string>
+    <string name="export_hdr_delivery_title">Target pengiriman HDR</string>
+    <string name="export_hdr_delivery_note">Master sekuens tetap SDR. Pilih transfer keluaran untuk ekspor ini.</string>
+    <string name="export_hdr_delivery_pq">PQ</string>
+    <string name="export_hdr_delivery_hlg">HLG</string>
     <string name="export_target_unresolved">Pilih target pengiriman yang eksplisit sebelum mengekspor urutan ini.</string>
     <string name="export_route_changed">Rute ekspor berubah saat bagian dirender. File yang ada tidak berubah. Coba ekspor lagi.</string>
+    <string name="export_route_unavailable">Rute ekspor yang dipilih tidak dapat memenuhi urutan dan target pengiriman ini. Pilih renderer atau target pengiriman yang sesuai, lalu coba lagi.</string>
     <string name="export_proof_preview_loading">Merender bukti pengiriman…</string>
     <string name="export_queue_title">Antrean ekspor</string>
     <string name="export_queue_empty">Belum ada ekspor dalam antrean. Tambahkan ekspor saat ini untuk dijalankan nanti, berurutan.</string>
@@ -65,4 +78,24 @@
     <string name="export_queue_refused">Ekspor ini tidak dapat dimasukkan ke antrean. Periksa rentang, lalu coba lagi.</string>
     <string name="export_queue_unreadable">Antrean ekspor tidak dapat dibaca atau disimpan.</string>
     <string name="export_queue_stopped">Ekspor dihentikan. Coba lagi untuk melanjutkan dari progres yang tersimpan.</string>
+    <string name="export_native_held">Render ditahan oleh pemeriksaan yang gagal. File yang ada tidak berubah. Coba ekspor lagi untuk merender ulang bagian yang terdampak.</string>
+    <string name="export_route_unresolved_target">Pilih target warna sekuens sebelum mengekspor sekuens ini.</string>
+    <string name="export_route_colour_policy">Sekuens ini memakai kebijakan warna yang tidak dapat diekspor oleh versi ini. Ubah pengaturan warna sekuens.</string>
+    <string name="export_route_sdr_override">Pengiriman HDR pada sekuens SDR memerlukan transformasi keluaran PQ atau HLG yang eksplisit.</string>
+    <string name="export_route_unresolved_hdr">Target HDR belum ditentukan. Pilih target sekuens yang eksplisit.</string>
+    <string name="export_route_unknown_transfer">Target HDR belum ditentukan karena %1$s tidak memiliki transfer sumber yang didukung. Pilih target sekuens yang eksplisit.</string>
+    <string name="export_route_mixed_transfers">Target HDR belum ditentukan karena transfer sumber tidak sama. Pilih target sekuens yang eksplisit.</string>
+    <string name="export_route_delivery_unsupported">Kodek dan kedalaman pengiriman ini tidak didukung. Pilih preset pengiriman lain.</string>
+    <string name="export_route_content_unsupported">Sumber dalam sekuens ini tidak dapat diekspor lewat rute ini. Ganti sumber atau ubah pengiriman.</string>
+    <string name="export_route_matte_unsupported">Matting latar di rentang ini tidak dapat diekspor lewat rute ini. Ubah matte atau rentangnya.</string>
+    <string name="export_route_lut_invalid">%1$s memakai LUT yang tidak dapat dibaca atau sudah berubah. Ganti LUT.</string>
+    <string name="export_route_lut_precision">%1$s memakai tekstur LUT 8-bit yang tidak dapat mempertahankan presisi HDR. Ganti atau muat ulang LUT.</string>
+    <string name="export_route_still_hdr">%1$s tidak dapat dikirim sebagai HDR. Ganti atau kirim SDR.</string>
+    <string name="export_route_held_hdr">%1$s memerlukan frame HDR yang ditahan untuk transisi. Penahanan 8-bit akan kehilangan presisi HDR, jadi ekspor ditahan. Pilih pengiriman SDR atau hapus transisi.</string>
+    <string name="export_route_interpretation_unresolved">Tentukan interpretasi warna sumber untuk %1$s sebelum mengekspor sekuens ini.</string>
+    <string name="export_route_interpretation_unsupported">Renderer ekspor tidak dapat menerapkan interpretasi sumber yang dipilih untuk %1$s.</string>
+    <string name="export_route_renderer_unavailable">Renderer yang diminta tidak tersedia.</string>
+    <string name="export_route_reverse_native">Pemutaran mundur memerlukan rute enkoder video native. Pilih Software atau preset pengiriman yang kompatibel.</string>
+    <string name="export_route_no_encoder">Tidak ada enkoder yang mendukung profil pengiriman dan tata letak input yang diminta. Pilih preset pengiriman yang kompatibel.</string>
+    <string name="export_route_reference_tone">Nada referensi 1 kHz memerlukan rute audio native, yang tidak dipakai ekspor ini. Pilih preset video native, atau matikan nada referensi.</string>
 </resources>

@@ -128,6 +128,7 @@ pub fn call(request: Value) -> Result<Value, String> {
                 let container = container_facts(fd, offset, length, &mime, stream_id);
                 json!(android_evidence(
                     track_index,
+                    &mime,
                     stream_id,
                     container,
                     format,
@@ -146,11 +147,12 @@ fn has_dynamic_metadata(media: &Media) -> bool {
     let Some(evidence) = media.colour_evidence.as_deref() else {
         return false;
     };
-    evidence
-        .container
-        .iter()
-        .chain(&evidence.codec)
-        .any(|observation| observation.dynamic_metadata == Some(true))
+    evidence.dynamic_hdr.is_some()
+        || evidence
+            .container
+            .iter()
+            .chain(&evidence.codec)
+            .any(|observation| observation.dynamic_metadata == Some(true))
         || evidence
             .android_format
             .as_ref()

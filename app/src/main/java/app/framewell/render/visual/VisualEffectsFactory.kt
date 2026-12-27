@@ -44,10 +44,6 @@ internal class VisualEffectsFactory(
         return own + layers.beneath(track, segment, clipOutput).map { adjustmentEffect(it) }
     }
 
-    fun heldEffects(track: Track, segment: ClipSegment): List<Effect> =
-        clipPassEffects(stages.clip(segment.clip), segment.startUs) +
-            layers.beneath(track, segment, true).map { adjustmentEffect(it) }
-
     private fun clipEffects(segment: ClipSegment): List<Effect> {
         val settings = stages.clip(segment.clip)
         return listOfNotNull(retimeEffect(settings.plan, segment)) + clipPassEffects(settings, segment.startUs)

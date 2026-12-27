@@ -8,6 +8,7 @@ import androidx.media3.transformer.ExportException
 import app.framewell.device.benchmark.RendererProbes
 import app.framewell.R
 import app.framewell.device.Pressure
+import app.framewell.device.installedVersionName
 import app.framewell.engine.CoreJson
 import app.framewell.engine.askCore
 import app.framewell.media.SourceMonitor
@@ -87,7 +88,18 @@ internal class ExportPipeline(
         }
         if (route.compatibility != null) GradeAssets.preload(context, GradeAssets.uncached(project))
         val spans = if (job.audioOnly) emptyList() else planChunks(range, ready.frameRate, native = route.video != null)
-        val plan = Plan(project, ready, snapshot.workspace, range, spans, timeline.hasAudio, raster, route)
+        val plan = Plan(
+            project,
+            ready,
+            snapshot.workspace,
+            range,
+            spans,
+            timeline.hasAudio,
+            raster,
+            route,
+            job.snapshotSha256,
+            installedVersionName(context).takeIf(String::isNotBlank),
+        )
         return render(plan)
     }
 
@@ -95,7 +107,7 @@ internal class ExportPipeline(
         ExportProblem.PresetUnavailable -> unavailableMessage()
         ExportProblem.TimelineEmpty -> context.getString(R.string.delivery_timeline_empty)
         ExportProblem.RangeInvalid -> context.getString(R.string.delivery_range_invalid)
-        ExportProblem.NoAudio -> "The timeline has no audio to export."
+        ExportProblem.NoAudio -> context.getString(R.string.delivery_no_audio)
         ExportProblem.TargetUnresolved -> context.getString(R.string.export_target_unresolved)
     }
 
@@ -123,7 +135,9 @@ internal class ExportPipeline(
 
     private suspend fun render(plan: Plan): ExportState {
         if (plan.route.unavailable) {
-            val cause = plan.route.problem?.let(::OutputRejected)
+            val cause = plan.route.problemCode?.let {
+                OutputRejected(OutputCheck.routeHoldMessage(context, it, plan.route.problem, plan.range, plan.route.renderer.toString()))
+            }
             return pause(plan, R.string.export_renderer_unavailable, cause)
         }
         sweepAbandonedGalleryRows()
@@ -135,34 +149,41 @@ internal class ExportPipeline(
             if (failure is ExportException && failure.errorCode in SOURCE_READ_CODES) throw failure
             return pause(plan, failedStage, failure)
         }
+        var qualityWarning: String? = null
         val finished = try {
-            assemble(plan).also { verifyOutput(plan, it) }
+            assemble(plan).also { qualityWarning = verifyOutput(plan, it) }
         } catch (failure: Exception) {
             if (failure is CancellationException) throw failure
             if (failure !is OutputRejected) withContext(Dispatchers.IO) {
                 plan.workspace.manifest.delete()
-                OutputCheck.recordFailure(plan.workspace.finalEvidence, plan.expectation(), failure)
+                OutputCheck.recordFailure(plan.workspace.finalEvidence, plan.expectation())
             }
             return pause(plan, R.string.export_renderer_mux, failure)
         }
         progress.completeUnit()
         val recheck = withContext(Dispatchers.IO) { renderRoute(context, plan.project, plan.preset, job, plan.raster, plan.range) }
         if (recheck.unavailable) {
-            return pause(plan, R.string.export_renderer_unavailable, recheck.problem?.let(::OutputRejected))
+            return pause(
+                plan,
+                R.string.export_renderer_unavailable,
+                recheck.problemCode?.let {
+                    OutputRejected(OutputCheck.routeHoldMessage(context, it, recheck.problem, plan.range, recheck.renderer.toString()))
+                },
+            )
         }
         if (recheck.checkpoint != plan.route.checkpoint) {
             return pause(plan, R.string.export_route_changed, OutputRejected(context.getString(R.string.export_route_changed)))
         }
-        report(progress.snapshot("Saving to destination"))
+        report(progress.snapshot(context.getString(R.string.export_saving_destination)))
         val published = try {
             publish(plan, finished)
         } catch (failure: OutputRejected) {
             return pause(plan, R.string.export_renderer_mux, failure)
         } catch (failure: PublishFailure) {
-            val detail = context.getString(R.string.publish_failed, reasonOf(failure))
+            val detail = context.getString(R.string.publish_failed)
             return pause(plan, R.string.export_renderer_mux, OutputRejected(detail))
         }
-        return ExportState.Done(published)
+        return ExportState.Done(published, warning = qualityWarning)
     }
 
     private var failedStage = R.string.export_renderer_video
@@ -196,7 +217,7 @@ internal class ExportPipeline(
         withContext(Dispatchers.IO) { GalleryPublisher(context).sweepAbandoned(job.mediaUri?.let(Uri::parse)) }
     }
 
-    private suspend fun verifyOutput(plan: Plan, finished: File) = withContext(Dispatchers.IO) {
+    private suspend fun verifyOutput(plan: Plan, finished: File): String? = withContext(Dispatchers.IO) {
         try {
             OutputCheck.requireValid(context, finished, plan.expectation().copy(segments = plan.segmentEvidence()), plan.workspace.finalEvidence)
         } catch (cancelled: CancellationException) {
@@ -234,7 +255,7 @@ internal class ExportPipeline(
     private suspend fun publishToFolder(plan: Plan, finished: File, destination: Uri): Uri {
         val prior = job.mediaUri?.let(Uri::parse)
         if (DocumentsContract.isTreeUri(destination)) {
-            return FolderPublisher(resolver, destination).publish(
+            return FolderPublisher(context, destination, FolderTempDocuments(context)).publish(
                 FolderPublish(
                     staged = finished,
                     jobId = job.jobId,
@@ -252,7 +273,7 @@ internal class ExportPipeline(
             )
         }
         val owned = prior != null && prior == destination && job.copyStarted
-        val copier = DestinationCopier(resolver)
+        val copier = DestinationCopier(context)
         if (owned) copier.resumePublished(finished, destination)?.let { return it }
         return copier.publishPending(finished, destination, owned = owned) {
             persistJob(copyStarted = true, mediaUri = it.toString())
@@ -309,6 +330,7 @@ internal class ExportPipeline(
 
     private fun pressureGate(progress: ExportProgress): PressureGate = PressureGate(
         pressure = pressure,
+        pauseReason = context.getString(R.string.export_pressure_paused),
         onPause = {
             progress.pauseClock()
             wakeLock.release()
@@ -337,18 +359,22 @@ internal class ExportPipeline(
     private suspend fun failureState(failure: Exception): ExportState {
         if (failure is ExportException && failure.errorCode in SOURCE_READ_CODES) return sourcePaused()
         Log.w("ExportPipeline", "Export failed for job ${job.jobId}", failure)
-        val reason = reasonOf(failure)
-        val message = if (failure is PublishFailure) context.getString(R.string.publish_failed, reason) else reason
+        val message = if (failure is PublishFailure) {
+            context.getString(R.string.publish_failed)
+        } else {
+            context.getString(R.string.export_failed_detail)
+        }
         return ExportState.Failed(message)
     }
 
-    private fun reasonOf(failure: Exception): String =
-        generateSequence(failure as Throwable) { it.cause }.last().message ?: failure.message ?: "Export failed."
-
     private suspend fun sourcePaused(): ExportState {
         val names = loaded?.let { project -> missingOriginals(project) }.orEmpty().map { source -> source.name }
-        val cause = if (names.isEmpty()) "A source file could not be read." else "Could not read ${names.joinToString()}."
-        return ExportState.Paused("$cause Reconnect it and resume. Checkpoints are kept.")
+        val reason = if (names.isEmpty()) {
+            context.getString(R.string.export_source_unavailable)
+        } else {
+            context.getString(R.string.export_source_paused, names.joinToString())
+        }
+        return ExportState.Paused(reason)
     }
 
     private suspend fun loadProject(snapshot: ProjectSnapshot): Project = withContext(Dispatchers.IO) {
@@ -375,6 +401,8 @@ internal class ExportPipeline(
         val audioNeeded: Boolean,
         val raster: OutputSize?,
         val route: RenderRoute,
+        val snapshotSha256: String?,
+        val appVersion: String?,
     ) {
         val sources: List<PendingSource> = sourcesNeededBy(project, range, route.target == null)
         val frames: Long get() = spans.sumOf { span ->
@@ -388,7 +416,7 @@ internal class ExportPipeline(
         fun segmentEvidence(): JsonArray = JsonArray(spans.map { span ->
             val json = CoreJson.format.parseToJsonElement(workspace.chunkEvidence(span.index).readText()).jsonObject
             buildJsonObject {
-                for (key in listOf("segment", "range", "route", "decision", "encoder")) {
+                for (key in listOf("segment", "range", "route", "decision", "encoder", "frameEvidence")) {
                     json[key]?.let { put(key, it) }
                 }
             }
@@ -404,6 +432,11 @@ internal class ExportPipeline(
             audioOnly = route.target == null,
             range = range,
             route = route.description,
+            sequenceId = project.activeSequenceId,
+            snapshotSha256 = snapshotSha256,
+            appVersion = appVersion,
+            policyRevision = route.checkpoint,
+            sourceFacts = sourceFactsOf(project),
             renderDecision = route.renderDecision,
         )
     }

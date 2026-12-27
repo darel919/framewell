@@ -24,4 +24,5 @@
     <string name="delivery_range_invalid">Rentang tersimpan tidak lagi sesuai dengan sekuens. Mulai ekspor lagi.</string>
     <string name="delivery_preset_unavailable">%1$s tidak bisa diekspor dari sekuens ini di perangkat ini.</string>
     <string name="delivery_timeline_empty">Linimasa kosong.</string>
+    <string name="delivery_no_audio">Linimasa tidak memiliki audio untuk diekspor.</string>
 </resources>

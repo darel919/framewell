@@ -94,12 +94,12 @@ fn hold_of(project: &Project, exporting: bool) -> Value {
 }
 
 #[test]
-fn an_sdr_hold_is_carried_by_media3_from_the_last_source_frame_at_the_transition() {
+fn an_sdr_hold_redecodes_the_last_source_frame_at_the_transition() {
     let project = project(2 * SECOND_US, Some(SECOND_US / 2));
     let hold = hold_of(&project, true);
     assert_eq!(hold["precision"], json!("sdr8"));
-    assert_eq!(hold["media3Carries"], json!(true));
-    assert_eq!(hold["blocked"], json!(false));
+    assert_eq!(hold["media3Carries"], json!(false));
+    assert_eq!(hold["block"], json!("frameUnavailable"));
     assert_eq!(hold["startUs"], json!(2 * SECOND_US));
     assert_eq!(hold["endUs"], json!(2 * SECOND_US + SECOND_US / 2));
     assert_eq!(hold["sourceUs"], json!(2 * SECOND_US - 1));
@@ -116,8 +116,24 @@ fn an_hdr_hold_stays_native_but_media3_cannot_carry_its_precision() {
     project.media[0] = pq_media("a", 2 * SECOND_US);
     for exporting in [true, false] {
         let hold = hold_of(&project, exporting);
-        assert_eq!(hold["blocked"], json!(false));
-        assert_eq!(hold["precision"], json!("pq"));
+        assert_eq!(
+            hold["block"],
+            if exporting {
+                json!("hdrPrecision")
+            } else {
+                Value::Null
+            }
+        );
+        assert_eq!(
+            hold["precision"],
+            if exporting {
+                json!("pq")
+            } else {
+                json!("sdr8")
+            }
+        );
+        assert_eq!(hold["sourcePrecision"], json!("pq"));
+        assert_eq!(hold["approximate"], json!(!exporting));
         assert_eq!(hold["media3Carries"], json!(false));
         assert_eq!(hold["startUs"], json!(2 * SECOND_US));
         assert_eq!(hold["sourceUs"], json!(2 * SECOND_US - 1));

@@ -1,8 +1,21 @@
 use crate::interpretation::{InputConfidence, effective_input, recognized_master};
 use crate::model::{
     Clip, ClipKind, ColourIntent, ColourStandard, ColourTransfer, Media, MediaKind, Project,
+    SourceColorEvidence,
 };
 use crate::reference::timeline::selection::media_of;
+use crate::reference::timeline::source::{clip_colour, has_manual_input};
+
+pub const DYNAMIC_METADATA_DISCLOSURE: &str = "dynamicMetadataNotCarried";
+
+pub fn dynamic_metadata_disclosure<'a>(
+    sources: impl IntoIterator<Item = &'a SourceColorEvidence>,
+) -> Option<&'static str> {
+    sources
+        .into_iter()
+        .any(|evidence| evidence.dynamic_hdr.is_some())
+        .then_some(DYNAMIC_METADATA_DISCLOSURE)
+}
 
 #[derive(Default)]
 pub struct Content {
@@ -13,6 +26,7 @@ pub struct Content {
     pub unknown_transfer_element: Option<String>,
     pub unresolved_element: Option<String>,
     pub unsupported_element: Option<String>,
+    pub native_interpretation: bool,
 }
 
 impl Content {
@@ -44,6 +58,16 @@ impl Content {
             MediaKind::Image => Ok(()),
             MediaKind::Video => {
                 let name = element_name(clip, Some(media));
+                if media
+                    .colour_evidence
+                    .as_deref()
+                    .and_then(|evidence| evidence.dynamic_hdr)
+                    == Some(crate::model::DynamicHdr::DolbyVision)
+                {
+                    return Err(format!(
+                        "{name} uses Dolby Vision without a verified compatible base layer."
+                    ));
+                }
                 let transfer = self.video_transfer(media, clip, managed);
                 self.vote(transfer, name);
                 Ok(())
@@ -67,7 +91,8 @@ impl Content {
     }
 
     fn video_transfer(&mut self, media: &Media, clip: &Clip, managed: bool) -> ColourTransfer {
-        let tagged = legacy_transfer(media);
+        self.native_interpretation |= has_manual_input(media, clip);
+        let tagged = legacy_transfer(clip_colour(media, clip));
         if !managed {
             if tagged == ColourTransfer::Other {
                 self.unknown_transfer_element
@@ -87,8 +112,7 @@ impl Content {
             self.unresolved_element
                 .get_or_insert_with(|| element_name(clip, Some(media)));
         }
-        let unsupported = (transfer != ColourTransfer::Other && tagged != transfer)
-            || input.signal.matrix == Some(0)
+        let unsupported = input.signal.matrix == Some(0)
             || (transfer == ColourTransfer::Sdr && !input.pre_mapping.is_default());
         if unsupported {
             self.unsupported_element
@@ -112,8 +136,8 @@ pub(super) fn element_name(clip: &Clip, media: Option<&Media>) -> String {
         .to_owned()
 }
 
-fn legacy_transfer(media: &Media) -> ColourTransfer {
-    match media.colour {
+fn legacy_transfer(colour: Option<crate::model::ColourTags>) -> ColourTransfer {
+    match colour {
         Some(tags)
             if matches!(
                 (tags.standard, tags.transfer),

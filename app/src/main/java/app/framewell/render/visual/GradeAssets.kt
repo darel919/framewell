@@ -18,7 +18,7 @@ internal class GradeAssets {
         private const val TAG = "GradeAssets"
         private const val CACHE_BYTES = 32 * 1024 * 1024
         private val luts = object : LruCache<String, CubeLut>(CACHE_BYTES) {
-            override fun sizeOf(key: String, value: CubeLut): Int = value.texels.byteSize
+            override fun sizeOf(key: String, value: CubeLut): Int = value.byteSize
         }
 
         fun uncached(project: Project): List<String> = project.tracks.asSequence()

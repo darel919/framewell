@@ -1,4 +1,5 @@
 mod image;
+mod input;
 mod reverse;
 
 use super::codec::{Codec, Output};
@@ -11,10 +12,11 @@ use crate::color::hdr::{Hdr, to_rec709};
 use crate::compositor::Frame;
 use crate::export::route::{P010, SEMIPLANAR};
 use crate::media::source::depth::probe;
-use crate::model::{ColourStandard, ColourTags, ColourTransfer, Us};
+use crate::model::{ColourSignal, ColourStandard, ColourTags, ColourTransfer, Us};
 use crate::render::software::argb_from_frame;
 use crate::render::sources::Stream;
 use crate::trace;
+use input::validate_interpretation;
 use std::collections::VecDeque;
 
 const QUEUE_DEPTH: usize = 3;
@@ -45,6 +47,7 @@ pub struct Decoder {
     tone_map: Option<Hdr>,
     expected_hdr: Option<Hdr>,
     managed: bool,
+    input: ColourSignal,
     image_signal: Option<image::PictureSignal>,
 }
 
@@ -80,30 +83,6 @@ impl Decoder {
         Ok(Some((decoder, hdr)))
     }
 
-    pub fn open_managed(
-        file: (i32, i64, i64),
-        start: i64,
-        expected_hdr: Option<Hdr>,
-    ) -> Result<Self, String> {
-        let extractor = Extractor::open(file.0, file.1, file.2)?;
-        let format = extractor.select("video/")?;
-        let transfer = format.get_i32(Key::ColorTransfer);
-        if expected_hdr.is_some() && bt2020_hdr(&format) != expected_hdr
-            || expected_hdr.is_none() && matches!(transfer, Some(6 | 7))
-        {
-            return Err(
-                "The video track does not confirm the HDR transfer needed for mastered decoding"
-                    .into(),
-            );
-        }
-        let mime = format.get_string(Key::Mime).ok_or("Missing video MIME")?;
-        let depth = source_depth(&format, &mime);
-        let ten_bit = expected_hdr.is_some() || depth.is_some_and(|depth| depth > 8);
-        let mut decoder = Self::configure(extractor, format, start, ten_bit, expected_hdr)?;
-        decoder.managed = true;
-        Ok(decoder)
-    }
-
     fn configure(
         extractor: Extractor,
         mut format: MediaFormat,
@@ -115,7 +94,13 @@ impl Decoder {
             extractor.seek_previous_sync(start)?;
         }
         let mime = format.get_string(Key::Mime).ok_or("Missing video MIME")?;
+        if mime == "video/dolby-vision" {
+            return Err("Dolby Vision has no verified compatible base layer on this route".into());
+        }
         let depth = source_depth(&format, &mime);
+        if ten_bit && depth.is_some_and(|bits| bits > 10) {
+            return Err("The video decoder cannot preserve sources above 10-bit precision".into());
+        }
         let requested = if ten_bit && depth != Some(8) {
             P010
         } else {
@@ -150,6 +135,7 @@ impl Decoder {
             tone_map: None,
             expected_hdr,
             managed: false,
+            input: ColourSignal::default(),
             image_signal: None,
         })
     }
@@ -329,11 +315,14 @@ impl Decoder {
             signal.require_output(&format, self.requested)?;
         }
         if let Some(hdr) = self.expected_hdr {
-            if format.integer(c"color-format") != Some(P010) || bt2020_hdr(&format) != Some(hdr) {
+            if format.integer(c"color-format") != Some(P010)
+                || (self.input.transfer.is_none() && bt2020_hdr(&format) != Some(hdr))
+            {
                 return Err("Decoder did not confirm BT.2020 HDR P010 output".into());
             }
         }
         if self.managed
+            && self.input.transfer.is_none()
             && self.expected_hdr.is_none()
             && matches!(format.get_i32(Key::ColorTransfer), Some(6 | 7))
         {
@@ -347,7 +336,7 @@ impl Decoder {
                 format.set_i32(key, value);
             }
         }
-        Layout::read(&format, self.rotation, self.requested)
+        Layout::read(&format, self.rotation, self.requested)?.interpreted(self.input)
     }
 
     fn feed_inputs(&mut self, burst: usize, timeout_us: i64) -> Result<(), String> {

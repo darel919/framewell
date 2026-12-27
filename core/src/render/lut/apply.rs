@@ -30,6 +30,12 @@ impl Lut3d {
         out
     }
 
+    pub fn apply_look(&self, rgb: [f32; 3]) -> [f32; 3] {
+        let bounded = self.domain.bounded(rgb);
+        let mapped = self.apply(rgb);
+        std::array::from_fn(|axis| mapped[axis] + (finite_or_zero(rgb[axis]) - bounded[axis]))
+    }
+
     pub fn resampled(&self, size: usize, domain: LutDomain) -> Lut3d {
         let step = size.saturating_sub(1).max(1) as f32;
         let mut rgb = Vec::with_capacity(size * size * size * 3);

@@ -16,6 +16,8 @@ pub struct Draft {
     pub sequence_id: String,
     pub snapshot_sha256: String,
     pub preset: Preset,
+    #[serde(default)]
+    pub hdr_override: Option<String>,
     pub audio_only: bool,
     pub start_us: Option<i64>,
     pub end_us: Option<i64>,
@@ -44,6 +46,14 @@ pub struct ResumePlan {
     pub clears_failure: bool,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TempDeleteDecision {
+    Delete,
+    Preserve,
+    Retry,
+}
+
 pub fn admit(busy: bool, draft: &Draft) -> Admission {
     let start_us = draft.start_us.unwrap_or(0);
     let refusal = refusal(busy, draft, start_us);
@@ -70,6 +80,22 @@ pub fn resume(failed: bool, software: bool, software_requested: bool) -> ResumeP
     }
 }
 
+pub fn temp_delete_decision(
+    current_name: Option<&str>,
+    current_size: Option<i64>,
+    temp_name: &str,
+    expected_size: i64,
+) -> TempDeleteDecision {
+    match (current_name, current_size) {
+        (Some(name), Some(size)) if name == temp_name && size < expected_size => {
+            TempDeleteDecision::Delete
+        }
+        (Some(name), _) if name != temp_name => TempDeleteDecision::Preserve,
+        (Some(_), Some(_)) => TempDeleteDecision::Preserve,
+        _ => TempDeleteDecision::Retry,
+    }
+}
+
 fn refusal(busy: bool, draft: &Draft, start_us: i64) -> Option<Refusal> {
     if busy {
         Some(Refusal::Busy)
@@ -90,6 +116,7 @@ fn workspace_key(draft: &Draft, start_us: i64) -> String {
         start_us,
         draft.end_us,
         Some(&draft.sequence_id),
+        draft.hdr_override.as_deref(),
     ))
 }
 
@@ -121,6 +148,7 @@ mod tests {
             sequence_id: sequence_id.into(),
             snapshot_sha256: SNAPSHOT.into(),
             preset: preset(),
+            hdr_override: None,
             audio_only: false,
             start_us: None,
             end_us: None,
@@ -157,6 +185,18 @@ mod tests {
         assert!(first.is_some());
         assert_ne!(first, second);
         assert_eq!(first, admit(false, &draft("seq-a")).workspace_key);
+    }
+
+    #[test]
+    fn hdr_delivery_target_is_part_of_the_workspace_identity() {
+        let mut pq = draft("seq-a");
+        pq.hdr_override = Some("pq".into());
+        let mut hlg = draft("seq-a");
+        hlg.hdr_override = Some("hlg".into());
+        assert_ne!(
+            admit(false, &pq).workspace_key,
+            admit(false, &hlg).workspace_key
+        );
     }
 
     #[test]
@@ -213,6 +253,59 @@ mod tests {
                 software: true,
                 clears_failure: true,
             }
+        );
+    }
+
+    #[test]
+    fn recovery_removes_only_short_named_temp_documents_and_preserves_complete_files() {
+        assert_eq!(
+            temp_delete_decision(
+                Some(".framewell-job.partial"),
+                Some(99),
+                ".framewell-job.partial",
+                100
+            ),
+            TempDeleteDecision::Delete
+        );
+        assert_eq!(
+            temp_delete_decision(
+                Some(".framewell-job.partial"),
+                Some(100),
+                ".framewell-job.partial",
+                100
+            ),
+            TempDeleteDecision::Preserve
+        );
+        assert_eq!(
+            temp_delete_decision(
+                Some(".framewell-job.partial"),
+                Some(101),
+                ".framewell-job.partial",
+                100
+            ),
+            TempDeleteDecision::Preserve
+        );
+        assert_eq!(
+            temp_delete_decision(
+                Some("final-export.mp4"),
+                Some(99),
+                ".framewell-job.partial",
+                100
+            ),
+            TempDeleteDecision::Preserve
+        );
+        assert_eq!(
+            temp_delete_decision(
+                Some(".framewell-job.partial"),
+                None,
+                ".framewell-job.partial",
+                100
+            ),
+            TempDeleteDecision::Retry
+        );
+        assert_eq!(
+            temp_delete_decision(None, None, ".framewell-job.partial", 100),
+            TempDeleteDecision::Retry
         );
     }
 }

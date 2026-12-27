@@ -28,6 +28,7 @@ fn still(location: &str) -> SourceNeed {
         blend: None,
         reversed: false,
         hdr: None,
+        signal: Default::default(),
         source_revision: None,
     }
 }

@@ -17,5 +17,7 @@ vec4 renderPixel() {
     vec3 fields = vec3(field(c.r, 0), field(c.g, 1), field(c.b, 2));
     float mono = dot(fields, vec3(1.0)) / sqrt(3.0);
     vec3 noise = mix(vec3(mono), fields, params.z) / length(vec2(1.0 - params.z, params.z));
-    return vec4(clamp(c.rgb + params.x * 4.0 * c.rgb * (1.0 - c.rgb) * noise, 0.0, 1.0), c.a);
+    vec3 bounded = clamp(c.rgb, 0.0, 1.0);
+    vec3 grained = clamp(bounded + params.x * 4.0 * bounded * (1.0 - bounded) * noise, 0.0, 1.0);
+    return vec4(grained + (c.rgb - bounded), c.a);
 }

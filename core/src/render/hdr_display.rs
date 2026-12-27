@@ -3,7 +3,7 @@ use crate::model::{Clip, ColourIntent, Media, Project, Renderer, Track, Us};
 use crate::monitor::HdrTransfer;
 use crate::reference::timeline::dissolve::{dissolve_end_us, outgoing_of};
 use crate::reference::timeline::selection::{TrackList, media_of, track_list};
-use crate::reference::timeline::source::{source_choice, source_hdr};
+use crate::reference::timeline::source::{clip_colour, clip_source_choice};
 use crate::render::output::active_sequence;
 use serde::{Deserialize, Serialize};
 
@@ -184,7 +184,10 @@ fn clip_is_hdr(project: &Project, clip: &Clip) -> bool {
     let converts_to_hdr = clip.lut_path.is_some()
         && clip.lut_kind == crate::model::LutKind::Conversion
         && !clip.lut_colour_space.is_rec709();
-    converts_to_hdr || media_of(project, clip).and_then(source_hdr).is_some()
+    converts_to_hdr
+        || media_of(project, clip)
+            .and_then(|media| clip_hdr(media, clip))
+            .is_some()
 }
 
 fn inferred_master(project: &Project) -> SequenceMaster {
@@ -330,25 +333,32 @@ fn has_hdr_clips(project: &Project) -> bool {
 }
 
 fn proxy_in_use(project: &Project, proxies: bool) -> bool {
-    visible_media(project)
-        .into_iter()
-        .any(|media| source_choice(media, proxies).is_proxy())
+    visible_sources(project)
+        .any(|(clip, media)| clip_source_choice(media, clip, proxies).is_proxy())
 }
 
-fn visible_media(project: &Project) -> Vec<&Media> {
-    let Ok(sequence) = active_sequence(project) else {
-        return Vec::new();
-    };
+fn visible_sources(project: &Project) -> impl Iterator<Item = (&Clip, &Media)> {
+    let sequence = active_sequence(project).ok();
     track_list(project, TrackList::VisibleVideo)
         .into_iter()
-        .flat_map(|index| &sequence.tracks[index].clips)
+        .filter_map(move |index| sequence?.tracks.get(index))
+        .flat_map(|track| track.clips.iter())
         .filter(|clip| clip.enabled)
-        .filter_map(|clip| media_of(project, clip))
-        .collect()
+        .filter_map(move |clip| media_of(project, clip).map(|media| (clip, media)))
 }
 
 fn visible_transfers(project: &Project) -> Vec<Option<Hdr>> {
-    visible_media(project).into_iter().map(source_hdr).collect()
+    visible_sources(project)
+        .map(|(clip, media)| clip_hdr(media, clip))
+        .collect()
+}
+
+fn clip_hdr(media: &Media, clip: &Clip) -> Option<Hdr> {
+    if clip_source_choice(media, clip, false).is_proxy() {
+        None
+    } else {
+        Hdr::of(clip_colour(media, clip))
+    }
 }
 
 fn uniform(transfers: &[Option<Hdr>]) -> Option<Hdr> {

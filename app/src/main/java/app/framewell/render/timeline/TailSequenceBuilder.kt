@@ -4,15 +4,11 @@ import androidx.media3.common.C
 import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.EditedMediaItemSequence
 import app.framewell.model.Track
-import app.framewell.render.RenderContext
-import app.framewell.render.visual.RenderIntent
 import app.framewell.render.visual.VisualEffectsFactory
 
 internal class TailSequenceBuilder(
     private val items: MediaItemFactory,
     private val visuals: VisualEffectsFactory,
-    private val frames: HeldFrameFiles,
-    private val render: RenderContext,
 ) {
     fun build(track: Track, pieces: List<TailPiece>): EditedMediaItemSequence {
         val builder = EditedMediaItemSequence.Builder(setOf(C.TRACK_TYPE_VIDEO))
@@ -24,22 +20,13 @@ internal class TailSequenceBuilder(
         is GapPiece -> items.transparentItem(piece.durationUs, emptyList())
         is FootagePiece -> items.videoItem(piece.segment, visuals.effectsFor(track, piece.segment), processors = null)
         is GeneratorPiece -> items.generatorItem(piece.segment, visuals.effectsFor(track, piece.segment))
-        is HeldPiece -> heldItem(track, piece)
+        is HeldPiece -> heldItem(piece)
     }
 
-    private fun heldItem(track: Track, piece: HeldPiece): EditedMediaItem {
-        val hdr = piece.precision == "pq" || piece.precision == "hlg"
-        if (piece.blocked || !piece.media3Carries) return unavailableHeldItem(piece, hdr)
-        val source = SourceSelection.uri(piece.segment.media, render.options.useProxies)
-        val frame = frames.uri(piece, source)
-        if (frame == null) return unavailableHeldItem(piece, hdr)
-        return items.heldItem(piece.segment, frame, visuals.heldEffects(track, piece.segment))
-    }
-
-    private fun unavailableHeldItem(piece: HeldPiece, hdr: Boolean): EditedMediaItem {
-        if (render.options.intent == RenderIntent.export) throw HeldFrameUnavailable(hdr)
+    private fun heldItem(piece: HeldPiece): EditedMediaItem {
+        piece.block?.let { throw HeldFrameUnavailable(hdr = it == HDR_PRECISION) }
         return items.transparentItem(piece.segment.durationUs, emptyList())
     }
 }
 
-internal class HeldFrameUnavailable(val hdr: Boolean) : IllegalStateException()
+private const val HDR_PRECISION = "hdrPrecision"

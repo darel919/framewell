@@ -1,10 +1,16 @@
-use super::{FrameSource, render_delivery_observed};
+#[cfg(test)]
+use super::FrameSource;
 use crate::color::master::Master;
 use crate::compositor::{Domain, Frame};
-use crate::model::{ColourTransfer, Project, Us};
+use crate::model::ColourTransfer;
+#[cfg(test)]
+use crate::model::{Project, Us};
+#[cfg(test)]
 use crate::render::fault::{Intent, Session};
+#[cfg(test)]
 use crate::render::mastering::delivery_domain;
 
+#[cfg(test)]
 pub fn program_words(
     project: &Project,
     time_us: Us,
@@ -22,27 +28,56 @@ pub fn program_words(
         return Err("The Program composite does not match the requested HDR transfer".into());
     }
     let mut session = Session::new(Intent::Interactive);
-    let frame = render_delivery_observed(project, time_us, size, source, &mut session, transfer)?;
+    let frame = super::frame::composite_observed(
+        project,
+        time_us,
+        size,
+        source,
+        &mut session,
+        domain,
+        None,
+    )?;
     if !session.ledger().substitutions().is_empty() {
         return Err("A required stage was skipped in the HDR Program frame".into());
     }
-    Ok(packed(&frame))
+    encode_words(&frame, domain, transfer)
+        .ok_or("The Program composite does not match the requested HDR transfer".into())
+}
+
+pub(super) fn encode_words(
+    frame: &Frame,
+    domain: Domain,
+    transfer: ColourTransfer,
+) -> Option<Vec<i32>> {
+    let Domain::Mastered(master) = domain else {
+        return None;
+    };
+    if !matches!(
+        (master, transfer),
+        (Master::Pq, ColourTransfer::Pq) | (Master::Hlg, ColourTransfer::Hlg)
+    ) {
+        return None;
+    }
+    Some(
+        (0..frame.height())
+            .flat_map(|y| {
+                (0..frame.width()).map(move |x| {
+                    let [r, g, b, _] = frame.pixel(x, y);
+                    let code = crate::color::master::encode_composite(
+                        master,
+                        transfer,
+                        [r, g, b].map(f64::from),
+                    );
+                    pack_rgb10(code) as i32
+                })
+            })
+            .collect(),
+    )
 }
 
 pub fn pack_rgb10([red, green, blue]: [f32; 3]) -> u32 {
     let [r, g, b] = [red, green, blue].map(|code| (code.clamp(0.0, 1.0) * 1023.0).round() as u32);
     r | (g << 10) | (b << 20) | (3 << 30)
-}
-
-fn packed(frame: &Frame) -> Vec<i32> {
-    (0..frame.height())
-        .flat_map(|y| {
-            (0..frame.width()).map(move |x| {
-                let [red, green, blue, _] = frame.pixel(x, y);
-                pack_rgb10([red, green, blue]) as i32
-            })
-        })
-        .collect()
 }
 
 #[cfg(test)]

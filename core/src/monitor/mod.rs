@@ -2,6 +2,10 @@ mod cadence;
 mod colour;
 mod event;
 mod geometry;
+#[cfg(any(target_os = "android", test))]
+pub(crate) mod loan;
+#[cfg(any(target_os = "android", test))]
+pub(crate) mod mailbox;
 mod measurements;
 mod program;
 mod state;

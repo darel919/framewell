@@ -15,7 +15,7 @@ class ExportQueueWireTest {
             {
               "queue": "{}",
               "job": {"id": "e1", "outputName": "cut.mp4", "status": "queued", "sequenceId": "s1",
-                      "snapshotSha256": "abc", "presetId": "p", "audioOnly": false},
+                      "snapshotSha256": "abc", "presetId": "p", "hdrOverride": "hlg", "audioOnly": false},
               "interrupted": ["e0"],
               "discardsOutput": true,
               "futureField": 7
@@ -23,6 +23,7 @@ class ExportQueueWireTest {
             """.trimIndent(),
         )
         assertEquals(QueueStatus.Queued, reply.job?.status)
+        assertEquals("hlg", reply.job?.hdrOverride)
         assertNull(reply.refusal)
         assertEquals(listOf("e0"), reply.interrupted)
         assertTrue(reply.discardsOutput)
@@ -36,5 +37,13 @@ class ExportQueueWireTest {
                           "snapshotSha256": "h", "presetId": "p", "audioOnly": true}]}""",
         )
         assertEquals(QueueStatus.Blocked, document.jobs.single().status)
+    }
+
+    @Test
+    fun pendingExportKeepsItsSelectedHdrTransferAcrossRecovery() {
+        val original = PendingExport(presetId = "hdr", audioOnly = false, hdrOverride = "hlg")
+        val encoded = CoreJson.format.encodeToString(PendingExport.serializer(), original)
+        val recovered = CoreJson.format.decodeFromString(PendingExport.serializer(), encoded)
+        assertEquals("hlg", recovered.hdrOverride)
     }
 }

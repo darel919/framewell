@@ -63,9 +63,13 @@ internal fun ImageSequenceSettings(project: Project, input: RangeInput, onStart:
             Text(stringResource(R.string.export_image_folder))
         }
         destination?.getOrNull()?.let { Text(it.trimEnd('/')) }
-        destination?.exceptionOrNull()?.message?.let { ImageExportReason(it) }
+        if (destination?.isFailure == true) {
+            ImageExportReason(stringResource(R.string.export_image_destination_unavailable))
+        }
         quote?.getOrNull()?.let { ImageQuote(it, highDepth) }
-        quote?.exceptionOrNull()?.message?.let { ImageExportReason(it) }
+        if (quote?.isFailure == true) {
+            ImageExportReason(stringResource(R.string.export_image_quote_unavailable))
+        }
         Button(
             onClick = { folder?.let { onStart(ExportRequest.Images(depth, range, it)) } },
             enabled = quote?.isSuccess == true && destination?.isSuccess == true,

@@ -20,10 +20,8 @@ internal fun LutDetails(record: LutRecord?, clip: Clip) {
         if (record.approximated) {
             Text(stringResource(R.string.lut_atlas_reduced, record.atlasSize, record.size), style = style)
         }
-        if (!record.declaredDomain) {
-            val space = stringResource(lutColourSpaceLabel(clip.lutColourSpace))
-            Text(stringResource(R.string.lut_assumed_domain, space), style = style)
-        }
+        val space = stringResource(lutColourSpaceLabel(clip.lutColourSpace))
+        Text(stringResource(R.string.lut_assumed_domain, space), style = style)
     }
     if (clip.lutKind == LutKind.conversion) {
         Text(stringResource(R.string.lut_conversion_note), style = style)

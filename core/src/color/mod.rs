@@ -38,6 +38,7 @@ enum Request {
     },
     LutAtlas {
         text: String,
+        limit: Option<usize>,
     },
 }
 
@@ -51,6 +52,6 @@ pub fn call(request: Value) -> Result<Value, String> {
         Request::InputTransform { profile } => json!(input::shader_transform(profile)),
         Request::AutoColorSupport { colour } => json!(autocorrect::analysis_support(colour)),
         Request::InspectLut { text, space, stage } => lut::inspect(&text, space, stage)?,
-        Request::LutAtlas { text } => lut::atlas(&text)?,
+        Request::LutAtlas { text, limit } => lut::atlas_for_limit(&text, limit)?,
     })
 }

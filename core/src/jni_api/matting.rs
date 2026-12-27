@@ -67,7 +67,13 @@ pub extern "system" fn Java_app_framewell_engine_NativeCore_mattingInput(
         let order = matting::input_order(&read_string(env, &route)?)?;
         let tensor = JOBS.with(handle, |job| {
             let time = job.writer.next_time()?;
-            let need = need(&job.media, time, (MODEL_SIDE, MODEL_SIDE), false);
+            let need = need(
+                &job.media,
+                &crate::model::Clip::default(),
+                time,
+                (MODEL_SIDE, MODEL_SIDE),
+                false,
+            );
             let origin = FileOrigin::new(&mut *env, origin);
             let frames = job.sources.frames(&origin, [&need])?;
             let frame = frames

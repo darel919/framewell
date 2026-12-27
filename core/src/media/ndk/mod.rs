@@ -54,9 +54,10 @@ pub fn open_video(
     start_us: Us,
     hdr: Option<Hdr>,
     reversed: bool,
+    input: crate::model::ColourSignal,
 ) -> Result<Box<dyn Stream + Send>, String> {
-    let decoder = if reversed {
-        video::Decoder::open_managed(file, start_us, hdr)?
+    let decoder = if reversed || input != crate::model::ColourSignal::default() {
+        video::Decoder::open_interpreted(file, start_us, hdr, input)?
     } else {
         video::Decoder::open(file, start_us, hdr.is_some())?
     };
@@ -103,6 +104,7 @@ pub fn open_video(
     _start_us: Us,
     _hdr: Option<Hdr>,
     _reversed: bool,
+    _input: crate::model::ColourSignal,
 ) -> Result<Box<dyn Stream + Send>, String> {
     Err(UNAVAILABLE.to_owned())
 }

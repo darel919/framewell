@@ -7,8 +7,11 @@ use crate::export::image_sequence::{
     Contributors, Options, SequencePlan, contributors, delivery, plan,
 };
 use crate::media::ndk::video::Decoder;
-use crate::model::{ColourTransfer, Project};
+use crate::model::{ColourSignal, ColourTransfer, Project};
 use crate::render::fault::{Intent, Session, Span, checkpoint};
+use crate::render::frame_evidence::{self, FaultStatus, FrameEvidence, FrameFacts};
+use crate::render::scopes::signal::Signal as ScopeSignal;
+use crate::render::software::plan::needs;
 use crate::render::software::render_delivery_observed;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -67,6 +70,7 @@ pub(crate) fn run(
     project.active_sequence_id.clone_from(sequence_id);
     super::super::originals::original_only(&mut project);
     let plan = plan(&project, options)?;
+    let plan_hash = frame_evidence::plan_hash(&project, &frame_evidence::lut_contents(&project)?)?;
     if let Some(reason) =
         crate::matting::export_problem(&project, Some((plan.range.start_us, plan.range.end_us)))
     {
@@ -90,6 +94,8 @@ pub(crate) fn run(
         session: Session::new(Intent::Export),
         depth: options.depth,
         signal: plan.signal,
+        plan_hash,
+        last: None,
     };
     delivery::Delivery {
         directory: &directory,
@@ -99,7 +105,10 @@ pub(crate) fn run(
         storage,
     }
     .run(|time| renderer.render(time))?;
-    Ok(json!(plan.frames.count()))
+    Ok(json!({
+        "frames": plan.frames.count(),
+        "lastFrame": renderer.last.as_ref().map(FrameEvidence::to_json),
+    }))
 }
 
 fn identity(
@@ -136,6 +145,8 @@ struct FrameRenderer<'a> {
     session: Session,
     depth: Depth,
     signal: Signal,
+    plan_hash: u64,
+    last: Option<FrameEvidence>,
 }
 
 impl FrameRenderer<'_> {
@@ -158,8 +169,50 @@ impl FrameRenderer<'_> {
             start_us: time,
             end_us: time.saturating_add(1),
         };
-        checkpoint(&self.session, span, || ()).map_err(|hold| hold.retry_reason())?;
+        let checked = checkpoint(&self.session, span, || ());
+        let fault = if checked.is_ok() {
+            FaultStatus::Clear
+        } else {
+            FaultStatus::Held
+        };
+        self.last = Some(self.evidence(time, fault)?);
+        checked.map_err(|hold| hold.retry_reason())?;
         encode(&frame, self.depth, self.signal)
+    }
+
+    fn evidence(&self, time: i64, fault: FaultStatus) -> Result<FrameEvidence, String> {
+        let sources = needs(self.project, time, self.size)?;
+        let mut evidence = FrameEvidence::describe(
+            self.project,
+            FrameFacts {
+                time_us: time,
+                dimensions: self.size,
+                sampled_extent: None,
+                plan_hash: self.plan_hash,
+                source_ids: frame_evidence::source_ids(&sources),
+                proxy_ids: Vec::new(),
+                signal: Some(scope_signal(self.signal)),
+                precision: Some(bit_depth(self.depth)),
+                fault,
+            },
+        )?;
+        evidence.stage = Some("imageOutput");
+        Ok(evidence)
+    }
+}
+
+fn scope_signal(signal: Signal) -> ScopeSignal {
+    match signal {
+        Signal::Rec709 => ScopeSignal::Sdr,
+        Signal::Rec2100Pq => ScopeSignal::Pq,
+        Signal::Rec2100Hlg => ScopeSignal::Hlg,
+    }
+}
+
+fn bit_depth(depth: Depth) -> i32 {
+    match depth {
+        Depth::Eight => 8,
+        Depth::Sixteen => 16,
     }
 }
 
@@ -170,21 +223,38 @@ fn source_fingerprints(
     depth: Depth,
 ) -> Result<Vec<String>, String> {
     let mut fingerprints = Vec::new();
-    for media in media {
+    for contributor in media {
         host.progress(0.0)?;
         let file = host
-            .open(&media.uri)
-            .map_err(|error| format!("{}: {error}", media.name))?;
-        Decoder::verify_image_source(file, Hdr::of(media.colour), depth, signal)
-            .map_err(|error| format!("{}: {error}", media.name))?;
-        fingerprints
-            .push(descriptor_digest(file).map_err(|error| format!("{}: {error}", media.name))?);
+            .open(&contributor.media.uri)
+            .map_err(|error| format!("{}: {error}", contributor.media.name))?;
+        Decoder::verify_image_source(
+            file,
+            hdr_of(contributor.input),
+            depth,
+            signal,
+            contributor.input,
+            contributor.transfer_override,
+        )
+        .map_err(|error| format!("{}: {error}", contributor.media.name))?;
+        fingerprints.push(
+            descriptor_digest(file)
+                .map_err(|error| format!("{}: {error}", contributor.media.name))?,
+        );
     }
     for path in luts {
         host.progress(0.0)?;
         fingerprints.push(digest::of_file(path)?);
     }
     Ok(fingerprints)
+}
+
+fn hdr_of(input: ColourSignal) -> Option<Hdr> {
+    match input.transfer {
+        Some(16) => Some(Hdr::Pq),
+        Some(18) => Some(Hdr::Hlg),
+        _ => None,
+    }
 }
 
 pub(crate) fn descriptor_digest((fd, offset, length): (i32, i64, i64)) -> Result<String, String> {

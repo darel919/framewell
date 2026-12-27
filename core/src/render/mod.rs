@@ -5,6 +5,7 @@ mod curve;
 pub mod ducking;
 pub mod effects;
 pub mod fault;
+pub mod frame_evidence;
 pub mod gap;
 pub mod gles;
 pub mod golden;
@@ -33,8 +34,12 @@ pub mod working_space;
 
 pub use curve::curve_lut;
 pub use keyframe::keyframe_value;
-pub use lut::{Lut3d, LutDomain, LutError, Tiling, parse_cube, parse_cube_with_domain};
+pub use lut::{
+    AtlasLayout, AtlasUnavailable, Lut3d, LutDomain, LutError, Tiling, parse_cube,
+    parse_cube_with_domain, plan_atlas, single_texture,
+};
 pub use split::split_keys;
+pub(crate) use texel::lut_texture_banks;
 pub use texel::{Texels, curve_texels, lut_texels};
 pub(crate) mod probe;
 #[cfg(target_os = "android")]

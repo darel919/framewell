@@ -59,9 +59,9 @@ private fun CoroutineScope.runQueueAction(context: Context, editor: EditorViewMo
             withContext(Dispatchers.IO) { action() }
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (failure: Exception) {
+        } catch (_: Exception) {
             val title = context.getString(R.string.export_queue_title)
-            editor.post(UserMessage.Blocker(title, failure.message ?: context.getString(R.string.export_queue_unreadable)))
+            editor.post(UserMessage.Blocker(title, context.getString(R.string.export_queue_unreadable)))
         }
     }
 }

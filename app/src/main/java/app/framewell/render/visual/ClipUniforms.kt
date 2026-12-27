@@ -75,7 +75,7 @@ internal fun GlProgram.bindChromaKey(key: ChromaKeyPlan?) {
     )
 }
 
-internal fun GlProgram.bindGrade(grade: GradeSettings) {
+internal fun GlProgram.bindGrade(grade: GradeSettings, lut: CubeLut? = grade.lut) {
     bindAutoCorrection(grade.auto)
     setFloatsUniform("uLift", grade.manual.lift)
     setFloatsUniform("uGamma", grade.manual.gamma)
@@ -84,13 +84,17 @@ internal fun GlProgram.bindGrade(grade: GradeSettings) {
     setFloatUniform("uHue", grade.hueRadians)
     setFloatUniform("uLightness", grade.lightness)
     setFloatUniform("uCurveEnabled", if (grade.curve == null) DISABLED else ENABLED)
-    setFloatUniform("uLutMix", if (grade.lut == null) DISABLED else grade.lutIntensity)
-    setFloatUniform("uLutSize", (grade.lut?.size ?: 1).toFloat())
-    setFloatUniform("uLutColumns", (grade.lut?.columns ?: 1).toFloat())
-    setFloatUniform("uLutWidth", (grade.lut?.texels?.width ?: 1).toFloat())
-    setFloatUniform("uLutHeight", (grade.lut?.texels?.height ?: 1).toFloat())
-    setFloatsUniform("uLutDomainMin", grade.lut?.domainMin ?: FloatArray(3))
-    setFloatsUniform("uLutDomainMax", grade.lut?.domainMax ?: floatArrayOf(1f, 1f, 1f))
+    setFloatUniform("uLutMix", if (lut == null) DISABLED else grade.lutIntensity)
+    setFloatUniform("uLutSize", (lut?.size ?: 1).toFloat())
+    setFloatUniform("uLutColumns", (lut?.columns ?: 1).toFloat())
+    setFloatUniform("uLutWidth", (lut?.texels?.width ?: 1).toFloat())
+    setFloatUniform("uLutHeight", (lut?.texels?.height ?: 1).toFloat())
+    setFloatUniform("uLutBankCapacity", (lut?.bankCapacity ?: 0).toFloat())
+    setFloatsUniform("uLutBankHeights", FloatArray(4) { index ->
+        (lut?.pages?.getOrNull(index + 1)?.height ?: 1).toFloat()
+    })
+    setFloatsUniform("uLutDomainMin", lut?.domainMin ?: FloatArray(3))
+    setFloatsUniform("uLutDomainMax", lut?.domainMax ?: floatArrayOf(1f, 1f, 1f))
 }
 
 private fun GlProgram.bindAutoCorrection(auto: LiftGammaGain?) {

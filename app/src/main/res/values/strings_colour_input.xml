@@ -57,4 +57,5 @@
     <string name="source_input_exposure">Exposure</string>
     <string name="source_input_highlights">Highlight recovery</string>
     <string name="source_input_note">Overrides beat detected tags. Choosing Detected clears the override. Exposure and highlight recovery adjust the source before grading.</string>
+    <string name="source_view_interpretation_not_applied">Saved input override or accepted assumption is not applied in this platform preview.</string>
 </resources>

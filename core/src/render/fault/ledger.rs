@@ -1,3 +1,4 @@
+use super::obligation::{Obligation, UNOBSERVED};
 use super::vocabulary::{Backend, Cause, Severity, Span};
 use crate::model::Us;
 use serde::{Deserialize, Serialize};
@@ -31,6 +32,7 @@ impl Substitution {
             && self.backend == other.backend
             && self.severity == other.severity
             && self.cause == other.cause
+            && (self.reason == UNOBSERVED) == (other.reason == UNOBSERVED)
             && self.span().touches(other.span())
     }
 }
@@ -41,6 +43,8 @@ pub struct Ledger {
     substitutions: Vec<Substitution>,
     first_error: Option<String>,
     dropped: usize,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(super) obligations: Vec<Obligation>,
 }
 
 impl Ledger {
@@ -69,12 +73,37 @@ impl Ledger {
         }
     }
 
+    pub(super) fn clear_unobserved(&mut self, span: Span) {
+        self.clear_span(span, |known| known.reason == UNOBSERVED);
+    }
+
     pub fn supersede(&mut self, clip_id: &str, span: Span) {
-        self.substitutions.retain(|known| {
-            known.severity != Severity::Refused
-                || known.clip_id != clip_id
-                || !known.span().overlaps(span)
+        self.clear_span(span, |known| {
+            known.severity == Severity::Refused
+                && known.clip_id == clip_id
+                && known.reason != UNOBSERVED
         });
+    }
+
+    fn clear_span(&mut self, span: Span, matches: impl Fn(&Substitution) -> bool) {
+        let mut retained = Vec::with_capacity(self.substitutions.len());
+        for mut known in self.substitutions.drain(..) {
+            if !matches(&known) || !known.span().overlaps(span) {
+                retained.push(known);
+                continue;
+            }
+            if known.start_us < span.start_us {
+                retained.push(Substitution {
+                    end_us: span.start_us,
+                    ..known.clone()
+                });
+            }
+            if known.end_us > span.end_us {
+                known.start_us = span.end_us;
+                retained.push(known);
+            }
+        }
+        self.substitutions = retained;
     }
 
     pub fn first_error(&self) -> Option<&str> {

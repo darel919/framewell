@@ -9,6 +9,7 @@ import app.framewell.diagnostics.ExportPhase
 import app.framewell.engine.NativeCore
 import app.framewell.export.ExportService
 import app.framewell.export.ExportState
+import app.framewell.export.FolderTempDocuments
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -29,6 +30,7 @@ class FramewellApp : Application() {
         NativeCore.configureMatting(cacheDir.path)
         diagnostics.start(ExportService.state.map { it.phase() })
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            runCatching { FolderTempDocuments(this@FramewellApp).removeAbandoned() }
             RendererProbes.start(this@FramewellApp)
             LaunchBenchmark(this@FramewellApp).runIfAllowed()
         }

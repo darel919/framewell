@@ -1,6 +1,9 @@
 use std::ffi::{c_char, c_void};
 
 pub const DITHER: u32 = 0x0BD0;
+pub const READ_FRAMEBUFFER: u32 = 0x8CA8;
+pub const DRAW_FRAMEBUFFER: u32 = 0x8CA9;
+pub const COLOR_BUFFER_BIT: u32 = 0x4000;
 pub const FRAMEBUFFER: u32 = 0x8D40;
 pub const PIXEL_PACK_BUFFER: u32 = 0x88EB;
 pub const STREAM_READ: u32 = 0x88E1;
@@ -50,8 +53,22 @@ unsafe extern "C" {
     pub fn glClientWaitSync(sync: *mut c_void, flags: u32, timeout: u64) -> u32;
     pub fn glDeleteSync(sync: *mut c_void);
     pub fn glFlush();
+    pub fn glBlitFramebuffer(
+        sx0: i32,
+        sy0: i32,
+        sx1: i32,
+        sy1: i32,
+        dx0: i32,
+        dy0: i32,
+        dx1: i32,
+        dy1: i32,
+        mask: u32,
+        filter: u32,
+    );
+    pub fn glFinish();
     pub fn glDisable(capability: u32);
     pub fn glEnable(capability: u32);
+    pub fn glPixelStorei(name: u32, value: i32);
     pub fn glClearBufferfv(buffer: u32, draw_buffer: i32, value: *const f32);
     pub fn glGetError() -> u32;
     pub fn glGenTextures(count: i32, names: *mut u32);
@@ -70,6 +87,18 @@ unsafe extern "C" {
         pixel_type: u32,
         data: *const c_void,
     );
+    pub fn glTexSubImage2D(
+        target: u32,
+        level: i32,
+        x: i32,
+        y: i32,
+        width: i32,
+        height: i32,
+        format: u32,
+        pixel_type: u32,
+        data: *const c_void,
+    );
+    pub fn glDeleteFramebuffers(count: i32, names: *const u32);
     pub fn glGenFramebuffers(count: i32, names: *mut u32);
     pub fn glBindFramebuffer(target: u32, name: u32);
     pub fn glFramebufferTexture2D(

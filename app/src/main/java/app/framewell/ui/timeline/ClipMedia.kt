@@ -43,16 +43,16 @@ fun ClipThumbnails(clip: Clip, media: Media, widthPx: Float, modifier: Modifier 
     }
     Row(modifier) {
         for (timeUs in times) {
-            ThumbnailTile(media, timeUs, Modifier.weight(1f).fillMaxHeight())
+            ThumbnailTile(media, clip, timeUs, Modifier.weight(1f).fillMaxHeight())
         }
     }
 }
 
 @Composable
-private fun ThumbnailTile(media: Media, timeUs: Long, modifier: Modifier) {
+private fun ThumbnailTile(media: Media, clip: Clip, timeUs: Long, modifier: Modifier) {
     val context = LocalContext.current
-    val frame by produceState<ImageBitmap?>(initialValue = null, media.id, timeUs) {
-        value = runCatching { ThumbnailCache(context).thumbnail(media, timeUs)?.asImageBitmap() }
+    val frame by produceState<ImageBitmap?>(initialValue = null, media.id, clip, timeUs) {
+        value = runCatching { ThumbnailCache(context).thumbnail(media, timeUs, clip)?.asImageBitmap() }
             .onFailure { context.logFailure("Thumbnail failed", it) }
             .getOrNull()
     }

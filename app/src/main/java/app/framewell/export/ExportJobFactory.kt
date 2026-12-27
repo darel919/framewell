@@ -10,7 +10,11 @@ import kotlinx.serialization.json.putJsonObject
 
 internal class ExportRefused(val refusal: AdmissionRefusal) : IllegalStateException(refusal.name)
 
-internal class ExportJobFactory(private val root: File) {
+internal class ExportJobFactory(
+    private val root: File,
+    private val snapshotDigest: (File) -> String = { file -> sha256Of(file) },
+    private val admit: (ExportAdmissionRequest) -> Admission = { request -> admitExport(request) },
+) {
     fun create(
         projectDir: File,
         sequenceId: String,
@@ -20,16 +24,20 @@ internal class ExportJobFactory(private val root: File) {
         videoBitrate: Int,
         range: ExportRange?,
         busy: Boolean,
+        hdrOverride: String? = null,
     ): PendingExport {
         val projectFile = File(projectDir, PROJECT_FILE)
-        val snapshotSha256 = sha256Of(projectFile)
-        val admission = admitExport(
-            busy = busy,
-            sequenceId = sequenceId,
-            snapshotSha256 = snapshotSha256,
-            preset = preset.copy(videoBitrate = videoBitrate),
-            audioOnly = audioOnly,
-            range = range,
+        val snapshotSha256 = snapshotDigest(projectFile)
+        val admission = admit(
+            ExportAdmissionRequest(
+                busy = busy,
+                sequenceId = sequenceId,
+                snapshotSha256 = snapshotSha256,
+                preset = preset.copy(videoBitrate = videoBitrate),
+                hdrOverride = hdrOverride,
+                audioOnly = audioOnly,
+                range = range,
+            ),
         )
         admission.refusal?.let { throw ExportRefused(it) }
         val key = checkNotNull(admission.workspaceKey) { "Admitted export has no workspace" }
@@ -37,6 +45,7 @@ internal class ExportJobFactory(private val root: File) {
         return PendingExport(
             sequenceId = sequenceId,
             presetId = preset.id,
+            hdrOverride = hdrOverride,
             destination = destination,
             audioOnly = audioOnly,
             videoBitrate = videoBitrate,
@@ -47,6 +56,16 @@ internal class ExportJobFactory(private val root: File) {
         )
     }
 }
+
+internal data class ExportAdmissionRequest(
+    val busy: Boolean,
+    val sequenceId: String,
+    val snapshotSha256: String,
+    val preset: ExportPreset,
+    val hdrOverride: String?,
+    val audioOnly: Boolean,
+    val range: ExportRange?,
+)
 
 @Serializable
 internal enum class AdmissionRefusal {
@@ -63,24 +82,18 @@ internal data class Admission(
     val endUs: Long? = null,
 )
 
-private fun admitExport(
-    busy: Boolean,
-    sequenceId: String,
-    snapshotSha256: String,
-    preset: ExportPreset,
-    audioOnly: Boolean,
-    range: ExportRange?,
-): Admission = CoreJson.format.decodeFromJsonElement(
+private fun admitExport(request: ExportAdmissionRequest): Admission = CoreJson.format.decodeFromJsonElement(
     Admission.serializer(),
     askCore("export", "queueAdmit") {
-        put("busy", busy)
+        put("busy", request.busy)
         putJsonObject("draft") {
-            put("sequenceId", sequenceId)
-            put("snapshotSha256", snapshotSha256)
-            putPreset(preset)
-            put("audioOnly", audioOnly)
-            put("startUs", range?.startUs)
-            put("endUs", range?.endUs)
+            put("sequenceId", request.sequenceId)
+            put("snapshotSha256", request.snapshotSha256)
+            putPreset(request.preset)
+            put("hdrOverride", request.hdrOverride)
+            put("audioOnly", request.audioOnly)
+            put("startUs", request.range?.startUs)
+            put("endUs", request.range?.endUs)
         }
     },
 )

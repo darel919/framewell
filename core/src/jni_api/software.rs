@@ -7,7 +7,6 @@ use crate::render::sources::Sources;
 use crate::trace;
 use jni::JNIEnv;
 use jni::objects::{JBooleanArray, JObject, JString};
-#[cfg(target_os = "android")]
 use jni::sys::jint;
 use jni::sys::{jintArray, jlong};
 
@@ -20,12 +19,13 @@ pub extern "system" fn Java_app_framewell_engine_NativeCore_softwareFrame(
     sources: jlong,
     origin: JObject,
     matte_unavailable: JBooleanArray,
+    hdr: jint,
 ) -> jintArray {
     guarded(&mut env, std::ptr::null_mut(), |env| {
         let project_json = read_string(env, &project_json)?;
         let (frame, missing_matte) = SOURCES.with(sources, |held| {
             let origin = FileOrigin::new(&mut *env, origin);
-            software_frame(&project_json, time_us, held, &origin)
+            software_frame(&project_json, time_us, held, &origin, hdr)
         })??;
         env.set_boolean_array_region(&matte_unavailable, 0, &[u8::from(missing_matte)])
             .map_err(|error| error.to_string())?;
@@ -38,6 +38,7 @@ fn software_frame(
     time_us: Us,
     sources: &mut Sources,
     origin: &FileOrigin<'_, '_, '_>,
+    _hdr: jint,
 ) -> Result<(Vec<i32>, bool), String> {
     let project: Project = serde_json::from_str(project_json).map_err(|e| e.to_string())?;
     #[cfg(target_os = "android")]
@@ -48,6 +49,10 @@ fn software_frame(
             sources,
             origin,
             &|style, size, scale| origin.text(style, size, scale),
+            crate::monitor::HdrTransfer::from_request(_hdr).map(|transfer| match transfer {
+                crate::monitor::HdrTransfer::Pq => crate::model::ColourTransfer::Pq,
+                crate::monitor::HdrTransfer::Hlg => crate::model::ColourTransfer::Hlg,
+            }),
         )?;
         trace::cpu_copy("software-composite", "preview", frame.len() * 4);
         return Ok((frame, matte_unavailable));
@@ -122,44 +127,5 @@ pub extern "system" fn Java_app_framewell_engine_NativeCore_masterComparisonFram
             )
         })??;
         new_ints(env, &values)
-    })
-}
-
-#[cfg(target_os = "android")]
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_app_framewell_monitor_MonitorCore_drawSoftwareHdr(
-    mut env: JNIEnv,
-    _this: JObject,
-    project_json: JString,
-    time_us: jlong,
-    sources: jlong,
-    origin: JObject,
-    hdr: jint,
-) -> jintArray {
-    use crate::model::ColourTransfer;
-    use crate::monitor::HdrTransfer;
-
-    guarded(&mut env, std::ptr::null_mut(), |env| {
-        let transfer = HdrTransfer::from_request(hdr).ok_or("Invalid external HDR transfer")?;
-        let colour = match transfer {
-            HdrTransfer::Pq => ColourTransfer::Pq,
-            HdrTransfer::Hlg => ColourTransfer::Hlg,
-        };
-        let project: Project =
-            serde_json::from_str(&read_string(env, &project_json)?).map_err(|e| e.to_string())?;
-        let (width, height, words) = SOURCES.with(sources, |held| {
-            let origin = FileOrigin::new(&mut *env, origin);
-            crate::render::software::preview::mastered_program_words(
-                &project,
-                time_us,
-                held,
-                &origin,
-                &|style, size, scale| origin.text(style, size, scale),
-                colour,
-            )
-        })??;
-        let mut frame = vec![0, width as i32, height as i32, 0, 0];
-        frame.extend(words);
-        new_ints(env, &frame)
     })
 }

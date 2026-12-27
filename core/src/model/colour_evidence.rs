@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct ColourSignal {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -45,10 +45,21 @@ pub struct DecoderColourEvidence {
     pub transformations: Option<Vec<String>>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DynamicHdr {
+    Hdr10Plus,
+    DolbyVision,
+    GainMap,
+    Unknown,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct SourceColorEvidence {
     pub track_index: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dynamic_hdr: Option<DynamicHdr>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stream_id: Option<u32>,
     #[serde(skip_serializing_if = "Vec::is_empty")]

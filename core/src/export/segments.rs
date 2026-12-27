@@ -1,5 +1,6 @@
-use super::colour::{Finding, Reason, finding};
+use super::colour::{Finding, Reason, Source, finding};
 use super::delivery::DeliveryTarget;
+use super::issue::{Hold, Issue};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -34,7 +35,7 @@ pub fn cross_segment_issue(
     next: &SegmentFormat,
     segment: usize,
 ) -> Option<Finding> {
-    let source = format!("segment {segment}");
+    let source = Source::Segment(segment);
     [
         ("width", first.width, next.width),
         ("height", first.height, next.height),
@@ -50,16 +51,15 @@ pub fn cross_segment_issue(
         } else {
             (explicit(expected)?, explicit(observed)?)
         };
-        (expected != observed)
-            .then(|| finding(field, expected, observed, source.as_str(), Reason::Mismatch))
+        (expected != observed).then(|| finding(field, expected, observed, source, Reason::Mismatch))
     })
     .or_else(|| {
         (first.config != next.config).then(|| {
             finding(
                 "config",
-                "same coded configuration",
-                "different coded configuration",
-                source.as_str(),
+                "sameCodedConfig",
+                "differentCodedConfig",
+                source,
                 Reason::Mismatch,
             )
         })
@@ -74,16 +74,20 @@ pub fn final_format_issue(format: &SegmentFormat, target: &DeliveryTarget) -> Op
     ];
     required.into_iter().find_map(|(field, wanted, observed)| {
         let code = explicit(observed)?;
-        (wanted != code)
-            .then(|| finding(field, wanted, code, "Android MediaFormat", Reason::Mismatch))
+        (wanted != code).then(|| {
+            finding(
+                field,
+                wanted,
+                code,
+                Source::AndroidMediaFormat,
+                Reason::Mismatch,
+            )
+        })
     })
 }
 
-pub fn describe(finding: &Finding) -> String {
-    format!(
-        "Export held: {} should be {}, but the file has {} ({}). The destination is unchanged.",
-        finding.field, finding.expected, finding.observed, finding.source,
-    )
+pub fn hold(finding: Finding) -> Hold {
+    Issue::Delivery { finding }.hold(None, None)
 }
 
 fn explicit(value: Option<i32>) -> Option<i32> {

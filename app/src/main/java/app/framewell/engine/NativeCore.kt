@@ -32,7 +32,7 @@ object NativeCore {
     external fun closeOpenGl()
     external fun gradeUnavailable(): String
     external fun softwareFrame(
-        projectJson: String, timeUs: Long, sources: Long, origin: PreviewFiles, matteUnavailable: BooleanArray,
+        projectJson: String, timeUs: Long, sources: Long, origin: PreviewFiles, matteUnavailable: BooleanArray, hdr: Int,
     ): IntArray
     external fun configureMatting(directory: String)
     external fun openMatting(mediaJson: String): LongArray

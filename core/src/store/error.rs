@@ -10,6 +10,7 @@ pub enum StoreError {
     Corrupt(&'static str),
     Migration(&'static str),
     Invalid(&'static str),
+    UnsupportedPolicy(String),
     NotFound,
     MissingBackup,
     ReadOnly,
@@ -28,7 +29,10 @@ impl StoreError {
         self.is_missing_or_corrupt()
             || matches!(
                 self,
-                Self::Schema(_) | Self::Migration(_) | Self::Invalid(_)
+                Self::Schema(_)
+                    | Self::Migration(_)
+                    | Self::Invalid(_)
+                    | Self::UnsupportedPolicy(_)
             )
     }
 }
@@ -43,6 +47,12 @@ impl fmt::Display for StoreError {
             Self::Corrupt(reason) => write!(f, "project file is corrupt: {reason}"),
             Self::Migration(reason) => write!(f, "project could not be migrated: {reason}"),
             Self::Invalid(reason) => write!(f, "project data is invalid: {reason}"),
+            Self::UnsupportedPolicy(reason) => {
+                write!(
+                    f,
+                    "project requires a colour policy this version cannot apply: {reason}"
+                )
+            }
             Self::NotFound => f.write_str("no project found"),
             Self::MissingBackup => f.write_str("the selected backup is missing or damaged"),
             Self::ReadOnly => f.write_str("project was saved by a newer version and is read-only"),

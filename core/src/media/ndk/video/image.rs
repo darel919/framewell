@@ -1,4 +1,6 @@
-use super::{Decoder, Extractor, Key, MediaFormat, bt2020_hdr, source_depth};
+use super::{
+    Decoder, Extractor, Key, MediaFormat, bt2020_hdr, source_depth, validate_interpretation,
+};
 use crate::color::hdr::Hdr;
 use crate::export::image_png::{Depth, Signal};
 use crate::export::image_sequence::{MAX_PIXELS, check_depth};
@@ -20,11 +22,15 @@ impl Decoder {
         hdr: Option<Hdr>,
         depth: Depth,
         signal: Signal,
+        interpretation: ColourSignal,
     ) -> Result<Self, String> {
-        let (extractor, format, bits, input) = image_input(file, hdr, depth, signal)?;
+        validate_interpretation(interpretation)?;
+        let (extractor, format, bits, input) =
+            image_input(file, hdr, depth, signal, interpretation)?;
         let mut decoder = Self::configure(extractor, format, start, bits == 10, hdr)?;
         decoder.managed = true;
         decoder.image_signal = Some(input);
+        decoder.input = interpretation;
         Ok(decoder)
     }
 
@@ -33,12 +39,14 @@ impl Decoder {
         hdr: Option<Hdr>,
         depth: Depth,
         signal: Signal,
+        interpretation: ColourSignal,
+        transfer_override: bool,
     ) -> Result<(), String> {
-        let (_, format, bits, input) = image_input(file, hdr, depth, signal)?;
+        let (_, format, bits, input) = image_input(file, hdr, depth, signal, interpretation)?;
         let mime = format
             .get_string(Key::Mime)
             .ok_or("Video MIME is unavailable.")?;
-        confirm_container(file, &mime, bits, input)
+        confirm_container(file, &mime, bits, input, transfer_override)
     }
 }
 
@@ -47,6 +55,7 @@ fn image_input(
     hdr: Option<Hdr>,
     depth: Depth,
     signal: Signal,
+    interpretation: ColourSignal,
 ) -> Result<(Extractor, MediaFormat, u8, PictureSignal), String> {
     let extractor = Extractor::open(fd, offset, length)?;
     let format = extractor.select("video/")?;
@@ -62,10 +71,15 @@ fn image_input(
     check_depth(bits, depth)?;
     let input = PictureSignal::read(&format)?;
     let hdr_confirmed = bt2020_hdr(&format);
-    if hdr_confirmed != hdr || hdr.is_some() && (bits != 10 || signal == Signal::Rec709) {
+    if (interpretation.transfer.is_none() && hdr_confirmed != hdr)
+        || hdr.is_some() && (bits != 10 || signal == Signal::Rec709)
+    {
         return Err("Video HDR signal differs from the sequence input or delivery signal.".into());
     }
-    if hdr.is_none() && (input.standard, input.transfer) != (1, 3) {
+    if hdr.is_none()
+        && interpretation.transfer.is_none()
+        && (input.standard, input.transfer) != (1, 3)
+    {
         return Err(
             "PNG export requires a confirmed BT.709 SDR or BT.2020 HDR video input.".into(),
         );
@@ -88,6 +102,7 @@ fn confirm_container(
     mime: &str,
     bits: u8,
     input: PictureSignal,
+    transfer_override: bool,
 ) -> Result<(), String> {
     let start = u64::try_from(offset).map_err(|error| error.to_string())?;
     let length = u64::try_from(length).ok();
@@ -111,7 +126,7 @@ fn confirm_container(
         .into_iter()
         .chain(track.headers.into_iter().map(|header| header.signal))
     {
-        matrix_confirmed |= input.confirm(signal)?;
+        matrix_confirmed |= input.confirm(signal, transfer_override)?;
     }
     if !matrix_confirmed {
         return Err("The video YUV matrix is unavailable.".into());
@@ -148,19 +163,20 @@ impl PictureSignal {
         })
     }
 
-    fn confirm(self, signal: ColourSignal) -> Result<bool, String> {
+    fn confirm(self, signal: ColourSignal, transfer_override: bool) -> Result<bool, String> {
         let (primaries, transfer, matrix) = match (self.standard, self.transfer) {
             (1, 3) => (1, 1, 1),
             (6, 6) => (9, 16, 9),
             (6, 7) => (9, 18, 9),
             _ => return Err("Unsupported video colour signal.".into()),
         };
-        for (reported, expected) in [
-            (signal.primaries, primaries),
-            (signal.transfer, transfer),
-            (signal.matrix, matrix),
+        for (reported, expected, overridden) in [
+            (signal.primaries, primaries, false),
+            (signal.transfer, transfer, transfer_override),
+            (signal.matrix, matrix, false),
         ] {
-            if reported.is_some_and(|reported| reported != 2 && reported != expected) {
+            if !overridden && reported.is_some_and(|reported| reported != 2 && reported != expected)
+            {
                 return Err(
                     "The container, codec and Android decoder disagree on the video colour signal."
                         .into(),
@@ -194,5 +210,44 @@ impl PictureSignal {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::PictureSignal;
+    use crate::model::ColourSignal;
+
+    #[test]
+    fn transfer_override_relaxes_transfer_conflicts_only() {
+        let android = PictureSignal {
+            standard: 6,
+            transfer: 7,
+            range: 2,
+        };
+        let pq = ColourSignal {
+            primaries: Some(9),
+            transfer: Some(16),
+            matrix: Some(9),
+            full_range: Some(false),
+        };
+
+        assert!(
+            android
+                .confirm(pq, true)
+                .expect("explicit transfer override")
+        );
+        assert!(android.confirm(pq, false).is_err());
+        assert!(
+            android
+                .confirm(
+                    ColourSignal {
+                        matrix: Some(1),
+                        ..pq
+                    },
+                    true,
+                )
+                .is_err()
+        );
     }
 }

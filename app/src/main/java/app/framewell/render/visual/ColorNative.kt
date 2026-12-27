@@ -40,21 +40,30 @@ internal object ColorNative {
         return texels
     }
 
-    fun cubeLut(text: String): CubeLut {
-        val data = askCore("color", "lutAtlas") { put("text", text) }
-        val texels = texelsOf(data)
+    fun cubeLut(text: String, limit: Int? = null): CubeLut {
+        val data = askCore("color", "lutAtlas") {
+            put("text", text)
+            limit?.let { put("limit", it) }
+        }
+        val pages = data.jsonObject["pages"]?.jsonArray?.map(::texelsOf) ?: listOf(texelsOf(data))
         val size = data.jsonObject.getValue("size").jsonPrimitive.int
         val columns = data.jsonObject.getValue("columns").jsonPrimitive.int
-        val rows = (size + columns - 1) / columns
-        require(texels.width == columns * size && texels.height == rows * size) {
-            "Cube LUT atlas is ${texels.width}x${texels.height} for size $size"
+        val bankCapacity = data.jsonObject["bankCapacity"]?.jsonPrimitive?.int ?: 0
+        require(pages.isNotEmpty() && pages.size <= 5)
+        if (columns > 0) {
+            val rows = (size + columns - 1) / columns
+            val texels = pages.single()
+            require(texels.width == columns * size && texels.height == rows * size) {
+                "Cube LUT atlas is ${texels.width}x${texels.height} for size $size"
+            }
         }
         val domainMin = data.jsonObject.getValue("domainMin").jsonArray
         val domainMax = data.jsonObject.getValue("domainMax").jsonArray
         return CubeLut(
-            texels,
+            pages,
             size,
             columns,
+            bankCapacity,
             domainMin.map { it.jsonPrimitive.float }.toFloatArray(),
             domainMax.map { it.jsonPrimitive.float }.toFloatArray(),
         )

@@ -39,6 +39,7 @@ internal data class QueuedExport(
     val sequenceId: String,
     val snapshotSha256: String,
     val presetId: String,
+    val hdrOverride: String? = null,
     val videoBitrate: Int? = null,
     val audioOnly: Boolean,
     val startUs: Long = 0L,
@@ -52,6 +53,7 @@ internal class QueueRequest(
     val preset: ExportPreset,
     val audioOnly: Boolean,
     val range: ExportRange?,
+    val hdrOverride: String?,
     val stems: Boolean,
 )
 
@@ -136,6 +138,7 @@ internal class ExportQueue(private val context: Context) {
                     put("sequenceId", request.sequenceId)
                     put("snapshotSha256", sha256Of(workspace.snapshotProject))
                     putPreset(request.preset)
+                    put("hdrOverride", request.hdrOverride)
                     put("videoBitrate", request.preset.videoBitrate)
                     put("audioOnly", request.audioOnly)
                     put("startUs", request.range?.startUs)
@@ -160,6 +163,7 @@ internal class ExportQueue(private val context: Context) {
             jobId = job.id,
             sequenceId = job.sequenceId,
             presetId = job.presetId,
+            hdrOverride = job.hdrOverride,
             audioOnly = job.audioOnly,
             videoBitrate = job.videoBitrate,
             workspaceKey = job.id,
@@ -219,6 +223,7 @@ internal class ExportQueue(private val context: Context) {
     }
 
     private fun discardUnpublished(job: PendingExport) {
+        FolderTempDocuments(context).removeForJob(job.jobId)
         runCatching { GalleryPublisher(context).discardPending(job.mediaUri?.let(Uri::parse)) }
             .onFailure { Log.w(TAG, "Could not remove the unpublished output", it) }
     }

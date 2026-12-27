@@ -358,3 +358,48 @@ fn stage(name: &str, body: &Value, format_version: u32) -> PathBuf {
     .expect("write project");
     dir
 }
+
+#[test]
+fn decoder_plans_use_clip_transfer_matrix_and_range_without_reusing_the_asset_proxy() {
+    let mut media = tagged_video(pq_signal());
+    media.uri = "original.mp4".into();
+    media.proxy_path = Some("proxy.mp4".into());
+    media.input_override = Some(InputOverride {
+        signal: pq_signal(),
+    });
+    let mut project = project_with(media);
+    project.sequences[0].tracks[0].clips.push(Clip {
+        id: CLIP.into(),
+        media_id: Some(MEDIA.into()),
+        duration_us: 1_000_000,
+        input_override: Some(InputOverride {
+            signal: ColourSignal {
+                primaries: Some(1),
+                transfer: Some(1),
+                matrix: Some(6),
+                full_range: Some(true),
+            },
+        }),
+        ..Clip::default()
+    });
+    let preview = framewell_core::render::gles::frame_plan(&project, 0, (16, 16), true, true)
+        .expect("preview plan");
+    let need = preview.sources().next().expect("clip source plan");
+    assert_eq!(need.location, "original.mp4");
+    assert_eq!(need.hdr, None);
+    assert_eq!(need.signal.transfer, Some(1));
+    assert_eq!(need.signal.matrix, Some(6));
+    assert_eq!(need.signal.full_range, Some(true));
+    let scopes = framewell_core::render::scopes::plan::prepare(
+        &project,
+        framewell_core::render::scopes::tap::Tap::Source,
+        Some(CLIP),
+        0,
+    )
+    .expect("source scope plan");
+    assert_eq!(scopes.range, Some(true));
+    assert_eq!(
+        scopes.needs.first().expect("scoped source").signal,
+        need.signal
+    );
+}

@@ -57,4 +57,5 @@
     <string name="source_input_exposure">Eksposur</string>
     <string name="source_input_highlights">Pemulihan highlight</string>
     <string name="source_input_note">Override mengalahkan tag yang terdeteksi. Memilih Terdeteksi menghapus override. Eksposur dan pemulihan highlight menyesuaikan sumber sebelum di-grade.</string>
+    <string name="source_view_interpretation_not_applied">Override input atau asumsi yang diterima tidak diterapkan pada pratinjau platform ini.</string>
 </resources>

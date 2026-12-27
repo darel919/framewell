@@ -2,7 +2,7 @@ use super::Origin;
 use crate::color::hdr::Hdr;
 use crate::compositor::{Frame, blend_pair};
 use crate::media::ndk::video::Decoder;
-use crate::model::{ColourStandard, ColourTags, ColourTransfer, Us};
+use crate::model::{ColourSignal, ColourStandard, ColourTags, ColourTransfer, Us};
 use crate::render::software::plan::SourceNeed;
 use std::collections::HashMap;
 
@@ -12,7 +12,7 @@ pub(super) struct Managed {
     still: Option<(StillKey, Frame)>,
 }
 
-type VideoKey = (String, Option<u64>, Option<Hdr>, bool);
+type VideoKey = (String, Option<u64>, Option<Hdr>, ColourSignal, bool);
 type StillKey = (String, Option<u64>, usize, usize);
 
 struct Video {
@@ -45,6 +45,7 @@ impl Managed {
             need.location.clone(),
             need.source_revision,
             need.hdr,
+            need.signal,
             need.reversed,
         );
         let video = match self.videos.entry(key) {
@@ -60,10 +61,11 @@ impl Managed {
                 let lower = video.frame(need, blend.lower_us)?;
                 let upper = video.frame(need, blend.upper_us)?;
                 let key = format!(
-                    "decoded|{}|{:?}|{:?}|{}|{}|{}x{}",
+                    "decoded|{}|{:?}|{:?}|{:?}|{}|{}|{}x{}",
                     need.location,
                     need.source_revision,
                     need.hdr,
+                    need.signal,
                     blend.lower_us,
                     blend.upper_us,
                     need.width,
@@ -123,6 +125,6 @@ impl Video {
 
 fn open(origin: &dyn Origin, need: &SourceNeed) -> Result<Decoder, String> {
     let file = origin.open(&need.location)?;
-    Decoder::open_managed(file, need.source_us, need.hdr)
+    Decoder::open_interpreted(file, need.source_us, need.hdr, need.signal)
         .map_err(|reason| format!("{}: {reason}", need.media_id))
 }

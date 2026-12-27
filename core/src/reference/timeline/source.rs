@@ -1,5 +1,6 @@
 use crate::color::hdr::Hdr;
-use crate::model::{Clip, Media, Us};
+use crate::interpretation::effective_input;
+use crate::model::{Clip, ColourSignal, ColourStandard, ColourTags, ColourTransfer, Media, Us};
 use crate::retime;
 use serde::Serialize;
 
@@ -51,13 +52,23 @@ fn source_elapsed(clip: &Clip, offset: Us) -> Us {
 }
 
 pub fn source_choice(media: &Media, use_proxies: bool) -> SourceChoice {
+    choose(media, use_proxies, Hdr::of(media.colour))
+}
+
+pub fn clip_source_choice(media: &Media, clip: &Clip, use_proxies: bool) -> SourceChoice {
+    choose(
+        media,
+        use_proxies && !has_manual_input(media, clip),
+        Hdr::of(clip_colour(media, clip)),
+    )
+}
+
+fn choose(media: &Media, use_proxies: bool, hdr: Option<Hdr>) -> SourceChoice {
     match &media.proxy_path {
-        Some(proxy) if media.offline || (use_proxies && Hdr::of(media.colour).is_none()) => {
-            SourceChoice {
-                location: proxy.clone(),
-                proxy: true,
-            }
-        }
+        Some(proxy) if media.offline || (use_proxies && hdr.is_none()) => SourceChoice {
+            location: proxy.clone(),
+            proxy: true,
+        },
         _ => SourceChoice {
             location: media.uri.clone(),
             proxy: false,
@@ -75,4 +86,66 @@ pub fn interpreted_hdr(media: &Media, use_proxies: bool) -> Option<Hdr> {
     } else {
         Hdr::of(media.colour)
     }
+}
+
+pub fn clip_signal(media: &Media, clip: &Clip) -> ColourSignal {
+    effective_input(media, clip).signal
+}
+
+pub fn clip_colour(media: &Media, clip: &Clip) -> Option<ColourTags> {
+    let signal = clip_signal(media, clip);
+    let transfer = match signal.transfer {
+        Some(1 | 6 | 14 | 15) => ColourTransfer::Sdr,
+        Some(16) => ColourTransfer::Pq,
+        Some(18) => ColourTransfer::Hlg,
+        Some(_) => ColourTransfer::Other,
+        None => return media.colour,
+    };
+    let standard = match signal.primaries {
+        Some(1 | 5 | 6) => ColourStandard::Bt709,
+        Some(9) => ColourStandard::Bt2020,
+        Some(_) => ColourStandard::Other,
+        None if matches!(transfer, ColourTransfer::Pq | ColourTransfer::Hlg) => {
+            ColourStandard::Bt2020
+        }
+        None => media
+            .colour
+            .map_or(ColourStandard::Bt709, |tags| tags.standard),
+    };
+    Some(ColourTags { standard, transfer })
+}
+
+pub fn decoder_signal(media: &Media, clip: &Clip) -> ColourSignal {
+    if media.kind == crate::model::MediaKind::Video && has_manual_input(media, clip) {
+        clip_signal(media, clip)
+    } else {
+        ColourSignal::default()
+    }
+}
+
+pub fn has_manual_input(media: &Media, clip: &Clip) -> bool {
+    [
+        &clip.input_override,
+        &media.input_override,
+        &media.accepted_input,
+    ]
+    .into_iter()
+    .flatten()
+    .any(|input| input.signal != ColourSignal::default())
+}
+
+pub fn needs_native_interpretation(project: &crate::model::Project) -> bool {
+    use super::selection::{TrackList, media_of, track_list};
+    let Ok(sequence) = crate::render::output::active_sequence(project) else {
+        return false;
+    };
+    track_list(project, TrackList::VisibleVideo)
+        .into_iter()
+        .flat_map(|index| &sequence.tracks[index].clips)
+        .filter(|clip| clip.enabled)
+        .any(|clip| {
+            media_of(project, clip).is_some_and(|media| {
+                media.kind == crate::model::MediaKind::Video && has_manual_input(media, clip)
+            })
+        })
 }

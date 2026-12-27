@@ -169,7 +169,7 @@ fn check_hold(project: &Project, resume: Us) {
     assert_eq!(tail[0]["kind"], "hold");
     assert_eq!(tail[0]["precision"], "pq");
     assert_eq!(tail[0]["sourceUs"], 0);
-    assert_eq!(tail[0]["blocked"], false);
+    assert_eq!(tail[0]["block"], "hdrPrecision");
     let plan = frame_plan(project, resume, (1, 1), false, true).expect("native preview plan");
     let hold = plan.sources().next().expect("outgoing source");
     assert_eq!(hold.source_us, 0);

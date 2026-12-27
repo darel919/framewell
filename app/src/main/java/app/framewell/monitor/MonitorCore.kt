@@ -1,5 +1,6 @@
 package app.framewell.monitor
 
+import android.graphics.Bitmap
 import android.view.Surface
 import androidx.annotation.Keep
 import app.framewell.model.Project
@@ -15,10 +16,12 @@ internal object MonitorCore {
     external fun open(off: Boolean): Long
     external fun update(handle: Long, request: String, program: Boolean): String
     external fun close(handle: Long)
-    external fun drawGpu(timeUs: Long, sources: Long, origin: PreviewFiles, hdr: Int, viewing: Int): IntArray
-    external fun drawSoftwareHdr(projectJson: String, timeUs: Long, sources: Long, origin: PreviewFiles, hdr: Int): IntArray?
+    external fun drawGpu(timeUs: Long, sources: Long, origin: PreviewFiles): IntArray
     external fun openHdr(surface: Surface, hdr: Int)
-    external fun presentHdr(frame: IntArray, viewport: IntArray): Long
+    external fun presentHdr(surface: Surface, surfaceKey: Long, hdr: Int, frame: IntArray, viewport: IntArray, offset: Int): Long
+    external fun presentShared(surface: Surface, token: Long, surfaceKey: Long, hdr: Int, viewport: IntArray, viewing: Int): Long
+    external fun presentBitmap(surface: Surface, surfaceKey: Long, bitmap: Bitmap, viewport: IntArray): Long
+    external fun presentSlate(surface: Surface, surfaceKey: Long, hdr: Int, viewport: IntArray?, pattern: Boolean): Long
     external fun closeHdr()
 
     const val FRAME_HEADER = 5
@@ -27,10 +30,10 @@ internal object MonitorCore {
 internal class MonitorGpuSink(
     val hdr: Int,
     val viewing: Int,
-    private val frame: (Project, Long, IntArray, Long?) -> Unit,
+    private val frame: (Project, Long, IntArray, Long?, Int) -> Unit,
 ) {
-    fun submit(project: Project, timeUs: Long, pixels: IntArray, renderUs: Long? = null) =
-        frame(project, timeUs, pixels, renderUs)
+    fun submit(project: Project, timeUs: Long, pixels: IntArray, renderUs: Long? = null, offset: Int = 0) =
+        frame(project, timeUs, pixels, renderUs, offset)
 }
 
 @Serializable

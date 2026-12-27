@@ -133,6 +133,8 @@ pub fn preview(request: RendererRequest) -> Preview {
             crate::matting::has_visible(project)
                 || crate::retime::has_reverse_picture(project)
                 || requires_mastered_video(project)
+                || crate::playback::dissolve::requires_native_hold(project, None)
+                || crate::reference::timeline::source::needs_native_interpretation(project)
         }) {
         effective(Renderer::Software)
     } else {

@@ -8,4 +8,5 @@ pub mod queue;
 pub mod report;
 pub mod segments;
 pub mod signal;
+pub mod status;
 pub mod verdict;

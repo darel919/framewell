@@ -3,7 +3,7 @@ pub mod ndk;
 pub mod proxy;
 pub mod source;
 
-use proxy::{identity, layout, manifest, parity, queue, segments, verdict};
+use proxy::{identity, layout, manifest, parity, queue, segments, status, verdict};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use source::{reachability, relink, track};
@@ -28,6 +28,7 @@ enum Request {
     ProxyBuild(manifest::Query),
     ProxyIdentity(identity::Query),
     ProxyParity(parity::Query),
+    ProxyWarnings(status::Query),
 }
 
 pub fn call(request: Value) -> Result<Value, String> {
@@ -50,5 +51,6 @@ pub fn call(request: Value) -> Result<Value, String> {
         Request::ProxyBuild(query) => json!(manifest::build(&query)?),
         Request::ProxyIdentity(query) => json!(identity::key(&query.fingerprint, query.source)),
         Request::ProxyParity(query) => json!(parity::check(&query)),
+        Request::ProxyWarnings(query) => json!(status::warnings(&query)),
     })
 }

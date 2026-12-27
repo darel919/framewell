@@ -36,7 +36,9 @@ vec3 applyGrain(vec3 c) {
     float monochrome = (layers.r + layers.g + layers.b) * inversesqrt(3.0);
     float blend = uGrainChroma;
     vec3 field = mix(vec3(monochrome), layers, blend) * inversesqrt(pow(1.0 - blend, 2.0) + blend * blend);
-    return clamp(c + uGrainStrength * 4.0 * c * (1.0 - c) * field, 0.0, 1.0);
+    vec3 bounded = clamp(c, 0.0, 1.0);
+    vec3 grained = clamp(bounded + uGrainStrength * 4.0 * bounded * (1.0 - bounded) * field, 0.0, 1.0);
+    return grained + (c - bounded);
 }
 """
 }

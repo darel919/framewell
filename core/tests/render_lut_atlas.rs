@@ -1,4 +1,7 @@
-use framewell_core::render::{Lut3d, LutError, Tiling, parse_cube, parse_cube_with_domain};
+use framewell_core::render::{
+    AtlasLayout, AtlasUnavailable, Lut3d, LutError, Tiling, parse_cube, parse_cube_with_domain,
+    plan_atlas,
+};
 
 const TOLERANCE: f32 = 1e-5;
 
@@ -108,4 +111,16 @@ fn non_finite_entries_and_degenerate_domains_are_rejected() {
         parse_cube(&format!("{degenerate}{}", "0 0 0\n".repeat(8))),
         Err(LutError::DegenerateDomain)
     ));
+}
+
+#[test]
+fn a_65_point_atlas_is_laid_out_as_one_texture_within_a_2048_limit() {
+    assert_eq!(plan_atlas(65, 2048), Ok(AtlasLayout::Tiled(Tiling::of(65))));
+}
+
+#[test]
+fn a_65_point_atlas_on_a_32_texel_limit_is_unavailable_with_a_reason() {
+    let error = plan_atlas(65, 32).expect_err("no layout fits 32 texel textures");
+    assert!(matches!(error, AtlasUnavailable::TooManyBanks { .. }));
+    assert!(error.to_string().contains("texture banks"));
 }

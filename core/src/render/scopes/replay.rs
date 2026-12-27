@@ -1,5 +1,5 @@
 use crate::compositor::Frame;
-use crate::model::{Media, Project, TextStyle, Us};
+use crate::model::{Clip, ColourSignal, Media, Project, TextStyle, Us};
 use crate::render::fault::{Intent, Session};
 use crate::render::output::active_sequence;
 use crate::render::software::plan::{SourceNeed, preview_size};
@@ -37,6 +37,13 @@ pub fn source_frame(
     sources: &mut Sources,
     origin: &dyn Origin,
 ) -> Result<Frame, String> {
+    #[cfg(target_os = "android")]
+    if !need.still {
+        return sources
+            .frames(origin, [need])?
+            .pop()
+            .ok_or_else(|| format!("source {} has no picture", need.media_id));
+    }
     let pixels = sources.pixels(origin, [need])?;
     frame_from_argb(need.width, need.height, &pixels)
         .ok_or_else(|| format!("source {} has no picture", need.media_id))
@@ -79,24 +86,48 @@ struct ReplaySource<'a> {
 }
 
 impl ReplaySource<'_> {
-    fn picture(&self, media: &Media, source_time_us: Us, reversed: bool) -> Result<Frame, String> {
+    fn picture(
+        &self,
+        media: &Media,
+        source_time_us: Us,
+        reversed: bool,
+        signal: ColourSignal,
+    ) -> Result<Frame, String> {
         self.frames
             .iter()
-            .find(|(id, time, reverse, _)| {
-                *id == media.id && *time == source_time_us && *reverse == reversed
+            .find(|(id, time, reverse, input, _)| {
+                *id == media.id
+                    && *time == source_time_us
+                    && *reverse == reversed
+                    && *input == signal
             })
-            .map(|(_, _, _, frame)| frame.clone())
+            .map(|(_, _, _, _, frame)| frame.clone())
             .ok_or_else(|| format!("no decoded frame for {} at {source_time_us} us", media.id))
     }
 }
 
 impl FrameSource for ReplaySource<'_> {
     fn frame(&self, media: &Media, source_us: Us) -> Result<Frame, String> {
-        self.picture(media, source_us, false)
+        self.picture(media, source_us, false, ColourSignal::default())
+    }
+
+    fn interpreted_frame(
+        &self,
+        media: &Media,
+        clip: &Clip,
+        source_us: Us,
+    ) -> Result<Frame, String> {
+        use crate::reference::timeline::source::{clip_source_choice, decoder_signal};
+        let signal = if clip_source_choice(media, clip, false).is_proxy() {
+            ColourSignal::default()
+        } else {
+            decoder_signal(media, clip)
+        };
+        self.picture(media, source_us, clip.reversed, signal)
     }
 
     fn reversed_frame(&self, media: &Media, source_us: Us) -> Result<Frame, String> {
-        self.picture(media, source_us, true)
+        self.picture(media, source_us, true, ColourSignal::default())
     }
 
     fn text(
@@ -136,7 +167,15 @@ fn decode(needs: &[SourceNeed], pixels: &[i32]) -> Result<Vec<SourceFrame>, Stri
                 .ok_or_else(|| "the source pixels are short".to_owned())?;
             offset += count;
             frame_from_argb(need.width, need.height, slice)
-                .map(|frame| (need.media_id.clone(), need.source_us, need.reversed, frame))
+                .map(|frame| {
+                    (
+                        need.media_id.clone(),
+                        need.source_us,
+                        need.reversed,
+                        need.signal,
+                        frame,
+                    )
+                })
                 .ok_or_else(|| format!("source {} has no picture", need.media_id))
         })
         .collect()

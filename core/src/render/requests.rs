@@ -39,10 +39,15 @@ enum Request {
     MotionPlan(retime::PlanRequest),
     TransitionChoice(crate::edit::transition::ChoiceRequest),
     FaultHold(super::fault::HoldRequest),
+    BeginMedia3Obligations(super::fault::ObligationPlan),
+    FinishMedia3Obligations {
+        ledger: super::fault::Ledger,
+    },
     Media3Observe(super::fault::Media3Request),
     ScopeRoute(super::scopes::wire::RouteRequest),
     ReferenceCompare(super::reference_frame::CompareRequest),
     DiagnosticOverlays(super::reference_frame::DiagnosticRequest),
+    DecodedSourceKey(super::cache_identity::DecodedSourceRequest),
 }
 
 pub fn call(request: Value) -> Result<Value, String> {
@@ -98,10 +103,22 @@ pub fn call(request: Value) -> Result<Value, String> {
         Request::MotionPlan(request) => json!(retime::motion_plan(request)),
         Request::TransitionChoice(request) => json!(crate::edit::transition::chosen(request)),
         Request::FaultHold(request) => json!(super::fault::hold(request)),
+        Request::BeginMedia3Obligations(request) => {
+            json!(super::fault::begin_obligations(request)?)
+        }
+        Request::FinishMedia3Obligations { ledger } => {
+            json!(super::fault::finish_obligations(ledger))
+        }
         Request::Media3Observe(request) => json!(super::fault::media3_verdict(request)),
         Request::ScopeRoute(request) => super::scopes::wire::route(request)?,
         Request::ReferenceCompare(request) => json!(super::reference_frame::compare(request)?),
         Request::DiagnosticOverlays(request) => json!(super::reference_frame::diagnostics(request)),
+        Request::DecodedSourceKey(request) => json!(super::cache_identity::decoded_source_key(
+            request.stage,
+            &request.media,
+            request.clip.as_ref(),
+            request.time_us,
+        )?),
     })
 }
 

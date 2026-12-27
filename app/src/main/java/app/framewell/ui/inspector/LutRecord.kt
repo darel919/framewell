@@ -24,11 +24,8 @@ internal data class LutRecord(
     val intensity: Float = FULL_INTENSITY,
     val processingStage: String = DEFAULT_STAGE,
 ) {
-    val declaredDomain: Boolean get() = interpretation == DECLARED
-
     companion object {
         private const val FILE_NAME = "lut.json"
-        private const val DECLARED = "declared"
         private const val DEFAULT_GAMUT = "rec709"
         private const val DEFAULT_TRANSFER = "rec709"
         private const val DEFAULT_STAGE = "look"

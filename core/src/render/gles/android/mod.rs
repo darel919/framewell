@@ -2,9 +2,12 @@ pub(crate) mod assets;
 pub(crate) mod colour;
 pub(crate) mod composition;
 mod egl;
+mod egl_fence;
+pub(crate) mod external_window;
 mod gl;
 pub(crate) mod monitor;
 mod program;
+pub(crate) mod shared;
 mod texture;
 mod timer;
 pub(crate) mod uniforms;
@@ -31,6 +34,7 @@ pub struct Renderer {
     assets: Assets<Texture>,
     hdr_capture: monitor::Capture,
     timer: Timer,
+    sharing: Option<shared::Producer>,
     window: Window,
     exporting: bool,
     hdr: Option<HdrTransfer>,
@@ -98,6 +102,7 @@ impl Renderer {
             assets: Assets::default(),
             hdr_capture: monitor::Capture::default(),
             timer: Timer::default(),
+            sharing: None,
             window,
             exporting,
             hdr: None,
@@ -123,7 +128,6 @@ impl Renderer {
         pixels: Pictures<'_>,
         session: &mut Session,
     ) -> Result<bool, String> {
-        self.targets.release_program_output();
         self.render(plan, pixels, session).and_then(|fault| {
             self.present_window()?;
             Ok(fault)
@@ -135,9 +139,8 @@ impl Renderer {
         plan: &FramePlan,
         pixels: Pictures<'_>,
         local: bool,
-        hdr: Option<HdrTransfer>,
         session: &mut Session,
-    ) -> Result<(bool, Option<Vec<i32>>, u64), String> {
+    ) -> Result<(bool, Option<u64>, u64), String> {
         self.publish_timing();
         self.timer.begin();
         let composition = self.compose_targets(plan, pixels, session);
@@ -152,7 +155,10 @@ impl Renderer {
         let frame = if fault {
             None
         } else {
-            self.read_program(plan, index, hdr).ok()
+            self.share_program(plan, index).unwrap_or_else(|reason| {
+                trace::present_fallback(&reason);
+                None
+            })
         };
         unsafe { gl::glBindFramebuffer(gl::FRAMEBUFFER, 0) };
         Ok((fault, frame, local_us))
@@ -170,19 +176,18 @@ impl Renderer {
         Ok((frame, fault))
     }
 
-    fn read_program(
-        &mut self,
-        plan: &FramePlan,
-        index: usize,
-        hdr: Option<HdrTransfer>,
-    ) -> Result<Vec<i32>, String> {
-        self.targets.program_output(index)?;
-        if let Some(transfer) = hdr {
-            self.hdr_capture.draw(plan.output.domain, transfer)?;
-            return read_words(plan, "read packed RGB10 Program pixels");
+    fn share_program(&mut self, plan: &FramePlan, index: usize) -> Result<Option<u64>, String> {
+        if self.sharing.is_none() {
+            self.sharing = Some(shared::Producer::new(&self.window)?);
         }
-        self.present(plan, Intent::Interactive)?;
-        read_argb(plan, "read SDR Program pixels")
+        let share = self
+            .sharing
+            .as_mut()
+            .ok_or("Program sharing is unavailable")?;
+        let size = (plan.output.width, plan.output.height);
+        share
+            .publish(&self.targets, index, size, plan.output.domain)
+            .map(|token| Some(token.unwrap_or(0)))
     }
 
     fn render(

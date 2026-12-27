@@ -3,8 +3,7 @@ vec3 decode709(vec3 c) {
     return mix(nonlinear, c / rec709Slope, lessThan(c, vec3(rec709Slope * rec709Threshold)));
 }
 vec3 encode709(vec3 c) {
-    c = clamp(c, 0.0, 1.0);
-    vec3 nonlinear = rec709Scale * pow(c, vec3(rec709Power)) - rec709Offset;
+    vec3 nonlinear = rec709Scale * pow(max(c, vec3(0.0)), vec3(rec709Power)) - rec709Offset;
     return mix(nonlinear, c * rec709Slope, lessThan(c, vec3(rec709Threshold)));
 }
 vec3 decodeSrgb(vec3 c) {

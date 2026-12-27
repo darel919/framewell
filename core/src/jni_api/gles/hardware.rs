@@ -128,13 +128,14 @@ fn eligible<'a>(plan: &'a FramePlan<'_>, managed: bool) -> Option<&'a SourceNeed
     };
     match &layer.input {
         Input::Picture(need)
-            if use_surface(
-                true,
-                managed,
-                need.still,
-                need.reversed,
-                need.blend.is_some(),
-            ) =>
+            if need.signal == Default::default()
+                && use_surface(
+                    true,
+                    managed,
+                    need.still,
+                    need.reversed,
+                    need.blend.is_some(),
+                ) =>
         {
             Some(need)
         }

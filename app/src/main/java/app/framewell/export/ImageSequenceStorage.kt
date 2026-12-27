@@ -19,7 +19,7 @@ internal class ImageSequenceStorage(
 ) {
     private val resolver = context.contentResolver
     private val collection = MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-    private val copier = DestinationCopier(resolver)
+    private val copier = DestinationCopier(context)
 
     fun invoke(request: JSONObject): Any? = when (request.getString("op")) {
         "space" -> space()

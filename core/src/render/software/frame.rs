@@ -81,6 +81,19 @@ pub fn render_preview_at(
     preview_with_status(project, time_us, size, source).map(|(frame, _)| frame)
 }
 
+#[cfg(target_os = "android")]
+pub(super) fn preview_composite_with_status(
+    project: &Project,
+    time_us: Us,
+    size: (usize, usize),
+    source: &dyn FrameSource,
+) -> Result<(Frame, Domain, bool), String> {
+    let domain = preview_domain(project, time_us);
+    let (composite, missing) =
+        checked_composite(project, time_us, size, source, Intent::Interactive, domain)?;
+    Ok((composite, domain, missing))
+}
+
 pub(super) fn preview_with_status(
     project: &Project,
     time_us: Us,
@@ -99,6 +112,19 @@ fn render_checked(
     intent: Intent,
     domain: Domain,
 ) -> Result<(Frame, bool), String> {
+    let (composite, missing_matte) =
+        checked_composite(project, time_us, size, source, intent, domain)?;
+    Ok((encode_preview(composite, domain), missing_matte))
+}
+
+fn checked_composite(
+    project: &Project,
+    time_us: Us,
+    size: (usize, usize),
+    source: &dyn FrameSource,
+    intent: Intent,
+    domain: Domain,
+) -> Result<(Frame, bool), String> {
     let mut session = Session::new(intent);
     let composite = composite_observed(project, time_us, size, source, &mut session, domain, None)?;
     require_complete(&session)?;
@@ -107,10 +133,10 @@ fn render_checked(
         .substitutions()
         .iter()
         .any(|fault| fault.stage == crate::matting::STAGE);
-    Ok((encode_preview(composite, domain), missing_matte))
+    Ok((composite, missing_matte))
 }
 
-fn encode_preview(composite: Frame, domain: Domain) -> Frame {
+pub(super) fn encode_preview(composite: Frame, domain: Domain) -> Frame {
     match domain {
         Domain::Display => composite,
         Domain::Mastered(master) => encode_frame(&composite, |rgb| preview_composite(master, rgb)),
@@ -144,8 +170,8 @@ fn require_complete(session: &Session) -> Result<(), String> {
 
 fn encode_frame(composite: &Frame, encode: impl Fn([f64; 3]) -> [f32; 3]) -> Frame {
     Frame::from_fn(composite.width(), composite.height(), |x, y| {
-        let [red, green, blue, _] = composite.pixel(x, y);
-        let code = encode([red, green, blue].map(f64::from));
+        let [red, green, blue, alpha] = composite.pixel(x, y);
+        let code = encode([red, green, blue].map(|value| f64::from(value) * f64::from(alpha)));
         [code[0], code[1], code[2], 1.0]
     })
 }
@@ -194,6 +220,13 @@ pub(super) fn composite_observed(
                 let (next, applied) = draw_layer(&frame, layer, output, warnings.as_deref_mut());
                 record_layer(session, clip, time_us, &applied);
                 frame = next;
+            } else if session.intent() == Intent::Export {
+                crate::render::fault::missing_layer(
+                    session,
+                    crate::render::fault::Backend::Software,
+                    clip,
+                    time_us,
+                );
             }
         }
     }
@@ -217,7 +250,7 @@ fn draw_cover(
             source_us,
             blend,
         } => {
-            let frame = picture(media, source_us, blend, source, clip.reversed)?;
+            let frame = picture(media, clip, source_us, blend, source)?;
             let (frame, fault) = match &clip.background_matte {
                 Some(matte) => crate::matting::apply(frame, media, matte, source_us),
                 None => (frame, None),
@@ -255,23 +288,24 @@ fn draw_layer(
 
 fn picture(
     media: &Media,
+    clip: &Clip,
     source_us: Us,
     blend: Option<TimedBlend>,
     source: &dyn FrameSource,
-    reversed: bool,
 ) -> Result<Frame, String> {
-    let decode = |time| {
-        if reversed {
-            source.reversed_frame(media, time)
-        } else {
-            source.frame(media, time)
-        }
-    };
+    let decode = |time| source.interpreted_frame(media, clip, time);
     let frame = match blend {
-        Some(blend) => blended(media, blend, decode)?,
+        Some(blend) => blended(media, clip, blend, decode)?,
         None => decode(source_us)?,
     };
-    let colour = frame.colour().or(media.colour);
+    let colour = frame.colour().or_else(|| {
+        let choice = crate::reference::timeline::source::clip_source_choice(media, clip, false);
+        if choice.is_proxy() {
+            None
+        } else {
+            crate::reference::timeline::source::clip_colour(media, clip)
+        }
+    });
     let frame = if media.kind == MediaKind::Image && frame.still_gamut().is_none() {
         frame.as_still(Gamut::Rec709)
     } else {
@@ -282,12 +316,19 @@ fn picture(
 
 fn blended(
     media: &Media,
+    clip: &Clip,
     blend: TimedBlend,
     decode: impl Fn(Us) -> Result<Frame, String>,
 ) -> Result<Frame, String> {
     let lower = decode(blend.lower_us)?;
     let upper = decode(blend.upper_us)?;
-    let key = format!("{}|{}|{}", media.id, blend.lower_us, blend.upper_us);
+    let key = format!(
+        "{}|{:?}|{}|{}",
+        media.id,
+        crate::reference::timeline::source::decoder_signal(media, clip),
+        blend.lower_us,
+        blend.upper_us
+    );
     blend_pair(&key, &lower, &upper, blend.weight)
 }
 
@@ -333,6 +374,20 @@ fn incoming(clip: &Clip, time_us: Us) -> Option<ActiveTransition> {
 mod tests {
     use super::*;
     use crate::render::gles::intended_stages;
+
+    #[test]
+    fn mastered_output_composites_alpha_before_encoding() {
+        let composite = Frame::from_fn(1, 1, |_, _| [0.8, 0.4, 0.2, 0.25]);
+        let encoded = encode_frame(&composite, |rgb| rgb.map(|value| value.sqrt() as f32));
+        let pixel = encoded.pixel(0, 0);
+        for (actual, expected) in
+            pixel
+                .into_iter()
+                .zip([0.2_f32.sqrt(), 0.1_f32.sqrt(), 0.05_f32.sqrt(), 1.0])
+        {
+            assert!((actual - expected).abs() < 1e-6);
+        }
+    }
 
     fn graded_clip() -> Clip {
         let mut clip = Clip {

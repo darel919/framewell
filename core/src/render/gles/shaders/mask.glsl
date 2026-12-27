@@ -9,6 +9,6 @@ vec4 renderPixel() {
     float band = max(feather, 0.0001) * 0.5;
     float outside = smoothstep(1.0 - band, 1.0 + band, shape);
     vec4 c = readPixel(previous);
-    vec3 raw = clamp(readPixel(referenceImage).rgb, 0.0, 1.0);
+    vec3 raw = readPixel(referenceImage).rgb;
     return vec4(mix(raw, c.rgb, inverted ? outside : 1.0 - outside), c.a);
 }

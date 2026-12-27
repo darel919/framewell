@@ -4,7 +4,7 @@ use framewell_core::model::{
     Media, Sequence, SequenceColourPolicy,
 };
 use framewell_core::render::cache_identity::{
-    CacheStage, Derivation, content_digest, derived_key, held_source_key,
+    CacheStage, Derivation, content_digest, decoded_source_key, derived_key, held_source_key,
 };
 use framewell_core::render::fault::Intent;
 use framewell_core::render::reference_frame::{
@@ -57,12 +57,16 @@ fn sequence(id: &str, intent: ColourIntent) -> Sequence {
 #[test]
 fn m10_held_frame_identity_changes_with_source_revision_interpretation_location_and_time() {
     let (media, clip) = source();
-    let original = held_source_key(&media, &clip, &media.uri, 2_000_000).expect("source key");
-    let at_another_time = held_source_key(&media, &clip, &media.uri, 2_000_001).expect("time key");
-    let proxy = held_source_key(&media, &clip, "/cache/proxy.mp4", 2_000_000).expect("proxy key");
+    let original =
+        held_source_key(&media, &clip, &media.uri, 2_000_000, "f16").expect("source key");
+    let at_another_time =
+        held_source_key(&media, &clip, &media.uri, 2_000_001, "f16").expect("time key");
+    let proxy =
+        held_source_key(&media, &clip, "/cache/proxy.mp4", 2_000_000, "f16").expect("proxy key");
     let mut revised = media.clone();
     revised.source_revision = Some(8);
-    let revision = held_source_key(&revised, &clip, &revised.uri, 2_000_000).expect("revision key");
+    let revision =
+        held_source_key(&revised, &clip, &revised.uri, 2_000_000, "f16").expect("revision key");
     let mut interpreted = clip.clone();
     interpreted.input_override = Some(InputOverride {
         signal: ColourSignal {
@@ -72,8 +76,8 @@ fn m10_held_frame_identity_changes_with_source_revision_interpretation_location_
             full_range: Some(false),
         },
     });
-    let interpretation =
-        held_source_key(&media, &interpreted, &media.uri, 2_000_000).expect("interpretation key");
+    let interpretation = held_source_key(&media, &interpreted, &media.uri, 2_000_000, "f16")
+        .expect("interpretation key");
     assert_ne!(original, at_another_time);
     assert_ne!(original, proxy);
     assert_ne!(original, revision);
@@ -83,8 +87,8 @@ fn m10_held_frame_identity_changes_with_source_revision_interpretation_location_
 #[test]
 fn m11_shared_source_identity_is_target_independent_and_derived_cache_is_target_specific() {
     let (media, clip) = source();
-    let source_in_pq = held_source_key(&media, &clip, &media.uri, 0).expect("source key");
-    let source_in_sdr = held_source_key(&media, &clip, &media.uri, 0).expect("source key");
+    let source_in_pq = held_source_key(&media, &clip, &media.uri, 0, "f16").expect("source key");
+    let source_in_sdr = held_source_key(&media, &clip, &media.uri, 0, "f16").expect("source key");
     assert_eq!(source_in_pq, source_in_sdr);
     let pq = sequence("pq-sequence", ColourIntent::Pq);
     let sdr = sequence("sdr-sequence", ColourIntent::Rec709);
@@ -99,6 +103,35 @@ fn m11_shared_source_identity_is_target_independent_and_derived_cache_is_target_
     .expect("SDR derivative key");
     assert_ne!(pq_key, sdr_key);
     assert!(derived_key(&pq, 0, CacheStage::AutoColor, &derivation("pq", 1, "f16")).is_err());
+}
+
+#[test]
+fn a_shared_asset_with_different_interpretations_gets_different_decoded_keys() {
+    let (media, clip) = source();
+    let mut sdr_clip = clip.clone();
+    sdr_clip.input_override = Some(InputOverride {
+        signal: ColourSignal {
+            primaries: Some(1),
+            transfer: Some(1),
+            matrix: Some(1),
+            full_range: Some(false),
+        },
+    });
+    let key = |stage: CacheStage, clip: &Clip| {
+        decoded_source_key(stage, &media, Some(clip), 0).expect("decoded source key")
+    };
+    assert_eq!(
+        key(CacheStage::Thumbnail, &clip),
+        key(CacheStage::Thumbnail, &clip.clone())
+    );
+    assert_ne!(
+        key(CacheStage::Thumbnail, &clip),
+        key(CacheStage::Thumbnail, &sdr_clip)
+    );
+    assert_ne!(
+        key(CacheStage::Waveform, &clip),
+        key(CacheStage::Waveform, &sdr_clip)
+    );
 }
 
 #[test]

@@ -225,10 +225,10 @@ fn pixel_with_input(
     let covered = clip.mask.as_ref().map_or(1.0, |mask| {
         coverage(mask, uv[0], uv[1], prepared.canvas.input_aspect)
     });
-    let (code, residual) = creative_color(prepared, shading, (x, y), keyed, covered);
+    let code = creative_color(prepared, shading, (x, y), keyed, covered);
     let color = match prepared.domain {
         Domain::Display => code,
-        Domain::Mastered(_) => linear_from_creative(code, residual, prepared.graphics_white_scale),
+        Domain::Mastered(_) => linear_from_creative(code, prepared.graphics_white_scale),
     };
     let source_alpha = if prepared.is_adjustment() {
         1.0
@@ -254,18 +254,18 @@ fn creative_color(
     (x, y): (usize, usize),
     keyed: [f32; 4],
     covered: f32,
-) -> ([f32; 3], [f64; 3]) {
-    let (ungraded, residual) = creative_input(prepared, keyed);
+) -> [f32; 3] {
+    let ungraded = creative_input(prepared, keyed);
     let graded = grade_stage(ungraded, prepared);
     let mut color = mix(ungraded, graded, covered);
     if let Some(plan) = &prepared.grain {
         let fragment = fragment_coord(x, y, shading.output.height);
         color = apply_grain(color, fragment, plan, shading.grain_layers, shading.grain);
     }
-    (color, residual)
+    color
 }
 
-fn creative_input(prepared: &Prepared<'_>, keyed: [f32; 4]) -> ([f32; 3], [f64; 3]) {
+fn creative_input(prepared: &Prepared<'_>, keyed: [f32; 4]) -> [f32; 3] {
     let rgb = [keyed[0], keyed[1], keyed[2]];
     match (prepared.domain, prepared.contributor) {
         (Domain::Mastered(master), Contributor::Pq | Contributor::Hlg) => {
@@ -282,7 +282,7 @@ fn creative_input(prepared: &Prepared<'_>, keyed: [f32; 4]) -> ([f32; 3], [f64; 
         }
         (_, Contributor::DisplayP3) => creative_from_linear709(p3_to_rec709(rgb)),
         (_, Contributor::Srgb) => creative_from_linear709(rgb.map(|v| srgb_eotf(f64::from(v)))),
-        _ => (clamp_unit(rgb), [0.0; 3]),
+        _ => rgb,
     }
 }
 
@@ -298,15 +298,12 @@ fn p3_to_rec709(rgb: [f32; 3]) -> Rgb {
     )
 }
 
-fn creative_from_linear709(linear: Rgb) -> ([f32; 3], [f64; 3]) {
-    let display = linear.map(|channel| channel.clamp(0.0, 1.0));
-    let residual = std::array::from_fn(|channel| linear[channel] - display[channel]);
-    (display.map(|channel| oetf(channel) as f32), residual)
+fn creative_from_linear709(linear: Rgb) -> [f32; 3] {
+    linear.map(|channel| oetf(channel) as f32)
 }
 
-fn linear_from_creative(code: [f32; 3], residual: [f64; 3], scale: f64) -> [f32; 3] {
-    let linear =
-        std::array::from_fn(|channel| (eotf(f64::from(code[channel])) + residual[channel]) * scale);
+fn linear_from_creative(code: [f32; 3], scale: f64) -> [f32; 3] {
+    let linear = code.map(|channel| eotf(f64::from(channel)) * scale);
     apply(rec709_to_rec2020(), linear).map(|channel| channel as f32)
 }
 
@@ -358,10 +355,6 @@ fn output_point(x: usize, y: usize, output: Output) -> [f32; 2] {
 
 fn fragment_coord(x: usize, y: usize, height: usize) -> [f32; 2] {
     [x as f32 + 0.5, height as f32 - (y as f32 + 0.5)]
-}
-
-fn clamp_unit(rgb: [f32; 3]) -> [f32; 3] {
-    rgb.map(|channel| channel.clamp(0.0, 1.0))
 }
 
 fn mix(from: [f32; 3], to: [f32; 3], amount: f32) -> [f32; 3] {

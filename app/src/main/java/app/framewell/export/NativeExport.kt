@@ -44,7 +44,8 @@ internal data class RenderRoute(
     val video: JsonObject?,
     val nativeAudio: Boolean,
     val compatibility: String?,
-    val problem: String?,
+    val problemCode: String? = null,
+    val problem: JsonObject? = null,
     val target: JsonObject?,
     val zeroCopyRequested: Boolean = false,
     val renderDecision: JsonObject? = null,
@@ -62,7 +63,7 @@ internal fun renderRoute(context: Context, project: Project, preset: ExportPrese
         job.retryRenderer?.let { put("retryRenderer", CoreJson.format.encodeToJsonElement(Renderer.serializer(), it)) }
         put("audioOnly", job.audioOnly)
         put("experimentalZeroCopy", PreviewPreferences(context).experimentalZeroCopy)
-        if (preset.hdr) put("hdrOverride", "pq")
+        job.hdrOverride?.let { put("hdrOverride", it) }
         putEncoders(size?.let { EncoderCatalog.matching(preset, it) }.orEmpty(), preset.videoMime)
     }
     return CoreJson.format.decodeFromJsonElement(RenderRoute.serializer(), reply).also { route ->
@@ -166,6 +167,7 @@ internal class NativeExport(
                 put("requestedEncoder", video?.get("name")?.jsonPrimitive?.content)
                 put("requestedInputFormat", video?.get("format") ?: JsonNull)
                 put("luminance", reply["luminance"] ?: JsonNull)
+                put("frameEvidence", reply["frameEvidence"] ?: JsonNull)
             },
             ledger = reply.getValue("ledger"),
             held = held,

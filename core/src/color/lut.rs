@@ -1,17 +1,12 @@
 use crate::base64;
 use crate::model::{LutColourSpace, LutKind};
-use crate::render::{Lut3d, Tiling, lut_texels, parse_cube};
+use crate::render::{AtlasLayout, Lut3d, Tiling, lut_texels, parse_cube, plan_atlas};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::path::Path;
 
 pub fn inspect(text: &str, space: LutColourSpace, stage: LutKind) -> Result<Value, String> {
-    let info = Lut3d::cube_info(text).map_err(|error| error.to_string())?;
-    let interpretation = if info.declared_domain {
-        "declared"
-    } else {
-        "assumed"
-    };
+    let info = Lut3d::cube_info(text).map_err(|_| "lut.invalid")?;
     let gamut = match space {
         LutColourSpace::Rec709 => "rec709",
         LutColourSpace::Pq | LutColourSpace::Hlg => "rec2020",
@@ -24,7 +19,7 @@ pub fn inspect(text: &str, space: LutColourSpace, stage: LutKind) -> Result<Valu
         "approximated": false,
         "domainMin": info.domain.min,
         "domainMax": info.domain.max,
-        "interpretation": interpretation,
+        "interpretation": "assumed",
         "interpolation": "trilinear",
         "inputGamut": gamut,
         "outputGamut": gamut,
@@ -35,19 +30,58 @@ pub fn inspect(text: &str, space: LutColourSpace, stage: LutKind) -> Result<Valu
 }
 
 pub fn atlas(text: &str) -> Result<Value, String> {
-    let lut = parse_cube(text).map_err(|error| error.to_string())?;
-    let tiling = Tiling::of(lut.size);
-    let texels = lut_texels(&lut);
-    Ok(json!({
-        "width": texels.width,
-        "height": texels.height,
+    atlas_for_limit(text, None)
+}
+
+pub fn atlas_for_limit(text: &str, limit: Option<usize>) -> Result<Value, String> {
+    let lut = parse_cube(text).map_err(|_| "lut.invalid")?;
+    if lut.rgb.iter().any(|value| value.abs() > 65_504.0) {
+        return Err("lut.invalid".into());
+    }
+    match limit {
+        None => Ok(tiled_atlas(&lut, Tiling::of(lut.size))),
+        Some(limit) => match plan_atlas(lut.size, limit).map_err(|reason| reason.to_string())? {
+            AtlasLayout::Tiled(tiling) => Ok(tiled_atlas(&lut, tiling)),
+            AtlasLayout::Banked { width, .. } => banked_atlas(&lut, width),
+        },
+    }
+}
+
+fn tiled_atlas(lut: &Lut3d, tiling: Tiling) -> Value {
+    let mut atlas = json!({
         "size": tiling.size,
         "columns": tiling.columns,
         "domainMin": lut.domain.min,
         "domainMax": lut.domain.max,
+    });
+    if let (Some(fields), Some(packed)) = (
+        atlas.as_object_mut(),
+        texels_json(&lut_texels(lut)).as_object(),
+    ) {
+        fields.extend(packed.clone());
+    }
+    atlas
+}
+
+fn banked_atlas(lut: &Lut3d, width: usize) -> Result<Value, String> {
+    let pages = crate::render::lut_texture_banks(lut, width)?;
+    Ok(json!({
+        "size": lut.size,
+        "columns": 0,
+        "bankCapacity": width * width,
+        "domainMin": lut.domain.min,
+        "domainMax": lut.domain.max,
+        "pages": pages.iter().map(texels_json).collect::<Vec<_>>(),
+    }))
+}
+
+fn texels_json(texels: &crate::render::Texels) -> Value {
+    json!({
+        "width": texels.width,
+        "height": texels.height,
         "rgba8": base64::encode(&texels.rgba8),
         "rgba16f": base64::encode(&texels.rgba16f),
-    }))
+    })
 }
 
 pub fn check_record(lut_path: &str, text: &str) -> Result<(), &'static str> {
@@ -68,6 +102,16 @@ pub fn check_record(lut_path: &str, text: &str) -> Result<(), &'static str> {
         _ => Err(CHANGED_RECORD),
     }
 }
+
+pub fn stored_atlas_is_eight_bit(lut_path: &str) -> bool {
+    Path::new(lut_path)
+        .parent()
+        .and_then(|folder| std::fs::read_to_string(folder.join("lut.json")).ok())
+        .and_then(|record| serde_json::from_str::<Value>(&record).ok())
+        .is_some_and(|record| record["atlasPrecision"] == EIGHT_BIT_ATLAS_PRECISION)
+}
+
+const EIGHT_BIT_ATLAS_PRECISION: &str = "rgba8";
 
 pub const MISSING_RECORD: &str =
     "A conversion or look LUT has no saved record. Import it again before exporting.";
@@ -112,10 +156,28 @@ mod tests {
     fn a_record_states_the_colour_space_and_stage_it_was_inspected_with() {
         let record = inspect(ORIGINAL, LutColourSpace::Pq, LutKind::Conversion)
             .expect("inspects a valid LUT");
+        assert_eq!(record["interpretation"], json!("assumed"));
         assert_eq!(record["transfer"], json!("pq"));
         assert_eq!(record["inputGamut"], json!("rec2020"));
         assert_eq!(record["outputGamut"], json!("rec2020"));
         assert_eq!(record["processingStage"], json!("conversion"));
+    }
+
+    #[test]
+    fn numeric_domain_bounds_do_not_claim_a_declared_signal_space() {
+        let text = format!("DOMAIN_MIN -1 0 0.25\nDOMAIN_MAX 2 1 0.75\n{ORIGINAL}");
+        let record = inspect(&text, LutColourSpace::Hlg, LutKind::Look)
+            .expect("inspects a valid LUT with numeric input bounds");
+        assert_eq!(record["interpretation"], json!("assumed"));
+        assert_eq!(record["transfer"], json!("hlg"));
+    }
+
+    #[test]
+    fn invalid_lut_contents_return_a_localizable_error_code() {
+        assert_eq!(
+            inspect("LUT_3D_SIZE 2", LutColourSpace::Rec709, LutKind::Look),
+            Err("lut.invalid".into())
+        );
     }
 
     #[test]

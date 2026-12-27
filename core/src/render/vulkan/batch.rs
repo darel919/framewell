@@ -168,6 +168,17 @@ impl Batch {
         Ok(())
     }
 
+    pub fn copy_program(&self, source: &Buffer, output: &Buffer) {
+        self.barrier(0x1800, 0x1040, 0x1000, 0x800);
+        let region = BufferCopy {
+            src_offset: 0,
+            dst_offset: 0,
+            size: output.info().range_,
+        };
+        unsafe { vkCmdCopyBuffer(self.cmd, source.raw, output.raw, 1, &region) };
+        self.barrier(0x1000, 0x1000, 0x4000, 0x2000);
+    }
+
     fn descriptors(
         &mut self,
         programs: &Pipelines,

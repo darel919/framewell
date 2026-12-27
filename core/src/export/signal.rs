@@ -1,5 +1,5 @@
 use super::bitstream::Signal;
-use super::colour::{AndroidFormat, Finding, Reason, finding};
+use super::colour::{AndroidFormat, FieldValue, Finding, Reason, Source, finding};
 use super::delivery::DeliveryTarget;
 use super::mp4::SampleDescription;
 
@@ -13,9 +13,9 @@ pub fn colour_issue(
     {
         return Some(finding(
             "range",
-            signal_name("range", u16::from(target.full_range)),
+            signal_value("range", u16::from(target.full_range)),
             code,
-            "Android MediaFormat",
+            Source::AndroidMediaFormat,
             Reason::Unsupported,
         ));
     }
@@ -57,31 +57,27 @@ fn colour_field(
         .container_colour
         .iter()
         .filter_map(read)
-        .map(|code| ("container", code));
+        .map(|code| (Source::Container, code));
     let bitstream = track
         .headers
         .iter()
         .filter_map(|header| read(&header.signal))
-        .map(|code| ("bitstream", code));
+        .map(|code| (Source::Bitstream, code));
     let platform = read(android)
         .into_iter()
-        .map(|code| ("Android MediaFormat", code));
+        .map(|code| (Source::AndroidMediaFormat, code));
     let evidence: Vec<_> = container.chain(bitstream).chain(platform).collect();
     let explicit = |code| field == "range" || code != 2;
     let mut signalled = evidence.iter().copied().filter(|&(_, code)| explicit(code));
     let first = signalled.next();
-    if let Some((source, value)) = first
-        && let Some((other, contradictory)) = signalled.find(|&(_, code)| code != value)
+    if let Some((_, value)) = first
+        && signalled.any(|(_, code)| code != value)
     {
         return Some(finding(
             field,
-            signal_name(field, expected),
-            format!(
-                "{source}: {}; {other}: {}",
-                signal_name(field, value),
-                signal_name(field, contradictory)
-            ),
-            format!("{source}, {other}"),
+            signal_value(field, expected),
+            signal_value(field, value),
+            Source::Contradictory,
             Reason::Contradictory,
         ));
     }
@@ -95,26 +91,27 @@ fn colour_field(
         };
         return Some(finding(
             field,
-            signal_name(field, expected),
-            signal_name(field, code),
+            signal_value(field, expected),
+            signal_value(field, code),
             source,
             reason,
         ));
     }
     let source = if required {
-        "container"
+        Source::Container
     } else {
-        "container or bitstream"
+        Source::ContainerOrBitstream
     };
-    let authoritative = evidence.iter().any(|&(source, code)| {
-        explicit(code) && (source == "container" || (!required && source == "bitstream"))
+    let authoritative = evidence.iter().any(|&(origin, code)| {
+        explicit(code)
+            && (origin == Source::Container || (!required && origin == Source::Bitstream))
     });
     if authoritative {
         return None;
     }
     let unspecified = evidence
         .iter()
-        .any(|&(actual, code)| !explicit(code) && (actual == "container" || !required));
+        .any(|&(origin, code)| !explicit(code) && (origin == Source::Container || !required));
     let (observed, reason) = if unspecified {
         ("unspecified", Reason::Unspecified)
     } else {
@@ -122,7 +119,7 @@ fn colour_field(
     };
     Some(finding(
         field,
-        signal_name(field, expected),
+        signal_value(field, expected),
         observed,
         source,
         reason,
@@ -131,9 +128,9 @@ fn colour_field(
 
 pub(super) fn android_signal(raw: &AndroidFormat) -> Signal {
     Signal {
-        primaries: android_code(raw.standard, &[(1, 1), (2, 5), (4, 6), (6, 9), (7, 12)]),
-        transfer: android_code(raw.transfer, &[(3, 1), (6, 16), (7, 18)]),
-        matrix: None,
+        primaries: android_code(raw.standard, &[(0, 2), (1, 1), (2, 5), (4, 6), (6, 9)]),
+        transfer: android_code(raw.transfer, &[(0, 2), (3, 1), (6, 16), (7, 18)]),
+        matrix: android_code(raw.standard, &[(0, 2), (1, 1), (2, 5), (4, 6), (6, 9)]),
         full_range: match raw.range {
             Some(1) => Some(true),
             Some(2) => Some(false),
@@ -143,7 +140,7 @@ pub(super) fn android_signal(raw: &AndroidFormat) -> Signal {
 }
 
 fn android_code(raw: Option<i32>, codes: &[(i32, u16)]) -> Option<u16> {
-    raw.filter(|&code| code != 0 && code != -1).map(|code| {
+    raw.filter(|&code| code != -1).map(|code| {
         codes
             .iter()
             .find(|&&(known, _)| code == known)
@@ -151,16 +148,25 @@ fn android_code(raw: Option<i32>, codes: &[(i32, u16)]) -> Option<u16> {
     })
 }
 
-pub(super) fn signal_name(field: &str, code: u16) -> String {
+pub(super) fn signal_value(field: &str, code: u16) -> FieldValue {
     match (field, code) {
-        ("primaries" | "matrix", 1) => "BT.709".to_owned(),
-        ("primaries", 9) => "BT.2020".to_owned(),
-        ("matrix", 9) => "BT.2020 non-constant luminance".to_owned(),
-        ("transfer", 1) => "BT.709 SDR".to_owned(),
-        ("transfer", 16) => "PQ".to_owned(),
-        ("transfer", 18) => "HLG".to_owned(),
-        ("range", 0) => "limited".to_owned(),
-        ("range", 1) => "full".to_owned(),
-        _ => code.to_string(),
+        ("primaries" | "matrix", 1) => FieldValue::Code("bt709"),
+        ("primaries", 9) => FieldValue::Code("bt2020"),
+        ("matrix", 9) => FieldValue::Code("bt2020Ncl"),
+        ("transfer", 1) => FieldValue::Code("sdr"),
+        ("transfer", 16) => FieldValue::Code("pq"),
+        ("transfer", 18) => FieldValue::Code("hlg"),
+        ("range", 0) => FieldValue::Code("limited"),
+        ("range", 1) => FieldValue::Code("full"),
+        ("primaries" | "transfer" | "matrix", 2) => FieldValue::Code("unspecified"),
+        _ => FieldValue::Number(i64::from(code)),
+    }
+}
+
+pub(super) fn signal_name(field: &str, code: u16) -> String {
+    match signal_value(field, code) {
+        FieldValue::Code(value) => value.to_owned(),
+        FieldValue::Number(value) => value.to_string(),
+        FieldValue::Text(value) => value,
     }
 }

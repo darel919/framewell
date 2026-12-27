@@ -8,8 +8,10 @@ import app.framewell.model.Track
 import app.framewell.render.RenderContext
 import app.framewell.render.visual.RenderIntent
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
 internal sealed interface TailPiece
@@ -24,8 +26,7 @@ internal data class HeldPiece(
     val segment: ClipSegment,
     val sourceUs: Long,
     val name: String,
-    val blocked: Boolean,
-    val precision: String,
+    val block: String?,
     val media3Carries: Boolean,
 ) : TailPiece
 
@@ -59,8 +60,7 @@ internal class TailSegmenter(private val context: RenderContext, private val wit
                 ClipSegment(startUs, endUs, clip, mediaOf(clip)),
                 sourceUs = json.longField("sourceUs"),
                 name = json.stringField("name"),
-                blocked = json.booleanField("blocked"),
-                precision = json.stringField("precision"),
+                block = json["block"]?.jsonPrimitive?.contentOrNull,
                 media3Carries = json.booleanField("media3Carries"),
             )
             else -> error("Unknown dissolve tail kind: $kind")

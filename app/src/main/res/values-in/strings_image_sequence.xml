@@ -18,4 +18,6 @@
     <string name="export_image_keep">Simpan ekspor</string>
     <string name="export_image_discard_failed">Framewell tidak dapat menghapus ekspor gambar yang dijeda.</string>
     <string name="export_image_no_preview">Pratinjau langsung tidak tersedia selama ekspor PNG.</string>
+    <string name="export_image_destination_unavailable">Pilih folder yang didukung di dalam Pictures pada penyimpanan bersama utama.</string>
+    <string name="export_image_quote_unavailable">Urutan gambar ini tidak dapat disiapkan. Tentukan target dan rentang sekuens, lalu coba lagi.</string>
 </resources>

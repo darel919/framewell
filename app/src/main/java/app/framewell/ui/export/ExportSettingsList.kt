@@ -32,7 +32,9 @@ import app.framewell.export.ExportRange
 import app.framewell.export.ExportStatus
 import app.framewell.export.OutputSize
 import app.framewell.export.outputFor
+import app.framewell.model.ColourIntent
 import app.framewell.model.Project
+import app.framewell.ui.controls.ChoiceChips
 import app.framewell.ui.controls.SwitchRow
 
 @Composable
@@ -81,6 +83,24 @@ private fun LazyListScope.videoItems(starter: ExportStarter, state: ExportSettin
     state.selected?.takeIf { it.hdr && !state.audioOnly }?.let {
         item(key = "hdr-disclosure") {
             Text(stringResource(R.string.export_metadata_hdr), style = MaterialTheme.typography.bodySmall)
+        }
+    }
+    if (
+        state.selected?.hdr == true && !state.audioOnly &&
+        !sequence.activeSequence.colourPolicy.legacy &&
+        sequence.activeSequence.colourPolicy.intent == ColourIntent.rec709
+    ) {
+        item(key = "hdr-delivery-transfer") {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(stringResource(R.string.export_hdr_delivery_title), style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(R.string.export_hdr_delivery_note), style = MaterialTheme.typography.bodySmall)
+                ChoiceChips(
+                    options = listOf("pq", "hlg"),
+                    selected = state.deliveryTransfer,
+                    labelOf = { if (it == "pq") stringResource(R.string.export_hdr_delivery_pq) else stringResource(R.string.export_hdr_delivery_hlg) },
+                    onSelect = { state.deliveryTransfer = it },
+                )
+            }
         }
     }
     audioOnlyItem(audioOnly = state.audioOnly, onAudioOnly = { state.audioOnly = it })

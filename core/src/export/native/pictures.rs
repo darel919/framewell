@@ -4,7 +4,8 @@ use crate::color::still::StillReport;
 use crate::compositor::Frame;
 use crate::export::image_png::{Depth, Signal};
 use crate::media::ndk::video::Decoder;
-use crate::model::{Media, MediaKind, Us};
+use crate::model::{Clip, ColourSignal, ColourTags, Media, MediaKind, Us};
+use crate::reference::timeline::source::{clip_colour, decoder_signal};
 use crate::render::gles::FramePlan;
 use crate::render::software::plan::need;
 use crate::render::software::{FrameSource, frame_from_argb};
@@ -13,7 +14,7 @@ use crate::render::{Lut3d, parse_cube};
 use std::cell::RefCell;
 use std::collections::HashMap;
 
-type DecoderKey = (String, Option<Hdr>, bool);
+type DecoderKey = (String, Option<Hdr>, ColourSignal, bool);
 type Decoders = HashMap<DecoderKey, (Decoder, bool)>;
 
 pub struct Pictures<'a> {
@@ -64,11 +65,13 @@ impl<'a> Pictures<'a> {
         &self,
         uri: &str,
         time: Us,
-        source: Option<Hdr>,
+        colour: Option<ColourTags>,
+        input: ColourSignal,
         reversed: bool,
     ) -> Result<Frame, String> {
         let mut decoders = self.decoders.borrow_mut();
-        let key = (uri.to_owned(), source, reversed);
+        let source = Hdr::of(colour);
+        let key = (uri.to_owned(), source, input, reversed);
         if decoders
             .get(&key)
             .is_none_or(|(decoder, _)| !reversed && decoder.needs_seek(time))
@@ -76,9 +79,9 @@ impl<'a> Pictures<'a> {
             decoders.remove(&key);
             let file = self.host.open(uri)?;
             let decoder = if let Some((depth, signal)) = self.image {
-                Decoder::open_image(file, time, source, depth, signal)
-            } else if self.managed || reversed {
-                Decoder::open_managed(file, time, source)
+                Decoder::open_image(file, time, source, depth, signal, input)
+            } else if self.managed || reversed || input != ColourSignal::default() {
+                Decoder::open_interpreted(file, time, source, input)
             } else {
                 Decoder::open(file, time, self.ten_bit || source.is_some())
             }
@@ -92,6 +95,7 @@ impl<'a> Pictures<'a> {
         } else {
             decoder.picture(time, None)
         }
+        .map(|frame| frame.with_colour(colour))
     }
 
     pub fn finish_frame(&self) {
@@ -103,18 +107,40 @@ impl<'a> Pictures<'a> {
 
 impl FrameSource for Pictures<'_> {
     fn frame(&self, media: &Media, source_time_us: Us) -> Result<Frame, String> {
+        self.interpreted_frame(media, &Clip::default(), source_time_us)
+    }
+
+    fn interpreted_frame(
+        &self,
+        media: &Media,
+        clip: &Clip,
+        source_time_us: Us,
+    ) -> Result<Frame, String> {
         if media.kind != MediaKind::Image {
-            return self.decode(&media.uri, source_time_us, Hdr::of(media.colour), false);
+            return self.decode(
+                &media.uri,
+                source_time_us,
+                clip_colour(media, clip),
+                decoder_signal(media, clip),
+                clip.reversed,
+            );
         }
         if self.image.is_some() {
             return Err("PNG sequence export cannot preserve imported still precision.".into());
         }
-        let source = need(media, source_time_us, self.size, false);
+        let source = need(media, clip, source_time_us, self.size, false);
         still::decode(self.host, &source, &self.still_report(&media.uri))
     }
 
     fn reversed_frame(&self, media: &Media, source_time_us: Us) -> Result<Frame, String> {
-        self.decode(&media.uri, source_time_us, Hdr::of(media.colour), true)
+        self.interpreted_frame(
+            media,
+            &Clip {
+                reversed: true,
+                ..Clip::default()
+            },
+            source_time_us,
+        )
     }
 
     fn text(

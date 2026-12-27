@@ -186,7 +186,7 @@ internal class OpenGlPlayback(
                 current.surface != null && NativeCore.drawOpenGl(timeUs, sources, files)
             } else {
                 val started = System.nanoTime()
-                val frame = MonitorCore.drawGpu(timeUs, sources, files, sink.hdr, sink.viewing)
+                val frame = MonitorCore.drawGpu(timeUs, sources, files)
                 sink.submit(picture.project, timeUs, frame, (System.nanoTime() - started) / 1_000)
                 frame.firstOrNull() == 1
             }

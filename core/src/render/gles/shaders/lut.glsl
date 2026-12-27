@@ -51,5 +51,16 @@ vec4 renderPixel() {
         vec3 w = mix(1.0 - fract(p), fract(p), vec3(pick));
         value += w.x * w.y * w.z * corner(base + pick);
     }
-    return vec4(mix(c.rgb, sourceCode(value), intensity), c.a);
+#ifdef LOOK
+    vec3 bounded = clamp(signal, domainMin, domainMax);
+    if (lutSpace == 0) {
+        value = c.rgb + (value - bounded);
+    } else {
+        vec3 delta = lutSpace == 1 ? pqNits(value) - pqNits(bounded) : hlgNits(value) - hlgNits(bounded);
+        value = encode709(decode709(c.rgb) + (to709 * delta) / lookWhite);
+    }
+#else
+    value = sourceCode(value);
+#endif
+    return vec4(mix(c.rgb, value, intensity), c.a);
 }

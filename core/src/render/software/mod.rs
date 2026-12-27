@@ -25,7 +25,5 @@ pub use frame::{
     render_delivery_observed, render_frame, render_frame_at, render_frame_observed,
     render_preview_at,
 };
-#[cfg(target_os = "android")]
-pub(crate) use program_words::program_words;
 pub use source::FrameSource;
 pub(crate) use source::SourceFrame;

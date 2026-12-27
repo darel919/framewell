@@ -2,6 +2,7 @@ use framewell_core::media::call;
 use framewell_core::media::proxy::manifest::{self, VERSION};
 use framewell_core::media::proxy::parity::{self, Query as ParityQuery, Segment};
 use framewell_core::media::proxy::report::FileReport;
+use framewell_core::media::proxy::status::{self, ProxyStatus};
 use framewell_core::media::proxy::verdict::{self, Cause, Query as VerdictQuery, Verdict};
 use framewell_core::media::proxy::{identity, layout, queue, segments};
 use framewell_core::media::source::reachability::{self, Probe};
@@ -373,6 +374,32 @@ fn an_offline_legacy_proxy_without_its_own_sdr_tags_is_never_read_as_sdr() {
 fn an_offline_verified_sdr_proxy_is_kept_and_migrated_without_its_original() {
     let verdict = judge(sdr_file(), None, None);
     assert!(matches!(verdict, Verdict::Migrate { .. }), "{verdict:?}");
+}
+
+#[test]
+fn an_offline_media_with_a_regenerating_proxy_reports_needs_regenerate() {
+    let verdict = judge(report(None, None, None), None, None);
+    assert_eq!(
+        status::of_media(true, Some(&verdict)),
+        Some(ProxyStatus::NeedsRegenerate {
+            cause: Cause::Untagged
+        })
+    );
+}
+
+#[test]
+fn an_offline_media_with_an_unusable_proxy_never_reports_usable() {
+    let hdr_coded = judge(
+        report(Some(PQ_TRANSFER), Some(BT2020), Some(LIMITED)),
+        None,
+        None,
+    );
+    assert_ne!(
+        status::of_media(true, Some(&hdr_coded)),
+        Some(ProxyStatus::Usable)
+    );
+    assert_ne!(status::of_media(true, None), Some(ProxyStatus::Usable));
+    assert_eq!(status::of_media(false, Some(&hdr_coded)), None);
 }
 
 #[test]

@@ -86,6 +86,7 @@ impl Scene {
             .collect();
         Ok(FramePlan {
             output: self.gpu_output,
+            required: self.layers.iter().map(|layer| &layer.gpu_clip).collect(),
             layers,
             effects: true,
         })

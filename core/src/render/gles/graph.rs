@@ -27,7 +27,10 @@ impl PreviewRequest {
     }
 
     pub fn supports_external_software(&self) -> bool {
-        supports_software_composition(&self.project)
+        let project = &self.project;
+        let renderer = crate::render::renderer::for_project(project.renderer, project).renderer;
+        (!self.supported() || renderer == Renderer::Vulkan)
+            && supports_software_composition(project)
     }
 }
 
@@ -67,6 +70,7 @@ pub struct Layer<'a> {
 pub struct FramePlan<'a> {
     pub output: Output,
     pub layers: Vec<Layer<'a>>,
+    pub required: Vec<&'a Clip>,
     pub effects: bool,
 }
 
@@ -109,9 +113,15 @@ pub fn frame_plan(
         return Err("Invalid preview size".into());
     }
     let mut layers = Vec::new();
+    let mut required = Vec::new();
     for index in track_list(project, TrackList::VisibleVideo) {
         let track = &sequence.tracks[index];
         for cover in covers_at(project, track, time_us)? {
+            required.push(match &cover {
+                Cover::Adjustment(clip)
+                | Cover::Generator(clip, _)
+                | Cover::Picture { clip, .. } => *clip,
+            });
             let (clip, input) = match cover {
                 Cover::Adjustment(_) if !effects => continue,
                 Cover::Adjustment(clip) => (clip, Input::Backdrop),
@@ -122,7 +132,7 @@ pub fn frame_plan(
                     source_us,
                     blend,
                 } => {
-                    let need = blended_need(media, clip.reversed, source_us, blend, size, proxies);
+                    let need = blended_need(media, clip, source_us, blend, size, proxies);
                     (clip, Input::Picture(need))
                 }
             };
@@ -133,6 +143,7 @@ pub fn frame_plan(
         }
         let scale = height as f32 / sequence.height.max(1) as f32;
         for clip in text_at(track, time_us) {
+            required.push(clip);
             let input = Input::Text {
                 scale,
                 pixels: Vec::new(),
@@ -149,6 +160,7 @@ pub fn frame_plan(
             graphics_white_nits: sequence.colour_policy.graphics_white_nits(),
         },
         layers,
+        required,
         effects,
     })
 }

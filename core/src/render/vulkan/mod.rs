@@ -67,7 +67,7 @@ fn frame_buffers(
     let output = Buffer::new(device, count as u64 * 4, 33, true)?;
     let hdr_output = Buffer::new(device, count as u64 * 4, 33, true)?;
     let targets: Vec<Buffer> = (0..4)
-        .map(|_| Buffer::new(device, count as u64 * 16, 34, false))
+        .map(|_| Buffer::new(device, count as u64 * 16, 35, false))
         .collect::<Result<_, _>>()?;
     Ok((output, hdr_output, targets))
 }
@@ -82,6 +82,7 @@ pub struct Renderer {
     targets: Vec<Buffer>,
     output: Buffer,
     hdr_output: Buffer,
+    program_readback: Option<Buffer>,
     assets: Assets<Pixels>,
     size: (usize, usize),
     strict: bool,
@@ -125,6 +126,7 @@ impl Renderer {
             targets,
             output,
             hdr_output,
+            program_readback: None,
             assets: Assets::default(),
             size,
             strict,
@@ -142,6 +144,7 @@ impl Renderer {
         self.hdr_output = hdr_output;
         self.targets = targets;
         self.size = size;
+        self.program_readback = None;
         Ok(())
     }
 
@@ -172,7 +175,7 @@ impl Renderer {
         if matches!(plan.output.domain, Domain::Mastered(_)) && self.targets.len() == 4 {
             let bytes = self.targets[0].info().range_;
             self.targets
-                .push(Buffer::new(&self.device, bytes, 34, false)?);
+                .push(Buffer::new(&self.device, bytes, 35, false)?);
         }
         let count = 1 + plan.layers.len() * ALL.len() + usize::from(hdr.is_some());
         let sampled = self
@@ -209,6 +212,9 @@ impl Renderer {
                 values,
                 None,
             )?;
+        }
+        if let Some(readback) = &self.program_readback {
+            self.batch.copy_program(source, readback);
         }
         self.timing.end(self.batch.command());
         if let Some(sample) = &self.surface_sample {

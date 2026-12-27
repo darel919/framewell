@@ -1,9 +1,9 @@
 use super::cover::{Cover, covers_at, text_at};
 use crate::color::hdr::Hdr;
 use crate::compositor::fade_gain;
-use crate::model::{Media, MediaKind, Project, Sequence, TextStyle, Us};
+use crate::model::{Clip, ColourSignal, Media, MediaKind, Project, Sequence, TextStyle, Us};
 use crate::reference::timeline::selection::{TrackList, track_list};
-use crate::reference::timeline::source::{interpreted_hdr, source_choice};
+use crate::reference::timeline::source::{clip_colour, clip_source_choice, decoder_signal};
 use crate::render::output::active_sequence;
 use crate::retime::TimedBlend;
 use serde::{Deserialize, Serialize};
@@ -26,6 +26,8 @@ pub struct SourceNeed {
     pub reversed: bool,
     #[serde(skip)]
     pub hdr: Option<Hdr>,
+    #[serde(skip)]
+    pub signal: ColourSignal,
     #[serde(skip)]
     pub source_revision: Option<u64>,
 }
@@ -100,7 +102,7 @@ pub fn needs(
                 blend,
             } = cover
             {
-                found.extend(picture_needs(media, source_us, blend, size, clip.reversed));
+                found.extend(picture_needs(media, clip, source_us, blend, size));
             }
         }
     }
@@ -109,14 +111,14 @@ pub fn needs(
 
 fn picture_needs(
     media: &Media,
+    clip: &Clip,
     source_us: Us,
     blend: Option<TimedBlend>,
     size: (usize, usize),
-    reversed: bool,
 ) -> Vec<SourceNeed> {
     let input = |time| SourceNeed {
-        reversed,
-        ..need(media, time, size, false)
+        reversed: clip.reversed,
+        ..need(media, clip, time, size, false)
     };
     match blend {
         Some(blend) => [blend.lower_us, blend.upper_us].map(input).into(),
@@ -126,7 +128,7 @@ fn picture_needs(
 
 pub(crate) fn blended_need(
     media: &Media,
-    reversed: bool,
+    clip: &Clip,
     source_us: Us,
     blend: Option<TimedBlend>,
     size: (usize, usize),
@@ -135,19 +137,21 @@ pub(crate) fn blended_need(
     let time = blend.map_or(source_us, |blend| blend.lower_us);
     SourceNeed {
         blend,
-        reversed,
-        ..need(media, time, size, use_proxies)
+        reversed: clip.reversed,
+        ..need(media, clip, time, size, use_proxies)
     }
 }
 
 pub(crate) fn need(
     media: &Media,
+    clip: &Clip,
     source_us: Us,
     size: (usize, usize),
     use_proxies: bool,
 ) -> SourceNeed {
     let (width, height) = fit(media, size);
-    let choice = source_choice(media, use_proxies);
+    let choice = clip_source_choice(media, clip, use_proxies);
+    let original = !choice.is_proxy() && media.kind == MediaKind::Video;
     SourceNeed {
         media_id: media.id.clone(),
         location: choice.location().to_owned(),
@@ -158,7 +162,14 @@ pub(crate) fn need(
         source_revision: media.source_revision,
         blend: None,
         reversed: false,
-        hdr: interpreted_hdr(media, use_proxies),
+        hdr: original
+            .then(|| Hdr::of(clip_colour(media, clip)))
+            .flatten(),
+        signal: if original {
+            decoder_signal(media, clip)
+        } else {
+            ColourSignal::default()
+        },
     }
 }
 

@@ -1,11 +1,13 @@
 mod apply;
 mod atlas;
+mod atlas_layout;
 mod cube;
 mod domain;
 mod error;
 mod info;
 
 pub use atlas::Tiling;
+pub use atlas_layout::{AtlasLayout, AtlasUnavailable, MAX_BANKS, plan_atlas, single_texture};
 pub use cube::{parse_cube, parse_cube as parse_cube_with_domain};
 pub use domain::LutDomain;
 pub use error::LutError;

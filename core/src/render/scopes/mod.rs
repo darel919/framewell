@@ -1,7 +1,6 @@
 pub mod axis;
 pub mod bins;
 pub mod capture;
-pub mod evidence;
 pub mod gate;
 pub mod identity;
 pub mod layout;

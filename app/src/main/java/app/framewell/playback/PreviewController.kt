@@ -166,8 +166,7 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
     }
 
     private fun useExternalSoftware(next: PreviewContent): Boolean =
-        externalProgram && !externalSoftwareFailed && !next.nativeVideo &&
-            !next.options.disableEffects && next.externalSoftware
+        externalProgram && !externalSoftwareFailed && !next.options.disableEffects && next.externalSoftware
 
     fun setPreviewFrameRate(fps: Float) = metrics.setPreviewFrameRate(fps)
 

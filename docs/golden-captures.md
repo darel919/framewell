@@ -76,7 +76,7 @@ Some mismatches stay within tolerance and go unnoticed. A full-range mismatch st
 - A 256 by 256 frame may still be rejected by an encoder or decoder. The row then fails with the reason. Size ranges in `route::Encoder` would let Rust pick a size per device, but the Kotlin side would need to report them.
 - Alpha is not exported. What an export shows for transparent pixels, compositing over black or not, is not defined by the golden references. This is open.
 - The stored scenes cover SDR. Record independent expected values and the derivation before updating a reference for an intentional transform change.
-- Patterned fixtures now cover 4:2:0 edges, chroma siting, 10-bit packing, range, matrix and transfer (`core/tests/color_420_fixture.rs`, `core/tests/color_420_sdr_fixture.rs`). Lossy budgets are not measured. `core/src/render/golden/lossy.rs` returns `Unmeasured` for any route without a budget, and no route has one yet. The 601 and 709 numbers in "Tolerance" came from a scratch harness outside the repo. The section below has the replacement evidence.
+- Patterned fixtures now cover 4:2:0 edges, chroma siting, 10-bit packing, range, matrix and transfer (`core/tests/color_420_fixture.rs`, `core/tests/color_420_sdr_fixture.rs`). Lossy budgets are not measured. `core/src/render/golden/lossy.rs` returns `Unqualified` for any route without a budget (`judge`, `Verdict::Unqualified`). It returns `Unmeasured` only when a budget exists but a sample split is missing or one of its parts has no samples. No route has a budget yet (`BUDGETS` is empty in `core/src/export/lossy.rs`). A lossy delivery is disclosed as `lossyAccuracyNotQualified` and is not held: the qualification is recorded in the render decision and does not set the export decision (`core/src/export/route/decision.rs`, `core/src/export/output_integrity.rs`). The 601 and 709 numbers in "Tolerance" came from a scratch harness outside the repo. The section below has the replacement evidence.
 
 ## Managed colour evidence
 
@@ -123,7 +123,7 @@ The limits are the PRD's proposed targets. They have not been loosened.
 ### Not verified
 
 - The gates are not yet applied to GLES, Vulkan, software or export renders. The on-device export row keeps its 8-code block-centre check, and its tolerance is unchanged.
-- Lossy budgets are unmeasured for every codec, profile, bitrate and device. The AVC block-centre check stays the only lossy check.
+- Lossy budgets are unmeasured for every codec, profile, bitrate and device. A route without a budget is reported as `Unqualified`, not `Unmeasured` (`core/src/render/golden/lossy.rs`, `judge`). The AVC block-centre check stays the only lossy check.
 - The new test files were not compiled inside the crate. The scratch builds mount the metric, gate and fixture code but not the compositor. The translucent-over-backdrop test in `golden_frames.rs` uses `compose` and was checked only against the pattern in `color_reference_pipeline.rs`. CI's `cargo test` is the first compile of all of them.
 - Clippy has not been run on the new code.
 - The export does not carry alpha, so the three transparent golden scenes stay `missing` on the export row. The translucent test covers the flatten step before encoding, not the export path.

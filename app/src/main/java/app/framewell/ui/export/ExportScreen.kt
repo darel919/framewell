@@ -23,6 +23,7 @@ import app.framewell.ui.controls.IconActionButton
 import app.framewell.ui.feedback.openExternal
 import app.framewell.ui.viewer.SequenceMaster
 import app.framewell.ui.viewer.ViewerInput
+import app.framewell.ui.viewer.proxyWarningAt
 import app.framewell.ui.viewer.rememberSoftwareInspection
 import app.framewell.ui.viewer.rememberViewerStatus
 import kotlinx.coroutines.Dispatchers
@@ -74,9 +75,11 @@ fun ExportScreen(
                     ExportPreviewPane(
                         state = exportState,
                         status = status,
+                        proxyWarning = proxyWarningAt(editorState.proxyWarnings.spans, playheadUs),
                         aspectRatio = timeline.width.toFloat() / timeline.height,
-                        proof = proofTime?.let { rememberSoftwareInspection(timeline, it) },
+                        proof = proofTime?.let { rememberSoftwareInspection(timeline, it, settingsState.deliveryTransfer) },
                         proofTimeUs = proofTime,
+                        proofTransfer = settingsState.deliveryTransfer,
                         modifier = previewModifier,
                     )
                 },

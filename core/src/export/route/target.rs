@@ -1,72 +1,55 @@
 use super::Request;
+use super::hold::RouteProblem;
 use crate::export::content::Content;
 use crate::export::delivery::DeliveryTarget;
 use crate::model::{ColourIntent, ColourTransfer, SequenceColourPolicy};
-
-pub(super) const UNRESOLVED_TARGET: &str =
-    "Choose a sequence colour target before exporting this sequence.";
-const SDR_SEQUENCE_OVERRIDE: &str =
-    "This HDR delivery on an SDR sequence needs an explicit PQ or HLG output transform.";
 
 pub(super) fn resolve_target(
     request: &Request,
     policy: &SequenceColourPolicy,
     content: &Content,
-) -> Result<DeliveryTarget, String> {
+) -> Result<DeliveryTarget, RouteProblem> {
     let preset = &request.preset;
     if !policy.is_supported() {
-        return Err("The sequence uses an unsupported colour policy.".to_owned());
+        return Err(RouteProblem::UnsupportedColourPolicy);
     }
     if !preset.hdr {
-        return DeliveryTarget::resolve(preset, ColourTransfer::Sdr).map_err(str::to_owned);
+        return DeliveryTarget::resolve(preset, ColourTransfer::Sdr)
+            .map_err(|_| RouteProblem::DeliveryUnsupported);
     }
     let transfer = match policy.master() {
         Some(ColourIntent::Pq) => ColourTransfer::Pq,
         Some(ColourIntent::Hlg) => ColourTransfer::Hlg,
         Some(ColourIntent::Rec709) => return resolve_sdr_override(request),
         _ if policy.legacy => return match_source(request, content),
-        _ => {
-            return Err(
-                "The HDR target is unresolved. Choose an explicit sequence target.".to_owned(),
-            );
-        }
+        _ => return Err(RouteProblem::UnresolvedHdrTarget),
     };
-    DeliveryTarget::resolve(preset, transfer).map_err(str::to_owned)
+    DeliveryTarget::resolve(preset, transfer).map_err(|_| RouteProblem::DeliveryUnsupported)
 }
 
-fn resolve_sdr_override(request: &Request) -> Result<DeliveryTarget, String> {
+fn resolve_sdr_override(request: &Request) -> Result<DeliveryTarget, RouteProblem> {
     let transfer = match request.hdr_override.as_deref() {
         Some("pq") => ColourTransfer::Pq,
         Some("hlg") => ColourTransfer::Hlg,
-        _ => return Err(SDR_SEQUENCE_OVERRIDE.to_owned()),
+        _ => return Err(RouteProblem::SdrOverrideRequired),
     };
-    DeliveryTarget::resolve_sdr_override(&request.preset, transfer).map_err(str::to_owned)
+    DeliveryTarget::resolve_sdr_override(&request.preset, transfer)
+        .map_err(|_| RouteProblem::DeliveryUnsupported)
 }
 
-fn match_source(request: &Request, content: &Content) -> Result<DeliveryTarget, String> {
+fn match_source(request: &Request, content: &Content) -> Result<DeliveryTarget, RouteProblem> {
     if let Some(element) = &content.unknown_transfer_element {
-        return Err(format!(
-            "HDR target is unresolved because {element} has no supported source transfer. Choose an explicit sequence target."
-        ));
+        return Err(RouteProblem::UnknownSourceTransfer(element.clone()));
     }
     if content.mixed_transfers {
-        let first = content
-            .first_video_element
-            .as_deref()
-            .unwrap_or("the first video element");
-        let mixed = content
-            .mixed_element
-            .as_deref()
-            .unwrap_or("another video element");
-        return Err(format!(
-            "HDR target is unresolved because source transfers disagree between {first} and {mixed}. Choose an explicit sequence target."
-        ));
+        return Err(RouteProblem::MixedSourceTransfers);
     }
     match content.video_transfer {
         Some(transfer @ (ColourTransfer::Pq | ColourTransfer::Hlg)) => {
-            DeliveryTarget::resolve(&request.preset, transfer).map_err(str::to_owned)
+            DeliveryTarget::resolve(&request.preset, transfer)
+                .map_err(|_| RouteProblem::DeliveryUnsupported)
         }
         Some(ColourTransfer::Sdr) => resolve_sdr_override(request),
-        _ => Err("The HDR target is unresolved. Choose an explicit sequence target.".to_owned()),
+        _ => Err(RouteProblem::UnresolvedHdrTarget),
     }
 }
