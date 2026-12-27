@@ -49,6 +49,7 @@ private fun RendererSettings(editor: EditorViewModel, selected: Renderer) {
                 editor.applyProject(ProjectCommand.SetRenderer(choice.renderer))
             }
         }
+        ExperimentalPresentationSetting()
     }
 }
 

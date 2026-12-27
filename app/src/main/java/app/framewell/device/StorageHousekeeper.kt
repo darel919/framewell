@@ -11,7 +11,8 @@ class StorageHousekeeper(
     context: Context,
     private val cacheLimitBytes: Long = DEFAULT_CACHE_LIMIT_BYTES,
 ) {
-    private val filesDir = context.applicationContext.filesDir
+    private val appContext = context.applicationContext
+    private val filesDir = appContext.filesDir
     private val layout = CacheLayout(context.applicationContext.cacheDir)
     private val projectsDir = File(filesDir, PROJECTS_DIR)
     private val projects = ProjectIndex(projectsDir)
@@ -25,9 +26,11 @@ class StorageHousekeeper(
         availableBytes = filesDir.usableSpace,
     )
 
-    fun clean(unusedDays: Int = DEFAULT_UNUSED_DAYS): CleanupReport {
+    suspend fun clean(unusedDays: Int = DEFAULT_UNUSED_DAYS): CleanupReport {
         require(unusedDays >= 0) { "unusedDays must not be negative" }
-        return CacheCleaner(layout, projects, cacheLimitBytes).clean(unusedDays, System.currentTimeMillis())
+        return CacheCleaner(layout, projects, cacheLimitBytes).clean(unusedDays, System.currentTimeMillis()) {
+            BackgroundWork.checkpoint(appContext)
+        }
     }
 
     fun deleteProxies(candidates: List<ProxyCandidate>): Long = candidates.sumOf { candidate ->

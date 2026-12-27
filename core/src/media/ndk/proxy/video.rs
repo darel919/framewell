@@ -37,6 +37,8 @@ pub fn encode(request: &Request, span: &Span, host: &dyn Host, path: &str) -> Re
         format,
         transfer: SDR,
         convert_sdr: false,
+        zero_copy: false,
+        fallback: None,
     };
     let settings = Settings {
         mime: MIME,

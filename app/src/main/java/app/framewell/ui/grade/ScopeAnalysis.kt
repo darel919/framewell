@@ -1,5 +1,6 @@
 package app.framewell.ui.grade
 
+import app.framewell.device.BackgroundWork
 import android.content.Context
 import android.util.Log
 import app.framewell.engine.CoreJson
@@ -22,6 +23,7 @@ internal class ScopeAnalysis(private val context: Context) {
     private val sourceLock = Any()
 
     suspend fun outcomeFor(request: ScopeRequest): ScopeOutcome = try {
+        BackgroundWork.checkpoint(context)
         withContext(Dispatchers.Default) { measure(request) }
     } catch (error: CancellationException) {
         throw error

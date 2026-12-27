@@ -84,7 +84,7 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
         val missing = GradeAssets.uncached(project)
         if (missing.isEmpty()) return apply(next)
         pendingUpdate = scope.launch {
-            GradeAssets.preload(missing)
+            GradeAssets.preload(appContext, missing)
             apply(next)
         }
         return true

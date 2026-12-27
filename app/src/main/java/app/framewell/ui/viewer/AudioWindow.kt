@@ -16,7 +16,7 @@ suspend fun decodeAudioWindow(
     mono: Boolean,
 ): FloatArray = withContext(Dispatchers.IO) {
     MediaJob.window(context, Uri.parse(media.uri), sampleRate, startUs, endUs, mono).use { job ->
-        job.consume()
+        job.consumePaced(context)
         job.finish()
     }
 }

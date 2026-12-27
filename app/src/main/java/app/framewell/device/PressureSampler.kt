@@ -12,12 +12,18 @@ import app.framewell.device.response.policy.PressureResponseTracker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 class PressureSampler(context: Context) {
     private val appContext = context.applicationContext
@@ -30,6 +36,7 @@ class PressureSampler(context: Context) {
     @Volatile private var timelineFps: Float? = null
 
     val pressure: StateFlow<Pressure> = mutablePressure.asStateFlow()
+    internal val work = responseTracker.work
     internal val activeResponses: StateFlow<Set<PressureResponse>> = responseTracker.active
 
     fun setTimelineFrameRate(fps: Float?) {
@@ -86,4 +93,33 @@ class PressureSampler(context: Context) {
         const val HISTORY_CAPACITY = 360
         const val CONFIDENCE_WINDOW = 12
     }
+}
+
+internal object BackgroundWork {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val pacing = Mutex()
+    private var sampler: PressureSampler? = null
+
+    suspend fun checkpoint(context: Context) {
+        currentCoroutineContext().ensureActive()
+        val delayMs = samplerFor(context).work.value?.backgroundDelayMs ?: 0L
+        if (delayMs > 0) {
+            pacing.withLock { delay(delayMs) }
+        }
+    }
+
+    @Synchronized
+    private fun samplerFor(context: Context): PressureSampler =
+        sampler ?: PressureSampler(context).also {
+            it.start(scope)
+            sampler = it
+        }
+}
+
+internal suspend fun PressureSampler.awaitMlWork(onPause: suspend (Boolean) -> Unit) {
+    currentCoroutineContext().ensureActive()
+    if (work.value?.pauseMl != true) return
+    onPause(true)
+    work.first { it?.pauseMl != true }
+    onPause(false)
 }

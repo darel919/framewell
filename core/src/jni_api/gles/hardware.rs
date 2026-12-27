@@ -18,11 +18,16 @@ thread_local! {
 pub(super) struct Hardware {
     source: Option<(SourceKey, Option<Decoder>)>,
     ineligible: bool,
+    copy_warning: bool,
 }
 
 type SourceKey = (String, Option<u64>, Option<crate::color::hdr::Hdr>);
 
 impl Hardware {
+    pub fn take_copy_warning(&mut self) -> bool {
+        std::mem::take(&mut self.copy_warning)
+    }
+
     pub fn draw(
         &mut self,
         renderer: &mut Option<Box<Renderer>>,
@@ -41,6 +46,7 @@ impl Hardware {
         let Some(need) = eligible(plan, requested) else {
             self.source = None;
             if !std::mem::replace(&mut self.ineligible, true) {
+                self.copy_warning = true;
                 trace::decode_fallback(
                     "Hardware preview requires one managed video layer without reverse or frame blending",
                 );
@@ -61,6 +67,7 @@ impl Hardware {
             }
             Ok(None) => Ok(None),
             Err(reason) => {
+                self.copy_warning = true;
                 trace::decode_fallback(&reason);
                 self.source = Some((key, None));
                 recover(renderer, plan)?;
@@ -96,7 +103,8 @@ fn recover(renderer: &mut Option<Box<Renderer>>, plan: &FramePlan) -> Result<(),
         .as_ref()
         .is_some_and(|active| active.pending_decoder())
     {
-        if let Some(active) = renderer.take() {
+        if let Some(mut active) = renderer.take() {
+            active.stop_presentation();
             RETIRED.set(Some(ManuallyDrop::new(active)));
         }
     } else if renderer

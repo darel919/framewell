@@ -1,5 +1,6 @@
 package app.framewell.media
 
+import app.framewell.device.BackgroundWork
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -19,9 +20,10 @@ class ThumbnailCache(private val context: Context) {
         memory.get(key) ?: loadOrExtract(media, timeUs)?.also { memory.put(key, it) }
     }
 
-    private fun loadOrExtract(media: Media, timeUs: Long): Bitmap? {
+    private suspend fun loadOrExtract(media: Media, timeUs: Long): Bitmap? {
         val revision = media.sourceRevision ?: 0L
         val file = File(File(context.cacheDir, "thumbnails/${media.id}/$revision"), "$timeUs.jpg")
+        BackgroundWork.checkpoint(context)
         return BitmapFactory.decodeFile(file.path) ?: extract(media, timeUs)?.also { bitmap ->
             file.writeAtomically { temp ->
                 temp.outputStream().use { stream ->

@@ -1,6 +1,6 @@
 use super::boundary::{envelope, guarded, read_string};
 use super::origin::FileOrigin;
-use crate::export::native::{Host, render};
+use crate::export::native::{CANCELLED, Host, render};
 use crate::media::ndk::mux;
 use jni::JNIEnv;
 use jni::objects::{JObject, JString, JValue};
@@ -26,7 +26,7 @@ impl Host for FileOrigin<'_, '_, '_> {
         if active {
             Ok(())
         } else {
-            Err("Export cancelled".into())
+            Err(CANCELLED.into())
         }
     }
 

@@ -228,6 +228,28 @@ fn a_loadable_vendor_runtime_is_reported_as_detected_and_never_used() {
     );
 }
 
+#[test]
+fn the_device_soc_is_reported_only_when_the_device_gave_it() {
+    assert_eq!(
+        text(json!({
+            "op": "vendorStatus",
+            "error": "library not found",
+            "manufacturer": "HiSilicon",
+            "model": "Kirin 9010",
+        })),
+        "Device SoC: HiSilicon Kirin 9010. Huawei runtime libhiai.so is not available: library not found",
+    );
+    assert_eq!(
+        text(json!({
+            "op": "vendorStatus",
+            "error": "library not found",
+            "manufacturer": "unknown",
+            "model": "",
+        })),
+        "Huawei runtime libhiai.so is not available: library not found",
+    );
+}
+
 fn coverage(model: &str, npu: &[&str], gpu: &[&str], cpu: &[&str]) -> String {
     text(json!({
         "op": "operatorCoverage",

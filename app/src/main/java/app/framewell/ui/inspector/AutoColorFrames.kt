@@ -1,5 +1,6 @@
 package app.framewell.ui.inspector
 
+import app.framewell.device.BackgroundWork
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -20,6 +21,7 @@ internal class AutoColorFrames(private val context: Context) {
         if (media.kind == MediaKind.image) sampleImage(media) else sampleVideo(clip, media)
 
     private suspend fun sampleImage(media: Media): SampledFrames {
+        BackgroundWork.checkpoint(context)
         val bitmap = withContext(Dispatchers.IO) { decodeImage(media) }
         val pixels = bitmap?.let { withContext(Dispatchers.Default) { pixelsOf(it) } }
         return SampledFrames(pixels = listOfNotNull(pixels), requested = 1)
@@ -28,6 +30,7 @@ internal class AutoColorFrames(private val context: Context) {
     private suspend fun sampleVideo(clip: Clip, media: Media): SampledFrames {
         val times = sampleTimesUs(clip)
         val pixels = times.mapNotNull { timeUs ->
+            BackgroundWork.checkpoint(context)
             thumbnails.thumbnail(media, timeUs)?.let { bitmap ->
                 withContext(Dispatchers.Default) { pixelsOf(bitmap) }
             }

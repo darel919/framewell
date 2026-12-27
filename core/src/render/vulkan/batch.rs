@@ -116,23 +116,30 @@ impl Batch {
         self.reserve(device, count, sampled_per_set)?;
         self.used = 0;
         self.upload_index = 0;
+        self.begin_commands()?;
         unsafe {
-            check(
-                vkResetCommandPool(self.device, self.pool, 0),
-                "reset commands",
-            )?;
-            let begin = CommandBufferBeginInfo {
-                s_type: 42,
-                flags: 1,
-                ..zeroed()
-            };
-            check(vkBeginCommandBuffer(self.cmd, &begin), "begin")?;
             timing.begin(self.cmd);
             vkCmdFillBuffer(self.cmd, first.raw, 0, first.info().range_, 0);
         }
         self.barrier(0x1000, 0x1000, 0x800, 0x20);
         self.upload(device, &Pixels::source((1, 1), &[0])?)?;
         Ok(())
+    }
+
+    pub fn begin_commands(&self) -> Result<(), String> {
+        if self.pending() {
+            return Err("Vulkan commands are still in flight".into());
+        }
+        check(
+            unsafe { vkResetCommandPool(self.device, self.pool, 0) },
+            "reset commands",
+        )?;
+        let begin = CommandBufferBeginInfo {
+            s_type: 42,
+            flags: 1,
+            ..unsafe { zeroed() }
+        };
+        check(unsafe { vkBeginCommandBuffer(self.cmd, &begin) }, "begin")
     }
 
     pub fn upload(&mut self, device: &Device, pixels: &Pixels) -> Result<Handle, String> {

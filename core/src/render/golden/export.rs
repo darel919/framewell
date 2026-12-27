@@ -82,6 +82,8 @@ fn encode(frame: &Frame, path: &Path, input: EncoderInput) -> Result<(), String>
         format: input.format,
         transfer: SDR,
         convert_sdr: false,
+        zero_copy: false,
+        fallback: None,
     };
     let settings = Settings {
         mime: MIME,

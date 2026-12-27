@@ -44,9 +44,12 @@ internal class SpeechTranscriber(
     private val directory = File(context.filesDir, MODEL_DIRECTORY)
 
     fun transcribe(uri: Uri, clip: SpeechClip): SpeechTranscript {
+        awaitInference()
         val modelFile = SpeechModelDownload.ensureReady(directory) { done, total ->
             listener.onProgress(SpeechPhase.Downloading, fraction(done, total))
+            awaitInference()
         }
+        awaitInference()
         return LiteRtEngine(context).use { engine ->
             when (val opening = MlRunner(engine).open(modelFile.path)) {
                 is MlOpening.Unavailable -> {
@@ -89,7 +92,7 @@ internal class SpeechTranscriber(
         try {
             MediaJob.stream(context, uri, SPEECH_SAMPLE_RATE, clip.sourceInUs).use { job ->
                 SpeechCore.origin(handle, job.origin)
-                job.consume { chunk ->
+                job.consume(checkpoint = awaitInference) { chunk ->
                     val progress = SpeechCore.push(handle, chunk)
                     listener.onProgress(SpeechPhase.Transcribing, progress.fraction)
                     drainWindows(handle, whisper, flush = false)
@@ -103,6 +106,7 @@ internal class SpeechTranscriber(
 
     private fun drainWindows(handle: Long, whisper: WhisperSession, flush: Boolean) {
         while (true) {
+            awaitInference()
             val window = SpeechCore.window(handle, flush)
             val mel = window.mel
             if (!window.ready || mel == null) return

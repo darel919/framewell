@@ -1,5 +1,6 @@
 package app.framewell.ui.inspector
 
+import app.framewell.device.BackgroundWork
 import android.content.Context
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
@@ -21,11 +22,13 @@ internal suspend fun decodeStabiliseFrames(
     plan: StabilisePlan,
     onProgress: (Float) -> Unit,
 ): JsonArray? {
+    BackgroundWork.checkpoint(context)
     val retriever = MediaMetadataRetriever()
     try {
         withContext(Dispatchers.IO) { retriever.setDataSource(context, Uri.parse(media.uri)) }
         val frames = ArrayList<JsonElement>(plan.frames.size)
         for ((index, frame) in plan.frames.withIndex()) {
+            BackgroundWork.checkpoint(context)
             val bitmap = withContext(Dispatchers.IO) { scaledFrame(retriever, plan, frame) } ?: return null
             frames += withContext(Dispatchers.Default) { argbFrame(bitmap, frame.timeUs, frame.sourceUs) }
             onProgress((index + 1f) / plan.frames.size)

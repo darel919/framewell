@@ -7,10 +7,13 @@ use crate::compositor::Frame;
 use crate::export::delivery::DeliveryTarget;
 use crate::export::route::{SURFACE, Video};
 use crate::render::gles::android::Renderer;
+use crate::render::vulkan;
+use std::ffi::c_void;
 
 const CODEC_CONFIG: u32 = 2;
 const TIMEOUT_US: i64 = 10_000;
 const MAX_POLLS: usize = 500;
+const STEP_TOLERANCE_US: i64 = 1_000;
 
 pub struct Encoder {
     codec: Codec,
@@ -19,6 +22,25 @@ pub struct Encoder {
     layout: Option<Layout>,
     origin: Option<i64>,
     written: bool,
+    expected_step: Option<i64>,
+    last_pts: Option<i64>,
+}
+
+pub enum Surface {
+    Gles(Box<Renderer>),
+    Vulkan(vulkan::Window),
+}
+
+impl Surface {
+    fn attach(renderer: crate::model::Renderer, native: *mut c_void) -> Result<Self, String> {
+        match renderer {
+            crate::model::Renderer::OpenGlEs => {
+                Ok(Self::Gles(Box::new(Renderer::encoder(native)?)))
+            }
+            crate::model::Renderer::Vulkan => Ok(Self::Vulkan(vulkan::Window::encoder(native)?)),
+            _ => Err("Encoder surface needs a GPU renderer".into()),
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -80,7 +102,7 @@ impl Settings<'_> {
 }
 
 impl Encoder {
-    pub fn video(settings: Settings, path: &str) -> Result<(Self, Option<Renderer>), String> {
+    pub fn video(settings: Settings, path: &str) -> Result<(Self, Option<Surface>), String> {
         let signal = Signal::sdr(settings.high_profile);
         Self::video_with(settings, signal, path)
     }
@@ -89,13 +111,16 @@ impl Encoder {
         settings: Settings,
         signal: Signal,
         path: &str,
-    ) -> Result<(Self, Option<Renderer>), String> {
+    ) -> Result<(Self, Option<Surface>), String> {
         let format = settings.format(signal)?;
         let codec = Codec::encoder(Some(&settings.video.name), &format)?;
         let mut encoder = Self::open(codec, path)?;
         let surface = settings.video.format == SURFACE;
-        let renderer = if surface {
-            Some(Renderer::encoder(encoder.codec.surface()?.cast())?)
+        let attached = if surface {
+            Some(Surface::attach(
+                settings.video.renderer,
+                encoder.codec.surface()?.cast(),
+            )?)
         } else {
             None
         };
@@ -105,7 +130,7 @@ impl Encoder {
             settings.signal(&mut input, signal);
             encoder.layout = Some(Layout::read(&input, 0, settings.video.format)?);
         }
-        Ok((encoder, renderer))
+        Ok((encoder, attached))
     }
 
     pub fn audio(rate: i32, path: &str) -> Result<Self, String> {
@@ -128,12 +153,18 @@ impl Encoder {
             layout: None,
             origin: None,
             written: false,
+            expected_step: None,
+            last_pts: None,
         })
     }
 
     pub fn anchored(mut self, origin_us: i64) -> Self {
         self.origin = Some(origin_us);
         self
+    }
+
+    pub fn expect_frame_step(&mut self, step_us: i64) {
+        self.expected_step = Some(step_us);
     }
 
     pub fn name(&self) -> Result<String, String> {
@@ -214,6 +245,16 @@ impl Encoder {
         }
     }
 
+    fn check_step(&mut self, pts: i64) -> Result<(), String> {
+        if let (Some(step), Some(last)) = (self.expected_step, self.last_pts)
+            && (pts - last - step).abs() > STEP_TOLERANCE_US
+        {
+            return Err("Encoder timestamps do not follow the frame cadence".into());
+        }
+        self.last_pts = Some(pts);
+        Ok(())
+    }
+
     fn write(&mut self, index: usize, info: &AMediaCodecBufferInfo) -> Result<(), String> {
         if info.size == 0 || info.flags & CODEC_CONFIG != 0 {
             return Ok(());
@@ -222,6 +263,7 @@ impl Encoder {
             .track
             .ok_or("Encoder produced data before its format")?;
         let pts = info.presentation_time_us - *self.origin.get_or_insert(info.presentation_time_us);
+        self.check_step(pts)?;
         self.written = true;
         self.codec
             .with_output(index, info.offset, info.size, |data| {

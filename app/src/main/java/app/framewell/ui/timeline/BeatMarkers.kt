@@ -1,5 +1,6 @@
 package app.framewell.ui.timeline
 
+import app.framewell.device.BackgroundWork
 import android.content.Context
 import app.framewell.R
 import app.framewell.editor.commandList
@@ -20,6 +21,7 @@ private const val BEAT_SAMPLE_RATE = 11_025
 
 suspend fun detectBeatTimesUs(context: Context, media: Media, sourceInUs: Long, sourceSpanUs: Long): LongArray {
     val mono = decodeAudioWindow(context, media, sourceInUs, sourceInUs + sourceSpanUs, BEAT_SAMPLE_RATE, mono = true)
+    BackgroundWork.checkpoint(context)
     return withContext(Dispatchers.Default) { NativeCore.detectBeats(mono, BEAT_SAMPLE_RATE) }
 }
 

@@ -12,6 +12,7 @@ import app.framewell.media.tempSibling
 import app.framewell.model.Project
 import app.framewell.model.Renderer
 import app.framewell.playback.PreviewFiles
+import app.framewell.ui.viewer.PreviewPreferences
 import java.io.Closeable
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -31,6 +32,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
@@ -44,11 +46,13 @@ internal data class RenderRoute(
     val compatibility: String?,
     val problem: String?,
     val target: JsonObject?,
+    val zeroCopyRequested: Boolean = false,
 ) {
     val description: String get() = if (video != null) renderer.toString() else "Media3"
+    val zeroCopy: Boolean get() = video?.get("zeroCopy")?.jsonPrimitive?.booleanOrNull == true
 }
 
-internal fun renderRoute(project: Project, preset: ExportPreset, job: PendingExport, size: OutputSize?, range: ExportRange): RenderRoute {
+internal fun renderRoute(context: Context, project: Project, preset: ExportPreset, job: PendingExport, size: OutputSize?, range: ExportRange): RenderRoute {
     val reply = askCore("export", "renderRoute") {
         putProject(project)
         putPreset(preset)
@@ -56,6 +60,7 @@ internal fun renderRoute(project: Project, preset: ExportPreset, job: PendingExp
         put("software", job.software)
         job.retryRenderer?.let { put("retryRenderer", CoreJson.format.encodeToJsonElement(Renderer.serializer(), it)) }
         put("audioOnly", job.audioOnly)
+        put("experimentalZeroCopy", PreviewPreferences(context).experimentalZeroCopy)
         if (preset.hdr) put("hdrOverride", "pq")
         putEncoders(size?.let { EncoderCatalog.matching(preset, it) }.orEmpty(), preset.videoMime)
     }
@@ -111,7 +116,12 @@ internal class ExportCallbacks(
     override fun close() = files.close()
 }
 
-internal class RenderOutcome(val evidence: JsonObject, val ledger: JsonElement, val held: String?)
+internal class RenderOutcome(
+    val evidence: JsonObject,
+    val ledger: JsonElement,
+    val held: String?,
+    val zeroCopyFallback: Boolean,
+)
 
 internal class NativeExport(
     private val context: Context,
@@ -158,6 +168,7 @@ internal class NativeExport(
             },
             ledger = reply.getValue("ledger"),
             held = held,
+            zeroCopyFallback = reply["zeroCopyFallback"]?.jsonPrimitive?.booleanOrNull == true,
         )
     }
 }

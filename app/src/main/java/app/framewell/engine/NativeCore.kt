@@ -19,12 +19,14 @@ object NativeCore {
         height: Int,
         proxies: Boolean,
         effects: Boolean,
+        zeroCopy: Boolean,
     )
     external fun updateOpenGl(width: Int, height: Int, proxies: Boolean, effects: Boolean)
     external fun openSources(): Long
     external fun releaseSources(sources: Long)
     external fun closeSources(sources: Long)
     external fun drawOpenGl(timeUs: Long, sources: Long, origin: PreviewFiles): Boolean
+    external fun takePreviewCopyWarning(): Boolean
     external fun closeOpenGl()
     external fun gradeUnavailable(): String
     external fun softwareFrame(

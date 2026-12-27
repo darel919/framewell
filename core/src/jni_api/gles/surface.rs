@@ -18,6 +18,7 @@ pub(super) enum Surface {
         renderer: Option<Box<vulkan::Renderer>>,
         window: Option<vulkan::Window>,
         hardware: Hardware,
+        copy_warning: bool,
     },
     Gles(Box<gles::android::Renderer>, bool),
 }
@@ -28,18 +29,10 @@ impl Surface {
         surface: &JObject,
         project: &Project,
         size: (usize, usize),
+        zero_copy: bool,
     ) -> Result<Self, String> {
         match effective(project.renderer).renderer {
-            Renderer::Vulkan => Ok(Self::Vulkan {
-                renderer: Some(Box::new(vulkan::Renderer::open_preview(
-                    size,
-                    project.renderer == Renderer::Vulkan && managed(project),
-                )?)),
-                window: (!surface.is_null())
-                    .then(|| vulkan::Window::open(env, surface, size))
-                    .transpose()?,
-                hardware: Hardware::default(),
-            }),
+            Renderer::Vulkan => Self::open_vulkan(env, surface, project, size, zero_copy),
             Renderer::OpenGlEs => {
                 let local = !surface.is_null();
                 let renderer = if local {
@@ -53,16 +46,76 @@ impl Surface {
         }
     }
 
+    fn open_vulkan(
+        env: &JNIEnv,
+        surface: &JObject,
+        project: &Project,
+        size: (usize, usize),
+        zero_copy: bool,
+    ) -> Result<Self, String> {
+        let decode = zero_copy && project.renderer == Renderer::Vulkan && managed(project);
+        let window = (!surface.is_null())
+            .then(|| vulkan::Window::open(env, surface))
+            .transpose()?;
+        let mut copy_warning = false;
+        let direct = window.as_ref().filter(|_| zero_copy).and_then(|window| {
+            match vulkan::Renderer::open_window(size, decode, window) {
+                Ok(renderer) => Some(renderer),
+                Err(reason) => {
+                    trace::present_fallback(&reason);
+                    copy_warning = true;
+                    None
+                }
+            }
+        });
+        let renderer = match direct {
+            Some(renderer) => renderer,
+            None => {
+                if let Some(window) = &window {
+                    window.resize(size)?;
+                }
+                vulkan::Renderer::open_preview(size, decode)?
+            }
+        };
+        copy_warning |= decode && !renderer.can_import_decoder();
+        Ok(Self::Vulkan {
+            renderer: Some(Box::new(renderer)),
+            window,
+            hardware: Hardware::default(),
+            copy_warning,
+        })
+    }
+
+    pub fn take_copy_warning(&mut self) -> bool {
+        match self {
+            Self::Vulkan { copy_warning, .. } => std::mem::take(copy_warning),
+            Self::Gles(..) => false,
+        }
+    }
+
     pub fn resize(&mut self, size: (usize, usize)) -> Result<(), String> {
         match self {
             Self::Vulkan {
-                renderer, window, ..
+                renderer,
+                window,
+                copy_warning,
+                ..
             } => {
-                renderer
-                    .as_deref_mut()
-                    .ok_or("Vulkan preview is closed")?
-                    .resize(size)?;
-                window.as_ref().map_or(Ok(()), |window| window.resize(size))
+                let active = renderer.as_deref_mut().ok_or("Vulkan preview is closed")?;
+                active.resize(size)?;
+                let Some(window) = window else {
+                    return Ok(());
+                };
+                if active.presenting() {
+                    match active.start_presentation(window) {
+                        Ok(()) => return Ok(()),
+                        Err(reason) => {
+                            trace::present_fallback(&reason);
+                            *copy_warning = true;
+                        }
+                    }
+                }
+                window.resize(size)
             }
             Self::Gles(..) => Ok(()),
         }
@@ -86,18 +139,16 @@ impl Surface {
             renderer,
             window,
             hardware,
+            copy_warning,
         } = self
         {
             let transfer = capture.and_then(HdrTransfer::from_request);
-            if let Some(fault) =
-                hardware.draw(renderer, plan, origin, session, transfer, managed)?
-            {
+            let result = hardware.draw(renderer, plan, origin, session, transfer, managed)?;
+            *copy_warning |= hardware.take_copy_warning();
+            if let Some(fault) = result {
                 sources.release();
-                let (output, packed) = renderer
-                    .as_deref_mut()
-                    .ok_or("Vulkan preview is closed")?
-                    .surface_output(transfer);
-                return present(plan, window.as_ref(), capture, output, packed, fault);
+                let active = renderer.as_deref_mut().ok_or("Vulkan preview is closed")?;
+                return present(active, plan, window.as_ref(), capture, fault, copy_warning);
             }
         }
         let decoded;
@@ -139,45 +190,41 @@ impl Surface {
                     .map(|fault| (fault, None, 0)),
             },
             Self::Vulkan {
-                renderer, window, ..
+                renderer,
+                window,
+                copy_warning,
+                ..
             } => {
                 let active = renderer.as_deref_mut().ok_or("Vulkan preview is closed")?;
-                let (output, packed, fault) = match capture.and_then(HdrTransfer::from_request) {
-                    Some(transfer) => {
-                        let (output, packed, fault) =
-                            active.draw_hdr(plan, pixels, session, transfer)?;
-                        (output, Some(packed), fault)
-                    }
-                    None => {
-                        let (output, fault) = active.draw(plan, pixels, session)?;
-                        (output, None, fault)
-                    }
-                };
-                present(plan, window.as_ref(), capture, output, packed, fault)
+                let transfer = capture.and_then(HdrTransfer::from_request);
+                let fault = active.draw_preview(plan, pixels, session, transfer)?;
+                present(active, plan, window.as_ref(), capture, fault, copy_warning)
             }
         }
     }
 }
 
 fn present(
+    active: &mut vulkan::Renderer,
     plan: &FramePlan,
     window: Option<&vulkan::Window>,
     capture: Option<i32>,
-    output: &[u32],
-    packed: Option<&[u32]>,
     fault: bool,
+    copy_warning: &mut bool,
 ) -> Result<DrawnFrame, String> {
-    let local_us = if let Some(window) = window {
-        trace::cpu_copy(
-            "gpu-present",
-            "vulkan-window-rgba8",
-            std::mem::size_of_val(output),
-        );
-        window.present((plan.output.width, plan.output.height), output)?;
-        monotonic_us()
-    } else {
-        0
+    let local_us = match window {
+        Some(window) => present_window(
+            active,
+            window,
+            (plan.output.width, plan.output.height),
+            copy_warning,
+        )?,
+        None => 0,
     };
+    if capture.is_none() {
+        return Ok((fault, None, local_us));
+    }
+    let (output, packed) = active.surface_output(capture.and_then(HdrTransfer::from_request));
     let frame = match (capture, packed) {
         (_, Some(words)) => Some(words.iter().map(|&word| word as i32).collect()),
         (Some(0), None) => Some(
@@ -192,4 +239,31 @@ fn present(
         _ => None,
     };
     Ok((fault, frame, local_us))
+}
+
+fn present_window(
+    active: &mut vulkan::Renderer,
+    window: &vulkan::Window,
+    size: (usize, usize),
+    copy_warning: &mut bool,
+) -> Result<u64, String> {
+    if active.presenting() {
+        match active.present(window) {
+            Ok(()) => return Ok(monotonic_us()),
+            Err(reason) => {
+                active.stop_presentation();
+                trace::present_fallback(&reason);
+                *copy_warning = true;
+                window.resize(size)?;
+            }
+        }
+    }
+    let (output, _) = active.surface_output(None);
+    trace::cpu_copy(
+        "gpu-present",
+        "vulkan-window-rgba8",
+        std::mem::size_of_val(output),
+    );
+    window.present(size, output)?;
+    Ok(monotonic_us())
 }

@@ -13,11 +13,15 @@ internal class PressureResponseTracker(historyCapacity: Int) {
     private val records = PressureHistory<PressureHistoryRecord>(historyCapacity)
     private val mutableActive = MutableStateFlow<Set<PressureResponse>>(emptySet())
 
+    private val mutableWork = MutableStateFlow<WorkSchedule?>(null)
+
+    val work: StateFlow<WorkSchedule?> = mutableWork.asStateFlow()
     val active: StateFlow<Set<PressureResponse>> = mutableActive.asStateFlow()
 
     @Synchronized
     fun record(atMs: Long, pressure: Pressure) {
         val responses = policy.onSample(pressure.level)
+        mutableWork.value = policy.work
         mutableActive.value = responses
         records.add(PressureHistoryRecord(atMs, pressure.level, pressure.score, responses))
     }

@@ -49,7 +49,7 @@ impl ZeroCopyError {
 }
 
 pub fn probe(adapter: &Adapter) -> Result<(), ZeroCopyError> {
-    let (device, _) = optional_device(adapter)?;
+    let (device, _) = optional_device(adapter, &[])?;
     let mut trial = Trial {
         device,
         buffer: null_mut(),
@@ -101,6 +101,19 @@ pub fn probe(adapter: &Adapter) -> Result<(), ZeroCopyError> {
         .map_err(ZeroCopyError::Failed)
 }
 
+pub(super) fn advertises(gpu: Handle, name: &CStr) -> bool {
+    device_extensions(gpu).is_ok_and(|extensions| {
+        extensions.iter().any(|extension| {
+            extension
+                .name
+                .iter()
+                .map(|&byte| byte as u8)
+                .zip(name.to_bytes_with_nul())
+                .all(|(actual, &expected)| actual == expected)
+        })
+    })
+}
+
 fn device_extensions(gpu: Handle) -> Result<Vec<Extension>, ZeroCopyError> {
     let mut count = 0;
     unsafe {
@@ -119,7 +132,10 @@ fn device_extensions(gpu: Handle) -> Result<Vec<Extension>, ZeroCopyError> {
     }
 }
 
-pub(super) fn optional_device(adapter: &Adapter) -> Result<(Handle, u32), ZeroCopyError> {
+pub(super) fn optional_device(
+    adapter: &Adapter,
+    required: &[*const i8],
+) -> Result<(Handle, u32), ZeroCopyError> {
     let gpu = adapter.physical;
     let extensions = device_extensions(gpu)?;
     let advertised = |name: &CStr| {
@@ -156,7 +172,11 @@ pub(super) fn optional_device(adapter: &Adapter) -> Result<(Handle, u32), ZeroCo
     } else {
         0
     };
-    let names = [EXTENSION.as_ptr().cast(), FOREIGN.as_ptr().cast()];
+    let mut names = required.to_vec();
+    names.extend([
+        EXTENSION.as_ptr().cast::<i8>(),
+        FOREIGN.as_ptr().cast::<i8>(),
+    ]);
     let raw = adapter
         .create(&names, from_ref(&yuv).cast())
         .map_err(ZeroCopyError::Failed)?;

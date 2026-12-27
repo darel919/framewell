@@ -1,5 +1,6 @@
 package app.framewell.media
 
+import app.framewell.device.BackgroundWork
 import android.content.Context
 import android.net.Uri
 import kotlinx.serialization.json.JsonObject
@@ -16,10 +17,20 @@ internal class MediaJob private constructor(
 
     fun consume(checkpoint: () -> Unit = {}, onChunk: (FloatArray) -> Unit = {}) {
         do {
-            val done = NativeMedia.step(handle)
-            NativeMedia.take(handle).takeIf { it.isNotEmpty() }?.let(onChunk)
             checkpoint()
-        } while (!done)
+        } while (!step(onChunk))
+    }
+
+    suspend fun consumePaced(context: Context) {
+        do {
+            BackgroundWork.checkpoint(context)
+        } while (!step {})
+    }
+
+    private fun step(onChunk: (FloatArray) -> Unit): Boolean {
+        val done = NativeMedia.step(handle)
+        NativeMedia.take(handle).takeIf { it.isNotEmpty() }?.let(onChunk)
+        return done
     }
 
     fun finish(): FloatArray = NativeMedia.finish(handle)

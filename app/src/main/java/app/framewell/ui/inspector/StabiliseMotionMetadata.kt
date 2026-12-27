@@ -1,5 +1,6 @@
 package app.framewell.ui.inspector
 
+import app.framewell.device.BackgroundWork
 import android.content.Context
 import android.media.MediaExtractor
 import android.media.MediaFormat
@@ -12,6 +13,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -31,7 +33,8 @@ internal suspend fun extractStabiliseMotionTracks(
     readTracks(context, media, sourceStartUs, sourceEndUs)
 }
 
-private fun readTracks(context: Context, media: Media, sourceStartUs: Long, sourceEndUs: Long): JsonArray {
+private suspend fun readTracks(context: Context, media: Media, sourceStartUs: Long, sourceEndUs: Long): JsonArray {
+    BackgroundWork.checkpoint(context)
     val extractor = MediaExtractor()
     return try {
         extractor.setDataSource(context, Uri.parse(media.uri), null)
@@ -43,11 +46,14 @@ private fun readTracks(context: Context, media: Media, sourceStartUs: Long, sour
             .take(MAX_METADATA_TRACKS)
         var totalBytes = 0
         val tracks = indices.mapNotNull { index ->
+            BackgroundWork.checkpoint(context)
             readTrack(extractor, index, sourceStartUs, sourceEndUs, totalBytes).also { result ->
                 totalBytes += result?.second ?: 0
             }?.first
         }
         JsonArray(tracks)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
     } catch (_: RuntimeException) {
         JsonArray(emptyList())
     } finally {

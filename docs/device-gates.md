@@ -281,11 +281,11 @@ Gap: CT-5.5 asks for a cache budget scaled to the Android 17 app memory limit. `
 
 ### Gate 7: Huawei NPU spike (CT-7.1)
 
-**Status:** Blocked. The repo has no Huawei runtime and no HiAI binding. The Huawei route only detects `libhiai.so` (`ml/VendorRuntime.kt`) and never runs inference on it. The LiteRT speech path (Whisper, `ml/speech/SpeechTranscriber.kt`) is the only model run in the app. Its accelerator choice is not verified on a device. PRD Section 9 lists the Huawei facts as unverified. Steps 1 and 2 need no Huawei API.
+**Status:** Blocked. The repo has no Huawei runtime and no HiAI binding. The Huawei route only detects `libhiai.so` (`ml/VendorRuntime.kt`) and never runs inference on it. The LiteRT speech path (Whisper, `ml/speech/SpeechTranscriber.kt`) is the only model run in the app. Its accelerator choice is not verified on a device. PRD Section 9 lists the Huawei facts as unverified. Steps 1 and 2 need no Huawei API. The route choice, its sources, and the DDK file to download are in `docs/huawei-npu-route.md`.
 
 **Steps**
 
-1. Chip ID: `getprop ro.board.platform`, `ro.hardware`, `ro.product.model`. Whether these give a usable chip ID on HarmonyOS: to verify.
+1. Chip ID: the NPU reason shows `Build.SOC_MANUFACTURER` and `Build.SOC_MODEL` (`ml/VendorRuntime.kt`). Cross-check with `getprop ro.board.platform`, `ro.hardware` and `ro.product.model`. Whether these give a usable chip ID on HarmonyOS: to verify. Huawei's Kuwait page lists Kirin 9010B for the MatePad Mini (`docs/huawei-npu-route.md`).
 2. Record the HarmonyOS build from Settings (PRD: 4.3.0.118).
 3. Runtime reachability: how an Android-compatible app reaches HiAI Foundation or CANN on HarmonyOS 4.3 is not verified (PRD Section 9). Record what you tried. Do not record a pass without a model run.
 4. Run one model end to end on the NPU (PRD suggests a captions encoder or matting model). Record latency, output and fallback.

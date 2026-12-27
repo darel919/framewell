@@ -63,7 +63,7 @@ internal class ExportPipeline(
         val timeline = timelineFacts(project)
         val raster = if (job.audioOnly) null else ready.outputFor(project)
         if (!job.audioOnly) RendererProbes.await()
-        val route = withContext(Dispatchers.IO) { renderRoute(project, ready, job, raster, range) }
+        val route = withContext(Dispatchers.IO) { renderRoute(context, project, ready, job, raster, range) }
         if (!route.unavailable) {
             val target = route.target?.let(::DeliveryTarget)
             admissionProblem(
@@ -74,7 +74,7 @@ internal class ExportPipeline(
                 target = target,
             )?.let { problem -> return ExportState.Failed(messageOf(problem)) }
         }
-        if (route.compatibility != null) GradeAssets.preload(GradeAssets.uncached(project))
+        if (route.compatibility != null) GradeAssets.preload(context, GradeAssets.uncached(project))
         val spans = if (job.audioOnly) emptyList() else planChunks(range, ready.frameRate, native = route.video != null)
         val plan = Plan(project, ready, snapshot.workspace, range, spans, timeline.hasAudio, raster, route)
         return render(plan)
@@ -135,7 +135,7 @@ internal class ExportPipeline(
             return pause(plan, R.string.export_renderer_mux, failure)
         }
         progress.completeUnit()
-        val recheck = withContext(Dispatchers.IO) { renderRoute(plan.project, plan.preset, job, plan.raster, plan.range) }
+        val recheck = withContext(Dispatchers.IO) { renderRoute(context, plan.project, plan.preset, job, plan.raster, plan.range) }
         if (recheck.unavailable) {
             return pause(plan, R.string.export_renderer_unavailable, recheck.problem?.let(::OutputRejected))
         }

@@ -7,7 +7,7 @@ import androidx.lifecycle.viewModelScope
 import app.framewell.editor.EditorState
 import app.framewell.editor.EditorViewModel
 import app.framewell.device.PressureSampler
-import app.framewell.device.response.policy.PressureResponse
+import app.framewell.device.awaitMlWork
 import app.framewell.engine.CaptionMode
 import app.framewell.engine.CaptionPlanRequest
 import app.framewell.engine.SubtitleCue
@@ -26,7 +26,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -83,13 +82,11 @@ internal class SpeechCaptionViewModel(application: Application) : AndroidViewMod
                 val transcript = withContext(Dispatchers.IO) {
                     val context = coroutineContext
                     SpeechTranscriber(getApplication<Application>(), progressListener()) {
-                        if (PressureResponse.PauseMlJobs in sampler.activeResponses.value) {
-                            val running = mutableState.value as? SpeechCaptionState.Running
-                            if (running != null) mutableState.value = running.copy(paused = true)
-                            runBlocking(context) {
-                                sampler.activeResponses.first { PressureResponse.PauseMlJobs !in it }
+                        runBlocking(context) {
+                            sampler.awaitMlWork { paused ->
+                                val running = mutableState.value as? SpeechCaptionState.Running
+                                if (running != null) mutableState.value = running.copy(paused = paused)
                             }
-                            if (running != null) mutableState.value = running.copy(paused = false)
                         }
                     }.transcribe(request.uri, request.clip)
                 }

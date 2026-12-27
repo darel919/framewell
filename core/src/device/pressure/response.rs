@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
 const RELEASE_AFTER_CALM_SAMPLES: u32 = 3;
+const BACKGROUND_DELAY_MS: u32 = 50;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Response {
@@ -43,6 +44,26 @@ pub struct StepRequest {
     pub level: Level,
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkSchedule {
+    background_delay_ms: u32,
+    pause_ml: bool,
+}
+
+impl ResponseState {
+    pub fn work(&self) -> WorkSchedule {
+        WorkSchedule {
+            background_delay_ms: if self.active.contains(&Response::SlowBackgroundWork) {
+                BACKGROUND_DELAY_MS
+            } else {
+                0
+            },
+            pause_ml: self.active.contains(&Response::PauseMlJobs),
+        }
+    }
+}
+
 pub fn step_responses(mut state: ResponseState, level: Level) -> ResponseState {
     for response in Response::ALL {
         if level >= response.engages_at() {
@@ -63,7 +84,12 @@ fn calm(state: &mut ResponseState, response: Response) {
     if !state.active.contains(&response) {
         return;
     }
-    let run = state.calm_runs.get(&response).copied().unwrap_or(0) + 1;
+    let run = state
+        .calm_runs
+        .get(&response)
+        .copied()
+        .unwrap_or(0)
+        .saturating_add(1);
     if run < RELEASE_AFTER_CALM_SAMPLES {
         state.calm_runs.insert(response, run);
     } else {

@@ -1,5 +1,6 @@
 package app.framewell.ui.audiotools
 
+import app.framewell.device.BackgroundWork
 import android.content.Context
 import app.framewell.audio.analysis.SyncResult
 import app.framewell.audio.analysis.estimateSync
@@ -16,8 +17,11 @@ internal suspend fun analyzeSync(context: Context, reference: AudioCandidate, ta
     coroutineScope {
         val referenceEnvelope = async { loadClipEnvelope(context, reference.media, reference.clip) }
         val targetEnvelope = async { loadClipEnvelope(context, target.media, target.clip) }
+        val referencePeaks = referenceEnvelope.await()
+        val targetPeaks = targetEnvelope.await()
+        BackgroundWork.checkpoint(context)
         val coroutine = currentCoroutineContext()
         withContext(Dispatchers.Default) {
-            estimateSync(referenceEnvelope.await(), targetEnvelope.await(), SYNC_MAX_LAG_US) { coroutine.ensureActive() }
+            estimateSync(referencePeaks, targetPeaks, SYNC_MAX_LAG_US) { coroutine.ensureActive() }
         }
     }

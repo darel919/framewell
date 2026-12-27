@@ -35,7 +35,12 @@ pub fn call(request: Value) -> Result<Value, String> {
             json!(pressure::time_to_failure_confidence(&request.estimates))
         }
         Request::ResponseStep(request) => {
-            json!(pressure::step_responses(request.state, request.level))
+            let state = pressure::step_responses(request.state, request.level);
+            json!({
+                "active": state.active,
+                "calmRuns": state.calm_runs,
+                "work": state.work(),
+            })
         }
         Request::CacheCleanup(input) => json!(cache::plan_cleanup(input)),
         Request::CacheRelease(request) => json!(cache::retained_percent(&request)),

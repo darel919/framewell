@@ -104,6 +104,7 @@ pub extern "system" fn Java_app_framewell_engine_NativeCore_openGlSurface(
     height: jint,
     proxies: jboolean,
     effects: jboolean,
+    zero_copy: jboolean,
 ) {
     guarded(&mut env, (), |env| {
         PREVIEW.set(None);
@@ -112,7 +113,7 @@ pub extern "system" fn Java_app_framewell_engine_NativeCore_openGlSurface(
         let project = read_string(env, &project)?;
         let project = serde_json::from_str(&project).map_err(|e| e.to_string())?;
         PREVIEW.set(Some(Preview {
-            renderer: Surface::open(env, &surface, &project, size)?,
+            renderer: Surface::open(env, &surface, &project, size, zero_copy == JNI_TRUE)?,
             project,
             size,
             proxies: proxies == JNI_TRUE,
@@ -135,6 +136,22 @@ pub extern "system" fn Java_app_framewell_engine_NativeCore_drawOpenGl(
     guarded(&mut env, JNI_FALSE, |env| {
         let (fault, _, _) = draw_frame(env, time_us, sources, origin, None)?;
         Ok(if fault { JNI_TRUE } else { JNI_FALSE })
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_framewell_engine_NativeCore_takePreviewCopyWarning(
+    mut env: JNIEnv,
+    _this: JObject,
+) -> jboolean {
+    guarded(&mut env, JNI_FALSE, |_| {
+        with_preview(|preview| {
+            Ok(if preview.renderer.take_copy_warning() {
+                JNI_TRUE
+            } else {
+                JNI_FALSE
+            })
+        })
     })
 }
 

@@ -34,4 +34,10 @@
     <string name="export_compatibility">Ekspor kompatibilitas Media3</string>
     <string name="export_held_hdr_unavailable">Ekspor dihentikan: transisi membekukan frame HDR, yang belum dapat mempertahankan presisi highlight-nya. Perpendek transisi agar klip tidak habis.</string>
     <string name="export_held_frame_missing">Ekspor dihentikan: frame yang dibutuhkan untuk transisi tidak dapat dibaca dari sumber. Tautkan ulang atau impor ulang klip, lalu ekspor lagi.</string>
+    <string name="renderer_zero_copy_experimental">Rute zero-copy eksperimental</string>
+    <string name="renderer_zero_copy_detail">Pratinjau tampil langsung di GPU, dan ekspor Vulkan 8-bit SDR mengirim frame langsung ke pengodean. Warna belum diverifikasi di perangkat, jadi rute salinan tetap menjadi pilihan standar.</string>
+    <string name="renderer_zero_copy_fallback">Pratinjau Vulkan memakai jalur salinan untuk perangkat atau klip ini.</string>
+    <string name="renderer_zero_copy_export">Ekspor zero-copy. Warna belum diverifikasi di perangkat.</string>
+    <string name="renderer_zero_copy_unavailable">Ekspor zero-copy tidak dipakai untuk pengiriman ini. Fitur ini hanya mendukung ekspor Vulkan 8-bit SDR, jadi rute salinan dipakai.</string>
+    <string name="renderer_zero_copy_export_fallback">Ekspor zero-copy gagal di perangkat ini. Bagian ini dirender dengan rute salinan.</string>
 </resources>

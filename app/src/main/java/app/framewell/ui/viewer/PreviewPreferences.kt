@@ -13,7 +13,12 @@ class PreviewPreferences(context: Context) {
             editor.apply()
         }
 
+    var experimentalZeroCopy: Boolean
+        get() = preferences.getBoolean(KEY_ZERO_COPY, false)
+        set(value) = preferences.edit().putBoolean(KEY_ZERO_COPY, value).apply()
+
     private companion object {
+        const val KEY_ZERO_COPY = "experimental_zero_copy"
         const val FILE_NAME = "preview_settings"
         const val KEY_FRAME_RATE = "preview_frame_rate"
     }

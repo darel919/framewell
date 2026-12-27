@@ -10,7 +10,7 @@ use super::light::meter::Meter;
 use super::range::ExportRange;
 use super::route::Video;
 use super::timing::{index_at_or_after, time_us};
-use crate::media::ndk::encode::{Encoder, Settings, Signal};
+use crate::media::ndk::encode::{Encoder, Settings, Signal, Surface};
 use crate::model::{ColourTransfer, Project, Renderer, TextStyle};
 use crate::render::fault::{Intent, Ledger, Session, Span, checkpoint};
 use crate::render::gles::android::{self, composition::Pictures as GpuPictures};
@@ -20,6 +20,8 @@ use crate::render::software::{frame_from_argb, render_delivery_observed};
 use crate::render::vulkan;
 use pictures::Pictures;
 use serde::{Deserialize, Serialize};
+
+pub const CANCELLED: &str = "Export cancelled";
 
 pub trait Host: crate::render::sources::Origin {
     fn text(&self, style: &TextStyle, size: (usize, usize), scale: f32)
@@ -49,10 +51,16 @@ pub struct Outcome {
     ledger: Ledger,
     held: Option<String>,
     luminance: Option<Luminance>,
+    zero_copy_fallback: bool,
 }
 
 impl Outcome {
-    fn settle(session: &Session, range: ExportRange, luminance: Option<Luminance>) -> Self {
+    fn settle(
+        session: &Session,
+        range: ExportRange,
+        luminance: Option<Luminance>,
+        zero_copy_fallback: bool,
+    ) -> Self {
         let span = Span {
             start_us: range.start_us,
             end_us: range.end_us,
@@ -64,6 +72,7 @@ impl Outcome {
             ledger: session.ledger().clone(),
             held,
             luminance,
+            zero_copy_fallback,
         }
     }
 }
@@ -72,7 +81,8 @@ pub fn render(mut request: Request, host: &dyn Host) -> Result<Outcome, String> 
     if request.range.start_us < 0 || request.range.end_us <= request.range.start_us {
         return Err("Invalid export range".into());
     }
-    let mut session = Session::resume(Intent::Export, request.ledger.take().unwrap_or_default());
+    let ledger = request.ledger.take().unwrap_or_default();
+    let mut session = Session::resume(Intent::Export, ledger.clone());
     if request.video.is_some()
         && let Some(reason) = crate::matting::export_problem(
             &request.project,
@@ -83,25 +93,53 @@ pub fn render(mut request: Request, host: &dyn Host) -> Result<Outcome, String> 
             ledger: session.ledger().clone(),
             held: Some(reason),
             luminance: None,
+            zero_copy_fallback: false,
         });
     }
-    let luminance = match request.video.as_ref() {
-        Some(video) => match render_video(&request, video, host, &mut session) {
-            Err(reason) if crate::retime::has_reverse_picture(&request.project) => {
-                return Ok(Outcome {
-                    ledger: session.ledger().clone(),
-                    held: Some(reason),
-                    luminance: None,
-                });
+    let (luminance, zero_copy_fallback) = match request.video.as_ref() {
+        Some(video) => {
+            match render_video_with_fallback(&request, video, host, &mut session, &ledger) {
+                Err(reason) if crate::retime::has_reverse_picture(&request.project) => {
+                    return Ok(Outcome {
+                        ledger: session.ledger().clone(),
+                        held: Some(reason),
+                        luminance: None,
+                        zero_copy_fallback: false,
+                    });
+                }
+                result => result?,
             }
-            result => result?,
-        },
+        }
         None => {
             audio::render(&request, host)?;
-            None
+            (None, false)
         }
     };
-    Ok(Outcome::settle(&session, request.range, luminance))
+    Ok(Outcome::settle(
+        &session,
+        request.range,
+        luminance,
+        zero_copy_fallback,
+    ))
+}
+
+fn render_video_with_fallback(
+    request: &Request,
+    video: &Video,
+    host: &dyn Host,
+    session: &mut Session,
+    ledger: &Ledger,
+) -> Result<(Option<Luminance>, bool), String> {
+    match render_video(request, video, host, session) {
+        Err(reason) if video.zero_copy && reason != CANCELLED => {
+            let Some(copy) = video.fallback.as_deref() else {
+                return Err(reason);
+            };
+            *session = Session::resume(Intent::Export, ledger.clone());
+            render_video(request, copy, host, session).map(|luminance| (luminance, true))
+        }
+        result => result.map(|luminance| (luminance, false)),
+    }
 }
 
 fn render_video(
@@ -135,7 +173,12 @@ fn render_video(
     let (mut encoder, surface) = Encoder::video_with(settings, Signal::of(target), &request.path)?;
     host.log_encoder(&encoder.name()?)?;
     let mut gpu = match (surface, video.renderer) {
-        (Some(renderer), Renderer::OpenGlEs) => Some(Gpu::Gles(Box::new(renderer))),
+        (Some(Surface::Gles(renderer)), Renderer::OpenGlEs) => Some(Gpu::Gles(renderer)),
+        (Some(Surface::Vulkan(window)), Renderer::Vulkan) => {
+            encoder.expect_frame_step(time_us(rate, 1));
+            let renderer = vulkan::Renderer::open_export(size, &window)?;
+            Some(Gpu::VulkanSurface(Box::new(renderer), window))
+        }
         (None, Renderer::Vulkan) => {
             Some(Gpu::Vulkan(Box::new(vulkan::Renderer::open(size, true)?)))
         }
@@ -192,7 +235,7 @@ fn render_video(
         }
         pictures.finish_frame();
     }
-    let surface = matches!(gpu, Some(Gpu::Gles(_)));
+    let surface = matches!(gpu, Some(Gpu::Gles(_) | Gpu::VulkanSurface(..)));
     encoder.finish(
         surface,
         time_us(rate, end).saturating_sub(request.range.start_us - origin),
@@ -202,6 +245,7 @@ fn render_video(
 
 enum Gpu {
     Gles(Box<android::Renderer>),
+    VulkanSurface(Box<vulkan::Renderer>, vulkan::Window),
     Vulkan(Box<vulkan::Renderer>),
 }
 
@@ -218,6 +262,10 @@ impl Gpu {
             Self::Gles(renderer) => {
                 encoder.drain(false)?;
                 renderer.encode(plan, input, pts, session)
+            }
+            Self::VulkanSurface(renderer, window) => {
+                encoder.drain(false)?;
+                renderer.encode_frame(window, plan, input, pts, session)
             }
             Self::Vulkan(renderer) => {
                 let size = (plan.output.width, plan.output.height);

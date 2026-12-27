@@ -3,6 +3,8 @@ package app.framewell.playback
 import android.content.Context
 import android.graphics.SurfaceTexture
 import android.view.Surface
+import android.widget.Toast
+import app.framewell.R
 import app.framewell.engine.CoreJson
 import app.framewell.engine.NativeCore
 import app.framewell.engine.askCore
@@ -13,6 +15,7 @@ import app.framewell.render.OutputFormat
 import app.framewell.render.RenderOptions
 import app.framewell.render.health.EffectFaults
 import app.framewell.render.visual.GradeUnavailable
+import app.framewell.ui.viewer.PreviewPreferences
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CoroutineScope
@@ -36,6 +39,8 @@ internal class OpenGlPlayback(
         val pending = AtomicReference<Long?>()
     }
 
+    private val appContext = context.applicationContext
+    private val preferences = PreviewPreferences(appContext)
     private val worker = Executors.newSingleThreadExecutor()
     private val files = PreviewFiles(context)
     private val sources = NativeCore.openSources()
@@ -44,6 +49,8 @@ internal class OpenGlPlayback(
     private var session: Session? = null
     private var connected: Session? = null
     private var applied: Content? = null
+    private var appliedZeroCopy = false
+    private var warnedAboutCopy = false
     private var surface: Surface? = null
     private var positionUs = 0L
     private var released = false
@@ -153,7 +160,12 @@ internal class OpenGlPlayback(
     private fun render(current: Session, timeUs: Long) {
         try {
             val picture = current.content
-            if (connected !== current) open(current, picture) else if (applied !== picture) update(picture)
+            val zeroCopy = preferences.experimentalZeroCopy
+            if (connected !== current || appliedZeroCopy != zeroCopy) {
+                open(current, picture, zeroCopy)
+            } else if (applied !== picture) {
+                update(picture)
+            }
             val sink = monitor
             val fault = if (sink == null) {
                 current.surface != null && NativeCore.drawOpenGl(timeUs, sources, files)
@@ -162,6 +174,14 @@ internal class OpenGlPlayback(
                 val frame = MonitorCore.drawGpu(timeUs, sources, files, sink.hdr)
                 sink.submit(picture.project, timeUs, frame, (System.nanoTime() - started) / 1_000)
                 frame.firstOrNull() == 1
+            }
+            if (NativeCore.takePreviewCopyWarning() && !warnedAboutCopy) {
+                warnedAboutCopy = true
+                scope.launch {
+                    if (session === current) {
+                        Toast.makeText(appContext, R.string.renderer_zero_copy_fallback, Toast.LENGTH_LONG).show()
+                    }
+                }
             }
             if (fault) EffectFaults.notifyFault()
             GradeUnavailable.replaceOpenGl(openGlGrades())
@@ -181,7 +201,7 @@ internal class OpenGlPlayback(
         return CoreJson.format.decodeFromString(ListSerializer(String.serializer()), reply).toSet()
     }
 
-    private fun open(next: Session, picture: Content) {
+    private fun open(next: Session, picture: Content, zeroCopy: Boolean) {
         val project = picture.project
         val options = picture.options
         val output = OutputFormat.of(project, options)
@@ -192,7 +212,10 @@ internal class OpenGlPlayback(
             output.height,
             options.useProxies,
             !options.disableEffects,
+            zeroCopy,
         )
+        if (!appliedZeroCopy || !zeroCopy) warnedAboutCopy = false
+        appliedZeroCopy = zeroCopy
         connected = next
         applied = picture
     }

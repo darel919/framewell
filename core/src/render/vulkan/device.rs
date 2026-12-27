@@ -24,7 +24,7 @@ pub struct TimestampClock {
 }
 
 pub struct Adapter {
-    instance: Handle,
+    pub(super) instance: Handle,
     pub physical: Handle,
     pub identity: [u32; 4],
     pub family: u32,
@@ -33,6 +33,10 @@ pub struct Adapter {
 
 impl Adapter {
     pub fn discover() -> Result<Self, String> {
+        Self::discover_with(&[])
+    }
+
+    fn discover_with(extensions: &[*const i8]) -> Result<Self, String> {
         let mut adapter = Self {
             instance: 0,
             physical: 0,
@@ -49,6 +53,8 @@ impl Adapter {
             let info = InstanceCreateInfo {
                 s_type: 1,
                 p_application_info: &app,
+                enabled_extension_count: extensions.len() as u32,
+                pp_enabled_extension_names: extensions.as_ptr(),
                 ..zeroed()
             };
             check(
@@ -156,6 +162,7 @@ pub struct Device {
     memory: PhysicalDeviceMemoryProperties,
     pub surface_decode: bool,
     pub external_descriptors: u32,
+    pub display_timing: bool,
 }
 
 impl Device {
@@ -164,17 +171,35 @@ impl Device {
     }
 
     pub fn open_with_surface(requested: bool) -> Result<Self, String> {
-        let adapter = Adapter::discover()?;
+        Self::create(Adapter::discover()?, requested, &[])
+    }
+
+    pub(super) fn open_presenting(requested: bool) -> Result<Self, String> {
+        let adapter = Adapter::discover_with(&[
+            c"VK_KHR_surface".as_ptr().cast::<i8>(),
+            c"VK_KHR_android_surface".as_ptr().cast::<i8>(),
+        ])?;
+        let display_timing = external::advertises(adapter.physical, c"VK_GOOGLE_display_timing");
+        let mut extensions = vec![c"VK_KHR_swapchain".as_ptr().cast::<i8>()];
+        if display_timing {
+            extensions.push(c"VK_GOOGLE_display_timing".as_ptr().cast::<i8>());
+        }
+        let mut device = Self::create(adapter, requested, &extensions)?;
+        device.display_timing = display_timing;
+        Ok(device)
+    }
+
+    fn create(adapter: Adapter, requested: bool, extensions: &[*const i8]) -> Result<Self, String> {
         let (raw, surface_decode, external_descriptors) = if requested {
-            match external::optional_device(&adapter) {
+            match external::optional_device(&adapter, extensions) {
                 Ok((raw, descriptors)) => (raw, true, descriptors),
                 Err(error) => {
                     crate::trace::decode_fallback(&error.reason());
-                    (adapter.create(&[], null())?, false, 0)
+                    (adapter.create(extensions, null())?, false, 0)
                 }
             }
         } else {
-            (adapter.create(&[], null())?, false, 0)
+            (adapter.create(extensions, null())?, false, 0)
         };
         let mut queue = 0;
         unsafe {
@@ -188,6 +213,7 @@ impl Device {
                 memory,
                 surface_decode,
                 external_descriptors,
+                display_timing: false,
             })
         }
     }

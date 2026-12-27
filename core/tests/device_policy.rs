@@ -185,6 +185,15 @@ fn each_response_engages_at_its_level_and_reverses_only_after_three_calm_samples
     for (level, expected) in levels.into_iter().zip(expected) {
         state = step(state, level);
         assert_eq!(state["active"], *expected);
+        let active = expected.as_array().expect("response list");
+        let delay = state["work"]["backgroundDelayMs"]
+            .as_u64()
+            .expect("background delay");
+        assert_eq!(delay > 0, active.contains(&json!("SlowBackgroundWork")));
+        assert_eq!(
+            state["work"]["pauseMl"],
+            active.contains(&json!("PauseMlJobs"))
+        );
     }
 }
 

@@ -10,22 +10,38 @@ use serde_json::{Value, json};
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase")]
 enum Request {
-    Redact { text: String },
-    RedactReport { text: String },
+    Redact {
+        text: String,
+    },
+    RedactReport {
+        text: String,
+    },
     RetentionPolicy,
-    RetentionCutoff { now_ms: i64 },
+    RetentionCutoff {
+        now_ms: i64,
+    },
     SegmentExpired(retention::SegmentAge),
     Rotates(retention::SegmentWrite),
     LineFate(log_pruning::Line),
     RepairPublishes(log_pruning::Repair),
-    ClassifyExit { evidence: exit::Evidence },
-    IsAppFault { cause: exit::ExitCause },
+    ClassifyExit {
+        evidence: exit::Evidence,
+    },
+    IsAppFault {
+        cause: exit::ExitCause,
+    },
     NextLowMemoryStreak(exit::Streak),
     NextAppFaultStreak(exit::AppFaultStreak),
     ReopensAutomatically(exit::Reopen),
-    RouteStep { attempts: Vec<ml::route::Attempt> },
+    RouteStep {
+        attempts: Vec<ml::route::Attempt>,
+    },
     VendorLibrary,
-    VendorStatus { error: Option<String> },
+    VendorStatus {
+        error: Option<String>,
+        manufacturer: Option<String>,
+        model: Option<String>,
+    },
     OperatorCoverage(ml::coverage::OperatorCoverage),
     TimingRecord(ml::timing::Record),
     TimingBusy(ml::timing::Busy),
@@ -49,7 +65,17 @@ pub fn call(request: Value) -> Result<Value, String> {
         Request::ReopensAutomatically(reopen) => json!(reopen.reopens()),
         Request::RouteStep { attempts } => json!(ml::route::next_step(&attempts)?),
         Request::VendorLibrary => json!(ml::vendor::LIBRARY),
-        Request::VendorStatus { error } => json!(ml::vendor::status(error.as_deref())),
+        Request::VendorStatus {
+            error,
+            manufacturer,
+            model,
+        } => json!(ml::vendor::status(
+            error.as_deref(),
+            &ml::vendor::Soc {
+                manufacturer,
+                model,
+            },
+        )),
         Request::OperatorCoverage(coverage) => json!(coverage.format()),
         Request::TimingRecord(record) => json!(record.apply()),
         Request::TimingBusy(busy) => json!(busy.percent()),

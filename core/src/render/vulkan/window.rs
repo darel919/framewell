@@ -3,6 +3,8 @@ use jni::sys::{JNIEnv, jobject};
 use std::ffi::c_void;
 use std::ptr::null_mut;
 
+pub const BT709_LIMITED: i32 = 281_083_904;
+
 #[repr(C)]
 struct Buffer {
     width: i32,
@@ -23,6 +25,8 @@ unsafe extern "C" {
         height: i32,
         format: i32,
     ) -> i32;
+    fn ANativeWindow_getBuffersDataSpace(window: *mut c_void) -> i32;
+    fn ANativeWindow_setBuffersDataSpace(window: *mut c_void, data_space: i32) -> i32;
     fn ANativeWindow_lock(window: *mut c_void, buffer: *mut Buffer, dirty: *mut c_void) -> i32;
     fn ANativeWindow_unlockAndPost(window: *mut c_void) -> i32;
 }
@@ -30,24 +34,38 @@ unsafe extern "C" {
 pub struct Window(*mut c_void);
 
 impl Window {
-    pub fn open(
-        env: &jni::JNIEnv,
-        surface: &JObject,
-        size: (usize, usize),
-    ) -> Result<Self, String> {
+    pub fn open(env: &jni::JNIEnv, surface: &JObject) -> Result<Self, String> {
         let raw = unsafe { ANativeWindow_fromSurface(env.get_raw(), surface.as_raw()) };
         if raw.is_null() {
             return Err("Missing Vulkan preview surface".into());
         }
-        let window = Self(raw);
-        window.resize(size)?;
-        Ok(window)
+        Ok(Self(raw))
+    }
+
+    pub fn encoder(native: *mut c_void) -> Result<Self, String> {
+        if native.is_null() {
+            return Err("Missing encoder input surface".into());
+        }
+        Ok(Self(native))
+    }
+
+    pub(super) fn raw(&self) -> *mut c_void {
+        self.0
     }
 
     pub fn resize(&self, size: (usize, usize)) -> Result<(), String> {
         if unsafe { ANativeWindow_setBuffersGeometry(self.0, size.0 as i32, size.1 as i32, 1) } != 0
         {
             return Err("Could not size the Vulkan preview surface".into());
+        }
+        Ok(())
+    }
+
+    pub fn set_data_space(&self, data_space: i32) -> Result<(), String> {
+        let set = unsafe { ANativeWindow_setBuffersDataSpace(self.0, data_space) };
+        let confirmed = unsafe { ANativeWindow_getBuffersDataSpace(self.0) };
+        if set != 0 || confirmed != data_space {
+            return Err("The encoder surface did not accept the requested colour dataspace".into());
         }
         Ok(())
     }

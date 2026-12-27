@@ -50,6 +50,8 @@ pub struct Request {
     encoders: Vec<Encoder>,
     #[serde(default)]
     hdr_override: Option<String>,
+    #[serde(default)]
+    experimental_zero_copy: bool,
 }
 
 #[derive(Deserialize)]
@@ -77,6 +79,10 @@ pub struct Video {
     pub format: i32,
     pub transfer: i32,
     pub convert_sdr: bool,
+    #[serde(default)]
+    pub zero_copy: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fallback: Option<Box<Video>>,
 }
 
 #[derive(Serialize)]
@@ -90,6 +96,7 @@ pub struct Route {
     compatibility: Option<&'static str>,
     problem: Option<String>,
     target: Option<DeliveryTarget>,
+    zero_copy_requested: bool,
 }
 
 pub fn route(request: Request) -> Result<Route, String> {
@@ -108,6 +115,9 @@ pub fn route(request: Request) -> Result<Route, String> {
         compatibility: None,
         problem: None,
         target: None,
+        zero_copy_requested: request.experimental_zero_copy
+            && !request.audio_only
+            && renderer == Renderer::Vulkan,
     };
     let sequence = active_sequence(project)?;
     let reversed_ids: Vec<_> = sequence
@@ -330,6 +340,11 @@ fn configure_route(
     });
     match video {
         Ok(video) => {
+            let video = if route.zero_copy_requested {
+                with_zero_copy(video, request, target, reversed)
+            } else {
+                video
+            };
             route.renderer = video.renderer;
             route.checkpoint.push_str(&format!(
                 "|native-grid-v1|{:?}|{}|{}",
@@ -395,6 +410,15 @@ fn video_plan(
         (Renderer::OpenGlEs, _) => SURFACE_ONLY,
         _ => BUFFERS,
     };
+    encoder_video(encoders, renderer, target, formats)
+}
+
+fn encoder_video(
+    encoders: &[Encoder],
+    renderer: Renderer,
+    target: &DeliveryTarget,
+    formats: &[i32],
+) -> Result<Video, &'static str> {
     let (name, format) = encoders
         .iter()
         .filter(|encoder| encoder.profiles.contains(&target.android_profile))
@@ -406,7 +430,36 @@ fn video_plan(
         format,
         transfer: target.android_transfer(),
         convert_sdr: false,
+        zero_copy: false,
+        fallback: None,
     })
+}
+
+fn with_zero_copy(
+    copy: Video,
+    request: &Request,
+    target: &DeliveryTarget,
+    reversed: bool,
+) -> Video {
+    if reversed || copy.renderer != Renderer::Vulkan || !zero_copy_eligible(target) {
+        return copy;
+    }
+    match encoder_video(&request.encoders, Renderer::Vulkan, target, SURFACE_ONLY) {
+        Ok(surface) => Video {
+            zero_copy: true,
+            fallback: Some(Box::new(copy)),
+            ..surface
+        },
+        Err(_) => copy,
+    }
+}
+
+fn zero_copy_eligible(target: &DeliveryTarget) -> bool {
+    target.depth == 8
+        && target.colour_transfer() == ColourTransfer::Sdr
+        && target.android_standard() == 1
+        && target.android_range() == 2
+        && target.android_transfer() == SDR
 }
 
 #[cfg(test)]

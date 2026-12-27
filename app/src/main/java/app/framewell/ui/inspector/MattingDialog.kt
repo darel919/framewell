@@ -22,7 +22,7 @@ import androidx.compose.ui.unit.dp
 import app.framewell.FramewellApp
 import app.framewell.R
 import app.framewell.device.PressureSampler
-import app.framewell.device.response.policy.PressureResponse
+import app.framewell.device.awaitMlWork
 import app.framewell.diagnostics.LogLevel
 import app.framewell.editor.EditorViewModel
 import app.framewell.engine.Command
@@ -35,8 +35,6 @@ import app.framewell.model.Media
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
 private sealed interface MattingDialogState {
@@ -119,11 +117,8 @@ private suspend fun runMatting(
     sampler.start(this)
     try {
         val (result, route) = generateMatte(context, media, checkpoint = {
-            ensureActive()
-            if (PressureResponse.PauseMlJobs in sampler.activeResponses.value) {
-                withContext(Dispatchers.Main) { publish(MattingDialogState.Running(progress, paused = true)) }
-                sampler.activeResponses.first { PressureResponse.PauseMlJobs !in it }
-                withContext(Dispatchers.Main) { publish(MattingDialogState.Running(progress)) }
+            sampler.awaitMlWork { paused ->
+                withContext(Dispatchers.Main) { publish(MattingDialogState.Running(progress, paused = paused)) }
             }
         }) { value ->
             withContext(Dispatchers.Main) {

@@ -10,8 +10,9 @@ import kotlinx.serialization.json.JsonObject
 internal data class ProjectUsage(val id: String, val lastUsedMs: Long, val mediaIds: Set<String>?)
 
 internal class ProjectIndex(private val root: File) {
-    fun scan(): List<ProjectUsage> =
+    suspend fun scan(checkpoint: suspend () -> Unit): List<ProjectUsage> =
         root.listFiles(FileFilter { it.isDirectory }).orEmpty().map { directory ->
+            checkpoint()
             ProjectUsage(
                 id = directory.name,
                 lastUsedMs = lastUsedMs(directory),

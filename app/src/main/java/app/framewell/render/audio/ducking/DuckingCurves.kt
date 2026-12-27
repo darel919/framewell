@@ -1,5 +1,6 @@
 package app.framewell.render.audio.ducking
 
+import app.framewell.device.BackgroundWork
 import android.content.Context
 import app.framewell.engine.CoreJson
 import app.framewell.model.Ducking
@@ -9,6 +10,7 @@ import app.framewell.render.renderCall
 import app.framewell.render.timeline.SourceSelection
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.JsonArray
@@ -32,6 +34,7 @@ internal class DuckingCurves(private val appContext: Context) {
     private fun compute(key: CurveKey): CompletableFuture<FloatArray> {
         val envelopes = key.sources.map { DuckingAnalysis.envelope(appContext, it.uri, it.identity) }
         return CompletableFuture.allOf(*envelopes.toTypedArray()).thenApplyAsync({ _ ->
+            runBlocking { BackgroundWork.checkpoint(appContext) }
             DuckingNative.gains(key.sources, envelopes.map { it.join() }, key.durationUs, key.ducking)
         }, DuckingAnalysis.executor)
     }

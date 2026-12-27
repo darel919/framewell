@@ -1,4 +1,8 @@
-use super::super::{Device, Renderer};
+use super::super::window::BT709_LIMITED;
+use super::super::{
+    Device, Renderer, Window,
+    presentation::{Delivery, Presentation},
+};
 use super::Sample;
 use crate::media::ndk::surface_video::Picture;
 use crate::monitor::HdrTransfer;
@@ -12,21 +16,112 @@ static HARDWARE_FLIGHT: Mutex<()> = Mutex::new(());
 
 impl Renderer {
     pub fn open_preview(size: (usize, usize), requested: bool) -> Result<Self, String> {
-        if requested && HARDWARE_DISABLED.load(Ordering::Acquire) {
+        Self::preview(size, requested, false)
+    }
+
+    pub fn open_window(
+        size: (usize, usize),
+        decode: bool,
+        window: &Window,
+    ) -> Result<Self, String> {
+        let mut renderer = Self::preview(size, decode, true)?;
+        renderer.start_presentation(window)?;
+        Ok(renderer)
+    }
+
+    pub fn open_export(size: (usize, usize), window: &Window) -> Result<Self, String> {
+        let device = Device::open_presenting(false)?;
+        if !device.display_timing {
+            return Err("Vulkan encoder presentation needs display timing".into());
+        }
+        let mut renderer = Self::create(device, size, true)?;
+        renderer.presentation = Some(Presentation::open(&renderer.device, window, size)?);
+        window.set_data_space(BT709_LIMITED)?;
+        Ok(renderer)
+    }
+
+    fn preview(size: (usize, usize), decode: bool, present: bool) -> Result<Self, String> {
+        let requested = decode && !HARDWARE_DISABLED.load(Ordering::Acquire);
+        if decode && !requested {
             crate::trace::decode_fallback(
                 "Decoder-buffer submissions were disabled for this process",
             );
-            return Self::open(size, false);
         }
-        let device = Device::open_with_surface(requested)?;
+        let device = if present {
+            Device::open_presenting(requested)?
+        } else {
+            Device::open_with_surface(requested)?
+        };
         let enabled = device.surface_decode;
         match Self::create(device, size, false) {
             Err(reason) if enabled => {
                 crate::trace::decode_fallback(&reason);
-                Self::open(size, false)
+                Self::preview(size, false, present)
             }
             result => result,
         }
+    }
+
+    pub fn start_presentation(&mut self, window: &Window) -> Result<(), String> {
+        self.stop_presentation();
+        window.resize(self.size)?;
+        self.presentation = Some(Presentation::open(&self.device, window, self.size)?);
+        Ok(())
+    }
+
+    pub fn stop_presentation(&mut self) {
+        self.presentation = None;
+    }
+
+    pub fn presenting(&self) -> bool {
+        self.presentation.is_some()
+    }
+
+    pub fn present(&mut self, window: &Window) -> Result<(), String> {
+        self.presentation
+            .as_mut()
+            .ok_or("Vulkan window presentation is unavailable")?
+            .present(
+                window,
+                &self.batch,
+                &self.device,
+                &self.output,
+                Delivery::Display,
+            )
+    }
+
+    pub(crate) fn encode_frame(
+        &mut self,
+        window: &Window,
+        plan: &FramePlan,
+        pixels: super::super::Pictures<'_>,
+        time_us: i64,
+        session: &mut Session,
+    ) -> Result<(), String> {
+        self.dispatch(plan, Some(pixels), session, None)?;
+        self.presentation
+            .as_mut()
+            .ok_or("Vulkan export surface is unavailable")?
+            .present(
+                window,
+                &self.batch,
+                &self.device,
+                &self.output,
+                Delivery::Encoder {
+                    time_us,
+                    data_space: BT709_LIMITED,
+                },
+            )
+    }
+
+    pub(crate) fn draw_preview(
+        &mut self,
+        plan: &FramePlan,
+        pixels: super::super::Pictures<'_>,
+        session: &mut Session,
+        hdr: Option<HdrTransfer>,
+    ) -> Result<bool, String> {
+        self.dispatch(plan, Some(pixels), session, hdr)
     }
 
     pub fn can_import_decoder(&self) -> bool {

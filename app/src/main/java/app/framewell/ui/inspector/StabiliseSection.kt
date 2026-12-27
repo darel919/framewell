@@ -1,5 +1,6 @@
 package app.framewell.ui.inspector
 
+import app.framewell.device.BackgroundWork
 import android.content.Context
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.LinearProgressIndicator
@@ -89,6 +90,7 @@ private suspend fun stabilise(
 ) {
     val view = editor.state.value.view
     val clip = view.clipById(clipId) ?: return
+    BackgroundWork.checkpoint(context)
     val plan = withContext(Dispatchers.Default) { stabilisePlan(clip, media.width, media.height) }
     val frames = decodeStabiliseFrames(context, media, plan, onProgress)
     if (frames == null) {
@@ -96,6 +98,7 @@ private suspend fun stabilise(
         return
     }
     val motionTracks = extractStabiliseMotionTracks(context, media, plan)
+    BackgroundWork.checkpoint(context)
     val analysis = withContext(Dispatchers.Default) { stabiliseAnalysis(frames, motionTracks) }
     val report = stabiliseReport(analysis)
     val current = editor.state.value.view.clipById(clipId) ?: return

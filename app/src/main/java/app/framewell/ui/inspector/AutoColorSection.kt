@@ -1,5 +1,6 @@
 package app.framewell.ui.inspector
 
+import app.framewell.device.BackgroundWork
 import android.content.Context
 import androidx.annotation.StringRes
 import androidx.compose.material3.MaterialTheme
@@ -149,6 +150,7 @@ private fun CoroutineScope.launchAutoColour(
 ): Job = launchReporting(context, editor, R.string.auto_colour_failed) {
     try {
         val sampled = frames.sample(clip, media)
+        BackgroundWork.checkpoint(context)
         val outcome = withContext(Dispatchers.Default) { AutoColorAnalyzer.analyze(sampled.pixels) }
         when (outcome) {
             AutoColorOutcome.NoFrames ->

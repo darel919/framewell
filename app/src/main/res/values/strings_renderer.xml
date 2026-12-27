@@ -34,4 +34,10 @@
     <string name="export_compatibility">Media3 compatibility export</string>
     <string name="export_held_hdr_unavailable">Export stopped: a transition freezes an HDR frame, which cannot keep its highlight precision yet. Shorten the transition so the clip does not run out.</string>
     <string name="export_held_frame_missing">Export stopped: a frame needed for a transition could not be read from the source. Relink or re-import the clip, then export again.</string>
+    <string name="renderer_zero_copy_experimental">Experimental zero-copy route</string>
+    <string name="renderer_zero_copy_detail">Preview presents directly on the GPU, and 8-bit SDR Vulkan export sends frames straight to the encoder. Colour is not yet verified on device, so the copy route stays the default.</string>
+    <string name="renderer_zero_copy_fallback">Vulkan preview is using a copy path for this device or clip.</string>
+    <string name="renderer_zero_copy_export">Zero-copy export. Colour is not yet verified on device.</string>
+    <string name="renderer_zero_copy_unavailable">Zero-copy export is off for this delivery. It supports 8-bit SDR Vulkan export only, so the copy route is used.</string>
+    <string name="renderer_zero_copy_export_fallback">Zero-copy export failed on this device. This part was rendered with the copy route.</string>
 </resources>

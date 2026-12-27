@@ -7,12 +7,18 @@ internal class CacheCleaner(
     private val projects: ProjectIndex,
     private val cacheLimitBytes: Long,
 ) {
-    fun clean(unusedDays: Int, nowMs: Long): CleanupReport {
-        val usages = projects.scan()
+    suspend fun clean(unusedDays: Int, nowMs: Long, checkpoint: suspend () -> Unit): CleanupReport {
+        checkpoint()
+        val usages = projects.scan(checkpoint)
+        checkpoint()
         val regenerable = CacheEntry.listIn(layout.thumbnails) + CacheEntry.listIn(layout.waveforms)
         val proxies = CacheEntry.listIn(layout.proxies).filter { it.file.isDirectory }
         val plan = CleanupPlanner.plan(usages, regenerable, proxies, unusedDays, nowMs, cacheLimitBytes)
-        val deletedBytes = plan.deleteRegenerable.sumOf { delete(regenerable[it]) }
+        var deletedBytes = 0L
+        for (index in plan.deleteRegenerable) {
+            checkpoint()
+            deletedBytes += delete(regenerable[index])
+        }
         return CleanupReport(
             deletedBytes = deletedBytes,
             proxyCandidates = plan.proxyCandidates,

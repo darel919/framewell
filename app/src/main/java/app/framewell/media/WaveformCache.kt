@@ -1,5 +1,6 @@
 package app.framewell.media
 
+import app.framewell.device.BackgroundWork
 import android.content.Context
 import android.net.Uri
 import app.framewell.model.Media
@@ -13,14 +14,15 @@ class WaveformCache(private val context: Context) {
     suspend fun peaks(media: Media): FloatArray = withContext(Dispatchers.IO) {
         require(media.id.isNotBlank()) { "Media needs a core-assigned id before it can have waveforms" }
         val file = File(File(context.cacheDir, "waveforms"), "${media.id}-${media.edgeHash}.peaks")
+        BackgroundWork.checkpoint(context)
         readPeaks(file) ?: computePeaks(media).also { peaks ->
             file.writeAtomically { temp -> temp.writeBytes(encode(peaks)) }
         }
     }
 
-    private fun computePeaks(media: Media): FloatArray {
+    private suspend fun computePeaks(media: Media): FloatArray {
         return MediaJob.peaks(context, Uri.parse(media.uri), WAVEFORM_RATE_HZ, FRAMES_PER_PEAK).use { job ->
-            job.consume()
+            job.consumePaced(context)
             job.finish()
         }
     }

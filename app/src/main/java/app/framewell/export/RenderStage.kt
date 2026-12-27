@@ -28,7 +28,7 @@ internal class RenderStage(
     private val route: RenderRoute,
     private val size: OutputSize?,
 ) {
-    private val compatibility = context.getString(app.framewell.R.string.export_compatibility)
+    private var zeroCopyFellBack = false
     private val delivery = route.target?.let(::DeliveryTarget)
     private val transformer by lazy {
         TimelineRenderer(context, project, preset, buildTransformer(context, preset, delivery), delivery)
@@ -92,6 +92,7 @@ internal class RenderStage(
         val outcome = native.render(range, file, route.video, ledger, update)
         withContext(Dispatchers.IO) { checkpoints.saveLedger(outcome.ledger) }
         outcome.held?.let { throw OutputRejected(it) }
+        if (outcome.zeroCopyFallback) zeroCopyFellBack = true
         return outcome.evidence
     }
 
@@ -112,9 +113,17 @@ internal class RenderStage(
         put("range", CoreJson.format.encodeToJsonElement(ExportRange.serializer(), range))
     }.jsonArray
 
+    private fun disclosure(): String? = when {
+        zeroCopyFellBack -> context.getString(app.framewell.R.string.renderer_zero_copy_export_fallback)
+        route.zeroCopy -> context.getString(app.framewell.R.string.renderer_zero_copy_export)
+        route.zeroCopyRequested -> context.getString(app.framewell.R.string.renderer_zero_copy_unavailable)
+        route.compatibility != null -> context.getString(app.framewell.R.string.export_compatibility)
+        else -> null
+    }
+
     private fun tick(fraction: Float, note: String, playheadUs: Long) {
         progress.advance(fraction, playheadUs)
-        val status = if (route.compatibility == null) note else "$compatibility · $note"
+        val status = disclosure()?.let { "$it · $note" } ?: note
         report(progress.snapshot(status).copy(previewAvailable = route.video == null))
     }
 }

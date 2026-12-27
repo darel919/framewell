@@ -4,6 +4,7 @@ mod external;
 mod ffi;
 mod memory;
 mod pipelines;
+mod presentation;
 mod surface;
 mod timer;
 mod types;
@@ -63,7 +64,7 @@ fn frame_buffers(
         .checked_mul(size.1)
         .filter(|&n| n > 0 && n <= (1 << 23))
         .ok_or("Vulkan frame exceeds core buffer limits")?;
-    let output = Buffer::new(device, count as u64 * 4, 32, true)?;
+    let output = Buffer::new(device, count as u64 * 4, 33, true)?;
     let hdr_output = Buffer::new(device, count as u64 * 4, 32, true)?;
     let targets: Vec<Buffer> = (0..4)
         .map(|_| Buffer::new(device, count as u64 * 16, 34, false))
@@ -83,6 +84,7 @@ pub struct Renderer {
     timing: Timer,
     surface_sample: Option<surface::Sample>,
     surface_program: Option<surface::Program>,
+    presentation: Option<presentation::Presentation>,
     device: Device,
 }
 
@@ -125,6 +127,7 @@ impl Renderer {
             timing,
             surface_sample: None,
             surface_program: None,
+            presentation: None,
             device,
         })
     }
@@ -150,17 +153,6 @@ impl Renderer {
     ) -> Result<(&[u32], bool), String> {
         let faulted = self.dispatch(plan, Some(pixels), session, None)?;
         Ok((self.output.words(), faulted))
-    }
-
-    pub(crate) fn draw_hdr(
-        &mut self,
-        plan: &FramePlan,
-        pixels: Pictures<'_>,
-        session: &mut Session,
-        transfer: HdrTransfer,
-    ) -> Result<(&[u32], &[u32], bool), String> {
-        let faulted = self.dispatch(plan, Some(pixels), session, Some(transfer))?;
-        Ok((self.output.words(), self.hdr_output.words(), faulted))
     }
 
     fn dispatch(
