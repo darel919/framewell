@@ -35,6 +35,7 @@ pub struct Report {
     elapsed_us: Option<u64>,
     checks: Vec<Check>,
     fill_rate_mpx_per_sec: Option<f32>,
+    hdr_window: bool,
 }
 
 impl Report {
@@ -182,6 +183,13 @@ pub fn fill_rate() -> Option<f32> {
     report
         .fill_rate_mpx_per_sec
         .filter(|n| n.is_finite() && *n > 0.0)
+}
+
+pub fn vulkan_hdr_window() -> bool {
+    RESULTS
+        .get()
+        .and_then(|cache| cache.vulkan.as_ref())
+        .is_some_and(|report| report.hdr_window && report.reason().is_none())
 }
 
 pub fn timings() -> Value {

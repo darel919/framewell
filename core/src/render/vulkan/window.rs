@@ -1,3 +1,4 @@
+use crate::monitor::HdrTransfer;
 use jni::objects::JObject;
 use jni::sys::{JNIEnv, jobject};
 use std::ffi::c_void;
@@ -66,6 +67,15 @@ impl Window {
         let confirmed = unsafe { ANativeWindow_getBuffersDataSpace(self.0) };
         if set != 0 || confirmed != data_space {
             return Err("The encoder surface did not accept the requested colour dataspace".into());
+        }
+        Ok(())
+    }
+
+    pub fn confirm_hdr(&self, transfer: HdrTransfer) -> Result<(), String> {
+        if unsafe { ANativeWindow_getBuffersDataSpace(self.0) } != transfer.dataspace() {
+            return Err(
+                "The Vulkan preview surface did not confirm the requested HDR dataspace".into(),
+            );
         }
         Ok(())
     }

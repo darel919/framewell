@@ -2,6 +2,7 @@ package app.framewell.export
 
 import android.content.Context
 import android.net.Uri
+import android.provider.DocumentsContract
 import android.util.Log
 import androidx.media3.transformer.ExportException
 import app.framewell.device.benchmark.RendererProbes
@@ -34,6 +35,9 @@ private val SOURCE_READ_CODES = setOf(
 private class PublishFailure(cause: Exception) : Exception(cause)
 
 private class BlockedByMissing(val names: List<String>) : Exception()
+
+private const val MIME_VIDEO = "video/mp4"
+private const val MIME_AUDIO = "audio/mp4"
 
 internal class ExportPipeline(
     private val context: Context,
@@ -151,7 +155,7 @@ internal class ExportPipeline(
         }
         report(progress.snapshot("Saving to destination"))
         val published = try {
-            publish(plan, finished)
+            publish(plan, finished) { report(progress.snapshot(context.getString(R.string.publish_in_place))) }
         } catch (failure: OutputRejected) {
             return pause(plan, R.string.export_renderer_mux, failure)
         } catch (failure: PublishFailure) {
@@ -203,10 +207,10 @@ internal class ExportPipeline(
         }
     }
 
-    private suspend fun publish(plan: Plan, finished: File): Uri = withContext(Dispatchers.IO) {
+    private suspend fun publish(plan: Plan, finished: File, onInPlace: () -> Unit): Uri = withContext(Dispatchers.IO) {
         try {
             val folder = job.destination
-            if (folder == null) publishToGallery(plan, finished) else publishToFolder(plan, finished, Uri.parse(folder))
+            if (folder == null) publishToGallery(plan, finished) else publishToFolder(plan, finished, Uri.parse(folder), onInPlace)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: OutputRejected) {
@@ -218,14 +222,30 @@ internal class ExportPipeline(
 
     private suspend fun publishToGallery(plan: Plan, finished: File): Uri = GalleryPublisher(context).publish(
         staged = finished,
-        displayName = job.outputName ?: galleryFileName(plan.project.name).let { if (job.audioOnly) it.substringBeforeLast('.') + ".m4a" else it },
+        displayName = displayNameOf(plan),
         previous = job.mediaUri?.let(Uri::parse),
         audioOnly = job.audioOnly,
         recordRow = { row -> persistJob(copyStarted = true, mediaUri = row.toString()) },
     )
 
-    private suspend fun publishToFolder(plan: Plan, finished: File, destination: Uri): Uri {
+    private fun displayNameOf(plan: Plan): String = job.outputName
+        ?: galleryFileName(plan.project.name).let { if (job.audioOnly) it.substringBeforeLast('.') + ".m4a" else it }
+
+    private suspend fun publishToFolder(plan: Plan, finished: File, destination: Uri, onInPlace: () -> Unit): Uri {
         val prior = job.mediaUri?.let(Uri::parse)
+        if (DocumentsContract.isTreeUri(destination)) {
+            return FolderPublisher(resolver, destination).publish(
+                FolderPublish(
+                    staged = finished,
+                    jobId = job.jobId,
+                    displayName = displayNameOf(plan),
+                    mimeType = if (job.audioOnly) MIME_AUDIO else MIME_VIDEO,
+                    prior = prior,
+                    onInPlace = onInPlace,
+                    record = { uri -> persistJob(copyStarted = true, mediaUri = uri.toString()) },
+                ),
+            )
+        }
         val owned = prior != null && prior == destination && job.copyStarted
         val copier = DestinationCopier(resolver)
         if (owned) copier.resumePublished(finished, destination)?.let { return it }

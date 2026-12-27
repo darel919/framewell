@@ -23,9 +23,10 @@ impl Renderer {
         size: (usize, usize),
         decode: bool,
         window: &Window,
+        hdr: Option<HdrTransfer>,
     ) -> Result<Self, String> {
         let mut renderer = Self::preview(size, decode, true)?;
-        renderer.start_presentation(window)?;
+        renderer.start_presentation(window, hdr)?;
         Ok(renderer)
     }
 
@@ -35,7 +36,7 @@ impl Renderer {
             return Err("Vulkan encoder presentation needs display timing".into());
         }
         let mut renderer = Self::create(device, size, true)?;
-        renderer.presentation = Some(Presentation::open(&renderer.device, window, size)?);
+        renderer.presentation = Some(Presentation::open(&renderer.device, window, size, None)?);
         window.set_data_space(BT709_LIMITED)?;
         Ok(renderer)
     }
@@ -62,11 +63,27 @@ impl Renderer {
         }
     }
 
-    pub fn start_presentation(&mut self, window: &Window) -> Result<(), String> {
+    pub fn start_presentation(
+        &mut self,
+        window: &Window,
+        hdr: Option<HdrTransfer>,
+    ) -> Result<(), String> {
         self.stop_presentation();
         window.resize(self.size)?;
-        self.presentation = Some(Presentation::open(&self.device, window, self.size)?);
+        self.presentation = Some(Presentation::open(&self.device, window, self.size, hdr)?);
         Ok(())
+    }
+
+    pub fn presentation_hdr(&self) -> Option<HdrTransfer> {
+        self.presentation
+            .as_ref()
+            .and_then(|presentation| presentation.hdr())
+    }
+
+    pub fn hdr_presented(&self) -> bool {
+        self.presentation
+            .as_ref()
+            .is_some_and(|presentation| presentation.hdr_presented())
     }
 
     pub fn stop_presentation(&mut self) {
@@ -78,16 +95,15 @@ impl Renderer {
     }
 
     pub fn present(&mut self, window: &Window) -> Result<(), String> {
+        let source = if self.presentation_hdr().is_some() {
+            &self.hdr_output
+        } else {
+            &self.output
+        };
         self.presentation
             .as_mut()
             .ok_or("Vulkan window presentation is unavailable")?
-            .present(
-                window,
-                &self.batch,
-                &self.device,
-                &self.output,
-                Delivery::Display,
-            )
+            .present(window, &self.batch, &self.device, source, Delivery::Display)
     }
 
     pub(crate) fn encode_frame(

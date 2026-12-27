@@ -10,7 +10,7 @@ mod observe;
 pub mod plan;
 pub mod preview;
 #[cfg(any(target_os = "android", test))]
-mod program_words;
+pub(crate) mod program_words;
 mod source;
 
 pub use argb::{argb_from_frame, frame_from_argb};

@@ -238,10 +238,7 @@ impl Window {
 
     pub fn confirm_hdr(&self, transfer: HdrTransfer) -> Result<(), String> {
         let mut value = 0;
-        let dataspace = match transfer {
-            HdrTransfer::Pq => 163_971_072,
-            HdrTransfer::Hlg => 168_165_376,
-        };
+        let dataspace = transfer.dataspace();
         let exact = unsafe {
             eglQuerySurface(self.display, self.surface, COLORSPACE, &mut value) != 0
                 && value == egl_colourspace(transfer)

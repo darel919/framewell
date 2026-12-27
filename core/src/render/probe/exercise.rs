@@ -40,7 +40,11 @@ pub fn run(input: Run) -> serde_json::Value {
         Step::Identify => checks
             .run("device", vulkan::fingerprint())
             .map(|gpu| report.gpu = Some(gpu)),
-        _ => exercise(&input, &mut checks),
+        Step::Vulkan => {
+            report.hdr_window = vulkan::hdr_window_supported();
+            exercise(&input, &mut checks)
+        }
+        Step::OpenGlEs => exercise(&input, &mut checks),
     };
     if let Err(failed) = outcome {
         report.failure = Some(failed.step.into());

@@ -40,6 +40,13 @@ impl HdrTransfer {
         }
     }
 
+    pub fn dataspace(self) -> i32 {
+        match self {
+            Self::Pq => 163_971_072,
+            Self::Hlg => 168_165_376,
+        }
+    }
+
     pub fn path(self, master: Master) -> OutputPath {
         output_path(master, self.signal(), self == Self::Pq, self == Self::Hlg)
     }

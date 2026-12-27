@@ -62,12 +62,22 @@ fun rememberExportStarter(editor: EditorViewModel, projectDir: File, projectName
         pending = null
         if (uri != null && request != null) dispatch(context, editor, projectDir, request, uri, scope)
     }
+    val folderLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { folder ->
+        val request = pending
+        pending = null
+        if (folder != null && request != null) dispatch(context, editor, projectDir, request, folder, scope)
+    }
     val route: (ExportRequest) -> Unit = { request ->
-        if (request.opensGallery() || request is ExportRequest.Images) {
-            dispatch(context, editor, projectDir, request, null, scope)
-        } else {
-            pending = request
-            saveLauncher.launch(SaveRequest(request.documentName(projectName), request.mimeType()))
+        when {
+            request.opensGallery() || request is ExportRequest.Images -> dispatch(context, editor, projectDir, request, null, scope)
+            request is ExportRequest.Render -> {
+                pending = request
+                folderLauncher.launch(null)
+            }
+            else -> {
+                pending = request
+                saveLauncher.launch(SaveRequest(request.documentName(projectName), request.mimeType()))
+            }
         }
     }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {

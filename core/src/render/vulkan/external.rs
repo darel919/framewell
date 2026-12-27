@@ -7,6 +7,7 @@ use std::ptr::{from_mut, from_ref, null, null_mut};
 
 const EXTENSION: &CStr = c"VK_ANDROID_external_memory_android_hardware_buffer";
 const FOREIGN: &CStr = c"VK_EXT_queue_family_foreign";
+pub(super) const SWAPCHAIN_COLOUR: &CStr = c"VK_EXT_swapchain_colorspace";
 
 #[repr(C)]
 pub(super) struct Description {
@@ -102,16 +103,38 @@ pub fn probe(adapter: &Adapter) -> Result<(), ZeroCopyError> {
 }
 
 pub(super) fn advertises(gpu: Handle, name: &CStr) -> bool {
-    device_extensions(gpu).is_ok_and(|extensions| {
-        extensions.iter().any(|extension| {
-            extension
-                .name
-                .iter()
-                .map(|&byte| byte as u8)
-                .zip(name.to_bytes_with_nul())
-                .all(|(actual, &expected)| actual == expected)
-        })
+    device_extensions(gpu).is_ok_and(|extensions| named(&extensions, name))
+}
+
+pub(super) fn instance_advertises(name: &CStr) -> bool {
+    instance_extensions().is_ok_and(|extensions| named(&extensions, name))
+}
+
+fn named(extensions: &[Extension], name: &CStr) -> bool {
+    extensions.iter().any(|extension| {
+        extension
+            .name
+            .iter()
+            .map(|&byte| byte as u8)
+            .zip(name.to_bytes_with_nul())
+            .all(|(actual, &expected)| actual == expected)
     })
+}
+
+fn instance_extensions() -> Result<Vec<Extension>, String> {
+    let mut count = 0;
+    check(
+        unsafe { vkEnumerateInstanceExtensionProperties(null(), &mut count, null_mut()) },
+        "instance extensions",
+    )?;
+    let mut extensions: Vec<Extension> = vec![unsafe { zeroed() }; count as usize];
+    check(
+        unsafe {
+            vkEnumerateInstanceExtensionProperties(null(), &mut count, extensions.as_mut_ptr())
+        },
+        "instance extensions",
+    )?;
+    Ok(extensions)
 }
 
 fn device_extensions(gpu: Handle) -> Result<Vec<Extension>, ZeroCopyError> {

@@ -65,11 +65,15 @@ fn frame_buffers(
         .filter(|&n| n > 0 && n <= (1 << 23))
         .ok_or("Vulkan frame exceeds core buffer limits")?;
     let output = Buffer::new(device, count as u64 * 4, 33, true)?;
-    let hdr_output = Buffer::new(device, count as u64 * 4, 32, true)?;
+    let hdr_output = Buffer::new(device, count as u64 * 4, 33, true)?;
     let targets: Vec<Buffer> = (0..4)
         .map(|_| Buffer::new(device, count as u64 * 16, 34, false))
         .collect::<Result<_, _>>()?;
     Ok((output, hdr_output, targets))
+}
+
+pub fn hdr_window_supported() -> bool {
+    external::instance_advertises(external::SWAPCHAIN_COLOUR)
 }
 
 pub struct Renderer {

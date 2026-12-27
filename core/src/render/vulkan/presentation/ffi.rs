@@ -2,7 +2,10 @@ use super::super::ffi::Handle;
 use std::ffi::c_void;
 
 pub const RGBA8_UNORM: u32 = 37;
+pub const A2B10G10R10_UNORM: u32 = 64;
 pub const SRGB_NONLINEAR: u32 = 0;
+pub const HDR10_ST2084: u32 = 1_000_104_008;
+pub const HDR10_HLG: u32 = 1_000_104_010;
 pub const TRANSFER_DST: u32 = 2;
 pub const OPAQUE: u32 = 1;
 pub const IDENTITY: u32 = 1;

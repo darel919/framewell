@@ -9,6 +9,11 @@ unsafe extern "C" {
         p_instance: *mut Handle,
     ) -> i32;
     pub fn vkDestroyInstance(instance: Handle, p_allocator: *const c_void);
+    pub fn vkEnumerateInstanceExtensionProperties(
+        p_layer_name: *const i8,
+        p_property_count: *mut u32,
+        p_properties: *mut Extension,
+    ) -> i32;
     pub fn vkEnumeratePhysicalDevices(
         instance: Handle,
         p_physical_device_count: *mut u32,

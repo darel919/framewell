@@ -5,6 +5,7 @@ use self::ffi::*;
 use super::device::{Device, check};
 use super::ffi::Handle;
 use super::{Batch, Buffer, Window};
+use crate::monitor::HdrTransfer;
 use std::ffi::c_void;
 use std::mem::zeroed;
 use std::ptr::{null, null_mut};
@@ -38,10 +39,17 @@ pub(super) struct Presentation {
     timing: bool,
     serial: u32,
     stale: bool,
+    hdr: Option<HdrTransfer>,
+    presented: bool,
 }
 
 impl Presentation {
-    pub fn open(device: &Device, window: &Window, size: (usize, usize)) -> Result<Self, String> {
+    pub fn open(
+        device: &Device,
+        window: &Window,
+        size: (usize, usize),
+        hdr: Option<HdrTransfer>,
+    ) -> Result<Self, String> {
         let mut state = Self {
             instance: device.adapter.instance,
             device: device.raw,
@@ -56,6 +64,8 @@ impl Presentation {
             timing: device.display_timing,
             serial: 0,
             stale: false,
+            hdr,
+            presented: false,
         };
         let info = AndroidSurfaceInfo {
             s_type: 1_000_008_000,
@@ -80,6 +90,14 @@ impl Presentation {
         Ok(state)
     }
 
+    pub fn hdr(&self) -> Option<HdrTransfer> {
+        self.hdr
+    }
+
+    pub fn hdr_presented(&self) -> bool {
+        self.presented
+    }
+
     fn configure(&mut self, device: &Device) -> Result<(), String> {
         let physical = device.adapter.physical;
         let mut supported = 0;
@@ -102,11 +120,12 @@ impl Presentation {
             unsafe { vkGetPhysicalDeviceSurfaceCapabilitiesKHR(physical, self.surface, &mut caps) },
             "surface capabilities",
         )?;
-        self.check_surface(physical, &caps)?;
-        self.create_swapchain(&caps)
+        self.check_surface(&caps)?;
+        let format = self.surface_format(physical)?;
+        self.create_swapchain(&caps, format)
     }
 
-    fn check_surface(&self, physical: Handle, caps: &Capabilities) -> Result<(), String> {
+    fn check_surface(&self, caps: &Capabilities) -> Result<(), String> {
         let Extent { width, height } = self.extent;
         if caps.usage & TRANSFER_DST == 0
             || caps.alpha & OPAQUE == 0
@@ -116,30 +135,49 @@ impl Presentation {
             || !(caps.min.height..=caps.max.height).contains(&height)
         {
             return Err(
-                "Vulkan window cannot present the preview geometry and opaque RGBA8".into(),
+                "Vulkan window cannot present the preview geometry and opaque output".into(),
             );
-        }
-        let formats = entries(|count, values| unsafe {
-            vkGetPhysicalDeviceSurfaceFormatsKHR(physical, self.surface, count, values)
-        })?;
-        if !formats
-            .iter()
-            .any(|f| f.format == RGBA8_UNORM && f.colour_space == SRGB_NONLINEAR)
-        {
-            return Err("Vulkan window cannot present RGBA8 with the sRGB transfer".into());
         }
         Ok(())
     }
 
-    fn create_swapchain(&mut self, caps: &Capabilities) -> Result<(), String> {
+    fn surface_format(&self, physical: Handle) -> Result<Format, String> {
+        let formats = entries(|count, values| unsafe {
+            vkGetPhysicalDeviceSurfaceFormatsKHR(physical, self.surface, count, values)
+        })?;
+        let (wanted, missing) = match self.hdr {
+            None => (
+                Format {
+                    format: RGBA8_UNORM,
+                    colour_space: SRGB_NONLINEAR,
+                },
+                "Vulkan window cannot present RGBA8 with the sRGB transfer",
+            ),
+            Some(transfer) => (
+                Format {
+                    format: A2B10G10R10_UNORM,
+                    colour_space: colour_space(transfer),
+                },
+                "Vulkan window cannot present 10-bit BT.2020 HDR",
+            ),
+        };
+        formats
+            .into_iter()
+            .find(|offered| {
+                offered.format == wanted.format && offered.colour_space == wanted.colour_space
+            })
+            .ok_or_else(|| missing.into())
+    }
+
+    fn create_swapchain(&mut self, caps: &Capabilities, format: Format) -> Result<(), String> {
         let info = SwapchainInfo {
             s_type: 1_000_001_000,
             next: null(),
             flags: 0,
             surface: self.surface,
             min_count: caps.min_count,
-            format: RGBA8_UNORM,
-            colour_space: SRGB_NONLINEAR,
+            format: format.format,
+            colour_space: format.colour_space,
             extent: self.extent,
             layers: 1,
             usage: TRANSFER_DST,
@@ -252,7 +290,18 @@ impl Presentation {
         if post != SUBOPTIMAL {
             check(post, "present window image")?;
         }
+        if let Some(transfer) = self.hdr {
+            window.confirm_hdr(transfer)?;
+            self.presented = true;
+        }
         Ok(())
+    }
+}
+
+fn colour_space(transfer: HdrTransfer) -> u32 {
+    match transfer {
+        HdrTransfer::Pq => HDR10_ST2084,
+        HdrTransfer::Hlg => HDR10_HLG,
     }
 }
 

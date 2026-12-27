@@ -175,10 +175,14 @@ impl Device {
     }
 
     pub(super) fn open_presenting(requested: bool) -> Result<Self, String> {
-        let adapter = Adapter::discover_with(&[
+        let mut instance = vec![
             c"VK_KHR_surface".as_ptr().cast::<i8>(),
             c"VK_KHR_android_surface".as_ptr().cast::<i8>(),
-        ])?;
+        ];
+        if external::instance_advertises(external::SWAPCHAIN_COLOUR) {
+            instance.push(external::SWAPCHAIN_COLOUR.as_ptr().cast::<i8>());
+        }
+        let adapter = Adapter::discover_with(&instance)?;
         let display_timing = external::advertises(adapter.physical, c"VK_GOOGLE_display_timing");
         let mut extensions = vec![c"VK_KHR_swapchain".as_ptr().cast::<i8>()];
         if display_timing {

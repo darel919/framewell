@@ -91,7 +91,7 @@ internal class DestinationCopier(private val resolver: ContentResolver) {
         resolver.query(destination, arrayOf(MediaStore.MediaColumns.IS_PENDING), null, null, null)
             ?.use { if (it.moveToFirst()) it.getInt(0) else null }
 
-    private suspend fun write(source: File, destination: Uri) {
+    suspend fun write(source: File, destination: Uri) {
         val coroutine = currentCoroutineContext()
         writeSynced(source, destination) { coroutine.ensureActive() }
     }

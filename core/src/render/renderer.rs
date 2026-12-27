@@ -99,6 +99,7 @@ pub fn for_project(requested: Renderer, project: &Project) -> Effective {
         requested,
         effective(requested),
         hdr_window,
+        super::probe::vulkan_hdr_window(),
         unavailable_reason,
     )
 }
@@ -107,10 +108,12 @@ fn prefer_hdr_window(
     requested: Renderer,
     mut choice: Effective,
     hdr_window: bool,
+    vulkan_hdr: bool,
     reason: impl Fn(Renderer) -> Option<&'static str>,
 ) -> Effective {
     if requested.is_auto()
         && hdr_window
+        && !vulkan_hdr
         && choice.renderer == Renderer::Vulkan
         && reason(Renderer::OpenGlEs).is_none()
     {
@@ -139,7 +142,13 @@ pub fn preview(request: RendererRequest) -> Preview {
             unavailable_reason,
         );
         let hdr_window = project.is_some_and(|project| local_hdr_transfer(project).is_some());
-        prefer_hdr_window(request.renderer, choice, hdr_window, unavailable_reason)
+        prefer_hdr_window(
+            request.renderer,
+            choice,
+            hdr_window,
+            super::probe::vulkan_hdr_window(),
+            unavailable_reason,
+        )
     };
     let viewer = request
         .viewer
@@ -221,12 +230,20 @@ fn auto_keeps_a_passing_renderer_instead_of_reporting_an_unsupported_composition
 #[test]
 fn auto_takes_the_renderer_that_can_show_hdr_on_the_local_screen() {
     use Renderer::*;
-    let pick = |requested, hdr| {
-        prefer_hdr_window(requested, choose(requested, |_| None), hdr, |_| None).renderer
+    let pick = |requested, hdr, vulkan_hdr| {
+        prefer_hdr_window(
+            requested,
+            choose(requested, |_| None),
+            hdr,
+            vulkan_hdr,
+            |_| None,
+        )
+        .renderer
     };
-    assert_eq!(pick(Auto, true), OpenGlEs);
-    assert_eq!(pick(Auto, false), Vulkan);
-    assert_eq!(pick(Vulkan, true), Vulkan);
+    assert_eq!(pick(Auto, true, false), OpenGlEs);
+    assert_eq!(pick(Auto, true, true), Vulkan);
+    assert_eq!(pick(Auto, false, false), Vulkan);
+    assert_eq!(pick(Vulkan, true, false), Vulkan);
 }
 
 #[cfg(test)]

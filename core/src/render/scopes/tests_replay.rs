@@ -7,12 +7,14 @@ use super::tap::Tap;
 use super::wire::{RouteRequest, route};
 use crate::compositor::Frame;
 use crate::model::{
-    Clip, ClipKind, ColorGrade, ColourIntent, GradeMask, Media, MediaKind, Project, Renderer,
-    Sequence, TextStyle, Track, TrackKind, Transition, TransitionKind, Us,
+    Clip, ClipKind, ColorGrade, ColourIntent, ColourTransfer, GradeMask, Media, MediaKind, Project,
+    Renderer, Sequence, TextStyle, Track, TrackKind, Transition, TransitionKind, Us,
 };
-use crate::monitor::{Display, Event, Monitor, SdrViewing};
+use crate::monitor::{Display, Event, HdrTransfer, Monitor, SdrViewing};
 use crate::render::Lut3d;
-use crate::render::software::{FrameSource, render_frame_at};
+use crate::render::fault::{Intent, Session};
+use crate::render::software::program_words::{pack_rgb10, program_words};
+use crate::render::software::{FrameSource, render_delivery_observed, render_frame_at};
 use serde_json::{Value, json};
 
 const SIZE: (usize, usize) = (8, 8);
@@ -312,18 +314,86 @@ fn program_readings(project: &Project, time_us: Us) -> (String, Vec<[f32; 3]>, V
     (identity, frame_rgb(&frame), histogram)
 }
 
+fn pq_program(mut project: Project) -> Project {
+    project.sequences[0].colour_policy.intent = ColourIntent::Pq;
+    project
+}
+
+fn attach_pq_output(monitor: &mut Monitor, scene_key: &str) -> i32 {
+    monitor.apply(Event::Discover {
+        host: 1,
+        active: true,
+        displays: vec![Display {
+            hdr_types: vec![2],
+            ..external_display()
+        }],
+        another_display_reported: true,
+        connection_changed: None,
+    });
+    monitor
+        .apply(Event::Program {
+            key: Some(scene_key.into()),
+            picture: None,
+            master: crate::monitor::Master::Pq,
+            signal: crate::monitor::Signal::Pq10,
+            hdr_route: true,
+            rate: None,
+            gpu_draw: true,
+        })
+        .hdr_request
+}
+
+fn delivery_frame(project: &Project, time_us: Us) -> Frame {
+    let mut session = Session::new(Intent::Interactive);
+    render_delivery_observed(
+        project,
+        time_us,
+        SIZE,
+        &Patch,
+        &mut session,
+        ColourTransfer::Pq,
+    )
+    .expect("PQ program renders")
+}
+
+fn words_of(frame: &Frame) -> Vec<i32> {
+    frame_rgb(frame)
+        .into_iter()
+        .map(|rgb| pack_rgb10(rgb) as i32)
+        .collect()
+}
+
+fn unpack_codes(words: &[i32]) -> Vec<[f32; 3]> {
+    words
+        .iter()
+        .map(|&word| [0u32, 10, 20].map(|shift| ((word as u32 >> shift) & 1023) as f32 / 1023.0))
+        .collect()
+}
+
 #[test]
-fn an_external_monitor_on_or_off_leaves_program_scopes_and_master_pixels_identical() {
+fn external_output_and_program_scopes_read_identical_master_codes() {
     let time = SECOND / 4;
-    let scene = project(graded(base_clip()), title_clip(WHITE));
-    let without_monitor = program_readings(&scene, time);
+    let scene = pq_program(project(graded(base_clip()), title_clip(WHITE)));
+    let local = delivery_frame(&scene, time);
+    let local_bins = bins(&local).histogram;
     let mut monitor = Monitor::new(false);
-    attach_external_output(&mut monitor, "scene");
-    let attached = program_readings(&scene, time);
+    let requested = attach_pq_output(&mut monitor, "scene");
+    assert_eq!(requested, HdrTransfer::Pq as i32);
+    let external = program_words(&scene, time, SIZE, &Patch, ColourTransfer::Pq)
+        .expect("external program words");
+    assert_eq!(external, words_of(&local));
+    let external_bins = measure(
+        SIZE.0,
+        SIZE.1,
+        Signal::Pq,
+        Depth::Ten,
+        &unpack_codes(&external),
+    )
+    .expect("external codes measure")
+    .histogram;
+    assert_eq!(external_bins, local_bins);
     monitor.apply(Event::Off { off: true });
-    let switched_off = program_readings(&scene, time);
-    assert_eq!(without_monitor, attached);
-    assert_eq!(attached, switched_off);
+    assert_eq!(frame_rgb(&delivery_frame(&scene, time)), frame_rgb(&local));
 }
 
 #[test]

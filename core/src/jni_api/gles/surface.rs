@@ -33,12 +33,14 @@ impl Surface {
         zero_copy: bool,
         hdr: bool,
     ) -> Result<Self, String> {
+        let transfer = (hdr && !surface.is_null())
+            .then(|| local_hdr_transfer(project))
+            .flatten();
         match for_project(project.renderer, project).renderer {
-            Renderer::Vulkan => Self::open_vulkan(env, surface, project, size, zero_copy),
+            Renderer::Vulkan => Self::open_vulkan(env, surface, project, size, zero_copy, transfer),
             Renderer::OpenGlEs => {
                 let local = !surface.is_null();
                 let renderer = if local {
-                    let transfer = hdr.then(|| local_hdr_transfer(project)).flatten();
                     gles::android::Renderer::open(env, surface, transfer)?
                 } else {
                     gles::android::Renderer::external_preview()?
@@ -55,22 +57,26 @@ impl Surface {
         project: &Project,
         size: (usize, usize),
         zero_copy: bool,
+        hdr: Option<HdrTransfer>,
     ) -> Result<Self, String> {
         let decode = zero_copy && project.renderer == Renderer::Vulkan && managed(project);
         let window = (!surface.is_null())
             .then(|| vulkan::Window::open(env, surface))
             .transpose()?;
         let mut copy_warning = false;
-        let direct = window.as_ref().filter(|_| zero_copy).and_then(|window| {
-            match vulkan::Renderer::open_window(size, decode, window) {
-                Ok(renderer) => Some(renderer),
-                Err(reason) => {
-                    trace::present_fallback(&reason);
-                    copy_warning = true;
-                    None
-                }
-            }
-        });
+        let direct = window
+            .as_ref()
+            .filter(|_| zero_copy || hdr.is_some())
+            .and_then(
+                |window| match vulkan::Renderer::open_window(size, decode, window, hdr) {
+                    Ok(renderer) => Some(renderer),
+                    Err(reason) => {
+                        trace::present_fallback(&reason);
+                        copy_warning = true;
+                        None
+                    }
+                },
+            );
         let renderer = match direct {
             Some(renderer) => renderer,
             None => {
@@ -98,7 +104,9 @@ impl Surface {
 
     pub fn hdr_presented(&self) -> bool {
         match self {
-            Self::Vulkan { .. } => false,
+            Self::Vulkan { renderer, .. } => renderer
+                .as_deref()
+                .is_some_and(vulkan::Renderer::hdr_presented),
             Self::Gles(renderer, _) => renderer.hdr_presented(),
         }
     }
@@ -117,7 +125,8 @@ impl Surface {
                     return Ok(());
                 };
                 if active.presenting() {
-                    match active.start_presentation(window) {
+                    let hdr = active.presentation_hdr();
+                    match active.start_presentation(window, hdr) {
                         Ok(()) => return Ok(()),
                         Err(reason) => {
                             trace::present_fallback(&reason);
@@ -152,7 +161,7 @@ impl Surface {
             copy_warning,
         } = self
         {
-            let transfer = capture.and_then(HdrTransfer::from_request);
+            let transfer = frame_transfer(renderer.as_deref(), capture);
             let result = hardware.draw(renderer, plan, origin, session, transfer, managed)?;
             *copy_warning |= hardware.take_copy_warning();
             if let Some(fault) = result {
@@ -206,12 +215,21 @@ impl Surface {
                 ..
             } => {
                 let active = renderer.as_deref_mut().ok_or("Vulkan preview is closed")?;
-                let transfer = capture.and_then(HdrTransfer::from_request);
+                let transfer = frame_transfer(Some(&*active), capture);
                 let fault = active.draw_preview(plan, pixels, session, transfer)?;
                 present(active, plan, window.as_ref(), capture, fault, copy_warning)
             }
         }
     }
+}
+
+fn frame_transfer(
+    renderer: Option<&vulkan::Renderer>,
+    capture: Option<i32>,
+) -> Option<HdrTransfer> {
+    renderer
+        .and_then(vulkan::Renderer::presentation_hdr)
+        .or_else(|| capture.and_then(HdrTransfer::from_request))
 }
 
 fn present(
