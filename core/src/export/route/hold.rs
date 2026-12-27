@@ -23,6 +23,7 @@ pub enum RouteProblem {
     ReverseNeedsNative,
     NoEncoderForProfile,
     ReferenceToneNeedsNative,
+    #[cfg(any(test, target_os = "android"))]
     ReverseRenderFailed,
 }
 
@@ -56,6 +57,7 @@ impl RouteProblem {
             Self::ReverseNeedsNative => "reverseNeedsNative",
             Self::NoEncoderForProfile => "noEncoderForProfile",
             Self::ReferenceToneNeedsNative => "referenceToneNeedsNative",
+            #[cfg(any(test, target_os = "android"))]
             Self::ReverseRenderFailed => "reverseRenderFailed",
         }
     }
@@ -214,6 +216,7 @@ impl RouteProblem {
                 Source::ExportPlan,
                 Recovery::ChooseDelivery,
             ),
+            #[cfg(any(test, target_os = "android"))]
             Self::ReverseRenderFailed => fact(
                 "reverseRender",
                 "rendered",

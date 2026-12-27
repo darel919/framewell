@@ -4,7 +4,7 @@ use super::replay::frame_rgb;
 use super::signal::{Depth, Signal};
 use super::tap::Tap;
 use super::tests_replay::{
-    Patch, SECOND, SIZE, WHITE, base_clip, bins, graded, program, project, sdr_master, title_clip,
+    Patch, SECOND, SIZE, WHITE, base_clip, bins, graded, project, sdr_master, title_clip,
 };
 use super::wire::{RouteRequest, route};
 use crate::compositor::Frame;

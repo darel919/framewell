@@ -27,9 +27,16 @@ mod tone;
 mod video;
 
 pub(super) use hold::RouteProblem;
+pub use video::Video;
+#[cfg(target_os = "android")]
 pub(super) use video::zero_copy_eligible;
-pub(crate) use video::{BUFFERS, Encoder, SDR, encoder_input};
-pub use video::{P010, PLANAR, SEMIPLANAR, SURFACE, Video};
+#[cfg(target_os = "android")]
+pub(crate) use video::{BUFFERS, encoder_input};
+pub(crate) use video::{Encoder, SDR};
+#[cfg(target_os = "android")]
+pub use video::{P010, SURFACE};
+#[cfg(any(test, target_os = "android"))]
+pub use video::{PLANAR, SEMIPLANAR};
 
 const SOFTWARE_HDR_DELIVERY: &str = "softwareHdrDelivery";
 const SOFTWARE_LEGACY_COMPOSITION: &str = "softwareLegacyComposition";

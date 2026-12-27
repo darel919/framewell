@@ -90,6 +90,7 @@ pub fn hold(finding: Finding) -> Hold {
     Issue::Delivery { finding }.hold(None, None)
 }
 
+#[cfg(any(test, target_os = "android"))]
 pub(crate) fn delivery_hold_json(finding: Finding, route: Option<&str>) -> Result<String, String> {
     let issue = Issue::Delivery { finding };
     serde_json::to_string(&Reported::of(&issue, None, route)).map_err(|error| error.to_string())
