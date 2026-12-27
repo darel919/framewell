@@ -211,7 +211,7 @@ impl<'a> Export<'a> {
     }
 
     fn fd(&self, name: &std::ffi::CStr, s_type: u32, object: Handle) -> Result<OwnedFd, String> {
-        let address = unsafe { vkGetDeviceProcAddr(self.device.raw, name.as_ptr()) };
+        let address = unsafe { vkGetDeviceProcAddr(self.device.raw, name.as_ptr().cast()) };
         if address.is_null() {
             return Err("Vulkan Program FD export is unavailable".into());
         }
