@@ -304,17 +304,9 @@ The sampler takes 8-bit or 10-bit encoded YCbCr codes into the float32 GPU compo
 
 Capability, decode, import and presentation failures use the copy route when the window and device remain usable. The app shows a copy fallback notification and logs the reason. Logcat under `FramewellTrace` records `decode-input=hardware-buffer` after a completed import draw and `decode-input=cpu-copy` with a fallback reason. If a submitted fence stays pending, Framewell disables further hardware-buffer attempts for the process and retains that submission until it can safely release the image and GPU objects. A fence that never signals retains one submission until process exit.
 
-Vulkan export uses the copy route by default. Rust reads back the GPU output, converts it on the CPU with the same matrix and range as before, and sends YUV to the encoder.
+Vulkan export uses the copy route. Rust reads the completed 8-bit SDR RGBA frame, converts it to YUV using the delivery matrix and range, and sends it to the encoder. PQ and HLG delivery use the software P010 route. The existing luminance measurement and metadata rules still apply.
 
-With the experimental setting on, 8-bit SDR BT.709 limited Vulkan export presents each frame straight to a MediaCodec input surface (zero-copy route). The window data space is set to BT.709 limited, and the encoder must accept the surface format. The route is not used, and the copy route is kept, for:
-
-- PQ, HLG, and 10-bit (P010) delivery. Their light metadata (MaxCLL and MaxFALL) is measured only on the PQ path, and a P010 surface is not used.
-- Software, OpenGL ES, reverse-playback and matted exports.
-- Any encoder without a surface input that matches the selected profile.
-
-The codec converts RGB to YUV inside its own pipeline. Its matrix, range and chroma reduction are not proven to match the copy route, so pixel parity is unverified. The existing output checks (`OutputCheck` and the bitstream and timing checks) still run on zero-copy output, but they do not compare pixels. Frame timing uses `VK_GOOGLE_display_timing`. Every encoder timestamp must follow the frame cadence within 1 ms, or the route fails. If the device lacks that extension, setup fails. Any setup, submission, timing or encoder failure (except a user cancel) restarts that part on the copy route, and the status line says so. Device behaviour is unverified.
-
-PQ and HLG delivery continue to use the measured software P010 path.
+The experimental encoder surface implementation targets 8-bit BT.709 limited delivery. Rust keeps it ineligible because codec RGB-to-YUV matrix, range, chroma reduction and quantization have not been shown to match the copy route. The existing bitstream and timing checks cannot establish that equivalence. Export discloses the copy route when the experiment is enabled. The encoder surface also needs device timing verification before it can be qualified.
 
 Android and HarmonyOS device behaviour is unverified. The MatePad still needs decoder-format qualification, colour parity for SDR, PQ and HLG, and a Perfetto trace. This prototype does not meet the full CT-1.11 requirement for preview and export with no CPU pixel copies.
 

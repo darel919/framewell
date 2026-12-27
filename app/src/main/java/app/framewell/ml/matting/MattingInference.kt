@@ -8,6 +8,7 @@ import app.framewell.ml.MlEngine
 import app.framewell.ml.TensorModel
 import app.framewell.ml.npu.HuaweiNpuEngine
 import app.framewell.ml.npu.NpuTensorModel
+import app.framewell.ml.npu.callHuawei
 import com.google.ai.edge.litert.CompiledModel
 import com.google.ai.edge.litert.TensorBuffer
 
@@ -58,11 +59,8 @@ internal class MattingTensors(private val model: TensorModel, val first: FloatAr
 }
 
 private class NpuMattingModel(private val model: NpuTensorModel) : TensorModel {
-    override fun run(input: FloatArray): FloatArray = try {
-        model.run(input)
-    } catch (failure: Exception) {
-        throw NpuRunFailure(failure)
-    }
+    override fun run(input: FloatArray): FloatArray =
+        callHuawei { model.run(input) }.getOrElse { throw NpuRunFailure(it) }
 
     override fun close() = model.close()
 }

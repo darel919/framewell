@@ -28,6 +28,7 @@ pub const P010: i32 = 54;
 pub const SURFACE: i32 = 0x7f000789;
 const MAIN10: &[i32] = &[P010];
 const SURFACE_ONLY: &[i32] = &[SURFACE];
+const VULKAN_SURFACE_COLOUR_PARITY_VERIFIED: bool = false;
 pub(crate) const BUFFERS: &[i32] = &[SEMIPLANAR, PLANAR];
 pub(crate) const SDR: i32 = 3;
 const UNRESOLVED_TARGET: &str = "Choose a sequence colour target before exporting this sequence.";
@@ -456,8 +457,9 @@ fn with_zero_copy(
     }
 }
 
-fn zero_copy_eligible(target: &DeliveryTarget) -> bool {
-    target.depth == 8
+pub(super) fn zero_copy_eligible(target: &DeliveryTarget) -> bool {
+    VULKAN_SURFACE_COLOUR_PARITY_VERIFIED
+        && target.depth == 8
         && target.colour_transfer() == ColourTransfer::Sdr
         && target.android_standard() == 1
         && target.android_range() == 2

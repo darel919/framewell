@@ -2,6 +2,7 @@ package app.framewell.ml.speech
 
 import app.framewell.engine.NativeCore
 import app.framewell.ml.npu.NpuTensorModel
+import app.framewell.ml.npu.callHuawei
 import app.framewell.ml.reasonText
 import com.google.ai.edge.litert.CompiledModel
 import com.google.ai.edge.litert.TensorBuffer
@@ -39,7 +40,7 @@ internal class WhisperSession(private val model: CompiledModel, private var npuE
 
     private fun encodeOnNpu(mel: FloatArray): List<TensorBuffer>? {
         val encoder = npuEncoder ?: return null
-        return try {
+        return callHuawei {
             val encoded = encoder.run(mel)
             if (npuWindows == 0L) {
                 check(NativeCore.npuOutputAgrees(encodeOnLiteRt(mel).first().readFloat(), encoded)) {
@@ -49,7 +50,7 @@ internal class WhisperSession(private val model: CompiledModel, private var npuE
             encodedBuffer.writeFloat(encoded)
             npuWindows += 1
             listOf(encodedBuffer)
-        } catch (failure: Exception) {
+        }.getOrElse { failure ->
             npuEncoder = null
             npuFailure = failure.reasonText()
             null

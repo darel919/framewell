@@ -50,7 +50,7 @@ fn the_reference_tone_is_a_1_khz_sine_at_minus_20_dbfs_peak() {
         .windows(2)
         .filter(|pair| (pair[0] < 0.0) != (pair[1] < 0.0))
         .count();
-    assert!(crossings.abs_diff(4_000) <= 1, "crossings {crossings}");
+    assert!(crossings.abs_diff(2_000) <= 1, "crossings {crossings}");
 }
 
 #[test]
@@ -76,7 +76,9 @@ fn a_tone_clip_is_mixed_for_its_own_range_when_it_is_the_only_audio() {
     assert_eq!(left.len(), 96_000);
     let start = (TONE_START_US * RATE / 1_000_000) as usize;
     assert!(left[..start].iter().all(|value| *value == 0.0));
-    for index in (start..left.len()).step_by(997) {
+    let end = start + RATE as usize;
+    assert!(left[end..].iter().all(|value| *value == 0.0));
+    for index in (start..end).step_by(997) {
         assert!(
             (left[index] - sample(index as i64)).abs() < 1e-7,
             "frame {index}"

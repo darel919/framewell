@@ -1,7 +1,10 @@
 #include <jni.h>
 
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <limits>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -65,6 +68,9 @@ void check(hiai::AIStatus status, const char* step) {
 }
 
 void throwIllegalState(JNIEnv* env, const char* message) {
+    if (env->ExceptionCheck()) {
+        return;
+    }
     jclass type = env->FindClass(kIllegalState);
     if (type != nullptr) {
         env->ThrowNew(type, message);
@@ -88,7 +94,7 @@ size_t elementCount(const hiai::TensorDimension& dimension) {
     }
     size_t count = 1;
     for (uint32_t dim : dims) {
-        if (dim == 0) {
+        if (dim == 0 || count > static_cast<size_t>(std::numeric_limits<jsize>::max()) / dim) {
             return 0;
         }
         count *= dim;
@@ -118,13 +124,13 @@ std::shared_ptr<Session> openSession(const std::string& path, const std::string&
     std::vector<hiai::TensorDimension> inputDims;
     std::vector<hiai::TensorDimension> outputDims;
     check(session->client.GetModelIOTensorDim(name, inputDims, outputDims), "GetModelIOTensorDim");
-    if (inputDims.empty() || outputDims.empty()) {
-        throw std::runtime_error("The model has no input or output tensor");
+    if (inputDims.size() != 1 || outputDims.size() != 1) {
+        throw std::runtime_error("The Huawei model must have one input and one output tensor");
     }
     session->inputElements = elementCount(inputDims.front());
     session->outputElements = elementCount(outputDims.front());
     if (session->inputElements == 0 || session->outputElements == 0) {
-        throw std::runtime_error("The model has a tensor with no elements");
+        throw std::runtime_error("The Huawei model has an invalid tensor size");
     }
     session->inputs.push_back(makeTensor(inputDims.front()));
     session->outputs.push_back(makeTensor(outputDims.front()));
@@ -140,11 +146,18 @@ std::shared_ptr<Session> findSession(jlong handle) {
     return found->second;
 }
 
-std::vector<float> readFloats(JNIEnv* env, jfloatArray array) {
+std::vector<float> readFloats(JNIEnv* env, jfloatArray array, size_t expected) {
+    if (array == nullptr) {
+        throw std::runtime_error("The Huawei model received no input");
+    }
     const jsize length = env->GetArrayLength(array);
+    if (static_cast<size_t>(length) != expected) {
+        throw std::runtime_error("The Huawei model input has the wrong number of values");
+    }
     std::vector<float> values(static_cast<size_t>(length));
-    if (length > 0) {
-        env->GetFloatArrayRegion(array, 0, length, values.data());
+    env->GetFloatArrayRegion(array, 0, length, values.data());
+    if (env->ExceptionCheck()) {
+        throw std::runtime_error("The Huawei model input could not be read");
     }
     return values;
 }
@@ -160,9 +173,6 @@ jfloatArray writeFloats(JNIEnv* env, const std::vector<float>& values) {
 }
 
 std::vector<float> runSession(Session& session, const std::vector<float>& input) {
-    if (input.size() != session.inputElements) {
-        throw std::runtime_error("The input has the wrong number of values");
-    }
     std::lock_guard<std::mutex> guard(session.runLock);
     auto* target = static_cast<float*>(session.inputs.front()->GetBuffer());
     if (target == nullptr || session.inputs.front()->GetSize() < input.size() * sizeof(float)) {
@@ -177,7 +187,11 @@ std::vector<float> runSession(Session& session, const std::vector<float>& input)
     if (source == nullptr || session.outputs.front()->GetSize() < session.outputElements * sizeof(float)) {
         throw std::runtime_error("The output tensor is too small");
     }
-    return std::vector<float>(source, source + session.outputElements);
+    const auto* end = source + session.outputElements;
+    if (!std::all_of(source, end, [](float value) { return std::isfinite(value); })) {
+        throw std::runtime_error("The Huawei model returned a non-finite output");
+    }
+    return std::vector<float>(source, end);
 }
 
 }
@@ -198,21 +212,12 @@ Java_app_framewell_ml_npu_HuaweiNpuNative_open(JNIEnv* env, jobject, jstring mod
     return 0;
 }
 
-extern "C" JNIEXPORT jint JNICALL
-Java_app_framewell_ml_npu_HuaweiNpuNative_inputCount(JNIEnv* env, jobject, jlong handle) {
-    try {
-        return static_cast<jint>(findSession(handle)->inputElements);
-    } catch (...) {
-        throwCurrent(env);
-    }
-    return 0;
-}
-
 extern "C" JNIEXPORT jfloatArray JNICALL
 Java_app_framewell_ml_npu_HuaweiNpuNative_run(JNIEnv* env, jobject, jlong handle, jfloatArray input) {
     try {
-        const std::vector<float> values = readFloats(env, input);
-        const std::vector<float> result = runSession(*findSession(handle), values);
+        const auto session = findSession(handle);
+        const std::vector<float> values = readFloats(env, input, session->inputElements);
+        const std::vector<float> result = runSession(*session, values);
         return writeFloats(env, result);
     } catch (...) {
         throwCurrent(env);

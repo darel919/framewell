@@ -8,7 +8,7 @@ use super::identity::Preset;
 use super::light::Luminance;
 use super::light::meter::Meter;
 use super::range::ExportRange;
-use super::route::Video;
+use super::route::{SURFACE, Video, zero_copy_eligible};
 use super::timing::{index_at_or_after, time_us};
 use crate::media::ndk::encode::{Encoder, Settings, Signal, Surface};
 use crate::model::{ColourTransfer, Project, Renderer, TextStyle};
@@ -149,6 +149,10 @@ fn render_video(
     session: &mut Session,
 ) -> Result<Option<Luminance>, String> {
     let target = request.target.as_ref().ok_or("Delivery target missing")?;
+    if video.renderer == Renderer::Vulkan && video.format == SURFACE && !zero_copy_eligible(target)
+    {
+        return Err("Vulkan encoder surface colour parity has not been verified".into());
+    }
     if target.android_transfer() != video.transfer {
         return Err("Encoder route differs from delivery target".into());
     }
