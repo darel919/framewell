@@ -21,6 +21,7 @@ import android.net.Uri
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -43,6 +44,7 @@ class SourceOverlay(context: Context) {
     private val monitor = SourceMonitor(context)
     private val relinker = Relinker(context)
     private val mutableOffline = MutableStateFlow(emptySet<String>())
+    private val reachabilityChecked = MutableStateFlow(false)
     private val requeued = ConcurrentHashMap.newKeySet<String>()
 
     val offline: StateFlow<Set<String>> = mutableOffline.asStateFlow()
@@ -54,6 +56,7 @@ class SourceOverlay(context: Context) {
                 media().firstOrNull { it.id == id }?.let { !relinker.matches(it, Uri.parse(it.uri)) } ?: false
             }
             mutableOffline.value = unreachable + mismatched
+            reachabilityChecked.value = true
         }
     }
 
@@ -61,7 +64,7 @@ class SourceOverlay(context: Context) {
 
     suspend fun verifiedProxies(media: List<Media>): Map<String, String> = media.mapNotNull { item ->
         val file = proxyFile(item.id)
-        val usable = file.isFile && verifier.verdict(item.id, item.edgeHash, sourceOf(item))?.usable == true
+        val usable = file.isFile && verifier.verdict(item.id, fingerprintOf(item), sourceOf(item))?.usable == true
         if (usable) item.id to file.path else null
     }.toMap()
 
@@ -74,7 +77,7 @@ class SourceOverlay(context: Context) {
 
     internal suspend fun proxyVerdicts(media: List<Media>): Map<String, ProxyVerdict> = media.mapNotNull { item ->
         if (!proxyFile(item.id).isFile) return@mapNotNull null
-        verifier.verdict(item.id, item.edgeHash, sourceOf(item))?.let { item.id to it }
+        verifier.verdict(item.id, fingerprintOf(item), sourceOf(item))?.let { item.id to it }
     }.toMap()
 
     internal suspend fun proxyWarnings(view: Project, verdicts: Map<String, ProxyVerdict>): ProxyWarnings =
@@ -82,20 +85,28 @@ class SourceOverlay(context: Context) {
 
     internal suspend fun regenerations(media: List<Media>, verdicts: Map<String, ProxyVerdict>): List<Media> =
         withContext(Dispatchers.IO) {
-            val ids = regenerationIds(media, verdicts)
-            media.filter { it.id in ids && requeued.add("${it.id}|${it.edgeHash}") }
+            if (!reachabilityChecked.value) reachabilityChecked.first { it }
+            val offline = mutableOffline.value
+            val ids = regenerationIds(media, verdicts, offline)
+            media.filter {
+                it.id in ids && requeued.add("${it.id}|${fingerprintOf(it)}|${it.sourceRevision}|${it.colour}")
+            }
         }
 
-    private fun regenerationIds(media: List<Media>, verdicts: Map<String, ProxyVerdict>): Set<String> =
+    private fun regenerationIds(
+        media: List<Media>,
+        verdicts: Map<String, ProxyVerdict>,
+        offline: Set<String>,
+    ): Set<String> =
         askCore("media", "proxyRequeue") {
-            put("media", JsonArray(media.map { requeueCandidate(it) }))
+            put("media", JsonArray(media.map { requeueCandidate(it, offline) }))
             put("verdicts", verdictsJson(verdicts))
         }.jsonArray.map { CoreJson.string(it) }.toSet()
 
-    private fun requeueCandidate(item: Media): JsonObject = buildJsonObject {
+    private fun requeueCandidate(item: Media, offline: Set<String>): JsonObject = buildJsonObject {
         put("id", item.id)
         put("kind", CoreJson.format.encodeToJsonElement(MediaKind.serializer(), item.kind))
-        put("offline", item.offline)
+        put("offline", item.id in offline)
     }
 
     private fun verdictsJson(verdicts: Map<String, ProxyVerdict>): JsonObject = buildJsonObject {
@@ -143,6 +154,8 @@ class SourceOverlay(context: Context) {
 
     private fun sourceOf(item: Media): JsonElement? =
         item.colour?.let { CoreJson.format.encodeToJsonElement(MediaColour.serializer(), it) }
+
+    private fun fingerprintOf(item: Media): String = mediaFingerprint(item.edgeHash, item.modifiedMs)
 
     fun apply(project: Project, offlineIds: Set<String>, proxies: Map<String, String>): Project = project.copy(
         media = project.media.map { media ->

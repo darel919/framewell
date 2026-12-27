@@ -27,6 +27,11 @@ pub fn segment_name(index: usize) -> String {
 pub fn stale_names(names: Vec<String>) -> Vec<String> {
     names
         .into_iter()
-        .filter(|name| name.as_str() != NAMES.output && name.as_str() != NAMES.manifest)
+        .filter(|name| {
+            name.as_str() == NAMES.output
+                || name.as_str() == NAMES.manifest
+                || name.as_str() == "proxy.mp4.previous"
+                || name.as_str() == "proxy.mp4.publishing"
+        })
         .collect()
 }

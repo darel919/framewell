@@ -23,14 +23,6 @@ pub fn add(
         clip_taken(sequence, candidate)
     })?;
     validate_clip(&project.media, &sequence.tracks[track], &clip)?;
-    if sequence.tracks[track].kind == crate::model::TrackKind::Video
-        && let Some(media) = project
-            .media
-            .iter()
-            .find(|media| Some(media.id.as_str()) == clip.media_id.as_deref())
-    {
-        crate::interpretation::consider_original(&mut sequence.colour_policy, &clip, media);
-    }
     insert(&mut sequence.tracks[track], clip)
 }
 

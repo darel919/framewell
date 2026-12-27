@@ -69,6 +69,7 @@ internal class ScopeAnalysis(private val context: Context) {
                 put("clipId", request.clipId)
                 put("timeUs", request.timeUs)
                 put("cadence", request.cadence)
+                put("previewDegraded", request.previewDegraded)
                 responseIdentity?.let { put("responseIdentity", it) }
             },
         )

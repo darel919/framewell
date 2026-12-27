@@ -344,9 +344,10 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
 
     private fun showSoftware(next: PreviewContent, timeUs: Long, resume: Boolean): Boolean {
         if (!softwareState.value) enterSoftware()
-        if (loaded?.project == next.project) return false
-        loaded = next.loadIdentity()
-        softwarePlayback.show(next.project, timeUs)
+        val identity = next.loadIdentity()
+        if (loaded == identity) return false
+        loaded = identity
+        softwarePlayback.show(next.project, timeUs, next.options.useProxies)
         loadSound(next, timeUs, false)
         positionState.value = timeUs
         if (resume) playSoftware()
@@ -384,7 +385,13 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
             player.play()
             playingState.value = true
         }
-        softwarePlayback.play(current.project, clock::positionUs, clock::ended, ::stoppedAtEnd)
+        softwarePlayback.play(
+            current.project,
+            current.options.useProxies,
+            clock::positionUs,
+            clock::ended,
+            ::stoppedAtEnd,
+        )
     }
 
     private fun stoppedAtEnd() {
@@ -404,7 +411,7 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
         val current = content ?: return
         if (playingState.value) pauseSoftware()
         clock.seek(timeUs)
-        softwarePlayback.show(current.project, timeUs)
+        softwarePlayback.show(current.project, timeUs, current.options.useProxies)
     }
 
     private fun currentPositionUs(): Long =

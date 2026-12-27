@@ -25,6 +25,7 @@ internal class JobEncoder(
     private val pressure: StateFlow<Pressure>,
     private val responses: StateFlow<Set<PressureResponse>>,
     private val report: (ProxyProgress) -> Unit,
+    private val diagnostic: (String) -> Unit,
 ) {
     private val verifier = ProxyVerifier(layout)
 
@@ -34,7 +35,10 @@ internal class JobEncoder(
         withContext(Dispatchers.IO) { prepareCheckpoint(job) }
         for (segment in segments) encodeSegment(job, segments.size, segment, routes, Route.Native)
         verifySegments(job, segments, routes)
-        Log.i(TAG, "${job.name}: ${routes.values.count { it == Route.Media3 }} of ${segments.size} segments used Media3")
+        diagnostic(
+            "proxy segment routes: native=${routes.values.count { it == Route.Native)}, " +
+                "media3=${routes.values.count { it == Route.Media3)}, total=${segments.size}",
+        )
         return segments.map { SegmentFile(layout.segmentFile(job.mediaId, it.index), it.lengthUs) }
     }
 

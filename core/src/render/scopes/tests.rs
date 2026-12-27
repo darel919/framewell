@@ -3,7 +3,9 @@ use super::bins::{BINS, DISPLAY};
 use super::identity::Identity;
 use super::layout::{LEN, flatten};
 use super::measurement::{Sampling, measure, measure_iter_with_sampling};
-use super::route::{Analysis, Reason, Route, Subject, Target, Timeline, decide};
+use super::route::{
+    Analysis, Reason, Route, Subject, Target, Timeline, decide, guard_degraded_preview,
+};
 use super::signal::{Depth, Signal};
 use super::tap::Tap;
 use super::targets::chroma_targets;
@@ -113,6 +115,21 @@ fn source_and_rendered_scope_routes_preserve_signal_depth() {
     assert_eq!(
         decide(Target::Simulation(Timeline::Unresolved)),
         Route::Unavailable(Reason::UnresolvedMaster)
+    );
+}
+
+#[test]
+fn a_degraded_preview_invalidates_rendered_scopes_but_not_source_scopes() {
+    let program = decide(Target::Program(Timeline::Sdr));
+    let source = decide(Target::Source(Subject::Picture(None)));
+    assert_eq!(
+        guard_degraded_preview(program, Tap::Program, true),
+        Route::Unavailable(Reason::PreviewDegraded)
+    );
+    assert_eq!(guard_degraded_preview(source, Tap::Source, true), source);
+    assert_eq!(
+        guard_degraded_preview(program, Tap::Program, false),
+        program
     );
 }
 

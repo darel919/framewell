@@ -1,7 +1,7 @@
 use super::axis::{Placed, markers};
 use super::gate::judge;
 use super::plan::{Prepared, prepare};
-use super::route::{Analysis, Route, Warning, warnings};
+use super::route::{Analysis, Route, Warning, guard_degraded_preview, warnings};
 use super::signal::Signal;
 use super::tap::Tap;
 use super::targets::{Target, chroma_targets};
@@ -22,6 +22,8 @@ pub struct RouteRequest {
     cadence: Option<String>,
     #[serde(default)]
     response_identity: Option<String>,
+    #[serde(default)]
+    preview_degraded: bool,
 }
 
 pub fn route(request: RouteRequest) -> Result<Value, String> {
@@ -34,6 +36,7 @@ pub fn route(request: RouteRequest) -> Result<Value, String> {
         request.clip_id.as_deref(),
         request.time_us,
     )?;
+    prepared.route = guard_degraded_preview(prepared.route, tap, request.preview_degraded);
     prepared.evidence.cadence = Some(cadence);
     let mut value = route_json(&prepared);
     if let Some(response) = request.response_identity.as_deref() {

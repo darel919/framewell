@@ -45,6 +45,7 @@ pub(super) fn update_media(project: &mut Project, mut media: Media) -> Result<()
     if evidence_changed {
         project.release_held(&media_id, crate::model::DYNAMIC_HDR);
     }
+    crate::interpretation::refresh_pending_for_media(project, &media_id);
     Ok(())
 }
 

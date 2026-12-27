@@ -89,11 +89,12 @@ pub fn sequence_color(sequence: &Sequence) -> Result<SequenceColor<'_>, &'static
     })
 }
 
-pub(crate) fn consider_original(policy: &mut SequenceColourPolicy, clip: &Clip, media: &Media) {
+fn consider_original(policy: &mut SequenceColourPolicy, clip: &Clip, media: &Media) {
+    let is_pending = policy.pending_media_id.as_deref() == Some(media.id.as_str());
     if policy.legacy
         || policy.intent != ColourIntent::Automatic
         || policy.automatic_master.is_some()
-        || policy.pending_media_id.is_some()
+        || (policy.pending_media_id.is_some() && !is_pending)
         || clip.kind != ClipKind::Media
         || media.kind != MediaKind::Video
     {
@@ -106,6 +107,7 @@ pub(crate) fn consider_original(policy: &mut SequenceColourPolicy, clip: &Clip, 
     {
         policy.automatic_master = Some(master);
         policy.origin_media_id = Some(media.id.clone());
+        policy.pending_media_id = None;
     } else {
         policy.pending_media_id = Some(media.id.clone());
     }
@@ -123,14 +125,17 @@ fn video_media_clips(tracks: &[Track]) -> Vec<&Clip> {
 }
 
 pub(crate) fn consider_timeline(project: &Project, sequence: &mut Sequence) {
+    consider_timeline_media(&project.media, sequence);
+}
+
+pub(crate) fn consider_timeline_media(media: &[Media], sequence: &mut Sequence) {
     let Sequence {
         tracks,
         colour_policy,
         ..
     } = sequence;
     for clip in video_media_clips(tracks) {
-        let original = project
-            .media
+        let original = media
             .iter()
             .find(|media| Some(media.id.as_str()) == clip.media_id.as_deref());
         if let Some(media) = original {
@@ -139,18 +144,29 @@ pub(crate) fn consider_timeline(project: &Project, sequence: &mut Sequence) {
     }
 }
 
-pub(crate) fn release_stale_pending(project: &Project, sequence: &mut Sequence) {
-    let Some(pending) = sequence.colour_policy.pending_media_id.as_deref() else {
-        return;
-    };
-    let still_on_timeline = video_media_clips(&sequence.tracks)
-        .iter()
-        .any(|clip| clip.media_id.as_deref() == Some(pending));
-    if still_on_timeline {
-        return;
+pub(crate) fn refresh_timeline_policy(project: &Project, sequence: &mut Sequence) {
+    refresh_timeline_policy_media(&project.media, sequence);
+}
+
+fn refresh_timeline_policy_media(media: &[Media], sequence: &mut Sequence) {
+    if let Some(pending) = sequence.colour_policy.pending_media_id.as_deref() {
+        let still_on_timeline = video_media_clips(&sequence.tracks)
+            .iter()
+            .any(|clip| clip.media_id.as_deref() == Some(pending));
+        if !still_on_timeline {
+            sequence.colour_policy.pending_media_id = None;
+        }
     }
-    sequence.colour_policy.pending_media_id = None;
-    consider_timeline(project, sequence);
+    consider_timeline_media(media, sequence);
+}
+
+pub(crate) fn refresh_pending_for_media(project: &mut Project, media_id: &str) {
+    let (media, sequences) = (&project.media, &mut project.sequences);
+    for sequence in sequences {
+        if sequence.colour_policy.pending_media_id.as_deref() == Some(media_id) {
+            refresh_timeline_policy_media(media, sequence);
+        }
+    }
 }
 
 #[cfg(test)]

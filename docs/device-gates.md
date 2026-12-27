@@ -385,6 +385,49 @@ No single per-run manifest exists yet. The fields below come from separate recor
 | Numeric summary and measurement method | Golden comparator in `core/src/render/golden/` | No device measurement |
 | Redaction | `core/src/diagnostics/redact/` and `app/.../diagnostics/Redactor.kt` | Not checked against a shared packet |
 
+Use this record for each fixture, route and target. Keep raw tables, captures, probe output and exact reproduction commands beside it. Use `null` or `unavailable` when a device value was not measured; do not infer a result from tags or a host test.
+
+```yaml
+fixture:
+  id: ""
+  sha256: ""
+revision:
+  code: ""
+  policy: ""
+route:
+  decoder: ""
+  decoder_version: ""
+  backend: ""
+  surface_format: ""
+target: ""
+source_facts: {}
+transform_order: []
+errors: []
+numeric_summary:
+  expected: ""
+  observed: ""
+  method: ""
+result: unavailable
+artifacts:
+  expected_observed_table: ""
+  captures: []
+  probe_reports: []
+  reproduction_commands: []
+redaction_checked: false
+performance:
+  resolution: ""
+  frame_rate: ""
+  paused_scope_p95_ms: null
+  playback_scope_hz: null
+  p95_frame_time_without_scopes_ms: null
+  p95_frame_time_with_scopes_ms: null
+  peak_resident_bytes: null
+  concurrent_surfaces: null
+  thermal_state: ""
+```
+
+For P1-C, record 1080p30 scope and playback results on the declared reference device, with the same scene and renderer for the with/without-scopes comparison. Record 4K separately. Include staging and concurrent-surface memory when measurable. No target in this template is a claimed result; the proxy performance fields remain unmeasured until a device run supplies them.
+
 ## 4. Decisions needed before the run
 
 | # | Decision | Blocks | Source |

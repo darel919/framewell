@@ -59,30 +59,39 @@ internal class SoftwarePlayback(
     private var project: Project? = null
     private var job: Job? = null
     private var requestedUs = 0L
+    private var useProxies = false
     @Volatile private var hdrRequest = 0
 
     val frame: StateFlow<SoftwareFrame?> = frameState.asStateFlow()
 
     fun positionUs(): Long = requestedUs
 
-    fun show(next: Project, timeUs: Long) {
+    fun show(next: Project, timeUs: Long, proxies: Boolean) {
         stop()
         project = next
         requestedUs = timeUs
-        job = scope.launch { draw(next, timeUs) }
+        useProxies = proxies
+        job = scope.launch { draw(next, timeUs, proxies) }
     }
 
-    fun play(next: Project, clock: () -> Long, ended: () -> Boolean, onEnd: () -> Unit) {
+    fun play(
+        next: Project,
+        proxies: Boolean,
+        clock: () -> Long,
+        ended: () -> Boolean,
+        onEnd: () -> Unit,
+    ) {
         stop()
         project = next
         requestedUs = clock()
-        job = scope.launch { follow(clock, ended, onEnd) }
+        useProxies = proxies
+        job = scope.launch { follow(clock, ended, onEnd, proxies) }
     }
 
     fun requestHdr(request: Int) {
         if (hdrRequest == request) return
         hdrRequest = request
-        if (request != 0) project?.let { show(it, requestedUs) }
+        if (request != 0) project?.let { show(it, requestedUs, useProxies) }
     }
 
     fun stop() {
@@ -94,6 +103,7 @@ internal class SoftwarePlayback(
         stop()
         project = null
         requestedUs = 0L
+        useProxies = false
         frameState.value = null
     }
 
@@ -112,7 +122,12 @@ internal class SoftwarePlayback(
         }.start()
     }
 
-    private suspend fun follow(clock: () -> Long, ended: () -> Boolean, onEnd: () -> Unit) {
+    private suspend fun follow(
+        clock: () -> Long,
+        ended: () -> Boolean,
+        onEnd: () -> Unit,
+        proxies: Boolean,
+    ) {
         var drawnUs: Long? = null
         while (true) {
             val current = project ?: return
@@ -124,15 +139,17 @@ internal class SoftwarePlayback(
                 return
             }
             requestedUs = timeUs
-            if (timeUs != drawnUs && !draw(current, timeUs)) return
+            if (timeUs != drawnUs && !draw(current, timeUs, proxies)) return
             drawnUs = timeUs
             delay(framePeriodMs(current))
         }
     }
 
-    private suspend fun draw(next: Project, timeUs: Long): Boolean {
+    private suspend fun draw(next: Project, timeUs: Long, proxies: Boolean): Boolean {
         val rendered = try {
-            withContext(Dispatchers.Default) { renderLock.withLock { render(next, timeUs) } }
+            withContext(Dispatchers.Default) {
+                renderLock.withLock { render(next, timeUs, proxies) }
+            }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
@@ -143,7 +160,7 @@ internal class SoftwarePlayback(
         return true
     }
 
-    private fun render(next: Project, timeUs: Long): SoftwareFrame {
+    private fun render(next: Project, timeUs: Long, proxies: Boolean): SoftwareFrame {
         val projectJson = CoreJson.format.encodeToJsonElement(Project.serializer(), next)
         val plan = CoreJson.format.decodeFromJsonElement(
             SoftwarePlan.serializer(),
@@ -154,7 +171,9 @@ internal class SoftwarePlayback(
         )
         val statusFlags = BooleanArray(2)
         val request = hdrRequest
-        val argb = NativeCore.softwareFrame(projectJson.toString(), timeUs, sources, files, statusFlags, request)
+        val argb = NativeCore.softwareFrame(
+            projectJson.toString(), timeUs, proxies, sources, files, statusFlags, request,
+        )
         val bitmap = Bitmap.createBitmap(plan.width, plan.height, Bitmap.Config.ARGB_8888)
         bitmap.setPixels(argb, 0, plan.width, 0, 0, plan.width, plan.height)
         drawTitles(bitmap, plan)

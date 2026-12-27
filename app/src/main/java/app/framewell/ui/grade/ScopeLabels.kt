@@ -92,6 +92,7 @@ internal fun reasonRes(reason: String?): Int = when (reason) {
     "outOfRange" -> R.string.grade_scope_reason_out_of_range
     "missingMedia" -> R.string.grade_scope_reason_missing_media
     "heldValue" -> R.string.grade_scope_reason_held_value
+    "previewDegraded" -> R.string.grade_scope_reason_preview_degraded
     else -> R.string.grade_scope_reason_no_picture
 }
 

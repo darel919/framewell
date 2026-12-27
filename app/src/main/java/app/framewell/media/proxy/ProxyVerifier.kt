@@ -94,12 +94,19 @@ internal class ProxyVerifier(private val layout: ProxyLayout) {
 
     private fun reconcile(mediaId: String, fingerprint: String, source: JsonElement?): ProxyVerdict? {
         val file = layout.outputFile(mediaId).takeIf { it.isFile } ?: return null
-        val key = listOf(file.path, file.length(), file.lastModified(), fingerprint, source).joinToString("|")
-        return verdicts.getOrPut(key) { judgeFile(mediaId, file, fingerprint, source) }
+        val manifest = readManifest(mediaId)
+        val key = listOf(file.path, file.length(), file.lastModified(), fingerprint, source, manifest).joinToString("|")
+        return verdicts.getOrPut(key) { judgeFile(mediaId, file, manifest, fingerprint, source) }
     }
 
-    private fun judgeFile(mediaId: String, file: File, fingerprint: String, source: JsonElement?): ProxyVerdict {
-        val verdict = judge(file, probe(file), readManifest(mediaId), fingerprint, source)
+    private fun judgeFile(
+        mediaId: String,
+        file: File,
+        manifest: String?,
+        fingerprint: String,
+        source: JsonElement?,
+    ): ProxyVerdict {
+        val verdict = judge(file, probe(file), manifest, fingerprint, source)
         verdict.manifest?.let { writeManifest(mediaId, it.toString()) }
         return verdict
     }
@@ -150,6 +157,7 @@ internal class ProxyVerifier(private val layout: ProxyLayout) {
 internal class ProxyCommit(private val output: File, private val manifest: File) {
     private val staged = manifest.tempSibling()
     private val previous = File("${output.path}$PREVIOUS_SUFFIX")
+    private val transaction = File("${output.path}$TRANSACTION_SUFFIX")
 
     fun publish(candidate: File, manifestJson: String) {
         try {
@@ -157,12 +165,14 @@ internal class ProxyCommit(private val output: File, private val manifest: File)
             val replacing = output.isFile
             if (replacing) Files.move(output.toPath(), previous.toPath(), StandardCopyOption.REPLACE_EXISTING)
             try {
+                transaction.writeText(manifestJson)
                 output.publishFrom(candidate)
                 manifest.publishFrom(staged)
             } catch (error: IOException) {
-                rollBack(replacing)
+                rollBack(replacing, error)
                 throw error
             }
+            Files.deleteIfExists(transaction.toPath())
             previous.delete()
         } finally {
             staged.delete()
@@ -170,15 +180,41 @@ internal class ProxyCommit(private val output: File, private val manifest: File)
     }
 
     fun recover() {
-        if (!output.isFile && previous.isFile) previous.renameTo(output)
+        val expectedManifest = transaction.takeIf { it.isFile }?.readText()
+        val committed = expectedManifest != null && output.isFile && manifest.isFile &&
+            manifest.readText() == expectedManifest
+        if (expectedManifest != null && !committed) {
+            Files.deleteIfExists(output.toPath())
+            if (previous.isFile) restorePrevious()
+        } else if (expectedManifest == null && !output.isFile && previous.isFile) {
+            restorePrevious()
+        }
+        Files.deleteIfExists(staged.toPath())
+        Files.deleteIfExists(transaction.toPath())
+        Files.deleteIfExists(previous.toPath())
     }
 
-    private fun rollBack(replacing: Boolean) {
-        output.delete()
-        if (replacing) previous.renameTo(output)
+    private fun rollBack(replacing: Boolean, failure: IOException) {
+        try {
+            Files.deleteIfExists(output.toPath())
+            if (replacing) restorePrevious()
+            Files.deleteIfExists(transaction.toPath())
+        } catch (rollback: IOException) {
+            failure.addSuppressed(rollback)
+        }
+    }
+
+    private fun restorePrevious() {
+        Files.move(
+            previous.toPath(),
+            output.toPath(),
+            StandardCopyOption.REPLACE_EXISTING,
+            StandardCopyOption.ATOMIC_MOVE,
+        )
     }
 
     private companion object {
         const val PREVIOUS_SUFFIX = ".previous"
+        const val TRANSACTION_SUFFIX = ".publishing"
     }
 }

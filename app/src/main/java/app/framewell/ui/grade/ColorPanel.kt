@@ -21,6 +21,7 @@ import app.framewell.model.Clip
 import app.framewell.model.ColorGrade
 import app.framewell.model.EffectDeclarations
 import app.framewell.model.Project
+import app.framewell.render.visual.GradeUnavailable
 import app.framewell.ui.controls.ValueSlider
 import app.framewell.ui.inspector.AutoColorSection
 import app.framewell.ui.inspector.LutSection
@@ -33,6 +34,13 @@ fun ColorPanel(editor: EditorViewModel, preview: PreviewViewModel, modifier: Mod
     val state by editor.state.collectAsStateWithLifecycle()
     val playing by preview.playing.collectAsStateWithLifecycle()
     val playheadUs by preview.positionUs.collectAsStateWithLifecycle()
+    val software by preview.softwareActive.collectAsStateWithLifecycle()
+    val softwareFrame by preview.softwareFrame.collectAsStateWithLifecycle()
+    val unavailableClips by GradeUnavailable.unavailableClipIds.collectAsStateWithLifecycle()
+    val softwareDegraded = software && softwareFrame?.takeIf { it.project == state.view }?.let {
+        it.gradeUnavailable || it.matteUnavailable
+    } == true
+    val previewDegraded = softwareDegraded || unavailableClips.isNotEmpty()
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -52,6 +60,7 @@ fun ColorPanel(editor: EditorViewModel, preview: PreviewViewModel, modifier: Mod
                 playheadUs = playheadUs,
                 playing = playing,
                 proxyRevision = state.proxyRevision,
+                previewDegraded = previewDegraded,
             )
         }
     }
@@ -66,6 +75,7 @@ private fun GradeEditor(
     playheadUs: Long,
     playing: Boolean,
     proxyRevision: String,
+    previewDegraded: Boolean,
 ) {
     val edit: ((ColorGrade) -> ColorGrade) -> Unit = { change ->
         editor.editClip(clip.id) { it.copy(color = change(it.color)) }
@@ -85,6 +95,7 @@ private fun GradeEditor(
         playheadUs = playheadUs,
         playing = playing,
         proxyRevision = proxyRevision,
+        previewDegraded = previewDegraded,
     )
     TextButton(onClick = { edit { ColorGrade() } }) {
         Text(stringResource(R.string.grade_reset_all))

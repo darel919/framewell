@@ -1,7 +1,7 @@
 use super::argb::{argb_from_frame, frame_from_argb};
 use super::decoded::Decoded;
 use super::frame::{Degraded, preview_with_status};
-use super::plan::{SourceNeed, needs, preview_size};
+use super::plan::{SourceNeed, needs, needs_with_proxies, preview_size};
 use super::source::SourceFrame;
 #[cfg(test)]
 use crate::compositor::Frame;
@@ -12,15 +12,42 @@ pub fn preview_needs(project: &Project, time_us: Us) -> Result<Vec<SourceNeed>, 
     needs(project, time_us, preview_size(active_sequence(project)?))
 }
 
+pub fn preview_needs_with_proxies(
+    project: &Project,
+    time_us: Us,
+    use_proxies: bool,
+) -> Result<Vec<SourceNeed>, String> {
+    needs_with_proxies(
+        project,
+        time_us,
+        preview_size(active_sequence(project)?),
+        use_proxies,
+    )
+}
+
 pub fn preview_frame(
     project: &Project,
     time_us: Us,
     pixels: &[i32],
 ) -> Result<(Vec<i32>, Degraded), String> {
+    preview_frame_with_proxies(project, time_us, pixels, false)
+}
+
+pub fn preview_frame_with_proxies(
+    project: &Project,
+    time_us: Us,
+    pixels: &[i32],
+    use_proxies: bool,
+) -> Result<(Vec<i32>, Degraded), String> {
     let size = preview_size(active_sequence(project)?);
-    let sources = preview_needs(project, time_us)?;
+    let sources = preview_needs_with_proxies(project, time_us, use_proxies)?;
     let decoded = decode_sources(&sources, pixels)?;
-    let (frame, degraded) = preview_with_status(project, time_us, size, &Decoded::new(decoded))?;
+    let (frame, degraded) = preview_with_status(
+        project,
+        time_us,
+        size,
+        &Decoded::with_proxies(decoded, use_proxies),
+    )?;
     Ok((argb_from_frame(&frame), degraded))
 }
 
@@ -31,11 +58,12 @@ pub(crate) fn mastered_frame(
     sources: &mut crate::render::sources::Sources,
     origin: &dyn crate::render::sources::Origin,
     text: &super::decoded::TextRaster<'_>,
+    use_proxies: bool,
     transfer: Option<crate::model::ColourTransfer>,
 ) -> Result<(Vec<i32>, Degraded), String> {
     let size = preview_size(active_sequence(project)?);
-    let needs = needs(project, time_us, size)?;
-    let source = managed_source(needs, sources, origin, text)?;
+    let needs = needs_with_proxies(project, time_us, size, use_proxies)?;
+    let source = managed_source(needs, sources, origin, text, use_proxies)?;
     let (composite, domain, degraded) =
         super::frame::preview_composite_with_status(project, time_us, size, &source)?;
     let words = transfer
@@ -66,12 +94,13 @@ pub(super) fn viewer_source<'a>(
         || crate::matting::has_visible(project)
         || needs.iter().any(|need| need.signal != Default::default())
     {
-        return managed_source(needs, sources, origin, text);
+        return managed_source(needs, sources, origin, text, false);
     }
     let pixels = sources.pixels(origin, &needs)?;
     Ok(Decoded {
         frames: decode_sources(&needs, &pixels)?,
         text: Some(text),
+        use_proxies: false,
     })
 }
 
@@ -81,6 +110,7 @@ pub(super) fn managed_source<'a>(
     sources: &mut crate::render::sources::Sources,
     origin: &dyn crate::render::sources::Origin,
     text: &'a super::decoded::TextRaster<'a>,
+    use_proxies: bool,
 ) -> Result<Decoded<'a>, String> {
     let frames = sources.frames(origin, &needs)?;
     let frames = needs
@@ -99,6 +129,7 @@ pub(super) fn managed_source<'a>(
     Ok(Decoded {
         frames,
         text: Some(text),
+        use_proxies,
     })
 }
 

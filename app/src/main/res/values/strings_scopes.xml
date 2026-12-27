@@ -61,6 +61,7 @@
     <string name="grade_scope_reason_out_of_range">The playhead is outside this clip.</string>
     <string name="grade_scope_reason_missing_media">The media file for this clip is missing.</string>
     <string name="grade_scope_reason_held_value">A saved setting on this clip is not supported by this version, so no accurate scope can be drawn.</string>
+    <string name="grade_scope_reason_preview_degraded">Scopes are unavailable while the preview is showing a substituted effect.</string>
     <string name="grade_scope_reason_no_picture">No picture at the playhead.</string>
     <string name="grade_scope_parade">RGB parade</string>
     <string name="grade_scope_failed">Scope could not be computed on this device.</string>

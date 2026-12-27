@@ -39,6 +39,51 @@ class ProxyCommitTest {
         assertTrue(failure is IOException)
         assertEquals("old video", output.readText())
         assertFalse(File(folder.root, "proxy.mp4.previous").exists())
+        assertFalse(File(folder.root, "proxy.mp4.publishing").exists())
         assertFalse(File(folder.root, "manifest.json.part").exists())
+    }
+
+    @Test
+    fun recoveryRestoresThePreviousPairWhenTheNewManifestWasNotPublished() {
+        val output = File(folder.root, "proxy.mp4")
+        val manifest = File(folder.root, "manifest.json").apply { writeText("old manifest") }
+        File(folder.root, "proxy.mp4.previous").writeText("old video")
+        output.writeText("new video")
+        File(folder.root, "proxy.mp4.publishing").writeText("new manifest")
+
+        ProxyCommit(output, manifest).recover()
+
+        assertEquals("old video", output.readText())
+        assertEquals("old manifest", manifest.readText())
+        assertFalse(File(folder.root, "proxy.mp4.previous").exists())
+        assertFalse(File(folder.root, "proxy.mp4.publishing").exists())
+    }
+
+    @Test
+    fun recoveryRestoresThePreviousProxyIfTheProcessStopsBeforeTheMarkerIsWritten() {
+        val output = File(folder.root, "proxy.mp4")
+        val manifest = File(folder.root, "manifest.json").apply { writeText("old manifest") }
+        File(folder.root, "proxy.mp4.previous").writeText("old video")
+
+        ProxyCommit(output, manifest).recover()
+
+        assertEquals("old video", output.readText())
+        assertEquals("old manifest", manifest.readText())
+        assertFalse(File(folder.root, "proxy.mp4.previous").exists())
+    }
+
+    @Test
+    fun recoveryKeepsTheNewPairWhenTheNewManifestWasPublished() {
+        val output = File(folder.root, "proxy.mp4").apply { writeText("new video") }
+        val manifest = File(folder.root, "manifest.json").apply { writeText("new manifest") }
+        File(folder.root, "proxy.mp4.previous").writeText("old video")
+        File(folder.root, "proxy.mp4.publishing").writeText("new manifest")
+
+        ProxyCommit(output, manifest).recover()
+
+        assertEquals("new video", output.readText())
+        assertEquals("new manifest", manifest.readText())
+        assertFalse(File(folder.root, "proxy.mp4.previous").exists())
+        assertFalse(File(folder.root, "proxy.mp4.publishing").exists())
     }
 }

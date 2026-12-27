@@ -91,6 +91,15 @@ pub fn needs(
     time_us: Us,
     size: (usize, usize),
 ) -> Result<Vec<SourceNeed>, String> {
+    needs_with_proxies(project, time_us, size, false)
+}
+
+pub fn needs_with_proxies(
+    project: &Project,
+    time_us: Us,
+    size: (usize, usize),
+    use_proxies: bool,
+) -> Result<Vec<SourceNeed>, String> {
     let sequence = active_sequence(project)?;
     let mut found = Vec::new();
     for index in track_list(project, TrackList::VisibleVideo) {
@@ -102,7 +111,14 @@ pub fn needs(
                 blend,
             } = cover
             {
-                found.extend(picture_needs(media, clip, source_us, blend, size));
+                found.extend(picture_needs(
+                    media,
+                    clip,
+                    source_us,
+                    blend,
+                    size,
+                    use_proxies,
+                ));
             }
         }
     }
@@ -115,10 +131,11 @@ fn picture_needs(
     source_us: Us,
     blend: Option<TimedBlend>,
     size: (usize, usize),
+    use_proxies: bool,
 ) -> Vec<SourceNeed> {
     let input = |time| SourceNeed {
         reversed: clip.reversed,
-        ..need(media, clip, time, size, false)
+        ..need(media, clip, time, size, use_proxies)
     };
     match blend {
         Some(blend) => [blend.lower_us, blend.upper_us].map(input).into(),

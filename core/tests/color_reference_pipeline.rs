@@ -151,6 +151,66 @@ fn mastered_composition_blends_a_100_nit_patch_to_50_nits_in_linear_light() {
 }
 
 #[test]
+fn saturated_sdr_overlay_over_bright_pq_footage_blends_in_linear_bt2020() {
+    let bright_signal = pq_oetf(1_000.0) as f32;
+    let footage = Frame::new(
+        1,
+        1,
+        vec![[bright_signal, bright_signal, bright_signal, 1.0]],
+    )
+    .expect("bright frame is valid")
+    .with_colour(Some(ColourTags {
+        standard: ColourStandard::Bt2020,
+        transfer: ColourTransfer::Pq,
+    }));
+    let red = Frame::new(1, 1, vec![[1.0, 0.0, 0.0, 1.0]]).expect("opaque red overlay is valid");
+    let base = Clip::default();
+    let overlay = Clip {
+        transform: framewell_core::model::Transform {
+            opacity: 0.5,
+            ..Default::default()
+        },
+        ..Clip::default()
+    };
+    let layers = [
+        Layer {
+            source: &footage,
+            clip: &base,
+            lut: None,
+            transition: None,
+        },
+        Layer {
+            source: &red,
+            clip: &overlay,
+            lut: None,
+            transition: None,
+        },
+    ];
+    let output = Output {
+        width: 1,
+        height: 1,
+        time_us: 0,
+        domain: Domain::Mastered(Master::Pq),
+        graphics_white_nits: framewell_core::model::DEFAULT_GRAPHICS_WHITE_NITS,
+    };
+    let pixel = compose(&layers, output, grain_atlas()).pixel(0, 0);
+    let overlay_linear = reference::linear_bt709_to_bt2020([0.203, 0.0, 0.0]);
+    let expected = reference::linear_blend([1.0; 3], overlay_linear, 0.5);
+
+    assert_rgb_close(
+        [
+            f64::from(pixel[0]),
+            f64::from(pixel[1]),
+            f64::from(pixel[2]),
+        ],
+        expected,
+        2e-5,
+    );
+    assert!(pixel[0] > pixel[1] && pixel[1] > pixel[2]);
+    assert_close(f64::from(pixel[3]), 1.0, 1e-6);
+}
+
+#[test]
 fn ten_bit_pq_identity_keeps_adjacent_codes_distinct() {
     let mut round_tripped = Vec::with_capacity(1024);
     for code in 0..=1023_u16 {

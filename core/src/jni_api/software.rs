@@ -3,13 +3,13 @@ use super::origin::FileOrigin;
 use super::sources::SOURCES;
 use crate::model::{Project, Us};
 use crate::render::software::Degraded;
-use crate::render::software::preview::{preview_frame, preview_needs};
+use crate::render::software::preview::{preview_frame_with_proxies, preview_needs_with_proxies};
 use crate::render::sources::Sources;
 use crate::trace;
 use jni::JNIEnv;
 use jni::objects::{JBooleanArray, JObject, JString};
 use jni::sys::jint;
-use jni::sys::{jintArray, jlong};
+use jni::sys::{jboolean, jintArray, jlong};
 
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_app_framewell_engine_NativeCore_softwareFrame(
@@ -17,6 +17,7 @@ pub extern "system" fn Java_app_framewell_engine_NativeCore_softwareFrame(
     _this: JObject,
     project_json: JString,
     time_us: jlong,
+    use_proxies: jboolean,
     sources: jlong,
     origin: JObject,
     status_flags: JBooleanArray,
@@ -26,7 +27,7 @@ pub extern "system" fn Java_app_framewell_engine_NativeCore_softwareFrame(
         let project_json = read_string(env, &project_json)?;
         let (frame, degraded) = SOURCES.with(sources, |held| {
             let origin = FileOrigin::new(&mut *env, origin);
-            software_frame(&project_json, time_us, held, &origin, hdr)
+            software_frame(&project_json, time_us, use_proxies != 0, held, &origin, hdr)
         })??;
         env.set_boolean_array_region(
             &status_flags,
@@ -41,6 +42,7 @@ pub extern "system" fn Java_app_framewell_engine_NativeCore_softwareFrame(
 fn software_frame(
     project_json: &str,
     time_us: Us,
+    use_proxies: bool,
     sources: &mut Sources,
     origin: &FileOrigin<'_, '_, '_>,
     _hdr: jint,
@@ -54,6 +56,7 @@ fn software_frame(
             sources,
             origin,
             &|style, size, scale| origin.text(style, size, scale),
+            use_proxies,
             crate::monitor::HdrTransfer::from_request(_hdr).map(|transfer| match transfer {
                 crate::monitor::HdrTransfer::Pq => crate::model::ColourTransfer::Pq,
                 crate::monitor::HdrTransfer::Hlg => crate::model::ColourTransfer::Hlg,
@@ -62,9 +65,9 @@ fn software_frame(
         trace::cpu_copy("software-composite", "preview", frame.len() * 4);
         return Ok((frame, degraded));
     }
-    let needs = preview_needs(&project, time_us)?;
+    let needs = preview_needs_with_proxies(&project, time_us, use_proxies)?;
     let pixels = sources.pixels(origin, &needs)?;
-    let (frame, degraded) = preview_frame(&project, time_us, &pixels)?;
+    let (frame, degraded) = preview_frame_with_proxies(&project, time_us, &pixels, use_proxies)?;
     trace::cpu_copy("software-composite", "preview", frame.len() * 4);
     Ok((frame, degraded))
 }

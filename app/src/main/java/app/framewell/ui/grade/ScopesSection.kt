@@ -31,7 +31,14 @@ import app.framewell.ui.controls.ChoiceChips
 private const val NO_ACCURATE_TAP = "noAccurateTap"
 
 @Composable
-fun ScopesSection(project: Project, clipId: String, playheadUs: Long, playing: Boolean, proxyRevision: String) {
+fun ScopesSection(
+    project: Project,
+    clipId: String,
+    playheadUs: Long,
+    playing: Boolean,
+    proxyRevision: String,
+    previewDegraded: Boolean,
+) {
     val context = LocalContext.current
     val analysis = remember(context) { ScopeAnalysis(context.applicationContext) }
     var tap by rememberSaveable { mutableStateOf(ScopeTap.Program) }
@@ -44,6 +51,7 @@ fun ScopesSection(project: Project, clipId: String, playheadUs: Long, playing: B
         timeUs = playheadUs,
         playing = playing,
         proxyRevision = proxyRevision,
+        previewDegraded = previewDegraded,
     )
     val snapshot by rememberScopeSnapshot(request, analysis)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

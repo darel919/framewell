@@ -115,6 +115,83 @@ fn first_interpreted_original_locks_automatic_master_in_the_same_edit() {
     );
 }
 
+#[test]
+fn probe_completion_resolves_the_pending_first_video_master() {
+    let mut project = project_with(tagged_video(ColourSignal::default()));
+    apply(&mut project, add_clip()).expect("unknown original can be inserted");
+    assert_eq!(
+        project.sequences[0]
+            .colour_policy
+            .pending_media_id
+            .as_deref(),
+        Some(MEDIA)
+    );
+
+    apply(
+        &mut project,
+        Command::Project(ProjectEdit::UpdateMedia {
+            media: Box::new(tagged_video(pq_signal())),
+        }),
+    )
+    .expect("probe evidence updates");
+
+    let policy = &project.sequences[0].colour_policy;
+    assert_eq!(policy.master(), Some(ColourIntent::Pq));
+    assert_eq!(policy.origin_media_id.as_deref(), Some(MEDIA));
+    assert_eq!(policy.pending_media_id, None);
+}
+
+#[test]
+fn automatic_master_in_a_batch_follows_timeline_order() {
+    let mut project = project_with(tagged_video(pq_signal()));
+    project.media.push(Media {
+        id: "media-b".into(),
+        ..tagged_video(ColourSignal {
+            primaries: Some(9),
+            transfer: Some(18),
+            matrix: Some(9),
+            full_range: Some(false),
+        })
+    });
+    apply(
+        &mut project,
+        Command::timeline(
+            FIRST_SEQUENCE_ID,
+            TimelineEdit::Batch {
+                commands: vec![
+                    TimelineEdit::AddClip {
+                        track_id: TRACK.into(),
+                        clip: Clip {
+                            id: "later-pq".into(),
+                            kind: ClipKind::Media,
+                            media_id: Some(MEDIA.into()),
+                            start_us: 1_000_000,
+                            duration_us: 1_000_000,
+                            ..Clip::default()
+                        },
+                    },
+                    TimelineEdit::AddClip {
+                        track_id: TRACK.into(),
+                        clip: Clip {
+                            id: "earlier-hlg".into(),
+                            kind: ClipKind::Media,
+                            media_id: Some("media-b".into()),
+                            start_us: 0,
+                            duration_us: 1_000_000,
+                            ..Clip::default()
+                        },
+                    },
+                ],
+            },
+        ),
+    )
+    .expect("video batch applies");
+
+    let policy = &project.sequences[0].colour_policy;
+    assert_eq!(policy.master(), Some(ColourIntent::Hlg));
+    assert_eq!(policy.origin_media_id.as_deref(), Some("media-b"));
+}
+
 fn video_clip(clip_id: &str, media_id: &str, start_us: i64) -> Command {
     Command::timeline(
         FIRST_SEQUENCE_ID,

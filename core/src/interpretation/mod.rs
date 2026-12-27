@@ -13,4 +13,4 @@ pub use input::{
 pub use levels::{SampleEncoding, normalize_samples};
 pub use requests::call;
 pub use sequence::{SequenceColor, sequence_color};
-pub(crate) use sequence::{consider_original, consider_timeline, release_stale_pending};
+pub(crate) use sequence::{consider_timeline, refresh_pending_for_media, refresh_timeline_policy};

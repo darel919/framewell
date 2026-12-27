@@ -45,6 +45,8 @@ fn clearing_a_checkpoint_keeps_the_finished_proxy_and_its_manifest() {
         layout::NAMES.manifest,
         layout::NAMES.identity,
         layout::NAMES.candidate,
+        "proxy.mp4.previous",
+        "proxy.mp4.publishing",
     ]
     .map(str::to_owned)
     .to_vec();

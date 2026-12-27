@@ -37,6 +37,7 @@ pub enum Reason {
     MissingMedia,
     NoPicture,
     HeldValue,
+    PreviewDegraded,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -87,8 +88,16 @@ impl Reason {
             Self::MissingMedia => "missingMedia",
             Self::NoPicture => "noPicture",
             Self::HeldValue => "heldValue",
+            Self::PreviewDegraded => "previewDegraded",
         }
     }
+}
+
+pub fn guard_degraded_preview(route: Route, tap: Tap, degraded: bool) -> Route {
+    if !degraded || tap == Tap::Source || matches!(route, Route::Unavailable(_)) {
+        return route;
+    }
+    Route::Unavailable(Reason::PreviewDegraded)
 }
 
 pub fn decide(target: Target) -> Route {

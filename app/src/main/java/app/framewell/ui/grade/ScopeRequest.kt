@@ -23,6 +23,7 @@ internal data class ScopeRequest(
     val timeUs: Long,
     val playing: Boolean,
     val proxyRevision: String,
+    val previewDegraded: Boolean,
 ) {
     val cadence: String get() = if (playing) CADENCE_PLAYBACK else CADENCE_PAUSED
 

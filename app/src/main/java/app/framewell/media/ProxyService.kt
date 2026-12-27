@@ -10,8 +10,10 @@ import android.os.Build
 import android.os.IBinder
 import android.util.Log
 import androidx.core.content.ContextCompat
+import app.framewell.FramewellApp
 import app.framewell.device.DeviceBenchmark
 import app.framewell.engine.CoreJson
+import app.framewell.diagnostics.LogLevel
 import app.framewell.device.PressureSampler
 import app.framewell.device.StorageHousekeeper
 import app.framewell.device.storage.CleanupPreferences
@@ -23,6 +25,7 @@ import app.framewell.media.proxy.ProxyNotifier
 import app.framewell.media.proxy.ProxyQueue
 import app.framewell.media.proxy.ProxyRunner
 import app.framewell.media.proxy.ProxyTranscoder
+import app.framewell.media.source.mediaFingerprint
 import app.framewell.model.MediaColour
 import app.framewell.model.Media
 import app.framewell.model.MediaKind
@@ -85,6 +88,9 @@ class ProxyService : Service() {
                 pressure = sampler.pressure,
                 responses = sampler.activeResponses,
                 report = notifier::update,
+                diagnostic = { message ->
+                    (application as FramewellApp).diagnostics.record(LogLevel.INFO, "proxy", message)
+                },
             ),
             notifier = notifier,
             cacheLimit = ProxyCacheLimit(StorageHousekeeper(applicationContext), notifier, CleanupPreferences(applicationContext)),
@@ -133,7 +139,7 @@ class ProxyService : Service() {
                 durationUs = media.durationUs,
                 sourceHeight = media.height,
                 frameRate = media.frameRate?.let { rate -> rate.num.toDouble() / rate.den },
-                sourceFingerprint = media.edgeHash,
+                sourceFingerprint = mediaFingerprint(media.edgeHash, media.modifiedMs),
                 sourceColour = media.colour?.let { CoreJson.format.encodeToJsonElement(MediaColour.serializer(), it) },
             )
             appScope.launch {

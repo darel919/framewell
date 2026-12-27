@@ -107,6 +107,7 @@ pub(super) fn set_asset_input(
         media.input_override = input;
     }
     mark_source_changed(project, media_id);
+    crate::interpretation::refresh_pending_for_media(project, media_id);
     Ok(())
 }
 

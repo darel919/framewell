@@ -1,6 +1,6 @@
 use super::source::{FrameSource, SourceFrame};
 use crate::compositor::Frame;
-use crate::model::{Clip, ColourSignal, Media, Us};
+use crate::model::{Clip, ColourSignal, ColourStandard, ColourTags, ColourTransfer, Media, Us};
 use crate::render::{Lut3d, parse_cube};
 use std::cell::RefCell;
 
@@ -40,11 +40,20 @@ pub(super) type TextRaster<'a> =
 pub(super) struct Decoded<'a> {
     pub(super) frames: Vec<SourceFrame>,
     pub(super) text: Option<&'a TextRaster<'a>>,
+    pub(super) use_proxies: bool,
 }
 
 impl Decoded<'_> {
     pub fn new(frames: Vec<SourceFrame>) -> Self {
-        Self { frames, text: None }
+        Self::with_proxies(frames, false)
+    }
+
+    pub fn with_proxies(frames: Vec<SourceFrame>, use_proxies: bool) -> Self {
+        Self {
+            frames,
+            text: None,
+            use_proxies,
+        }
     }
 
     fn picture(
@@ -76,12 +85,21 @@ impl FrameSource for Decoded<'_> {
         source_us: Us,
     ) -> Result<Frame, String> {
         use crate::reference::timeline::source::{clip_source_choice, decoder_signal};
-        let signal = if clip_source_choice(media, clip, false).is_proxy() {
+        let choice = clip_source_choice(media, clip, self.use_proxies);
+        let signal = if choice.is_proxy() {
             ColourSignal::default()
         } else {
             decoder_signal(media, clip)
         };
-        self.picture(media, source_us, clip.reversed, signal)
+        let frame = self.picture(media, source_us, clip.reversed, signal)?;
+        if choice.is_proxy() {
+            Ok(frame.with_colour(Some(ColourTags {
+                standard: ColourStandard::Bt709,
+                transfer: ColourTransfer::Sdr,
+            })))
+        } else {
+            Ok(frame)
+        }
     }
 
     fn reversed_frame(&self, media: &Media, source_us: Us) -> Result<Frame, String> {

@@ -81,7 +81,7 @@ fn timeline(project: &mut Project, sequence_id: &str, edit: TimelineEdit) -> Res
     let mut sequence = project.sequences.remove(slot);
     let result = timeline_edit(project, &mut sequence, edit);
     if result.is_ok() {
-        crate::interpretation::release_stale_pending(project, &mut sequence);
+        crate::interpretation::refresh_timeline_policy(project, &mut sequence);
         sequence.revision += 1;
     }
     project.sequences.insert(slot, sequence);
