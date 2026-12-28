@@ -68,8 +68,20 @@ struct Header {
 
 fn decode(bytes: Vec<u8>) -> Result<Envelope, StoreError> {
     let (format_version, mut value) = split(&bytes)?;
+    if format_version == FORMAT_VERSION {
+        ensure_current_shape(&value)?;
+    }
     let held = held::extract(&mut value);
-    let mut project: Project = serde_json::from_value(value).map_err(StoreError::Schema)?;
+    let mut ignored = Vec::new();
+    let mut project: Project = serde_ignored::deserialize(value, |path| {
+        ignored.push(path.to_string());
+    })
+    .map_err(StoreError::Schema)?;
+    if format_version == FORMAT_VERSION
+        && let Some(field) = ignored.first()
+    {
+        return Err(StoreError::SchemaField(format!("project.{field}")));
+    }
     project.held = held;
     ensure_valid(&project, format_version)?;
     Ok(Envelope {
@@ -116,6 +128,14 @@ fn split(bytes: &[u8]) -> Result<(u32, Value), StoreError> {
             supported: FORMAT_VERSION,
         });
     }
+    if format_version == FORMAT_VERSION
+        && let Some(fields) = envelope.as_object()
+        && let Some(field) = fields
+            .keys()
+            .find(|field| !matches!(field.as_str(), "crc" | "formatVersion" | "project"))
+    {
+        return Err(StoreError::SchemaField(format!("envelope.{field}")));
+    }
     let crc = envelope
         .get("crc")
         .and_then(as_u32)
@@ -128,6 +148,35 @@ fn split(bytes: &[u8]) -> Result<(u32, Value), StoreError> {
         return Err(StoreError::Corrupt("crc mismatch"));
     }
     Ok((format_version, project))
+}
+
+fn ensure_current_shape(value: &Value) -> Result<(), StoreError> {
+    let format_version = value
+        .get("formatVersion")
+        .and_then(as_u32)
+        .ok_or_else(|| StoreError::SchemaField("project.formatVersion".into()))?;
+    if format_version != FORMAT_VERSION {
+        return Err(StoreError::UnsupportedVersion {
+            found: format_version,
+            supported: FORMAT_VERSION,
+        });
+    }
+    if value.get("held").is_some() {
+        return Err(StoreError::SchemaField("project.held".into()));
+    }
+    if let Some(media) = value.get("media").and_then(Value::as_array) {
+        for (index, item) in media.iter().enumerate() {
+            if let Some(evidence) = item.get("stillEvidence")
+                && evidence.is_object()
+                && evidence.get("inspectionFailed").is_none()
+            {
+                return Err(StoreError::SchemaField(format!(
+                    "project.media[{index}].stillEvidence.inspectionFailed"
+                )));
+            }
+        }
+    }
+    Ok(())
 }
 
 fn as_u32(value: &Value) -> Option<u32> {

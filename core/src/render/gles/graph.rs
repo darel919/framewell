@@ -17,6 +17,7 @@ impl PreviewRequest {
     pub fn supported(&self) -> bool {
         let project = &self.project;
         !crate::matting::has_visible(project)
+            && !crate::render::renderer::requires_blurred_background(project)
             && matches!(
                 crate::render::renderer::for_project(project.renderer, project).renderer,
                 Renderer::Vulkan | Renderer::OpenGlEs
@@ -134,6 +135,9 @@ pub fn frame_plan(
                     (clip, Input::Picture(need))
                 }
             };
+            if clip.blurred_background {
+                return Err("Blurred backgrounds use the shared Software compositor.".into());
+            }
             if clip.background_matte.is_some() {
                 return Err("Background matting uses the shared Software compositor.".into());
             }
@@ -161,4 +165,32 @@ pub fn frame_plan(
         required,
         effects,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::PreviewRequest;
+    use crate::model::{Clip, ClipKind, Project, Track, TrackKind};
+
+    #[test]
+    fn blurred_background_disables_the_native_preview_plan_and_keeps_software_available() {
+        let mut project = Project::default();
+        project.sequences[0].tracks.push(Track {
+            id: "video".into(),
+            kind: TrackKind::Video,
+            clips: vec![Clip {
+                id: "visual".into(),
+                kind: ClipKind::Generator,
+                blurred_background: true,
+                ..Clip::default()
+            }],
+            ..Track::default()
+        });
+        let request = PreviewRequest {
+            project: Box::new(project),
+        };
+
+        assert!(!request.supported());
+        assert!(request.supports_external_software());
+    }
 }

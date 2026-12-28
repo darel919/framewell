@@ -5,6 +5,7 @@ import app.framewell.R
 import app.framewell.engine.Command
 import app.framewell.engine.CoreJson
 import app.framewell.model.Media
+import app.framewell.model.NewVisualClipSize
 import app.framewell.model.Project
 import app.framewell.model.TrackKind
 import java.util.UUID
@@ -32,6 +33,13 @@ fun sourceEditCommands(context: Context, project: Project, selectedTrackId: Stri
         put("durationUs", edit.durationUs)
         put("atUs", edit.atUs)
         put("mode", edit.mode.name)
+        put(
+            "appDefaultSize",
+            CoreJson.format.encodeToJsonElement(
+                NewVisualClipSize.serializer(),
+                NewVisualClipSizePreferences(context).size,
+            ),
+        )
         put("linkId", UUID.randomUUID().toString())
         put("newVideoTrackId", UUID.randomUUID().toString())
         put("newAudioTrackId", UUID.randomUUID().toString())

@@ -1,5 +1,5 @@
 use framewell_core::edit::{Command, History, ProjectEdit, Scope, apply};
-use framewell_core::model::{Project, Renderer};
+use framewell_core::model::{NewVisualClipSize, Project, Renderer};
 use framewell_core::render::renderer::effective;
 use framewell_core::render::software::plan::needs;
 use serde_json::{Value, json};
@@ -67,6 +67,42 @@ fn the_renderer_edit_is_undone_with_the_project_scope() {
         .expect("undo prepares")
         .expect("one step to undo");
     assert_eq!(history.commit(step).renderer, Renderer::Auto);
+}
+
+#[test]
+fn the_new_visual_clip_size_setting_is_restored_by_undo_and_redo() {
+    let mut project = Project::default();
+    let mut history = History::new(10);
+    let before = project.clone();
+    let command = Command::Project(ProjectEdit::SetNewVisualClipSize {
+        size: Some(NewVisualClipSize::BlurredBackground),
+    });
+    history.record(
+        command.undo_scope().expect("project setting is undoable"),
+        before,
+    );
+    apply(&mut project, command).expect("setting applies");
+    assert_eq!(
+        project.new_visual_clip_size,
+        Some(NewVisualClipSize::BlurredBackground)
+    );
+
+    let undo = history
+        .prepare_undo(&project, &project.active_sequence_id)
+        .expect("undo prepares")
+        .expect("setting can be undone");
+    project = history.commit(undo);
+    assert_eq!(project.new_visual_clip_size, None);
+
+    let redo = history
+        .prepare_redo(&project, &project.active_sequence_id)
+        .expect("redo prepares")
+        .expect("setting can be redone");
+    project = history.commit(redo);
+    assert_eq!(
+        project.new_visual_clip_size,
+        Some(NewVisualClipSize::BlurredBackground)
+    );
 }
 
 #[test]

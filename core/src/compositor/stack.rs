@@ -1,8 +1,10 @@
 use super::blend::{adjust, composite};
 use super::frame::Frame;
 use super::layer::{Layer, Output};
+use super::sample::sample;
 use super::shade::{Prepared, Shading, diagnostic_pixel, pixel};
 use super::signal::InputWarnings;
+use crate::model::BlendMode;
 use crate::render::grain::{GrainAtlas, frame_layers};
 
 pub fn compose(layers: &[Layer<'_>], output: Output, grain: &GrainAtlas) -> Frame {
@@ -26,6 +28,21 @@ pub fn compose_onto_reporting(
 ) -> (Frame, Vec<&'static str>) {
     let (frame, mut applied) = stack(|x, y| backdrop.pixel(x, y), &[layer], output, grain, pixel);
     (frame, applied.pop().unwrap_or_default())
+}
+
+pub(crate) fn composite_sampled_onto(
+    backdrop: &Frame,
+    source: &Frame,
+    mode: BlendMode,
+    white: f32,
+) -> Frame {
+    Frame::from_fn(backdrop.width(), backdrop.height(), |x, y| {
+        let uv = [
+            (x as f32 + 0.5) / backdrop.width() as f32,
+            1.0 - (y as f32 + 0.5) / backdrop.height() as f32,
+        ];
+        composite(backdrop.pixel(x, y), sample(source, uv), mode, white)
+    })
 }
 
 pub(crate) fn compose_for_diagnostics(

@@ -11,6 +11,7 @@ use framewell_core::render::fault::{Intent, Session};
 use framewell_core::render::gles::frame_plan;
 use framewell_core::render::software::{FrameSource, render_delivery_observed};
 use serde_json::{Value, json};
+use std::cell::RefCell;
 
 const CUT: Us = 9_970_000;
 const END: Us = CUT + 2_000_000;
@@ -94,32 +95,22 @@ fn checkpoint(project: &Project) -> String {
         .to_owned()
 }
 
-fn resumed_time(forward: &Project, reversed: &Project) -> Us {
-    let spans = export(json!({
+fn chunk_spans() -> Value {
+    export(json!({
         "op": "planChunks", "range": {"startUs": 0, "endUs": END},
         "rate": {"num": 27001, "den": 1000}, "native": true
     }))
-    .expect("chunk plan");
-    let key = checkpoint(reversed);
-    let open = |stored: &Value, key: &str| {
-        export(json!({
-            "op": "checkpointOpen", "stored": stored, "key": key, "sources": "originals"
-        }))
-        .expect("checkpoint open")
-    };
-    let record = json!({"bytes": 100, "sha256": "first-chunk"});
-    let manifest = export(json!({
-        "op": "checkpointRecord", "manifest": open(&Value::Null, &key), "chunk": 0, "file": record
-    }))
-    .expect("save first chunk");
-    let has_chunk = |manifest: Value| {
-        export(json!({
-            "op": "checkpointHas", "manifest": manifest, "chunk": 0, "file": record
-        }))
-        .expect("look up first chunk")
-    };
-    assert_eq!(has_chunk(open(&manifest, &key)), true);
-    assert_eq!(has_chunk(open(&manifest, &checkpoint(forward))), false);
+    .expect("chunk plan")
+}
+
+fn last_frame_of_first_chunk(spans: &Value) -> Us {
+    let first_end = spans[0]["endUs"].as_i64().expect("end of first chunk");
+    assert_eq!(first_end, 270_i64 * 1_000_000 * 1000 / 27_001);
+    269_i64 * 1_000_000 * 1000 / 27_001
+}
+
+fn resumed_time(spans: Value) -> Us {
+    let first_end = spans[0]["endUs"].as_i64().expect("end of first chunk");
     let pending = export(json!({
         "op": "pendingChunks", "spans": spans, "checkpointed": [0]
     }))
@@ -127,15 +118,63 @@ fn resumed_time(forward: &Project, reversed: &Project) -> Us {
     let time = pending[0]["startUs"]
         .as_i64()
         .expect("resumed frame timestamp");
-    assert_eq!(
-        time,
-        spans[0]["endUs"].as_i64().expect("end of first chunk")
-    );
+    assert_eq!(time, first_end);
     assert_eq!(time, 270_i64 * 1_000_000 * 1000 / 27_001);
     time
 }
 
-struct PqFrames;
+fn checkpoint_after_first_chunk(
+    forward: &Project,
+    reversed: &Project,
+    ledger: &framewell_core::render::fault::Ledger,
+) -> String {
+    let record = json!({"bytes": 100, "sha256": "first-chunk"});
+    let manifest = export(json!({
+        "op": "checkpointOpen",
+        "stored": null,
+        "key": checkpoint(reversed),
+        "sources": "originals"
+    }))
+    .expect("checkpoint open");
+    let manifest = export(json!({
+        "op": "checkpointRecord", "manifest": manifest, "chunk": 0, "file": record
+    }))
+    .expect("save first chunk");
+    let recorded = export(json!({
+        "op": "checkpointHas", "manifest": manifest.clone(), "chunk": 0, "file": record
+    }))
+    .expect("look up first chunk");
+    assert_eq!(recorded, true);
+    let mismatched_manifest = export(json!({
+        "op": "checkpointOpen",
+        "stored": manifest.clone(),
+        "key": checkpoint(forward),
+        "sources": "originals"
+    }))
+    .expect("forward checkpoint open");
+    let mismatched = export(json!({
+        "op": "checkpointHas", "manifest": mismatched_manifest, "chunk": 0, "file": record
+    }))
+    .expect("look up mismatched chunk");
+    assert_eq!(mismatched, false);
+    let manifest = export(json!({
+        "op": "checkpointSetLedger", "manifest": manifest, "ledger": ledger
+    }))
+    .expect("persist the completed chunk ledger");
+    manifest.as_str().expect("checkpoint manifest").to_owned()
+}
+
+fn restored_ledger(manifest: &str) -> framewell_core::render::fault::Ledger {
+    let ledger = export(json!({
+        "op": "checkpointLedger", "manifest": manifest
+    }))
+    .expect("restore the completed chunk ledger");
+    serde_json::from_value(ledger).expect("saved render ledger")
+}
+
+struct PqFrames {
+    reversed_pts: RefCell<Vec<Us>>,
+}
 
 impl FrameSource for PqFrames {
     fn frame(&self, media: &Media, _: Us) -> Result<Frame, String> {
@@ -146,10 +185,11 @@ impl FrameSource for PqFrames {
     }
 
     fn reversed_frame(&self, media: &Media, source_us: Us) -> Result<Frame, String> {
-        if media.id != "out" || source_us != 0 {
-            return Err("dissolve must hold the first frame of the reversed source".into());
+        if media.id != "out" || !(0..CUT).contains(&source_us) {
+            return Err("reverse source PTS is outside the outgoing clip".into());
         }
-        Ok(pq_frame())
+        self.reversed_pts.borrow_mut().push(source_us);
+        Ok(pq_frame(if source_us == 0 { 1_000.0 } else { 2_000.0 }))
     }
 
     fn lut(&self, _: &str) -> Result<Lut3d, String> {
@@ -157,8 +197,8 @@ impl FrameSource for PqFrames {
     }
 }
 
-fn pq_frame() -> Frame {
-    let code = pq_oetf(1_000.0) as f32;
+fn pq_frame(nits: f64) -> Frame {
+    let code = pq_oetf(nits) as f32;
     Frame::from_fn(1, 1, |_, _| [code, code, code, 1.0])
 }
 
@@ -214,24 +254,51 @@ fn m10_pq_transition_keeps_its_reversed_hold_across_chunk_resume() {
     assert!(source_time(clip, 0) > source_time(clip, 1_000_000));
     assert!(!plays_sound(clip, reversed.media.first()));
 
-    let resume = resumed_time(&forward, &reversed);
-    check_hold(&reversed, resume);
+    let spans = chunk_spans();
+    let last_frame_of_first_chunk = last_frame_of_first_chunk(&spans);
+    let source = PqFrames {
+        reversed_pts: RefCell::new(Vec::new()),
+    };
     let draw = |time, session: &mut Session| {
         render_delivery_observed(
             &reversed,
             time,
             (1, 1),
-            &PqFrames,
+            &source,
             session,
             ColourTransfer::Pq,
         )
         .expect("PQ delivery")
     };
     let mut continuous = Session::new(Intent::Export);
-    draw(CUT, &mut continuous);
+    let first_chunk_frame = draw(last_frame_of_first_chunk, &mut continuous);
+    let outgoing = outgoing(&reversed);
+    assert_eq!(
+        source_time(outgoing, last_frame_of_first_chunk),
+        *source
+            .reversed_pts
+            .borrow()
+            .last()
+            .expect("first chunk source PTS")
+    );
+    let manifest = checkpoint_after_first_chunk(&forward, &reversed, continuous.ledger());
+    let ledger = restored_ledger(&manifest);
+    let resume = resumed_time(spans);
+    check_hold(&reversed, resume);
     let expected = draw(resume, &mut continuous);
-    let resumed = draw(resume, &mut Session::new(Intent::Export));
+    let resumed = draw(resume, &mut Session::resume(Intent::Export, ledger));
     assert_eq!(resumed, expected);
+    assert!((f64::from(first_chunk_frame.pixel(0, 0)[0]) - pq_oetf(2_000.0)).abs() < 1e-5);
+    assert_eq!(
+        source
+            .reversed_pts
+            .borrow()
+            .iter()
+            .skip(1)
+            .copied()
+            .collect::<Vec<_>>(),
+        vec![0, 0]
+    );
     let remaining = 1.0 - (resume - CUT) as f64 / DISSOLVE_US as f64;
     assert!((f64::from(resumed.pixel(0, 0)[0]) - pq_oetf(1_000.0 * remaining)).abs() < 1e-5);
 }

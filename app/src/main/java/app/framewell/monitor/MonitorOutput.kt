@@ -1,10 +1,11 @@
 package app.framewell.monitor
 
-import android.graphics.Bitmap
 import android.os.Handler
 import android.os.SystemClock
 import android.view.Surface
 import app.framewell.engine.CoreJson
+import app.framewell.playback.SoftwareFrame
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.Executors
 
 internal class MonitorOutput(private val main: Handler, private val currentIdentity: () -> MonitorIdentity?) {
@@ -27,8 +28,15 @@ internal class MonitorOutput(private val main: Handler, private val currentIdent
         val readyUs: Long?,
         val localUs: Long?,
         val renderUs: Long?,
+        private val releasePayload: () -> Unit = {},
         val post: () -> Long,
-    )
+    ) {
+        private val released = AtomicBoolean(false)
+
+        fun release() {
+            if (released.compareAndSet(false, true)) releasePayload()
+        }
+    }
 
     private class Admitted(val frame: Frame, val stamp: MonitorStamp)
 
@@ -51,11 +59,22 @@ internal class MonitorOutput(private val main: Handler, private val currentIdent
         worker.execute { MonitorCore.closeHdr() }
     }
 
-    fun bitmap(target: Target, ptsUs: Long, bitmap: Bitmap) {
-        val area = target.area ?: return
+    fun software(target: Target, frame: SoftwareFrame) {
+        val lease = frame.acquire() ?: return
+        val area = target.area
+        if (area == null) {
+            lease.close()
+            return
+        }
         val readyUs = nowUs()
-        offer(Frame(target, ptsUs, readyUs, null, null) {
-            MonitorCore.presentBitmap(target.surface, target.surfaceReadyUs, bitmap, area, readyUs)
+        offer(Frame(target, frame.timeUs, readyUs, null, null, lease::close) {
+            MonitorCore.presentSoftwareSdr(
+                target.surface,
+                lease.handle,
+                target.surfaceReadyUs,
+                area,
+                readyUs,
+            )
         })
     }
 
@@ -86,21 +105,22 @@ internal class MonitorOutput(private val main: Handler, private val currentIdent
         })
     }
 
-    fun softwareHdr(target: Target, ptsUs: Long, frame: IntArray, offset: Int) {
+    fun softwareHdr(target: Target, ptsUs: Long, frame: SoftwareFrame) {
+        val lease = frame.acquire() ?: return
         val area = target.area
-        if (frame.size - offset <= MonitorCore.FRAME_HEADER || area == null) {
+        if (area == null) {
+            lease.close()
             main.post { if (target.valid) target.failed() }
             return
         }
         val readyUs = nowUs()
-        offer(Frame(target, ptsUs, readyUs, null, null) {
-            MonitorCore.presentHdr(
+        offer(Frame(target, ptsUs, readyUs, null, null, lease::close) {
+            MonitorCore.presentSoftwareHdr(
                 target.surface,
+                lease.handle,
                 target.surfaceReadyUs,
                 target.hdr,
-                frame,
                 area,
-                offset,
                 readyUs,
             )
         })
@@ -121,6 +141,8 @@ internal class MonitorOutput(private val main: Handler, private val currentIdent
     fun reset() {
         synchronized(lock) {
             if (closed) return
+            pending?.release()
+            starting?.frame?.release()
             pending = null
             starting = null
             MonitorCore.resetFrames(queue)
@@ -128,27 +150,41 @@ internal class MonitorOutput(private val main: Handler, private val currentIdent
     }
 
     private fun offer(frame: Frame) {
-        synchronized(lock) {
-            if (closed || !frame.target.valid) return
-            val identity = currentIdentity() ?: return
-            val admission = CoreJson.format.decodeFromString(
-                MonitorAdmission.serializer(),
-                MonitorCore.submitFrame(
-                    queue,
-                    identity.revision,
-                    frame.ptsUs ?: 0L,
-                    identity.render,
-                    identity.planHashBits,
-                ),
-            )
-            val stamp = admission.frame?.stamp
-            if (stamp == null) {
-                pending = frame
-            } else {
-                starting = Admitted(frame, stamp)
-                schedule()
+        var accepted = false
+        try {
+            synchronized(lock) {
+                if (!closed && frame.target.valid) {
+                    val identity = currentIdentity()
+                    if (identity != null) {
+                        val admission = CoreJson.format.decodeFromString(
+                            MonitorAdmission.serializer(),
+                            MonitorCore.submitFrame(
+                                queue,
+                                identity.revision,
+                                frame.ptsUs ?: 0L,
+                                identity.render,
+                                identity.planHashBits,
+                            ),
+                        )
+                        val stamp = admission.frame?.stamp
+                        if (stamp == null) {
+                            pending?.release()
+                            pending = frame
+                        } else {
+                            starting?.frame?.release()
+                            starting = Admitted(frame, stamp)
+                            schedule()
+                        }
+                        accepted = true
+                    }
+                }
             }
+        } catch (_: Exception) {
+            frame.release()
+            main.post { if (frame.target.valid) frame.target.failed() }
+            return
         }
+        if (!accepted) frame.release()
     }
 
     private fun schedule() {
@@ -167,9 +203,15 @@ internal class MonitorOutput(private val main: Handler, private val currentIdent
         while (true) {
             val current = takeStarting() ?: return
             val frame = current.frame
-            val submittedUs = if (frame.target.valid) draw(frame) else null
-            val dropped = release(current.stamp, submittedUs != null)
-            if (submittedUs != null) report(frame, submittedUs, dropped)
+            try {
+                val submittedUs = if (frame.target.valid) draw(frame) else null
+                val dropped = release(current.stamp, submittedUs != null)
+                if (submittedUs != null) report(frame, submittedUs, dropped)
+            } catch (_: Exception) {
+                main.post { if (frame.target.valid) frame.target.failed() }
+            } finally {
+                frame.release()
+            }
         }
     }
 
@@ -222,7 +264,10 @@ internal class MonitorOutput(private val main: Handler, private val currentIdent
 
     fun close() {
         synchronized(lock) {
+            if (closed) return
             closed = true
+            pending?.release()
+            starting?.frame?.release()
             pending = null
             starting = null
             closeHdr()

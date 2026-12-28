@@ -3,11 +3,10 @@ use super::gl::*;
 use super::monitor::{clear_black, monotonic_us, open_hdr_window, viewport};
 use super::program::Program;
 use super::uniforms::Uniforms;
-use crate::monitor::{HdrTransfer, Viewport};
+use crate::monitor::{HdrTransfer, Picture, Viewport, fit};
 use jni::JNIEnv;
 use jni::objects::JObject;
 use std::ffi::c_void;
-use std::ptr::null_mut;
 
 const RGB10_A2: i32 = 0x8059;
 const UNSIGNED_INT_2_10_10_10_REV: u32 = 0x8368;
@@ -42,6 +41,7 @@ pub(crate) struct ExternalWindow {
     copy: Option<Program>,
     pattern: Option<Program>,
     image: u32,
+    rgba: Vec<u8>,
     window: Window,
     transfer: Option<HdrTransfer>,
 }
@@ -61,6 +61,7 @@ impl ExternalWindow {
             copy: None,
             pattern: None,
             image: 0,
+            rgba: Vec::new(),
             window,
             transfer,
         })
@@ -106,25 +107,63 @@ impl ExternalWindow {
         self.draw(area, presentation_time_us)
     }
 
-    pub fn bitmap(
+    pub fn argb_pixels(
         &mut self,
-        env: &JNIEnv,
-        bitmap: &JObject,
+        pixels: &[i32],
+        extent: (i32, i32),
         area: Viewport,
         presentation_time_us: i64,
     ) -> Result<u64, String> {
-        let bitmap = Bitmap::lock(env, bitmap)?;
+        let count = argb_count(extent)?;
+        if pixels.len() < count {
+            return Err("external.sdrFrameLength".into());
+        }
+        fill_rgba(&mut self.rgba, &pixels[..count])?;
+        self.upload_rgba(extent)?;
+        self.draw(area, presentation_time_us)
+    }
+
+    pub fn argb_fitted(
+        &mut self,
+        pixels: &[i32],
+        extent: (i32, i32),
+        presentation_time_us: i64,
+    ) -> Result<u64, String> {
+        let (target_width, target_height) = self.window.size()?;
+        let source_width = u32::try_from(extent.0).map_err(|_| "external.invalidSdrSize")?;
+        let source_height = u32::try_from(extent.1).map_err(|_| "external.invalidSdrSize")?;
+        let target_width = u32::try_from(target_width).map_err(|_| "external.invalidSdrSize")?;
+        let target_height = u32::try_from(target_height).map_err(|_| "external.invalidSdrSize")?;
+        let area = fit(
+            Picture {
+                width: source_width,
+                height: source_height,
+                pixel_width: 1,
+                pixel_height: 1,
+                quarter_turns: 0,
+            },
+            target_width,
+            target_height,
+        )
+        .ok_or("external.invalidSdrSize")?;
+        self.argb_pixels(pixels, extent, area, presentation_time_us)
+    }
+
+    fn upload_rgba(&mut self, extent: (i32, i32)) -> Result<(), String> {
+        let count = argb_count(extent)?;
+        let byte_count = count.checked_mul(4).ok_or("external.invalidSdrSize")?;
+        if self.rgba.len() != byte_count {
+            return Err("external.sdrFrameLength".into());
+        }
         let frame = Upload {
-            extent: (bitmap.width, bitmap.height),
-            stride: bitmap.stride,
+            extent,
+            stride: extent.0,
             format: RGBA8,
             filter: LINEAR,
             pixel_type: UNSIGNED_BYTE,
-            pixels: bitmap.pixels,
+            pixels: self.rgba.as_ptr().cast(),
         };
-        self.upload(frame)?;
-        drop(bitmap);
-        self.draw(area, presentation_time_us)
+        self.upload(frame)
     }
 
     fn upload(&mut self, frame: Upload) -> Result<(), String> {
@@ -154,6 +193,39 @@ impl Drop for ExternalWindow {
     fn drop(&mut self) {
         unsafe { glDeleteTextures(1, &self.image) };
     }
+}
+
+fn argb_count(extent: (i32, i32)) -> Result<usize, String> {
+    usize::try_from(extent.0)
+        .ok()
+        .zip(usize::try_from(extent.1).ok())
+        .and_then(|(width, height)| width.checked_mul(height))
+        .filter(|count| *count > 0)
+        .ok_or_else(|| "external.invalidSdrSize".to_owned())
+}
+
+fn fill_rgba(rgba: &mut Vec<u8>, pixels: &[i32]) -> Result<(), String> {
+    let byte_count = pixels
+        .len()
+        .checked_mul(4)
+        .ok_or_else(|| "external.invalidSdrSize".to_owned())?;
+    if rgba.capacity() < byte_count {
+        rgba.try_reserve_exact(byte_count - rgba.len())
+            .map_err(|error| error.to_string())?;
+    }
+    rgba.resize(byte_count, 0);
+    for (value, bytes) in pixels.iter().zip(rgba.chunks_exact_mut(4)) {
+        let pixel = *value as u32;
+        let alpha = (pixel >> 24) & 0xff;
+        let premultiply = |shift| (((pixel >> shift) & 0xff) * alpha + 127) / 255;
+        bytes.copy_from_slice(&[
+            premultiply(16) as u8,
+            premultiply(8) as u8,
+            premultiply(0) as u8,
+            255,
+        ]);
+    }
+    Ok(())
 }
 
 pub(super) fn slate(
@@ -237,82 +309,5 @@ impl Upload {
             glPixelStorei(UNPACK_ROW_LENGTH, 0);
         }
         check("upload external Program")
-    }
-}
-
-#[repr(C)]
-#[derive(Default)]
-struct BitmapInfo {
-    width: u32,
-    height: u32,
-    stride: u32,
-    format: i32,
-    flags: u32,
-}
-
-#[link(name = "jnigraphics")]
-unsafe extern "C" {
-    fn AndroidBitmap_getInfo(
-        env: *mut jni::sys::JNIEnv,
-        bitmap: jni::sys::jobject,
-        info: *mut BitmapInfo,
-    ) -> i32;
-    fn AndroidBitmap_lockPixels(
-        env: *mut jni::sys::JNIEnv,
-        bitmap: jni::sys::jobject,
-        pixels: *mut *mut c_void,
-    ) -> i32;
-    fn AndroidBitmap_unlockPixels(env: *mut jni::sys::JNIEnv, bitmap: jni::sys::jobject) -> i32;
-}
-
-struct Bitmap {
-    env: *mut jni::sys::JNIEnv,
-    bitmap: jni::sys::jobject,
-    pixels: *mut c_void,
-    width: i32,
-    height: i32,
-    stride: i32,
-}
-
-impl Bitmap {
-    fn lock(env: &JNIEnv, bitmap: &JObject) -> Result<Self, String> {
-        let env = env.get_raw();
-        let bitmap = bitmap.as_raw();
-        let mut info = BitmapInfo::default();
-        if unsafe { AndroidBitmap_getInfo(env, bitmap, &mut info) } != 0
-            || info.format != 1
-            || !info.stride.is_multiple_of(4)
-            || info.width == 0
-            || info.height == 0
-            || info.stride / 4 < info.width
-        {
-            return Err(
-                "renderer.unsupported: External SDR Program requires an RGBA8 software bitmap"
-                    .into(),
-            );
-        }
-        let height = i32::try_from(info.height).map_err(|error| error.to_string())?;
-        let mut pixels = null_mut();
-        if unsafe { AndroidBitmap_lockPixels(env, bitmap, &mut pixels) } != 0 {
-            return Err("renderer.failed: Could not lock external Program bitmap".into());
-        }
-        let locked = Self {
-            env,
-            bitmap,
-            pixels,
-            width: info.width as i32,
-            height,
-            stride: (info.stride / 4) as i32,
-        };
-        if locked.pixels.is_null() {
-            return Err("renderer.failed: External Program bitmap has no pixels".into());
-        }
-        Ok(locked)
-    }
-}
-
-impl Drop for Bitmap {
-    fn drop(&mut self) {
-        unsafe { AndroidBitmap_unlockPixels(self.env, self.bitmap) };
     }
 }

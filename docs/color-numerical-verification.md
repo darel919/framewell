@@ -31,6 +31,25 @@ The analytic vectors include Rec.709 primary `Y′` values `0.2126`, `0.7152`, `
 
 PQ fixed signal vectors cover `0`, `0.1`, `1`, `10`, `100`, `203`, `1,000`, `4,000` and `10,000 cd/m²`; inverse checks use each independently fixed OETF code. The 203 and 4,000 cd/m² working-scale values are `0.203` and `4.0` before output mapping. HLG checks `1/12 ↔ 0.5`, 75% signal at the 1,000 cd/m²/gamma-1.2 reference display, and the inverse OOTF. Linear blending checks that equal coverage of 0 and 100 cd/m² yields 50 cd/m².
 
+## M01 absolute SDR references
+
+`core/tests/mixed_range_timeline.rs::m01_sdr_shoulder_matches_independent_absolute_reference_codes` compares four frozen neutral-patch outputs against an independent scalar derivation. It does not call the production transfer or tone-map functions to make expected values.
+
+For PQ, ST 2084 encodes the absolute inputs 1,000 and 2,000 cd/m² with `m1 = 2610/16384`, `m2 = 2523/32`, `c1 = 3424/4096`, `c2 = 2413/128` and `c3 = 2392/128`: `E = ((c1 + c2 × (Y/10000)^m1)/(1 + c3 × (Y/10000)^m1))^m2`. The inverse is `Y = 10000 × ((E^(1/m2) − c1)/(c2 − c3 × E^(1/m2)))^(1/m1)`. For HLG, both fixed signal codes `0.75` and `0.95` are above the breakpoint, so BT.2100 inverse OETF gives `scene = (exp((E − c)/a) + b)/12`, with `a = 0.17883277`, `b = 0.28466892` and `c = 0.55991073`; the neutral BT.2020 OOTF is `1000 × scene^1.2`. It gives 203.152145 and 721.544796 cd/m² on the 1,000 cd/m² reference display.
+
+Each resulting luminance `Y` is mapped to a Rec.709 linear value relative to 203 cd/m² diffuse white. With `x = Y/203`, the V2 scalar shoulder is `x` through `0.9`, then `1 − 0.1 / sqrt(1 + 2 × (x − 0.9)/0.1)`. The final code is the Rec.709 OETF: `4.5L` below `L = 0.018`, otherwise `1.099 × L^0.45 − 0.099`. Neutral inputs make the BT.2020-to-Rec.709 matrix preserve equal channels. The resulting independent values are:
+
+| Input | Display luminance | SDR linear value | Rec.709 code |
+|---|---:|---:|---:|
+| PQ OETF of 1,000 cd/m² | 1,000.000000 | 0.988924531 | 0.994505848 |
+| PQ OETF of 2,000 cd/m² | 2,000.000000 | 0.992547358 | 0.996306713 |
+| HLG signal 0.75 | 203.152145 | 0.942408673 | 0.971053190 |
+| HLG signal 0.95 | 721.544796 | 0.986402818 | 0.993250191 |
+
+The test allows `2e-5` absolute error for production float32 frame output. The four rows replace the prior M01 note that absolute shoulder values were still uncovered; GPU execution remains a device check.
+
+The Vulkan scope dispatch fixture uses a 1×1 BT.2020/PQ source frame at the fixed 203 cd/m² code `0.580689`, stored as float32 RGB. Shared replay produces float32 PQ RGB for scope sampling; the measurement uses 10-bit PQ analysis and expects one sample in bin 594 with `CpuReplay` sampling. It verifies the Vulkan-selected replay dispatch and compositor, not Vulkan driver output.
+
 ## Grade ownership and domains
 
 The CPU grade is `core/src/render/grade.rs`. Native shader source is assembled by Rust from `core/src/render/gles/shaders/grade.glsl` and `grade_rec709.glsl`. Media3 shader functions are supplied by Rust from `core/src/render/working_space.rs`, `media3_grade.glsl` and `media3_clip.glsl`. `media3_clip.glsl` holds the log-to-Rec.709 input chain (`decodeLog`, `rollOff`, `rec709Oetf`, `logToRec709`), key spill suppression (`suppressSpill`) and trilinear look-LUT interpolation (`applyLut`). The Kotlin `ClipShaderSource.kt` keeps the uniform declarations, the LUT texture bank fetch (`lutBankFetch`, `lutFetch`), mask coverage and transition edges, and calls the Rust-owned functions. `core/tests/color_grade_ownership.rs` checks that Kotlin defines none of the moved functions and that the Rust working-space strings contain all of them for every timeline.

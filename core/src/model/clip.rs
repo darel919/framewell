@@ -65,6 +65,8 @@ pub struct Clip {
     pub chroma_key: Option<ChromaKey>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub background_matte: Option<BackgroundMatte>,
+    #[serde(skip_serializing_if = "is_false")]
+    pub blurred_background: bool,
     pub mask: Option<GradeMask>,
     pub blend_mode: BlendMode,
     pub transition_in: Option<Transition>,
@@ -150,6 +152,7 @@ impl Default for Clip {
             film_grain: None,
             chroma_key: None,
             background_matte: None,
+            blurred_background: false,
             mask: None,
             blend_mode: BlendMode::Normal,
             transition_in: None,

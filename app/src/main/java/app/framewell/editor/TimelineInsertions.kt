@@ -7,6 +7,7 @@ import app.framewell.engine.Command
 import app.framewell.engine.CoreJson
 import app.framewell.engine.askCore
 import app.framewell.model.Clip
+import app.framewell.model.NewVisualClipSize
 import app.framewell.model.Project
 import app.framewell.model.Track
 import app.framewell.model.TrackKind
@@ -79,6 +80,13 @@ private fun insertPlan(
         put("selectedTrackId", selectedTrackId)
         put("sourceInUs", sourceInUs)
         put("durationUs", durationUs?.let { JsonPrimitive(it) } ?: JsonNull)
+        put(
+            "appDefaultSize",
+            CoreJson.format.encodeToJsonElement(
+                NewVisualClipSize.serializer(),
+                NewVisualClipSizePreferences(context).size,
+            ),
+        )
         put("linkId", UUID.randomUUID().toString())
         put("newAudioTrackId", UUID.randomUUID().toString())
     }.jsonObject

@@ -1,11 +1,12 @@
 package app.framewell.playback
 
 import android.content.Context
-import android.graphics.Bitmap
 import app.framewell.engine.CoreJson
 import app.framewell.engine.NativeCore
-import app.framewell.engine.askCore
 import app.framewell.model.Project
+import java.io.Closeable
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -18,25 +19,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.put
-
-class SoftwareFrame internal constructor(
-    val bitmap: Bitmap,
-    val timeUs: Long,
-    internal val project: Project? = null,
-    internal val matteUnavailable: Boolean = false,
-    internal val gradeUnavailable: Boolean = false,
-    internal val tail: SoftwareTail? = null,
-)
-
-internal class SoftwareTail(val hdr: Int, val pixels: IntArray, val offset: Int)
-
-@Serializable
-private data class SoftwarePlan(
-    val width: Int,
-    val height: Int,
-)
 
 internal class SoftwarePlayback(
     context: Context,
@@ -47,12 +29,15 @@ internal class SoftwarePlayback(
     private val sources = NativeCore.openSources()
     private val renderLock = Mutex()
     private val frameState = MutableStateFlow<SoftwareFrame?>(null)
+    private val surfaceOutput = SoftwareSurfaceOutput { error ->
+        scope.launch { onFailure(error) }
+    }
     private var project: Project? = null
     private var job: Job? = null
     private var requestedUs = 0L
     private var useProxies = false
-    private var argbBuffer = IntArray(0)
-    @Volatile private var hdrRequest = 0
+    private var following = false
+    @Volatile private var hdrState = HdrState(0, 0L)
 
     val frame: StateFlow<SoftwareFrame?> = frameState.asStateFlow()
 
@@ -63,7 +48,8 @@ internal class SoftwarePlayback(
         project = next
         requestedUs = timeUs
         useProxies = proxies
-        job = scope.launch { draw(next, timeUs, proxies) }
+        val hdr = hdrState
+        job = scope.launch { draw(next, timeUs, proxies, hdr) }
     }
 
     fun play(
@@ -77,18 +63,25 @@ internal class SoftwarePlayback(
         project = next
         requestedUs = clock()
         useProxies = proxies
+        following = true
         job = scope.launch { follow(clock, ended, onEnd, proxies) }
     }
 
     fun requestHdr(request: Int) {
-        if (hdrRequest == request) return
-        hdrRequest = request
-        if (request != 0) project?.let { show(it, requestedUs, useProxies) }
+        val previous = hdrState
+        if (previous.request == request) return
+        val next = HdrState(request, Math.addExact(previous.revision, 1L))
+        hdrState = next
+        if (following) return
+        val current = project ?: return
+        job?.cancel()
+        job = scope.launch { draw(current, requestedUs, useProxies, next) }
     }
 
     fun stop() {
         job?.cancel()
         job = null
+        following = false
     }
 
     fun clear() {
@@ -96,11 +89,21 @@ internal class SoftwarePlayback(
         project = null
         requestedUs = 0L
         useProxies = false
-        frameState.value = null
+        publish(null)
+    }
+
+    fun attachSurface(surface: android.view.Surface, width: Int, height: Int) {
+        surfaceOutput.attach(surface, width, height)
+        frameState.value?.let(surfaceOutput::present) ?: surfaceOutput.clear()
+    }
+
+    fun detachSurface(surface: android.view.Surface) {
+        surfaceOutput.detach(surface)
     }
 
     fun release() {
         clear()
+        surfaceOutput.close()
         Thread {
             NativeCore.closeSources(sources)
             files.close()
@@ -121,92 +124,63 @@ internal class SoftwarePlayback(
         proxies: Boolean,
     ) {
         var drawnUs: Long? = null
+        var drawnHdrRevision = Long.MIN_VALUE
         while (true) {
             val current = project ?: return
             val timeUs = clock()
             if (ended() || timeUs >= current.durationUs) {
                 requestedUs = current.durationUs
-                frameState.value = null
+                following = false
+                publish(null)
                 onEnd()
                 return
             }
             requestedUs = timeUs
-            if (timeUs != drawnUs && !draw(current, timeUs, proxies)) return
-            drawnUs = timeUs
+            val hdr = hdrState
+            if ((timeUs != drawnUs || hdr.revision != drawnHdrRevision) &&
+                !draw(current, timeUs, proxies, hdr)
+            ) return
+            if (timeUs != drawnUs || hdr.revision != drawnHdrRevision) {
+                drawnUs = timeUs
+                drawnHdrRevision = hdr.revision
+            }
             delay(framePeriodMs(current))
         }
     }
 
-    private suspend fun draw(next: Project, timeUs: Long, proxies: Boolean): Boolean {
+    private suspend fun draw(next: Project, timeUs: Long, proxies: Boolean, hdr: HdrState): Boolean {
+        val ownership = AtomicReference<SoftwareFrame?>()
         val rendered = try {
             withContext(Dispatchers.Default) {
-                renderLock.withLock { render(next, timeUs, proxies) }
+                renderLock.withLock { render(next, timeUs, proxies, hdr).also(ownership::set) }
             }
         } catch (cancelled: CancellationException) {
+            ownership.getAndSet(null)?.releasePublished()
             throw cancelled
         } catch (error: Exception) {
+            ownership.getAndSet(null)?.releasePublished()
             onFailure(error)
             return false
         }
-        frameState.value = rendered
+        ownership.set(null)
+        publish(rendered)
         return true
     }
 
-    private fun render(next: Project, timeUs: Long, proxies: Boolean): SoftwareFrame {
+    private suspend fun render(next: Project, timeUs: Long, proxies: Boolean, hdr: HdrState): SoftwareFrame {
         val projectJson = CoreJson.format.encodeToJsonElement(Project.serializer(), next)
-        val plan = CoreJson.format.decodeFromJsonElement(
-            SoftwarePlan.serializer(),
-            askCore("render", "softwarePlan") {
-                put("project", projectJson)
-            },
+        val metadata = NativeCore.softwareFrame(
+            projectJson.toString(), timeUs, proxies, sources, files, hdr.request,
         )
-        val statusFlags = BooleanArray(2)
-        val request = hdrRequest
-        val pixelCount = outputPixelCount(plan)
-        val outputSize = if (request == 0) pixelCount else Math.addExact(
-            Math.multiplyExact(pixelCount, 2),
-            HDR_HEADER_VALUES,
-        )
-        if (argbBuffer.size != outputSize) argbBuffer = IntArray(outputSize)
-        val argb = argbBuffer
-        val written = NativeCore.softwareFrame(
-            projectJson.toString(), timeUs, plan.width, plan.height, proxies, sources, files,
-            argb, statusFlags, request,
-        )
-        if (written != pixelCount && (request == 0 || written != outputSize)) {
-            throw IllegalStateException("Software preview returned an invalid frame size")
-        }
-        val bitmap = Bitmap.createBitmap(plan.width, plan.height, Bitmap.Config.ARGB_8888)
-        bitmap.setPixels(argb, 0, plan.width, 0, 0, plan.width, plan.height)
-        val missingMatte = statusFlags[0]
-        val gradeUnavailable = statusFlags[1]
-        val tail = if (request == 0) null else softwareTail(
-            request, plan, argb, written, missingMatte || gradeUnavailable,
-        )
-        return SoftwareFrame(bitmap, timeUs, next, missingMatte, gradeUnavailable, tail)
+        return softwareFrame(metadata, timeUs, next)
     }
 
-    private fun softwareTail(
-        request: Int,
-        plan: SoftwarePlan,
-        argb: IntArray,
-        written: Int,
-        degraded: Boolean,
-    ): SoftwareTail {
-        val offset = outputPixelCount(plan)
-        val tailStart = Math.addExact(offset, HDR_HEADER_VALUES)
-        return if (degraded || written <= tailStart) {
-            SoftwareTail(request, IntArray(0), 0)
-        } else {
-            SoftwareTail(request, argb.copyOfRange(offset, written), 0)
-        }
-    }
-
-    private fun outputPixelCount(plan: SoftwarePlan): Int {
-        if (plan.width <= 0 || plan.height <= 0) {
-            throw IllegalStateException("Software preview has invalid dimensions")
-        }
-        return Math.multiplyExact(plan.width, plan.height)
+    private fun publish(frame: SoftwareFrame?) {
+        val previous = frameState.value
+        if (previous === frame) return
+        frameState.value = frame
+        previous?.releasePublished()
+        if (frame == null) surfaceOutput.clear() else surfaceOutput.present(frame)
     }
 
     private fun framePeriodMs(current: Project): Long =
@@ -214,6 +188,84 @@ internal class SoftwarePlayback(
 
     private companion object {
         const val MILLIS_PER_SECOND = 1_000f
-        const val HDR_HEADER_VALUES = 5
+        const val FRAME_METADATA_VALUES = 6
+    }
+
+    private fun softwareFrame(metadata: LongArray, timeUs: Long, project: Project): SoftwareFrame {
+        if (metadata.isEmpty()) {
+            throw IllegalStateException("Software preview returned invalid frame metadata")
+        }
+        val handle = metadata[0]
+        if (handle <= 0L) throw IllegalStateException("Software preview returned an invalid frame handle")
+        try {
+            if (metadata.size != FRAME_METADATA_VALUES) {
+                throw IllegalStateException("Software preview returned invalid frame metadata")
+            }
+            val width = Math.toIntExact(metadata[1])
+            val height = Math.toIntExact(metadata[2])
+            val missingMatte = statusFlag(metadata[3])
+            val gradeUnavailable = statusFlag(metadata[4])
+            val tail = Math.toIntExact(metadata[5]).takeIf { it != 0 }?.let(::SoftwareTail)
+            if (width <= 0 || height <= 0) {
+                throw IllegalStateException("Software preview returned invalid frame dimensions")
+            }
+            return SoftwareFrame(
+                handle, width, height, timeUs, project, missingMatte, gradeUnavailable, tail,
+            )
+        } catch (error: Exception) {
+            NativeCore.releaseSoftwareFrame(handle)
+            throw error
+        }
+    }
+
+    private fun statusFlag(value: Long): Boolean = when (value) {
+        0L -> false
+        1L -> true
+        else -> throw IllegalStateException("Software preview returned invalid status metadata")
     }
 }
+
+private data class HdrState(val request: Int, val revision: Long)
+
+class SoftwareFrame internal constructor(
+    private val handle: Long,
+    internal val width: Int,
+    internal val height: Int,
+    val timeUs: Long,
+    internal val project: Project? = null,
+    internal val matteUnavailable: Boolean = false,
+    internal val gradeUnavailable: Boolean = false,
+    internal val tail: SoftwareTail? = null,
+) {
+    private var released = false
+
+    @Synchronized
+    internal fun acquire(): SoftwareFrameLease? {
+        if (released) return null
+        val retained = NativeCore.retainSoftwareFrame(handle)
+        return retained.takeIf { it > 0L }?.let { SoftwareFrameLease(it, width, height) }
+    }
+
+    @Synchronized
+    internal fun releasePublished() {
+        if (released) return
+        released = true
+        NativeCore.releaseSoftwareFrame(handle)
+    }
+}
+
+internal class SoftwareFrameLease(
+    internal val handle: Long,
+    val width: Int,
+    val height: Int,
+) : Closeable {
+    private val released = AtomicBoolean(false)
+
+    val pixels: IntArray get() = NativeCore.copySoftwareFrame(handle)
+
+    override fun close() {
+        if (released.compareAndSet(false, true)) NativeCore.releaseSoftwareFrame(handle)
+    }
+}
+
+internal data class SoftwareTail(val hdr: Int)

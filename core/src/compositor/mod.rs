@@ -17,4 +17,4 @@ pub use stack::{compose, compose_onto, compose_onto_reporting};
 pub use transition::{ActiveTransition, fade_gain, progress_at};
 
 pub(crate) use signal::{InputWarnings, outside};
-pub(crate) use stack::compose_for_diagnostics;
+pub(crate) use stack::{compose_for_diagnostics, composite_sampled_onto};

@@ -25,6 +25,8 @@ mod reference;
 mod scope;
 pub mod session;
 mod software;
+#[cfg(target_os = "android")]
+mod software_frames;
 mod sources;
 mod stateless;
 mod subtitle;

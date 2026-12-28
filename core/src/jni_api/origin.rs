@@ -4,7 +4,7 @@ use crate::model::TextStyle;
 use crate::render::sources::Origin;
 use jni::JNIEnv;
 #[cfg(target_os = "android")]
-use jni::objects::{JByteArray, JIntArray};
+use jni::objects::{JByteArray, JIntArray, JShortArray};
 use jni::objects::{JLongArray, JObject, JValue};
 #[cfg(target_os = "android")]
 use std::cell::RefCell;
@@ -46,9 +46,17 @@ impl Origin for FileOrigin<'_, '_, '_> {
         open_file(&mut env, &self.target, uri)
     }
 
-    fn still(&self, uri: &str, size: (usize, usize)) -> Result<Vec<i32>, String> {
+    fn still_rgba_f16(
+        &self,
+        uri: &str,
+        size: (usize, usize),
+        space: crate::color::still::StillSpace,
+        base_layer: bool,
+    ) -> Result<Vec<i16>, String> {
         let width = i32::try_from(size.0).map_err(|e| e.to_string())?;
         let height = i32::try_from(size.1).map_err(|e| e.to_string())?;
+        let display_p3 = u8::from(space == crate::color::still::StillSpace::DisplayP3);
+        let base_layer = u8::from(base_layer);
         let mut env = self.env.borrow_mut();
         env.with_local_frame(4, |env| -> jni::errors::Result<_> {
             let uri = env.new_string(uri)?;
@@ -56,18 +64,20 @@ impl Origin for FileOrigin<'_, '_, '_> {
                 .call_method(
                     &self.target,
                     "still",
-                    "(Ljava/lang/String;II)[I",
+                    "(Ljava/lang/String;IIZZ)[S",
                     &[
                         JValue::Object(&uri),
                         JValue::Int(width),
                         JValue::Int(height),
+                        JValue::Bool(display_p3),
+                        JValue::Bool(base_layer),
                     ],
                 )?
                 .l()?;
-            let array = JIntArray::from(result);
+            let array = JShortArray::from(result);
             let length = env.get_array_length(&array)?;
             let mut pixels = vec![0; length as usize];
-            env.get_int_array_region(&array, 0, &mut pixels)?;
+            env.get_short_array_region(&array, 0, &mut pixels)?;
             Ok(pixels)
         })
         .map_err(|e| e.to_string())

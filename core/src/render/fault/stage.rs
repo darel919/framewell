@@ -10,3 +10,4 @@ pub const CHROMA_KEY: &str = "chromaKey";
 pub const MASK: &str = "mask";
 pub const GRAIN: &str = "grain";
 pub const TRANSITION: &str = "transition";
+pub const BLURRED_BACKGROUND: &str = "blurredBackground";

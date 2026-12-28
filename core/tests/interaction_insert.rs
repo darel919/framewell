@@ -7,6 +7,8 @@ fn media(id: &str, duration_us: Us, has_audio: bool) -> Media {
         id: id.into(),
         name: id.into(),
         kind: MediaKind::Video,
+        width: 1080,
+        height: 1920,
         duration_us,
         has_audio,
         ..Media::default()
@@ -49,10 +51,37 @@ fn insert(doc: &Value, selected: &str) -> Value {
         "selectedTrackId": selected,
         "sourceInUs": 0,
         "durationUs": null,
+        "appDefaultSize": "fit",
         "linkId": "link-1",
         "newAudioTrackId": "audio-new",
     }))
     .expect("insert request succeeds")
+}
+
+#[test]
+fn applies_the_selected_picture_size_to_a_linked_insert_without_scaling_audio() {
+    let doc = document(vec![track("video", TrackKind::Video, false, Vec::new())]);
+    let request = json!({
+        "op": "insertIntoTimeline",
+        "project": doc,
+        "mediaId": "source",
+        "selectedTrackId": "video",
+        "sourceInUs": 0,
+        "durationUs": null,
+        "appDefaultSize": "fillFrame",
+        "linkId": "link-1",
+        "newAudioTrackId": "audio-new",
+    });
+
+    let plan = call(request).expect("insert request succeeds");
+    let picture = &plan["commands"][0]["clip"];
+    let sound = &plan["commands"][1]["clip"];
+    let expected = (1920.0_f32 / 1080.0) / (1080.0 / 1920.0);
+
+    assert!((picture["transform"]["scale"].as_f64().unwrap() as f32 - expected).abs() < 1e-6);
+    assert!(picture["blurredBackground"].is_null());
+    assert_eq!(sound["transform"]["scale"], 1.0);
+    assert!(sound["blurredBackground"].is_null());
 }
 
 #[test]

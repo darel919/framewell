@@ -7,14 +7,22 @@ use crate::media::ndk;
 use crate::model::Us;
 use crate::render::software::plan::SourceNeed;
 use std::collections::HashMap;
-use still::Still;
 
 pub trait Origin {
     fn open(&self, uri: &str) -> Result<(i32, i64, i64), String>;
+    #[cfg(not(target_os = "android"))]
     fn still(&self, uri: &str, size: (usize, usize)) -> Result<Vec<i32>, String>;
     fn still_head(&self, _uri: &str) -> Result<Vec<u8>, String> {
         Err("The still header is unavailable".to_owned())
     }
+    #[cfg(target_os = "android")]
+    fn still_rgba_f16(
+        &self,
+        uri: &str,
+        size: (usize, usize),
+        space: crate::color::still::StillSpace,
+        base_layer: bool,
+    ) -> Result<Vec<i16>, String>;
 }
 
 pub trait Stream {
@@ -114,9 +122,13 @@ fn slot_key(need: &SourceNeed) -> String {
 
 fn open(origin: &dyn Origin, need: &SourceNeed) -> Result<Box<dyn Stream + Send>, String> {
     if need.still {
-        let size = (need.width, need.height);
-        let pixels = origin.still(&need.location, size)?;
-        return Ok(Box::new(Still::new(&need.media_id, pixels)));
+        #[cfg(target_os = "android")]
+        return Err("Still sources require colour-managed frame decoding".into());
+        #[cfg(not(target_os = "android"))]
+        {
+            let pixels = origin.still(&need.location, (need.width, need.height))?;
+            return Ok(Box::new(still::Still::new(&need.media_id, pixels)));
+        }
     }
     ndk::open_video(
         origin.open(&need.location)?,

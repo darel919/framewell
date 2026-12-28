@@ -1,7 +1,7 @@
 use super::shaders::Shader;
 use crate::model::Clip;
 use crate::render::effects::{Effect, builtin_effects};
-use crate::render::fault::stage::{APPLE_LOG2, CONVERSION_LUT};
+use crate::render::fault::stage::{APPLE_LOG2, BLURRED_BACKGROUND, CONVERSION_LUT};
 use crate::render::plan::colour::{InputStage, input_stage};
 use std::sync::OnceLock;
 
@@ -24,7 +24,11 @@ pub fn intended_passes(clip: &Clip) -> Vec<Pass> {
 }
 
 pub fn intended_stages(clip: &Clip) -> Vec<&'static str> {
-    intended_passes(clip).iter().map(|pass| pass.id).collect()
+    let mut stages: Vec<_> = intended_passes(clip).iter().map(|pass| pass.id).collect();
+    if clip.blurred_background {
+        stages.push(BLURRED_BACKGROUND);
+    }
+    stages
 }
 
 fn passes_for(effects: &[Effect], clip: &Clip) -> Vec<Pass> {

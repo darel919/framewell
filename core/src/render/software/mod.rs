@@ -1,4 +1,5 @@
 mod argb;
+mod blurred_background;
 mod comparison;
 pub(super) mod cover;
 #[cfg(any(target_os = "android", test))]

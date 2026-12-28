@@ -6,6 +6,7 @@ pub enum StoreError {
     Io(io::Error),
     Json(serde_json::Error),
     Schema(serde_json::Error),
+    SchemaField(String),
     TooLarge,
     Corrupt(&'static str),
     Invalid(&'static str),
@@ -30,6 +31,7 @@ impl StoreError {
             || matches!(
                 self,
                 Self::Schema(_)
+                    | Self::SchemaField(_)
                     | Self::Invalid(_)
                     | Self::UnsupportedVersion { .. }
                     | Self::UnsupportedPolicy(_)
@@ -43,6 +45,9 @@ impl fmt::Display for StoreError {
             Self::Io(error) => write!(f, "project storage I/O failed: {error}"),
             Self::Json(error) => write!(f, "project data is malformed: {error}"),
             Self::Schema(error) => write!(f, "project data does not match the format: {error}"),
+            Self::SchemaField(field) => {
+                write!(f, "project data does not match the format at {field}")
+            }
             Self::TooLarge => f.write_str("project file is larger than 64 MiB"),
             Self::Corrupt(reason) => write!(f, "project file is corrupt: {reason}"),
             Self::Invalid(reason) => write!(f, "project data is invalid: {reason}"),

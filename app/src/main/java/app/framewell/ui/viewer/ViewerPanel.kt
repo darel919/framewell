@@ -119,7 +119,7 @@ fun ViewerPanel(
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             val pictureModifier = Modifier.align(Alignment.Center).aspectRatio(pictureRatio)
             if (visibleReference != null && currentFrame != null) {
-                ReferenceSplitPicture(visibleReference, currentFrame, pictureModifier, diagnosticPicture)
+                ReferenceSplitPicture(preview, visibleReference, currentFrame, pictureModifier, diagnosticPicture)
             } else if (diagnostic != null && diagnosticPicture != null) {
                 DiagnosticPicture(diagnosticPicture, diagnostic, pictureModifier)
             } else {
@@ -140,7 +140,9 @@ fun ViewerPanel(
                     canPin = software && softwareFrame != null,
                     comparable = comparable,
                     onPin = {
-                        softwareFrame?.let { pinReference(it, project, status, display, settings.scale) }?.let {
+                        preview.softwareFrame.value?.let {
+                            pinReference(it, project, status, display, settings.scale)
+                        }?.let {
                             comparison.reference = it
                             comparison.showing = true
                         }

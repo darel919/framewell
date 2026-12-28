@@ -10,6 +10,21 @@
     "renderer": "software"
   },
   {
+    "scope": "project",
+    "op": "setNewVisualClipSize",
+    "size": "fillFrame"
+  },
+  {
+    "scope": "project",
+    "op": "setNewVisualClipSize",
+    "size": "blurredBackground"
+  },
+  {
+    "scope": "project",
+    "op": "setNewVisualClipSize",
+    "size": null
+  },
+  {
     "scope": "timeline",
     "sequenceId": "sequence-main",
     "op": "setSequenceRate",

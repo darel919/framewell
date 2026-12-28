@@ -271,23 +271,48 @@ fn draw_cover(
     session: &mut Session,
     warnings: Option<&mut [InputWarnings]>,
 ) -> Result<Frame, String> {
-    let (clip, picture, matte_fault) = match cover {
-        Cover::Adjustment(clip) => (clip, None, None),
-        Cover::Generator(clip, pattern) => (clip, Some(generated(pattern, output)?), None),
+    let (clip, picture, background_picture, matte_fault) = match cover {
+        Cover::Adjustment(clip) => (clip, None, None, None),
+        Cover::Generator(clip, pattern) => (clip, Some(generated(pattern, output)?), None, None),
         Cover::Picture {
             clip,
             media,
             source_us,
             blend,
         } => {
-            let frame = picture(media, clip, source_us, blend, source)?;
-            let (frame, fault) = match &clip.background_matte {
-                Some(matte) => crate::matting::apply(frame, media, matte, source_us),
-                None => (frame, None),
+            let source_frame = picture(media, clip, source_us, blend, source)?;
+            let background_frame = if clip.blurred_background && clip.background_matte.is_some() {
+                Some(source_frame.clone())
+            } else {
+                None
             };
-            (clip, Some(frame), fault)
+            let (frame, fault) = match &clip.background_matte {
+                Some(matte) => crate::matting::apply(source_frame, media, matte, source_us),
+                None => (source_frame, None),
+            };
+            (clip, Some(frame), background_frame, fault)
         }
     };
+    if clip.blurred_background {
+        let background = background_picture
+            .as_ref()
+            .or(picture.as_ref())
+            .ok_or_else(|| "Blurred background requires a visual clip".to_string())?;
+        let (frame, applied) = super::blurred_background::draw(
+            clip,
+            background,
+            picture.as_ref().unwrap_or(background),
+            output,
+            source,
+            backdrop,
+            warnings,
+        )?;
+        record_layer(session, clip, output.time_us, &applied);
+        if let Some(reason) = matte_fault {
+            super::observe::missing_matte(session, clip, output.time_us, reason);
+        }
+        return Ok(frame);
+    }
     let lut = clip_lut(clip, source)?;
     let layer = layer_for(
         picture.as_ref().unwrap_or(backdrop),
@@ -303,7 +328,7 @@ fn draw_cover(
     Ok(frame)
 }
 
-fn draw_layer(
+pub(super) fn draw_layer(
     backdrop: &Frame,
     layer: Layer<'_>,
     output: Output,
@@ -370,14 +395,14 @@ fn generated(pattern: crate::model::Generator, output: Output) -> Result<Frame, 
         .ok_or_else(|| "Generator produced no picture".into())
 }
 
-fn clip_lut(clip: &Clip, source: &dyn FrameSource) -> Result<Option<Lut3d>, String> {
+pub(super) fn clip_lut(clip: &Clip, source: &dyn FrameSource) -> Result<Option<Lut3d>, String> {
     clip.lut_path
         .as_deref()
         .map(|path| source.lut(path))
         .transpose()
 }
 
-fn layer_for<'a>(
+pub(super) fn layer_for<'a>(
     source: &'a Frame,
     clip: &'a Clip,
     lut: Option<&'a Lut3d>,
@@ -391,7 +416,7 @@ fn layer_for<'a>(
     }
 }
 
-fn incoming(clip: &Clip, time_us: Us) -> Option<ActiveTransition> {
+pub(super) fn incoming(clip: &Clip, time_us: Us) -> Option<ActiveTransition> {
     clip.transition_in
         .as_ref()
         .map(|transition| ActiveTransition {

@@ -2,7 +2,9 @@ use super::problems::lut_checkpoint;
 use super::{Request, SOFTWARE_HDR_DELIVERY, composing_renderer};
 use crate::export::content::Content;
 use crate::export::delivery::DeliveryTarget;
-use crate::model::{Clip, ColourTransfer, Renderer};
+use crate::model::{
+    Clip, ColourTransfer, Media, MediaKind, Project, Renderer, StillEvidence, StillProfile,
+};
 
 #[test]
 fn mixed_content_keeps_gpu_for_sdr_and_uses_software_for_main10() {
@@ -153,4 +155,132 @@ fn render_checkpoint_versions_compositing_before_native_or_media3_selection() {
         let route = super::choose(request).expect("route");
         assert!(route.checkpoint.contains("|composite-v2"));
     }
+}
+
+fn hdr_target() -> DeliveryTarget {
+    let preset: super::super::identity::Preset = serde_json::from_value(serde_json::json!({
+        "id": "hdr",
+        "videoMime": "video/hevc",
+        "videoBitrate": 12000000,
+        "frameRate": {"num": 30, "den": 1},
+        "hdr": true,
+        "shortEdge": 1080,
+        "delivery": null
+    }))
+    .expect("HDR preset");
+    DeliveryTarget::resolve(&preset, ColourTransfer::Pq).expect("HDR target")
+}
+
+fn content_still(evidence: Option<StillEvidence>) -> (Project, Clip) {
+    let media = Media {
+        id: "still-1".into(),
+        uri: "content://photos/1".into(),
+        kind: MediaKind::Image,
+        still_evidence: evidence.map(Box::new),
+        ..Media::default()
+    };
+    let project = Project {
+        media: vec![media],
+        ..Project::default()
+    };
+    let clip = Clip {
+        id: "clip-1".into(),
+        media_id: Some("still-1".into()),
+        ..Clip::default()
+    };
+    (project, clip)
+}
+
+fn android_colour_request(accepted: bool) -> Request {
+    let signal = serde_json::json!({
+        "primaries": 9,
+        "transfer": 16,
+        "matrix": 9,
+        "fullRange": false
+    });
+    let project = serde_json::json!({
+        "renderer": "software",
+        "activeSequenceId": "main",
+        "media": [{
+            "id": "source",
+            "uri": "content://video/1",
+            "kind": "video",
+            "durationUs": 1000000,
+            "videoTracks": [{"index": 0, "mime": "video/hevc", "width": 1, "height": 1}],
+            "selectedVideoTrackIndex": 0,
+            "colourEvidence": {"androidFormat": {"signal": signal}},
+            "acceptedInput": accepted.then_some(serde_json::json!({"signal": signal}))
+        }],
+        "sequences": [{
+            "id": "main",
+            "width": 1,
+            "height": 1,
+            "colourPolicy": {"intent": "pq"},
+            "tracks": [{"id": "video", "kind": "video", "clips": [
+                {"id": "clip", "mediaId": "source", "durationUs": 1000000}
+            ]}]
+        }]
+    });
+    serde_json::from_value(serde_json::json!({
+        "project": project,
+        "software": true,
+        "preset": {
+            "id": "hdr",
+            "videoMime": "video/hevc",
+            "videoBitrate": 12000000,
+            "frameRate": {"num": 30, "den": 1},
+            "hdr": true,
+            "shortEdge": 1080,
+            "delivery": null
+        },
+        "audioOnly": false,
+        "encoders": [{"name": "main10", "formats": [54], "profiles": [2]}]
+    }))
+    .expect("Android evidence export request")
+}
+
+#[test]
+fn hdr_export_holds_uninspected_content_stills() {
+    let target = hdr_target();
+    let (project, clip) = content_still(None);
+
+    let uninspected_problem = super::problems::still_problem(&project, &[&clip], &target);
+    assert!(matches!(
+        uninspected_problem,
+        Some(super::RouteProblem::StillHdrLimitation(_))
+    ));
+}
+
+#[test]
+fn hdr_export_keeps_inspected_content_photos_eligible() {
+    let target = hdr_target();
+    let (project, clip) = content_still(Some(StillEvidence {
+        profile: StillProfile::DisplayP3,
+        ..StillEvidence::default()
+    }));
+
+    assert_eq!(
+        super::problems::still_problem(&project, &[&clip], &target),
+        None
+    );
+}
+
+#[test]
+fn android_only_colour_evidence_holds_export_until_assumption_is_accepted() {
+    let held = super::route(android_colour_request(false)).expect("unresolved route");
+    assert!(held.unavailable);
+    assert_eq!(held.problem_code, Some("sourceInterpretationUnresolved"));
+    assert!(held.video.is_none());
+
+    let accepted = super::route(android_colour_request(true)).expect("accepted route");
+    assert!(!accepted.unavailable);
+    assert_eq!(accepted.renderer, Renderer::Software);
+    assert_eq!(
+        accepted.video.as_ref().map(|video| video.renderer),
+        Some(Renderer::Software)
+    );
+    assert_eq!(
+        accepted.compatibility,
+        Some(super::SOFTWARE_INPUT_INTERPRETATION)
+    );
 }

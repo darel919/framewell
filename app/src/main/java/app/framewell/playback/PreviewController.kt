@@ -2,6 +2,7 @@ package app.framewell.playback
 
 import android.content.Context
 import android.util.Log
+import android.view.Surface
 import androidx.media3.common.C
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -71,6 +72,9 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
     val softwareFallback: StateFlow<String?> = softwareFallbackState.asStateFlow()
     val softwareFrame: StateFlow<SoftwareFrame?> = softwarePlayback.frame
     internal fun requestSoftwareHdr(request: Int) = softwarePlayback.requestHdr(request)
+    internal fun attachSoftwareSurface(surface: Surface, width: Int, height: Int) =
+        softwarePlayback.attachSurface(surface, width, height)
+    internal fun detachSoftwareSurface(surface: Surface) = softwarePlayback.detachSurface(surface)
     val rendererFailure: StateFlow<RendererFailure?> = failureState.asStateFlow()
 
     init {

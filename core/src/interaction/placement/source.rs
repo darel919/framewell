@@ -1,6 +1,6 @@
 use crate::edit::{ClipPlacement, TimelineEdit};
 use crate::interaction::view;
-use crate::model::{Clip, Media, MediaKind, Project, Track, TrackKind, Us};
+use crate::model::{Clip, Media, MediaKind, NewVisualClipSize, Project, Track, TrackKind, Us};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, Deserialize, PartialEq)]
@@ -19,6 +19,7 @@ pub struct SourceRequest {
     duration_us: Us,
     at_us: Us,
     mode: PlaceMode,
+    app_default_size: NewVisualClipSize,
     link_id: String,
     new_video_track_id: String,
     new_audio_track_id: String,
@@ -108,15 +109,24 @@ pub(super) fn usable(track: &Track, kind: TrackKind) -> bool {
 
 fn source_clip(request: &SourceRequest, kind: TrackKind, link_id: Option<String>) -> Clip {
     let detached_audio = link_id.is_some() && kind == TrackKind::Video;
+    let mut clip = media_clip(
+        &request.media,
+        request.at_us,
+        request.duration_us,
+        request.source_in_us,
+    );
+    if kind == TrackKind::Video {
+        super::size::apply(
+            &mut clip,
+            &request.project,
+            &request.media,
+            request.app_default_size,
+        );
+    }
     Clip {
         detached_audio,
         link_id,
-        ..media_clip(
-            &request.media,
-            request.at_us,
-            request.duration_us,
-            request.source_in_us,
-        )
+        ..clip
     }
 }
 

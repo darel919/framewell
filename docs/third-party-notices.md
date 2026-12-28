@@ -1,6 +1,6 @@
 # Third-party notices
 
-Everything third party that Framewell uses, and its licence. Updated 2026-12-27. This file is not yet shipped with the APK or the release assets.
+Everything third party that Framewell uses, and its licence. Updated 2026-12-28. This file is not yet shipped with the APK or the release assets.
 
 ## Native libraries and models
 
@@ -79,6 +79,7 @@ Source: `license` field of each crate's `Cargo.toml`. "Build-time" marks proc-ma
 | serde_core | 1.0.230 | MIT OR Apache-2.0 | Indirect |
 | serde_derive | 1.0.230 | MIT OR Apache-2.0 | Indirect, build-time |
 | serde_json | 1.0.157 | MIT OR Apache-2.0 | Direct |
+| [serde_ignored](https://crates.io/crates/serde_ignored/0.1.14) | 0.1.14 | MIT OR Apache-2.0 | Direct; rejects ignored fields when reading persisted project records |
 | sha2 | 0.11.3 | MIT OR Apache-2.0 | Direct |
 | syn | 2.0.119 | MIT OR Apache-2.0 | Indirect, build-time |
 | syn | 3.0.10 | MIT OR Apache-2.0 | Indirect, build-time |

@@ -116,7 +116,9 @@ pub(super) fn still_problem(
         }
         let limitation = match media.still_evidence.as_deref() {
             Some(evidence) => evidence.hdr_limitation(),
-            None if media.uri.starts_with("content://") => None,
+            None if media.uri.starts_with("content://") => {
+                Some("its colour and HDR metadata were not inspected")
+            }
             None => inspect_path(&media.uri).and_then(|report| hdr_limitation(&report)),
         };
         limitation?;

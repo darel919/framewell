@@ -1,7 +1,7 @@
 use super::measurement::{Measurement, Sampling, measure_iter_with_sampling};
 #[cfg(target_os = "android")]
 use super::plan::Prepared;
-use super::plan::{prepare, timeline};
+use super::plan::{SourceNeed, prepare, timeline};
 #[cfg(not(target_os = "android"))]
 use super::replay::composite;
 use super::replay::{Titles, source_frame};
@@ -149,10 +149,15 @@ fn capture_composite(
     use crate::render::gles::android::composition::Pictures;
     use crate::render::gles::frame_plan;
 
-    if crate::matting::has_visible(&prepared.project) {
+    if crate::matting::has_visible(&prepared.project)
+        || crate::render::renderer::requires_blurred_background(&prepared.project)
+    {
         let frames = sources.frames(origin, &prepared.needs)?;
         return measure_replay(
-            prepared,
+            &prepared.project,
+            prepared.tap,
+            prepared.time_us,
+            prepared.size,
             analysis,
             &prepared.needs,
             frames,
@@ -175,24 +180,20 @@ fn capture_composite(
     }
     let renderer =
         crate::render::renderer::for_project(prepared.project.renderer, &prepared.project).renderer;
-    if renderer == SelectedRenderer::Vulkan {
-        return measure_replay(
-            prepared,
+    if matches!(
+        renderer,
+        SelectedRenderer::Vulkan | SelectedRenderer::Software
+    ) {
+        return measure_renderer_replay(
+            renderer,
+            &prepared.project,
+            prepared.tap,
+            prepared.time_us,
+            prepared.size,
             analysis,
             &needs,
             frames,
             titles,
-            Sampling::CpuReplay,
-        );
-    }
-    if renderer == SelectedRenderer::Software {
-        return measure_replay(
-            prepared,
-            analysis,
-            &needs,
-            frames,
-            titles,
-            Sampling::CpuReplay,
         );
     }
     let rendered = if renderer == SelectedRenderer::OpenGlEs {
@@ -221,7 +222,10 @@ fn capture_composite(
             Err("scope unavailable: the preview substituted a required stage".to_owned())
         }
         Err(_) => measure_replay(
-            prepared,
+            &prepared.project,
+            prepared.tap,
+            prepared.time_us,
+            prepared.size,
             analysis,
             &needs,
             frames,
@@ -231,19 +235,22 @@ fn capture_composite(
     }
 }
 
-#[cfg(target_os = "android")]
+#[cfg(any(target_os = "android", test))]
 fn measure_replay(
-    prepared: &Prepared<'_>,
+    project: &Project,
+    tap: Tap,
+    time_us: Us,
+    size: (usize, usize),
     analysis: Analysis,
-    needs: &[crate::render::software::plan::SourceNeed],
+    needs: &[SourceNeed],
     frames: Vec<Frame>,
     titles: &dyn Titles,
     sampling: Sampling,
 ) -> Result<Measurement, String> {
     let frame = super::replay::composite_frames(
-        &prepared.project,
-        prepared.time_us,
-        prepared.size,
+        project,
+        time_us,
+        size,
         needs
             .iter()
             .zip(frames)
@@ -257,29 +264,102 @@ fn measure_replay(
                 )
             })
             .collect(),
-        encoding_signal(prepared.tap, &prepared.project, analysis),
+        encoding_signal(tap, project, analysis),
         titles,
     )?;
-    let frame = simulate(prepared.tap, &prepared.project, frame);
+    let frame = simulate(tap, project, frame);
     measure_codes(&frame, analysis, sampling)
+}
+
+#[cfg(any(target_os = "android", test))]
+fn measure_renderer_replay(
+    renderer: crate::model::Renderer,
+    project: &Project,
+    tap: Tap,
+    time_us: Us,
+    size: (usize, usize),
+    analysis: Analysis,
+    needs: &[SourceNeed],
+    frames: Vec<Frame>,
+    titles: &dyn Titles,
+) -> Result<Measurement, String> {
+    if !matches!(
+        renderer,
+        crate::model::Renderer::Vulkan | crate::model::Renderer::Software
+    ) {
+        return Err("The renderer does not use CPU scope replay".into());
+    }
+    measure_replay(
+        project,
+        tap,
+        time_us,
+        size,
+        analysis,
+        needs,
+        frames,
+        titles,
+        Sampling::CpuReplay,
+    )
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{ColourIntent, Project, Sequence};
+    use crate::model::{
+        Clip, ColourIntent, ColourStandard, ColourTags, ColourTransfer, Media, MediaKind, Project,
+        Renderer, Sequence, SequenceColourPolicy, TextStyle, Track, TrackKind,
+    };
+
+    struct EmptyTitles;
+
+    impl Titles for EmptyTitles {
+        fn title(
+            &self,
+            _style: &TextStyle,
+            _size: (usize, usize),
+            _scale: f32,
+        ) -> Result<Vec<i32>, String> {
+            Ok(Vec::new())
+        }
+    }
 
     #[test]
-    fn vulkan_cpu_replay_preserves_the_prepared_pq_signal_identity() {
+    fn vulkan_scope_dispatch_replays_and_measures_a_known_pq_frame() {
         let project = Project {
-            renderer: crate::model::Renderer::Vulkan,
+            renderer: Renderer::Vulkan,
             active_sequence_id: "main".into(),
+            media: vec![Media {
+                id: "pq-source".into(),
+                uri: "pq-source.mp4".into(),
+                kind: MediaKind::Video,
+                width: 1,
+                height: 1,
+                duration_us: 1,
+                colour: Some(ColourTags {
+                    standard: ColourStandard::Bt2020,
+                    transfer: ColourTransfer::Pq,
+                }),
+                ..Media::default()
+            }],
             sequences: vec![Sequence {
                 id: "main".into(),
-                colour_policy: crate::model::SequenceColourPolicy {
+                width: 1,
+                height: 1,
+                colour_policy: SequenceColourPolicy {
                     intent: ColourIntent::Pq,
                     ..Default::default()
                 },
+                tracks: vec![Track {
+                    id: "video".into(),
+                    kind: TrackKind::Video,
+                    clips: vec![Clip {
+                        id: "pq-clip".into(),
+                        media_id: Some("pq-source".into()),
+                        duration_us: 1,
+                        ..Clip::default()
+                    }],
+                    ..Track::default()
+                }],
                 ..Default::default()
             }],
             ..Default::default()
@@ -291,15 +371,19 @@ mod tests {
         let prepared = super::super::plan::prepare(&project, Tap::Program, None, 0)
             .expect("Vulkan program scope prepares");
         assert_eq!(prepared.route, Route::Analyze(analysis));
-        let measured = measure_linear(
-            (1, 1),
-            &project,
+        let code = 0.580_689;
+        let measured = measure_renderer_replay(
+            Renderer::Vulkan,
+            prepared.project.as_ref(),
             Tap::Program,
+            prepared.time_us,
+            prepared.size,
             analysis,
-            Sampling::CpuReplay,
-            [[0.203, 0.203, 0.203, 1.0]],
+            &prepared.needs,
+            vec![Frame::from_fn(1, 1, |_, _| [code, code, code, 1.0])],
+            &EmptyTitles,
         )
-        .expect("one target-coded pixel");
+        .expect("Vulkan scope replay completes");
         assert_eq!(measured.signal, Signal::Pq);
         assert_eq!(measured.depth.bits(), 10);
         assert_eq!(measured.sampling, Sampling::CpuReplay);

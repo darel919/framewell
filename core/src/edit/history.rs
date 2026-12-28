@@ -274,6 +274,7 @@ fn restore_body(
 fn restore_library(project: &mut Project, snapshot: &Project) {
     project.name = snapshot.name.clone();
     project.renderer = snapshot.renderer;
+    project.new_visual_clip_size = snapshot.new_visual_clip_size;
     for previous in &snapshot.media {
         if project.media.iter().find(|media| media.id == previous.id) != Some(previous) {
             mark_source_changed(project, &previous.id);

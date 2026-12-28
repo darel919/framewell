@@ -1,6 +1,6 @@
 [
   {
-    "formatVersion": 7,
+    "formatVersion": 8,
     "id": "boundary-project",
     "name": "Boundary",
     "media": [
@@ -362,6 +362,7 @@
                   "sourceKey": "matte-source",
                   "maskDigest": "matte-digest"
                 },
+                "blurredBackground": true,
                 "conformMode": "interpretAtSequenceRate",
                 "speedBeforeConform": 1.0,
                 "smoothRetime": true,
@@ -1222,10 +1223,11 @@
         "raw": "\"appleLog3\""
       }
     ],
-    "renderer": "software"
+    "renderer": "software",
+    "newVisualClipSize": "fillFrame"
   },
   {
-    "formatVersion": 7,
+    "formatVersion": 8,
     "id": "",
     "name": "Vulkan starter",
     "media": [],
@@ -1250,10 +1252,11 @@
       }
     ],
     "nextId": 1,
-    "renderer": "vulkan"
+    "renderer": "vulkan",
+    "newVisualClipSize": "originalSize"
   },
   {
-    "formatVersion": 7,
+    "formatVersion": 8,
     "id": "",
     "name": "OpenGL ES starter",
     "media": [],
@@ -1277,6 +1280,30 @@
       }
     ],
     "nextId": 1,
-    "renderer": "openGlEs"
+    "renderer": "openGlEs",
+    "newVisualClipSize": "blurredBackground"
+  },
+  {
+    "formatVersion": 8,
+    "id": "fit-size-boundary",
+    "name": "Fit size boundary",
+    "media": [],
+    "bins": [],
+    "activeSequenceId": "sequence-main",
+    "sequences": [
+      {
+        "id": "sequence-main",
+        "name": "Sequence 1",
+        "fpsNum": 30,
+        "fpsDen": 1,
+        "width": 1920,
+        "height": 1080,
+        "tracks": [],
+        "markers": [],
+        "revision": 0
+      }
+    ],
+    "nextId": 1,
+    "newVisualClipSize": "fit"
   }
 ]

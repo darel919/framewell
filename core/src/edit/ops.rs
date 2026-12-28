@@ -30,6 +30,10 @@ fn project_edit(project: &mut Project, edit: ProjectEdit) -> Result<(), EditErro
             Ok(())
         }
         ProjectEdit::SetRenderer { renderer: chosen } => renderer::set(project, chosen),
+        ProjectEdit::SetNewVisualClipSize { size } => {
+            project.new_visual_clip_size = size;
+            Ok(())
+        }
         ProjectEdit::AddMedia { media } => add_media(project, *media),
         ProjectEdit::UpdateMedia { media } => update_media(project, *media),
         ProjectEdit::SetAssetInput {

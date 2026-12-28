@@ -1,6 +1,5 @@
 package app.framewell.monitor
 
-import android.graphics.Bitmap
 import android.view.Surface
 import androidx.annotation.Keep
 import app.framewell.model.Project
@@ -20,7 +19,8 @@ internal object MonitorCore {
     external fun openHdr(surface: Surface, hdr: Int)
     external fun presentHdr(surface: Surface, surfaceKey: Long, hdr: Int, frame: IntArray, viewport: IntArray, offset: Int, presentationTimeUs: Long): Long
     external fun presentShared(surface: Surface, token: Long, surfaceKey: Long, hdr: Int, viewport: IntArray, viewing: Int, presentationTimeUs: Long): Long
-    external fun presentBitmap(surface: Surface, surfaceKey: Long, bitmap: Bitmap, viewport: IntArray, presentationTimeUs: Long): Long
+    external fun presentSoftwareSdr(surface: Surface, frame: Long, surfaceKey: Long, viewport: IntArray?, presentationTimeUs: Long): Long
+    external fun presentSoftwareHdr(surface: Surface, frame: Long, surfaceKey: Long, hdr: Int, viewport: IntArray, presentationTimeUs: Long): Long
     external fun presentSlate(surface: Surface, surfaceKey: Long, hdr: Int, viewport: IntArray?, pattern: Boolean): Long
     external fun closeHdr()
     external fun openFrameQueue(): Long
@@ -29,8 +29,6 @@ internal object MonitorCore {
     external fun resetFrames(queue: Long)
     external fun countDroppedFrame(queue: Long)
     external fun closeFrameQueue(queue: Long)
-
-    const val FRAME_HEADER = 5
 }
 
 @Serializable

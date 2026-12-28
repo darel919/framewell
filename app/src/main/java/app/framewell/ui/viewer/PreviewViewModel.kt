@@ -2,6 +2,7 @@ package app.framewell.ui.viewer
 
 import android.app.Application
 import android.util.Log
+import android.view.Surface
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.Player
@@ -75,6 +76,11 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     val softwareFallback: StateFlow<String?> = controller.softwareFallback
     val softwareFrame: StateFlow<SoftwareFrame?> = controller.softwareFrame
     val rendererFailure: StateFlow<RendererFailure?> = controller.rendererFailure
+
+    internal fun attachSoftwareSurface(surface: Surface, width: Int, height: Int) =
+        controller.attachSoftwareSurface(surface, width, height)
+
+    internal fun detachSoftwareSurface(surface: Surface) = controller.detachSoftwareSurface(surface)
     private val mutableUnavailable = MutableStateFlow<List<UnavailableSpan>>(emptyList())
     internal val unavailableSpans: StateFlow<List<UnavailableSpan>> = mutableUnavailable.asStateFlow()
     private val mutableReferenceSpans = MutableStateFlow<List<ReferenceSpan>>(emptyList())

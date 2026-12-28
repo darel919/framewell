@@ -23,6 +23,7 @@ app/src/main/java/app/framewell/diagnostics/ExitCorrelator.kt
 app/src/main/java/app/framewell/diagnostics/ExitReader.kt
 app/src/main/java/app/framewell/editor/EditorHints.kt
 app/src/main/java/app/framewell/editor/EditorViewModel.kt
+app/src/main/java/app/framewell/editor/NewVisualClipSizePreferences.kt
 app/src/main/java/app/framewell/editor/SourcePlacement.kt
 app/src/main/java/app/framewell/editor/TimelineInsertions.kt
 app/src/main/java/app/framewell/engine/NativeCore.kt
@@ -85,6 +86,7 @@ app/src/main/java/app/framewell/playback/AudioFocus.kt
 app/src/main/java/app/framewell/playback/NativeAudio.kt
 app/src/main/java/app/framewell/playback/PreviewFiles.kt
 app/src/main/java/app/framewell/playback/SoftwarePlayback.kt
+app/src/main/java/app/framewell/playback/SoftwareSurfaceOutput.kt
 app/src/main/java/app/framewell/portable/ProjectArchiveExporter.kt
 app/src/main/java/app/framewell/portable/ProjectArchiveImporter.kt
 app/src/main/java/app/framewell/render/generator/GeneratorNative.kt

@@ -132,8 +132,8 @@ pub fn preview(request: RendererRequest) -> Preview {
         .project
         .as_deref()
         .or_else(|| request.viewer.as_deref().map(|viewer| &*viewer.project));
-    let software_only = request.native_video == Some(false)
-        && request.project.as_deref().is_some_and(needs_software);
+    let software_only = project.is_some_and(requires_blurred_background)
+        || (request.native_video == Some(false) && project.is_some_and(needs_software));
     let explicit_gpu = matches!(request.renderer, Renderer::Vulkan | Renderer::OpenGlEs);
     let fallback = (software_only && explicit_gpu).then_some(SOFTWARE_REQUIRED);
     let effective = if software_only {
@@ -172,6 +172,17 @@ fn needs_software(project: &Project) -> bool {
         || crate::playback::dissolve::requires_native_hold(project, None)
         || crate::reference::timeline::source::needs_native_interpretation(project)
         || requires_selected_video_track(project)
+}
+
+pub(crate) fn requires_blurred_background(project: &Project) -> bool {
+    let Some(sequence) = project.sequence(&project.active_sequence_id) else {
+        return false;
+    };
+    track_list(project, TrackList::VisibleVideo)
+        .into_iter()
+        .filter_map(|index| sequence.tracks.get(index))
+        .flat_map(|track| &track.clips)
+        .any(|clip| clip.enabled && clip.blurred_background)
 }
 
 fn requires_selected_video_track(project: &Project) -> bool {
@@ -225,6 +236,37 @@ fn compose(
 pub fn failure(failed: Renderer) -> Failure {
     Failure {
         offers_switch: failed != Renderer::Software,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::{Clip, ClipKind, Track, TrackKind};
+
+    #[test]
+    fn a_blurred_background_forces_software_even_with_native_video() {
+        let mut project = Project::default();
+        project.sequences[0].tracks.push(Track {
+            id: "video".into(),
+            kind: TrackKind::Video,
+            clips: vec![Clip {
+                id: "visual".into(),
+                kind: ClipKind::Generator,
+                blurred_background: true,
+                ..Clip::default()
+            }],
+            ..Track::default()
+        });
+        let preview = preview(RendererRequest {
+            renderer: Renderer::OpenGlEs,
+            native_video: Some(true),
+            viewer: None,
+            project: Some(Box::new(project)),
+        });
+
+        assert_eq!(preview.effective.renderer, Renderer::Software);
+        assert_eq!(preview.fallback, Some(SOFTWARE_REQUIRED));
     }
 }
 

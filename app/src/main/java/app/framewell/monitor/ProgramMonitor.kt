@@ -100,9 +100,9 @@ internal class ProgramMonitor(
         when {
             frame == null -> output.black(current)
             frame.project != project -> Unit
-            current.hdr == 0 -> output.bitmap(current, frame.timeUs, frame.bitmap)
+            current.hdr == 0 -> output.software(current, frame)
             else -> frame.tail?.takeIf { it.hdr == current.hdr }?.let {
-                output.softwareHdr(current, frame.timeUs, it.pixels, it.offset)
+                output.softwareHdr(current, frame.timeUs, frame)
             }
         }
     }

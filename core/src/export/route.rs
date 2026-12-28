@@ -42,6 +42,7 @@ const SOFTWARE_SELECTED_VIDEO_TRACK: &str = "softwareSelectedVideoTrack";
 const SOFTWARE_HELD_FRAMES: &str = "softwareHeldFrames";
 const SOFTWARE_SDR_ENCODER: &str = "softwareSdrEncoder";
 const SOFTWARE_BACKGROUND_MATTE: &str = "softwareBackgroundMatte";
+const SOFTWARE_BLURRED_BACKGROUND: &str = "softwareBlurredBackground";
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -147,6 +148,10 @@ fn choose(request: Request) -> Result<Route, String> {
     if let Some(luts) = lut_checkpoint(&clips)? {
         route.checkpoint.push_str(&luts);
     }
+    let blurred_background = clips.iter().any(|clip| clip.blurred_background);
+    if blurred_background {
+        route.checkpoint.push_str("|blurred-background-v1");
+    }
     let content = match Content::classify(project, clips.iter().copied()) {
         Ok(content) => content,
         Err(_) => return Ok(route.hold(RouteProblem::ContentUnsupported, request.range)),
@@ -189,7 +194,14 @@ fn choose(request: Request) -> Result<Route, String> {
     ));
     route.target = Some(target.clone());
     let reversed = clips.iter().any(|clip| clip.reversed);
-    let route = configure_route(route, &request, &content, &target, reversed);
+    let route = configure_route(
+        route,
+        &request,
+        &content,
+        &target,
+        reversed,
+        blurred_background,
+    );
     let route = media3_held_frame(route, project, window, request.range)?;
     Ok(require_native_tone(route, sequence))
 }
@@ -209,6 +221,7 @@ fn configure_route(
     content: &Content,
     target: &DeliveryTarget,
     reversed: bool,
+    blurred_background: bool,
 ) -> Route {
     let renderer = route.renderer;
     if let Some(element) = &content.unresolved_element {
@@ -231,19 +244,25 @@ fn configure_route(
             content.native_interpretation, content.selected_video_track
         ));
     }
-    let mut mattes = crate::matting::visible_clips(&request.project, window).peekable();
+    let mattes: Vec<_> = crate::matting::visible_clips(&request.project, window).collect();
+    if !mattes.is_empty() {
+        route.checkpoint.push_str("|background-matte-v1");
+        for matte in &mattes {
+            if let Some(matte) = &matte.background_matte {
+                route.checkpoint.push('|');
+                route.checkpoint.push_str(&matte.mask_digest);
+            }
+        }
+    }
     let (native_renderer, compatibility) = if content.native_interpretation {
         (Renderer::Software, Some(SOFTWARE_INPUT_INTERPRETATION))
     } else if content.selected_video_track {
         (Renderer::Software, Some(SOFTWARE_SELECTED_VIDEO_TRACK))
     } else if native_hold {
         (Renderer::Software, Some(SOFTWARE_HELD_FRAMES))
-    } else if mattes.peek().is_some() {
-        route.checkpoint.push_str("|background-matte-v1");
-        for matte in mattes.filter_map(|clip| clip.background_matte.as_ref()) {
-            route.checkpoint.push('|');
-            route.checkpoint.push_str(&matte.mask_digest);
-        }
+    } else if blurred_background {
+        (Renderer::Software, Some(SOFTWARE_BLURRED_BACKGROUND))
+    } else if !mattes.is_empty() {
         (Renderer::Software, Some(SOFTWARE_BACKGROUND_MATTE))
     } else {
         composing_renderer(renderer, content, target)

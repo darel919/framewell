@@ -97,7 +97,14 @@ internal class ExportCallbacks(
 
     fun open(uri: String): LongArray = files.open(uri)
 
-    fun still(uri: String, width: Int, height: Int): IntArray = files.still(uri, width, height)
+    fun still(
+        uri: String,
+        width: Int,
+        height: Int,
+        displayP3: Boolean,
+        baseLayer: Boolean,
+    ): ShortArray =
+        files.still(uri, width, height, displayP3, baseLayer)
 
     fun stillHead(uri: String): ByteArray = files.stillHead(uri)
 

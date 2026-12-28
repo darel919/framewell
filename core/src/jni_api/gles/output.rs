@@ -1,5 +1,6 @@
 use super::draw_frame;
 use crate::jni_api::boundary::{guarded, new_ints};
+use crate::jni_api::software_frames;
 use crate::monitor::{HdrTransfer, SdrViewing, Viewport};
 use crate::render::gles::android::external_window::ExternalWindow;
 use crate::render::gles::android::shared::{self, Destination, External};
@@ -102,7 +103,7 @@ pub extern "system" fn Java_app_framewell_monitor_MonitorCore_presentHdr(
         env.get_int_array_region(&frame, start, &mut data)
             .map_err(|error| error.to_string())?;
         let transfer = HdrTransfer::from_request(hdr).ok_or("external.invalidHdrTransfer")?;
-        with_window(env, &surface, surface_key, Some(transfer), |window| {
+        with_window(env, &surface, surface_key, Some(transfer), |_, window| {
             window.hdr((width, height), viewport, &data, presentation_time_us)
         })
         .map(|time| time as jlong)
@@ -110,19 +111,74 @@ pub extern "system" fn Java_app_framewell_monitor_MonitorCore_presentHdr(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_app_framewell_monitor_MonitorCore_presentBitmap(
+pub extern "system" fn Java_app_framewell_monitor_MonitorCore_presentSoftwareSdr(
     mut env: JNIEnv,
     _this: JObject,
     surface: JObject,
+    frame_handle: jlong,
     surface_key: jlong,
-    bitmap: JObject,
     viewport: JIntArray,
     presentation_time_us: jlong,
 ) -> jlong {
     guarded(&mut env, 0, |env| {
+        let frame = software_frames::get(frame_handle)?;
+        let extent = (
+            i32::try_from(frame.width).map_err(|error| error.to_string())?,
+            i32::try_from(frame.height).map_err(|error| error.to_string())?,
+        );
+        let viewport = (!viewport.is_null())
+            .then(|| read_viewport(env, &viewport))
+            .transpose()?;
+        with_window(
+            env,
+            &surface,
+            surface_key,
+            None,
+            |_, window| match viewport {
+                Some(viewport) => {
+                    window.argb_pixels(frame.pixels(), extent, viewport, presentation_time_us)
+                }
+                None => window.argb_fitted(frame.pixels(), extent, presentation_time_us),
+            },
+        )
+        .map(|time| time as jlong)
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_framewell_monitor_MonitorCore_presentSoftwareHdr(
+    mut env: JNIEnv,
+    _this: JObject,
+    surface: JObject,
+    frame_handle: jlong,
+    surface_key: jlong,
+    hdr: jint,
+    viewport: JIntArray,
+    presentation_time_us: jlong,
+) -> jlong {
+    guarded(&mut env, 0, |env| {
+        let transfer = HdrTransfer::from_request(hdr).ok_or("external.invalidHdrTransfer")?;
+        let frame = software_frames::get(frame_handle)?;
+        if frame.hdr_request != hdr || frame.hdr_offset != Some(frame.pixel_count) {
+            return Err("external.softwareHdrUnavailable".into());
+        }
+        let width = i32::try_from(frame.width).map_err(|error| error.to_string())?;
+        let height = i32::try_from(frame.height).map_err(|error| error.to_string())?;
+        let start = frame
+            .hdr_offset
+            .and_then(|offset| offset.checked_add(5))
+            .ok_or("external.invalidHdrOffset")?;
+        let end = start
+            .checked_add(frame.pixel_count)
+            .filter(|end| *end == frame.pixels().len())
+            .ok_or("external.invalidHdrSize")?;
+        let words = frame
+            .pixels()
+            .get(start..end)
+            .ok_or("external.invalidHdrSize")?;
         let viewport = read_viewport(env, &viewport)?;
-        with_window(env, &surface, surface_key, None, |window| {
-            window.bitmap(env, &bitmap, viewport, presentation_time_us)
+        with_window(env, &surface, surface_key, Some(transfer), |_, window| {
+            window.hdr((width, height), viewport, words, presentation_time_us)
         })
         .map(|time| time as jlong)
     })
@@ -151,7 +207,7 @@ pub extern "system" fn Java_app_framewell_monitor_MonitorCore_presentSlate(
         });
         shared
             .unwrap_or_else(|| {
-                with_window(env, &surface, surface_key, transfer, |window| {
+                with_window(env, &surface, surface_key, transfer, |_, window| {
                     window.slate(pattern, area)
                 })
             })
@@ -160,11 +216,11 @@ pub extern "system" fn Java_app_framewell_monitor_MonitorCore_presentSlate(
 }
 
 fn with_window<T>(
-    env: &JNIEnv,
+    env: &mut JNIEnv,
     surface: &JObject,
     surface_key: jlong,
     transfer: Option<HdrTransfer>,
-    draw: impl FnOnce(&mut ExternalWindow) -> Result<T, String>,
+    draw: impl FnOnce(&mut JNIEnv, &mut ExternalWindow) -> Result<T, String>,
 ) -> Result<T, String> {
     EXTERNAL.set(None);
     WINDOW.with_borrow_mut(|slot| {
@@ -176,7 +232,7 @@ fn with_window<T>(
         }
         let (key, window) = slot.as_mut().ok_or("external.closed")?;
         *key = surface_key;
-        draw(window)
+        draw(env, window)
     })
 }
 

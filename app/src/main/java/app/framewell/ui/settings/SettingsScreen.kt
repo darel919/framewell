@@ -47,6 +47,7 @@ fun SettingsScreen(editor: EditorViewModel, onBack: () -> Unit, modifier: Modifi
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             item { ThemeSection() }
+            item { NewVisualClipSizeSection(editor) }
             if (state.directory != null) item { ProjectRendererSection(editor) }
             item { SnapFeedbackSection() }
             item { TheatreBrightnessSection() }

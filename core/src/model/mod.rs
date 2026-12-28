@@ -8,6 +8,7 @@ mod integrity;
 mod lut_kind;
 mod mask;
 mod media;
+mod new_visual_clip_size;
 mod rate;
 mod renderer;
 mod sequence;
@@ -27,6 +28,7 @@ pub use integrity::validate;
 pub use lut_kind::*;
 pub use mask::*;
 pub use media::*;
+pub use new_visual_clip_size::*;
 pub use rate::*;
 pub use renderer::*;
 pub use sequence::*;
@@ -38,7 +40,7 @@ pub use voiceover::*;
 
 use serde::{Deserialize, Serialize};
 
-pub const FORMAT_VERSION: u32 = 7;
+pub const FORMAT_VERSION: u32 = 8;
 pub const FIRST_SEQUENCE_ID: &str = "sequence-main";
 
 pub type Us = i64;
@@ -58,6 +60,8 @@ pub struct Project {
     pub renderer: Renderer,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub held: Vec<HeldValue>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub new_visual_clip_size: Option<NewVisualClipSize>,
 }
 
 impl Default for Project {
@@ -77,6 +81,7 @@ impl Default for Project {
             next_id: 1,
             renderer: Renderer::Auto,
             held: Vec::new(),
+            new_visual_clip_size: None,
         }
     }
 }

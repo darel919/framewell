@@ -1,15 +1,16 @@
 #![cfg(target_os = "android")]
 
-use super::boundary::{guarded, new_ints, read_string, with_ints_mut};
+use super::boundary::{guarded, new_ints, new_longs, read_string};
 use super::origin::FileOrigin;
+use super::software_frames::{self, SoftwareFrame};
 use super::sources::SOURCES;
 use crate::model::{Project, Us};
 use crate::render::sources::Sources;
 use crate::trace;
 use jni::JNIEnv;
-use jni::objects::{JBooleanArray, JIntArray, JObject, JString};
+use jni::objects::{JObject, JString};
 use jni::sys::jint;
-use jni::sys::{jboolean, jintArray, jlong};
+use jni::sys::{jboolean, jintArray, jlong, jlongArray};
 
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_app_framewell_engine_NativeCore_softwareFrame(
@@ -17,38 +18,84 @@ pub extern "system" fn Java_app_framewell_engine_NativeCore_softwareFrame(
     _this: JObject,
     project_json: JString,
     time_us: jlong,
-    width: jint,
-    height: jint,
     use_proxies: jboolean,
     sources: jlong,
     origin: JObject,
-    output: JIntArray,
-    status_flags: JBooleanArray,
     hdr: jint,
-) -> jint {
-    guarded(&mut env, 0, |env| {
+) -> jlongArray {
+    guarded(&mut env, std::ptr::null_mut(), |env| {
         let project_json = read_string(env, &project_json)?;
-        let width = usize::try_from(width).map_err(|error| error.to_string())?;
-        let height = usize::try_from(height).map_err(|error| error.to_string())?;
+        if hdr != 0 && crate::monitor::HdrTransfer::from_request(hdr).is_none() {
+            return Err("external.invalidHdrTransfer".into());
+        }
         let frame = SOURCES.with(sources, |held| {
             let origin = FileOrigin::new(&mut *env, origin);
             software_frame(&project_json, time_us, use_proxies != 0, held, &origin, hdr)
         })??;
-        let expected_size = (width, height);
-        let written = with_ints_mut(env, &output, |values| {
-            frame.write_into(expected_size, values)
-        })?;
+        let (width, height) = frame.size();
+        let pixel_count = width
+            .checked_mul(height)
+            .ok_or_else(|| "softwarePreview.frameSizeOverflow".to_owned())?;
+        let output_size = if hdr == 0 {
+            pixel_count
+        } else {
+            pixel_count
+                .checked_mul(2)
+                .and_then(|count| count.checked_add(HDR_HEADER_VALUES))
+                .ok_or_else(|| "softwarePreview.frameSizeOverflow".to_owned())?
+        };
+        let mut buffer = software_frames::buffer(output_size)?;
+        let written = frame.write_into((width, height), buffer.values_mut())?;
         let degraded = frame.degraded();
-        env.set_boolean_array_region(
-            &status_flags,
-            0,
-            &[u8::from(degraded.matte), u8::from(degraded.grade)],
-        )
-        .map_err(|error| error.to_string())?;
         trace::cpu_copy("software-composite", "preview", written.saturating_mul(4));
-        i32::try_from(written).map_err(|error| error.to_string())
+        let tail_offset = if hdr == 0 {
+            None
+        } else {
+            let tail_start = pixel_count
+                .checked_add(HDR_HEADER_VALUES)
+                .ok_or_else(|| "softwarePreview.frameSizeOverflow".to_owned())?;
+            Some(
+                if degraded.matte || degraded.grade || written <= tail_start {
+                    output_size
+                } else {
+                    pixel_count
+                },
+            )
+        };
+        let frame_width = width;
+        let frame_height = height;
+        let width = i64::try_from(frame_width).map_err(|error| error.to_string())?;
+        let height = i64::try_from(frame_height).map_err(|error| error.to_string())?;
+        let handle = software_frames::insert(SoftwareFrame::new(
+            frame_width,
+            frame_height,
+            pixel_count,
+            hdr,
+            tail_offset,
+            buffer,
+        ))?;
+        let result = new_longs(
+            env,
+            &[
+                handle,
+                width,
+                height,
+                i64::from(u8::from(degraded.matte)),
+                i64::from(u8::from(degraded.grade)),
+                i64::from(hdr),
+            ],
+        );
+        match result {
+            Ok(array) => Ok(array),
+            Err(error) => {
+                software_frames::release(handle);
+                Err(error)
+            }
+        }
     })
 }
+
+const HDR_HEADER_VALUES: usize = 5;
 
 fn software_frame(
     project_json: &str,

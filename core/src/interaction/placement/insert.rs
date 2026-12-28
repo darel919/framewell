@@ -1,7 +1,7 @@
 use super::source::{NewTrack, media_clip, next_track_number, usable};
 use crate::edit::TimelineEdit;
 use crate::interaction::view;
-use crate::model::{Clip, Media, MediaKind, Project, Track, TrackKind, Us};
+use crate::model::{Clip, Media, MediaKind, NewVisualClipSize, Project, Track, TrackKind, Us};
 use serde::{Deserialize, Serialize};
 
 const STILL_DURATION_US: Us = 5_000_000;
@@ -14,6 +14,7 @@ pub struct InsertRequest {
     selected_track_id: Option<String>,
     source_in_us: Us,
     duration_us: Option<Us>,
+    app_default_size: NewVisualClipSize,
     link_id: String,
     new_audio_track_id: String,
 }
@@ -56,10 +57,13 @@ pub fn plan_insert(request: InsertRequest) -> InsertPlan {
         .duration_us
         .unwrap_or_else(|| default_duration(media, request.source_in_us));
     let start_us = track.clips.iter().map(Clip::end_us).max().unwrap_or(0);
-    let clip = media_clip(media, start_us, duration_us, request.source_in_us);
+    let mut clip = media_clip(media, start_us, duration_us, request.source_in_us);
     if kind == TrackKind::Video && media.has_audio {
-        linked_insert(&request, track, clip)
+        linked_insert(&request, track, media, clip)
     } else {
+        if kind == TrackKind::Video {
+            super::size::apply(&mut clip, &request.project, media, request.app_default_size);
+        }
         InsertPlan::Ready {
             new_tracks: Vec::new(),
             commands: vec![TimelineEdit::AddClip {
@@ -97,7 +101,7 @@ fn default_duration(media: &Media, source_in_us: Us) -> Us {
     }
 }
 
-fn linked_insert(request: &InsertRequest, video: &Track, clip: Clip) -> InsertPlan {
+fn linked_insert(request: &InsertRequest, video: &Track, media: &Media, clip: Clip) -> InsertPlan {
     let tracks = view::tracks(&request.project);
     let (new_tracks, audio_track_id) = match free_audio_track(tracks, &clip) {
         Some(track) => (Vec::new(), track.id.clone()),
@@ -110,11 +114,17 @@ fn linked_insert(request: &InsertRequest, video: &Track, clip: Clip) -> InsertPl
             request.new_audio_track_id.clone(),
         ),
     };
-    let picture = Clip {
+    let mut picture = Clip {
         link_id: Some(request.link_id.clone()),
         detached_audio: true,
         ..clip.clone()
     };
+    super::size::apply(
+        &mut picture,
+        &request.project,
+        media,
+        request.app_default_size,
+    );
     let sound = Clip {
         link_id: Some(request.link_id.clone()),
         ..clip

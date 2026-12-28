@@ -1,8 +1,8 @@
 use super::history::Scope;
 use crate::model::{
     BackgroundMatte, Bin, Clip, ColourIntent, ConformMode, EasePreset, InputOverride,
-    LutColourSpace, LutKind, Marker, Media, PreMapping, Renderer, SourceProfile, Track, TrackKind,
-    Us,
+    LutColourSpace, LutKind, Marker, Media, NewVisualClipSize, PreMapping, Renderer, SourceProfile,
+    Track, TrackKind, Us,
 };
 use serde::{Deserialize, Serialize};
 
@@ -76,6 +76,10 @@ pub enum ProjectEdit {
     },
     SetRenderer {
         renderer: Renderer,
+    },
+    SetNewVisualClipSize {
+        #[serde(default)]
+        size: Option<NewVisualClipSize>,
     },
     AddMedia {
         media: Box<Media>,

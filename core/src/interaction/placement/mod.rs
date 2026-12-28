@@ -1,5 +1,6 @@
 mod insert;
 mod new_clip;
+mod size;
 mod source;
 
 use crate::model::{ClipKind, Generator, Project, TrackKind, Us};

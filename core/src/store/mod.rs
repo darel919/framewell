@@ -15,6 +15,9 @@ pub use backup::BackupInfo;
 use envelope::Envelope;
 pub use error::StoreError;
 
+#[cfg(test)]
+mod tests;
+
 const PROJECT_FILE: &str = "project.json";
 const CORRUPT_FILE: &str = "project.corrupt";
 const BACKUP_INTERVAL: Duration = Duration::from_secs(30);

@@ -32,9 +32,12 @@ object NativeCore {
     external fun closeOpenGl()
     external fun gradeUnavailable(): String
     external fun softwareFrame(
-        projectJson: String, timeUs: Long, width: Int, height: Int, useProxies: Boolean,
-        sources: Long, origin: PreviewFiles, output: IntArray, statusFlags: BooleanArray, hdr: Int,
-    ): Int
+        projectJson: String, timeUs: Long, useProxies: Boolean,
+        sources: Long, origin: PreviewFiles, hdr: Int,
+    ): LongArray
+    external fun retainSoftwareFrame(frame: Long): Long
+    external fun releaseSoftwareFrame(frame: Long)
+    external fun copySoftwareFrame(frame: Long): IntArray
     external fun configureMatting(directory: String)
     external fun openMatting(mediaJson: String): LongArray
     external fun mattingInput(handle: Long, origin: PreviewFiles, route: String): FloatArray

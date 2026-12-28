@@ -71,7 +71,18 @@ internal fun pinReference(
     display: DisplayFacts,
     scale: PreviewScale,
 ): PinnedReference? {
-    val snapshot = runCatching { frame.bitmap.copy(Bitmap.Config.ARGB_8888, false) }.getOrNull() ?: return null
+    val snapshot = runCatching {
+        frame.acquire()?.use { pixels ->
+            Bitmap.createBitmap(
+                pixels.pixels,
+                0,
+                pixels.width,
+                pixels.width,
+                pixels.height,
+                Bitmap.Config.ARGB_8888,
+            )
+        }
+    }.getOrNull() ?: return null
     return PinnedReference(snapshot, identity(frame, project, status, display, scale))
 }
 
@@ -155,19 +166,27 @@ private fun identity(
 
 @Composable
 internal fun ReferenceSplitPicture(
+    preview: PreviewViewModel,
     reference: PinnedReference,
     current: SoftwareFrame,
     modifier: Modifier = Modifier,
     diagnostic: InspectionPicture.Ready? = null,
 ) {
     val referenceImage = reference.bitmap.asImageBitmap()
-    val currentImage = (diagnostic?.bitmap ?: current.bitmap).asImageBitmap()
+    val currentImage = diagnostic?.bitmap?.asImageBitmap()
     Box(modifier) {
+        if (currentImage == null) SoftwarePicture(preview, Modifier.fillMaxSize())
         Canvas(Modifier.fillMaxSize()) {
             val destination = IntSize(size.width.roundToInt(), size.height.roundToInt())
-            drawImage(referenceImage, dstSize = destination)
-            clipRect(left = size.width * 0.5f, top = 0f, right = size.width, bottom = size.height) {
-                drawImage(currentImage, dstSize = destination)
+            if (currentImage == null) {
+                clipRect(left = 0f, top = 0f, right = size.width * 0.5f, bottom = size.height) {
+                    drawImage(referenceImage, dstSize = destination)
+                }
+            } else {
+                drawImage(referenceImage, dstSize = destination)
+                clipRect(left = size.width * 0.5f, top = 0f, right = size.width, bottom = size.height) {
+                    drawImage(currentImage, dstSize = destination)
+                }
             }
             drawLine(
                 color = Color.White,

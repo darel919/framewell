@@ -2,9 +2,11 @@ use crate::compositor::Frame;
 use crate::model::{Clip, ColourSignal, Media, Project, TextStyle, Us};
 use crate::render::fault::{Intent, Session};
 use crate::render::output::active_sequence;
+#[cfg(not(target_os = "android"))]
+use crate::render::software::frame_from_argb;
 use crate::render::software::plan::{SourceNeed, preview_size};
 use crate::render::software::render_delivery_observed;
-use crate::render::software::{FrameSource, SourceFrame, frame_from_argb};
+use crate::render::software::{FrameSource, SourceFrame};
 use crate::render::sources::{Origin, Sources};
 use crate::render::{Lut3d, parse_cube};
 
@@ -26,8 +28,7 @@ pub fn composite(
     titles: &dyn Titles,
     signal: super::signal::Signal,
 ) -> Result<Frame, String> {
-    let pixels = sources.pixels(origin, needs)?;
-    let frames = decode(needs, &pixels)?;
+    let frames = decode_sources(needs, sources, origin)?;
     let size = preview_size(active_sequence(project)?);
     composite_frames(project, time_us, size, frames, signal, titles)
 }
@@ -38,15 +39,18 @@ pub fn source_frame(
     origin: &dyn Origin,
 ) -> Result<Frame, String> {
     #[cfg(target_os = "android")]
-    if !need.still {
+    {
         return sources
             .frames(origin, [need])?
             .pop()
             .ok_or_else(|| format!("source {} has no picture", need.media_id));
     }
-    let pixels = sources.pixels(origin, [need])?;
-    frame_from_argb(need.width, need.height, &pixels)
-        .ok_or_else(|| format!("source {} has no picture", need.media_id))
+    #[cfg(not(target_os = "android"))]
+    {
+        let pixels = sources.pixels(origin, [need])?;
+        frame_from_argb(need.width, need.height, &pixels)
+            .ok_or_else(|| format!("source {} has no picture", need.media_id))
+    }
 }
 
 pub fn composite_frames(
@@ -149,6 +153,42 @@ impl FrameSource for ReplaySource<'_> {
     }
 }
 
+#[cfg(target_os = "android")]
+fn decode_sources(
+    needs: &[SourceNeed],
+    sources: &mut Sources,
+    origin: &dyn Origin,
+) -> Result<Vec<SourceFrame>, String> {
+    let frames = sources.frames(origin, needs.iter())?;
+    if frames.len() != needs.len() {
+        return Err("The scope received an incomplete managed source set".into());
+    }
+    needs
+        .iter()
+        .zip(frames)
+        .map(|(need, frame)| {
+            Ok((
+                need.media_id.clone(),
+                need.source_us,
+                need.reversed,
+                need.signal,
+                frame,
+            ))
+        })
+        .collect()
+}
+
+#[cfg(not(target_os = "android"))]
+fn decode_sources(
+    needs: &[SourceNeed],
+    sources: &mut Sources,
+    origin: &dyn Origin,
+) -> Result<Vec<SourceFrame>, String> {
+    let pixels = sources.pixels(origin, needs)?;
+    decode(needs, &pixels)
+}
+
+#[cfg(not(target_os = "android"))]
 fn decode(needs: &[SourceNeed], pixels: &[i32]) -> Result<Vec<SourceFrame>, String> {
     let expected: usize = needs.iter().map(|need| need.width * need.height).sum();
     if pixels.len() != expected {
