@@ -99,6 +99,7 @@ pub(super) fn preview_composite_with_status(
     Ok((composite, domain, degraded))
 }
 
+#[cfg(target_os = "android")]
 fn degradable_composite(
     project: &Project,
     time_us: Us,
@@ -144,6 +145,7 @@ pub struct Degraded {
 }
 
 impl Degraded {
+    #[cfg(any(target_os = "android", test))]
     fn of(session: &Session) -> Self {
         session
             .ledger()

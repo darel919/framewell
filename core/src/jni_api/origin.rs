@@ -1,15 +1,21 @@
 #[cfg(target_os = "android")]
 use crate::model::TextStyle;
+#[cfg(target_os = "android")]
 use crate::render::sources::Origin;
 use jni::JNIEnv;
-use jni::objects::{JByteArray, JIntArray, JLongArray, JObject, JValue};
+#[cfg(target_os = "android")]
+use jni::objects::{JByteArray, JIntArray};
+use jni::objects::{JLongArray, JObject, JValue};
+#[cfg(target_os = "android")]
 use std::cell::RefCell;
 
+#[cfg(target_os = "android")]
 pub struct FileOrigin<'a, 'env, 'object> {
     pub(super) env: RefCell<&'a mut JNIEnv<'env>>,
     pub(super) target: JObject<'object>,
 }
 
+#[cfg(target_os = "android")]
 impl<'a, 'env, 'object> FileOrigin<'a, 'env, 'object> {
     #[cfg(target_os = "android")]
     pub fn text(
@@ -29,6 +35,7 @@ impl<'a, 'env, 'object> FileOrigin<'a, 'env, 'object> {
     }
 }
 
+#[cfg(target_os = "android")]
 impl Origin for FileOrigin<'_, '_, '_> {
     fn still_head(&self, uri: &str) -> Result<Vec<u8>, String> {
         self.still_head_bytes(uri)
@@ -67,6 +74,7 @@ impl Origin for FileOrigin<'_, '_, '_> {
     }
 }
 
+#[cfg(target_os = "android")]
 impl FileOrigin<'_, '_, '_> {
     pub fn still_head_bytes(&self, uri: &str) -> Result<Vec<u8>, String> {
         let mut env = self.env.borrow_mut();

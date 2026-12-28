@@ -1,6 +1,7 @@
 mod argb;
 mod comparison;
 pub(super) mod cover;
+#[cfg(any(target_os = "android", test))]
 mod decoded;
 mod diagnostics;
 mod frame;

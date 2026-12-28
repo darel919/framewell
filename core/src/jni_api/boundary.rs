@@ -1,6 +1,8 @@
 use jni::JNIEnv;
 use jni::objects::{JFloatArray, JString};
-use jni::sys::{jfloatArray, jintArray, jlongArray, jstring};
+#[cfg(target_os = "android")]
+use jni::sys::jintArray;
+use jni::sys::{jfloatArray, jlongArray, jstring};
 use serde_json::{Value, json};
 use std::any::Any;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -72,6 +74,7 @@ pub fn read_floats(env: &mut JNIEnv, array: &JFloatArray) -> Result<Vec<f32>, St
     Ok(values)
 }
 
+#[cfg(target_os = "android")]
 pub fn new_ints(env: &mut JNIEnv, values: &[i32]) -> Result<jintArray, String> {
     let array = env
         .new_int_array(values.len() as i32)
