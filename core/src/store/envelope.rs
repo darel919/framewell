@@ -44,11 +44,8 @@ pub fn unsupported_older_version(bytes: &[u8]) -> Option<StoreError> {
     let found = format_version(bytes)
         .filter(|version| *version < FORMAT_VERSION)
         .or_else(|| {
-            serde_json::from_slice::<Value>(bytes)
-                .ok()?
-                .get("project")?
-                .get("formatVersion")?
-                .and_then(as_u32)
+            let value = serde_json::from_slice::<Value>(bytes).ok()?;
+            as_u32(value.get("project")?.get("formatVersion")?)
                 .filter(|version| *version < FORMAT_VERSION)
         })?;
     Some(StoreError::UnsupportedVersion {

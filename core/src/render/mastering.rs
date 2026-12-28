@@ -1,5 +1,4 @@
 use super::hdr_display::{SequenceMaster, sequence_master};
-use super::output::active_sequence;
 use crate::color::master::Master;
 use crate::compositor::Domain;
 use crate::model::Project;

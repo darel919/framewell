@@ -1,5 +1,8 @@
+#[cfg(target_os = "android")]
 use super::argb::argb_from_frame;
+#[cfg(any(target_os = "android", test))]
 use super::decoded::Decoded;
+#[cfg(target_os = "android")]
 use super::frame::Degraded;
 use super::plan::{SourceNeed, needs, needs_with_proxies, preview_size};
 #[cfg(test)]

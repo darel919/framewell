@@ -1,7 +1,7 @@
 use super::cover::{Cover, covers_at};
 use crate::color::hdr::Hdr;
 use crate::model::{Clip, ColourSignal, Media, MediaKind, Project, Sequence, Us};
-use crate::reference::timeline::selection::TrackList;
+use crate::reference::timeline::selection::{TrackList, track_list};
 use crate::reference::timeline::source::{clip_colour, clip_source_choice, decoder_signal};
 use crate::render::output::active_sequence;
 use crate::retime::TimedBlend;

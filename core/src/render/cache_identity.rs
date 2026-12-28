@@ -67,7 +67,6 @@ struct DerivedIdentity<'a> {
     sequence_policy: &'a crate::model::SequenceColourPolicy,
     #[serde(skip_serializing_if = "Option::is_none")]
     hdr_graphics_mapping_revision: Option<u8>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     linear_composition_revision: u8,
     headroom_revision: u8,
     tone_mapping_revision: u8,
