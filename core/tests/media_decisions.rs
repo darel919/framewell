@@ -173,6 +173,8 @@ fn job(media_id: &str) -> queue::Job {
         project_dir: "/projects/one".into(),
         duration_us: 25_000_000,
         source_height: 2160,
+        selected_video_track_index: 0,
+        first_video_track_index: 0,
         attempts: 0,
         frame_rate: None,
         source_fingerprint: "edge-1".into(),
