@@ -6,7 +6,7 @@ use framewell_core::interpretation::{
     FactStatus, InputConfidence, SampleEncoding, effective_input, normalize_samples, signal_for,
 };
 use framewell_core::model::{
-    Clip, ClipKind, ColorGrade, ColourIntent, ColourObservation, ColourSignal, FIRST_SEQUENCE_ID,
+    Clip, ClipKind, ColourIntent, ColourObservation, ColourSignal, FIRST_SEQUENCE_ID,
     FORMAT_VERSION, InputOverride, Media, MediaKind, Project, SequenceColourPolicy,
     SourceColorEvidence, Track, TrackKind,
 };

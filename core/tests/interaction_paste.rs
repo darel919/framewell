@@ -1,7 +1,7 @@
 use framewell_core::interaction::call;
 use framewell_core::model::{
-    Clip, ClipKind, ColorGrade, ColourIntent, Keyframe, LutColourSpace, LutKind, Project,
-    SourceProfile, Track, TrackKind, Transform,
+    Clip, ClipKind, ColorGrade, ColourIntent, Keyframe, LutColourSpace, LutKind, Project, Track,
+    TrackKind, Transform,
 };
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
