@@ -16,6 +16,7 @@ internal data class VideoTrackFacts(
     val colourStandard: Int?,
     val colourTransfer: Int?,
     val colourRange: Int?,
+    val rotation: Int? = null,
 ) {
     fun describe(): String = ask("describeVideoTrack").jsonPrimitive.content
 

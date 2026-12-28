@@ -92,7 +92,7 @@ fun SourceInputSection(clip: Clip, media: Media, editor: EditorViewModel) {
 @Composable
 fun StillInputSection(media: Media) {
     InspectorSection(R.string.source_input_title) {
-        media.stillEvidence?.let(::StillEvidenceSummary)
+        media.stillEvidence?.let { StillEvidenceSummary(it) }
             ?: Text(stringResource(R.string.source_still_unavailable), style = MaterialTheme.typography.bodySmall)
     }
 }
