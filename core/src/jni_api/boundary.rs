@@ -1,6 +1,8 @@
 use jni::JNIEnv;
 use jni::objects::{JFloatArray, JString};
 #[cfg(target_os = "android")]
+use jni::objects::{JIntArray, ReleaseMode};
+#[cfg(target_os = "android")]
 use jni::sys::jintArray;
 use jni::sys::{jfloatArray, jlongArray, jstring};
 use serde_json::{Value, json};
@@ -82,6 +84,19 @@ pub fn new_ints(env: &mut JNIEnv, values: &[i32]) -> Result<jintArray, String> {
     env.set_int_array_region(&array, 0, values)
         .map_err(|e| e.to_string())?;
     Ok(array.into_raw())
+}
+
+#[cfg(target_os = "android")]
+pub fn with_ints_mut<T>(
+    env: &mut JNIEnv,
+    array: &JIntArray,
+    write: impl FnOnce(&mut [i32]) -> Result<T, String>,
+) -> Result<T, String> {
+    let mut values = unsafe { env.get_array_elements_critical(array, ReleaseMode::CopyBack) }
+        .map_err(|error| error.to_string())?;
+    let result = write(&mut values);
+    drop(values);
+    result
 }
 
 pub fn new_floats(env: &mut JNIEnv, values: &[f32]) -> Result<jfloatArray, String> {

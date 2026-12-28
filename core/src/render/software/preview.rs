@@ -1,12 +1,14 @@
-#[cfg(target_os = "android")]
-use super::argb::argb_from_frame;
 #[cfg(any(target_os = "android", test))]
 use super::decoded::Decoded;
 #[cfg(target_os = "android")]
 use super::frame::Degraded;
 use super::plan::{SourceNeed, needs, needs_with_proxies, preview_size};
-#[cfg(test)]
+#[cfg(target_os = "android")]
+use crate::compositor::Domain;
+#[cfg(any(target_os = "android", test))]
 use crate::compositor::Frame;
+#[cfg(target_os = "android")]
+use crate::model::ColourTransfer;
 use crate::model::{Project, Us};
 use crate::render::output::active_sequence;
 
@@ -28,6 +30,73 @@ pub fn preview_needs_with_proxies(
 }
 
 #[cfg(target_os = "android")]
+pub(crate) struct MasteredFrame {
+    composite: Frame,
+    domain: Domain,
+    transfer: Option<ColourTransfer>,
+    degraded: Degraded,
+}
+
+#[cfg(target_os = "android")]
+impl MasteredFrame {
+    pub(crate) fn size(&self) -> (usize, usize) {
+        (self.composite.width(), self.composite.height())
+    }
+
+    pub(crate) fn degraded(&self) -> Degraded {
+        self.degraded
+    }
+
+    pub(crate) fn write_into(
+        &self,
+        expected_size: (usize, usize),
+        output: &mut [i32],
+    ) -> Result<usize, String> {
+        if self.size() != expected_size {
+            return Err(format!(
+                "softwarePreview.sizeMismatch: expected {}x{}, rendered {}x{}",
+                expected_size.0,
+                expected_size.1,
+                self.composite.width(),
+                self.composite.height()
+            ));
+        }
+        let pixel_count = self
+            .composite
+            .width()
+            .checked_mul(self.composite.height())
+            .ok_or_else(|| "softwarePreview.frameSizeOverflow".to_owned())?;
+        let Some(transfer) = self.transfer else {
+            super::argb::preview_argb_into(&self.composite, self.domain, output)?;
+            return Ok(pixel_count);
+        };
+        let header_end = pixel_count
+            .checked_add(5)
+            .ok_or_else(|| "softwarePreview.frameSizeOverflow".to_owned())?;
+        let tail_end = header_end
+            .checked_add(pixel_count)
+            .ok_or_else(|| "softwarePreview.frameSizeOverflow".to_owned())?;
+        if output.len() < tail_end {
+            return Err(format!(
+                "softwarePreview.bufferTooSmall: expected {tail_end} values, holds {}",
+                output.len()
+            ));
+        }
+        super::argb::preview_argb_into(&self.composite, self.domain, output)?;
+        let width = i32::try_from(self.composite.width()).map_err(|error| error.to_string())?;
+        let height = i32::try_from(self.composite.height()).map_err(|error| error.to_string())?;
+        output[pixel_count..header_end].copy_from_slice(&[0, width, height, 0, 0]);
+        let words = super::program_words::encode_words_into(
+            &self.composite,
+            self.domain,
+            transfer,
+            &mut output[header_end..tail_end],
+        )?;
+        Ok(words.map_or(pixel_count, |count| header_end + count))
+    }
+}
+
+#[cfg(target_os = "android")]
 pub(crate) fn mastered_frame(
     project: &Project,
     time_us: Us,
@@ -36,24 +105,18 @@ pub(crate) fn mastered_frame(
     text: &super::decoded::TextRaster<'_>,
     use_proxies: bool,
     transfer: Option<crate::model::ColourTransfer>,
-) -> Result<(Vec<i32>, Degraded), String> {
+) -> Result<MasteredFrame, String> {
     let size = preview_size(active_sequence(project)?);
     let needs = needs_with_proxies(project, time_us, size, use_proxies)?;
     let source = managed_source(needs, sources, origin, text, use_proxies)?;
     let (composite, domain, degraded) =
         super::frame::preview_composite_with_status(project, time_us, size, &source)?;
-    let words = transfer
-        .filter(|_| !(degraded.matte || degraded.grade))
-        .and_then(|transfer| super::program_words::encode_words(&composite, domain, transfer));
-    let mut pixels = argb_from_frame(&super::frame::encode_preview(composite, domain));
-    if let Some(words) = words {
-        pixels
-            .try_reserve_exact(words.len().saturating_add(5))
-            .map_err(|error| error.to_string())?;
-        pixels.extend([0, size.0 as i32, size.1 as i32, 0, 0]);
-        pixels.extend(words);
-    }
-    Ok((pixels, degraded))
+    Ok(MasteredFrame {
+        composite,
+        domain,
+        transfer: transfer.filter(|_| !(degraded.matte || degraded.grade)),
+        degraded,
+    })
 }
 
 #[cfg(target_os = "android")]

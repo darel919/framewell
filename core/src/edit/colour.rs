@@ -3,7 +3,9 @@ use super::clip;
 use super::library::mark_source_changed;
 use super::rules::{locate_clip, position_of};
 use super::sequence;
-use crate::interpretation::{consider_timeline, effective_input, recognized_master};
+use crate::interpretation::{
+    InputConfidence, consider_timeline, effective_input, recognized_master,
+};
 use crate::model::{ColourIntent, InputOverride, PreMapping, Project, Sequence, TrackKind};
 
 pub(super) fn set_master(
@@ -75,9 +77,13 @@ pub(super) fn confirm_automatic(
         .iter()
         .find(|media| media.id == media_id && !media.offline)
         .ok_or(EditError::Invalid("the original video is unavailable"))?;
-    let master = recognized_master(effective_input(media, clip).signal).ok_or(
-        EditError::Invalid("choose a supported input interpretation or an explicit master"),
-    )?;
+    let input = effective_input(media, clip);
+    let master = (input.confidence != InputConfidence::Unresolved)
+        .then(|| recognized_master(input.signal))
+        .flatten()
+        .ok_or(EditError::Invalid(
+            "choose a supported input interpretation or an explicit master",
+        ))?;
     let policy = &mut sequence.colour_policy;
     policy.automatic_master = Some(master);
     policy.origin_media_id = policy.pending_media_id.take();

@@ -61,7 +61,6 @@
     <string name="grade_scope_reason_missing_media">The media file for this clip is missing.</string>
     <string name="grade_scope_reason_held_value">A saved setting on this clip is not supported by this version, so no accurate scope can be drawn.</string>
     <string name="grade_scope_reason_preview_degraded">Scopes are unavailable while the preview is showing a substituted effect.</string>
-    <string name="grade_scope_reason_renderer_readback_unavailable">Scopes are unavailable because the active Vulkan renderer does not expose the rendered frame for measurement.</string>
     <string name="grade_scope_reason_no_picture">No picture at the playhead.</string>
     <string name="grade_scope_parade">RGB parade</string>
     <string name="grade_scope_failed">Scope could not be computed on this device.</string>

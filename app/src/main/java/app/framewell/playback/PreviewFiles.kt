@@ -3,6 +3,7 @@ package app.framewell.playback
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.ColorSpace
 import android.net.Uri
 import android.util.Log
 import androidx.annotation.Keep
@@ -53,7 +54,10 @@ class PreviewFiles(private val context: Context) : Closeable {
     private fun decodeStill(uri: Uri, width: Int, height: Int): IntArray {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-        val options = BitmapFactory.Options().apply { inSampleSize = sampleSize(bounds, width, height) }
+        val options = BitmapFactory.Options().apply {
+            inSampleSize = sampleSize(bounds, width, height)
+            inPreferredColorSpace = ColorSpace.get(ColorSpace.Named.SRGB)
+        }
         val decoded = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
             ?: throw IOException("The still has no picture")
         val sized = if (decoded.width == width && decoded.height == height) {

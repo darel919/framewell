@@ -2,8 +2,8 @@ use super::probe::{
     AndroidColour, DecoderProbe, android_evidence, container_facts, select_video_track,
 };
 use super::{
-    SampleEncoding, consider_timeline, effective_input, recognized_master, sequence_color,
-    signal_for,
+    InputConfidence, SampleEncoding, consider_timeline, effective_input, recognized_master,
+    sequence_color, signal_for,
 };
 use crate::export::impact_of_master_change;
 use crate::model::{
@@ -65,7 +65,9 @@ pub fn call(request: Value) -> Result<Value, String> {
             Request::InspectInput { media, clip } => {
                 let input = effective_input(&media, &clip);
                 json!({
-                    "master": recognized_master(input.signal),
+                    "master": (input.confidence != InputConfidence::Unresolved)
+                        .then(|| recognized_master(input.signal))
+                        .flatten(),
                     "encoding": SampleEncoding::of(input.signal),
                     "clipChoice": choice(clip.input_override.as_ref()),
                     "assetChoice": choice(media.input_override.as_ref()),

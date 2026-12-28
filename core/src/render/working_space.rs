@@ -12,9 +12,6 @@ vec2 chromaOf(vec3 c) {
     float y = dot(c, vec3(0.2126, 0.7152, 0.0722));
     return vec2((c.b - y) / 1.8556, (c.r - y) / 1.5748);
 }
-vec3 hueRotate(vec3 c, float angle) {
-    return hueRotateRec709V1(c, vec2(cos(angle), sin(angle)));
-}
 
 ";
 
@@ -55,17 +52,6 @@ vec2 chromaOf(vec3 c) {
     float y = dot(c, LUMA);
     return vec2((c.b - y) / 1.8814, (c.r - y) / 1.4746);
 }
-vec3 hueRotateBt2020V1(vec3 c, float angle) {
-    float y = dot(c, LUMA);
-    vec2 chroma = chromaOf(c);
-    float cs = cos(angle);
-    float sn = sin(angle);
-    vec2 rotated = vec2(cs * chroma.x + sn * chroma.y, cs * chroma.y - sn * chroma.x);
-    float r = y + 1.4746 * rotated.y;
-    float b = y + 1.8814 * rotated.x;
-    return vec3(r, (y - LUMA.r * r - LUMA.b * b) / LUMA.g, b);
-}
-vec3 hueRotate(vec3 c, float angle) { return hueRotateBt2020V1(c, angle); }
 float lutHlgEncode(float v) { return hlgSignalExtended(vec3(v)).r; }
 float lutHlgDecode(float v) { return hlgSceneExtended(vec3(v)).r; }
 vec3 lutHlgScene(vec3 c) { return c * pow(max(dot(abs(c), LUMA), 1e-10), -1.0 / 6.0); }
@@ -186,11 +172,11 @@ pub fn working_spaces(timeline: Option<Hdr>, lut_space: LutColourSpace) -> Worki
     );
     let hdr = match timeline {
         Some(Hdr::Hlg) => format!(
-            "{constants}{lut_coordinates}{clip_transforms}{balance}{HLG}{HDR_FUNCTIONS}{}{HDR_LUT_MAPPING}{media3_grade}",
+            "{constants}{lut_coordinates}{clip_transforms}{balance}{rec709_grade}{HLG}{HDR_FUNCTIONS}{}{HDR_LUT_MAPPING}{media3_grade}",
             hdr_lut_functions(lut_space)
         ),
         Some(Hdr::Pq) => format!(
-            "{constants}{lut_coordinates}{clip_transforms}{balance}{PQ}{HDR_FUNCTIONS}{}{HDR_LUT_MAPPING}{media3_grade}",
+            "{constants}{lut_coordinates}{clip_transforms}{balance}{rec709_grade}{PQ}{HDR_FUNCTIONS}{}{HDR_LUT_MAPPING}{media3_grade}",
             hdr_lut_functions(lut_space)
         ),
         None => sdr.clone(),

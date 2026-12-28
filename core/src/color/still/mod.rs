@@ -162,6 +162,7 @@ impl From<&StillReport> for StillEvidence {
             dynamic_metadata: report.dynamic_metadata,
             hdr_unscanned: report.hdr_unscanned,
             alpha: report.alpha,
+            inspection_failed: false,
         }
     }
 }

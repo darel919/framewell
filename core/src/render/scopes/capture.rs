@@ -176,9 +176,13 @@ fn capture_composite(
     let renderer =
         crate::render::renderer::for_project(prepared.project.renderer, &prepared.project).renderer;
     if renderer == SelectedRenderer::Vulkan {
-        return Err(
-            "scope unavailable: the active Vulkan renderer does not expose a scope readback"
-                .to_owned(),
+        return measure_replay(
+            prepared,
+            analysis,
+            &needs,
+            frames,
+            titles,
+            Sampling::CpuReplay,
         );
     }
     if renderer == SelectedRenderer::Software {
@@ -266,8 +270,9 @@ mod tests {
     use crate::model::{ColourIntent, Project, Sequence};
 
     #[test]
-    fn managed_program_pixels_are_encoded_to_the_sequence_target_before_measurement() {
+    fn vulkan_cpu_replay_preserves_the_prepared_pq_signal_identity() {
         let project = Project {
+            renderer: crate::model::Renderer::Vulkan,
             active_sequence_id: "main".into(),
             sequences: vec![Sequence {
                 id: "main".into(),
@@ -279,14 +284,18 @@ mod tests {
             }],
             ..Default::default()
         };
+        let analysis = Analysis {
+            signal: Signal::Pq,
+            depth: super::super::signal::Depth::Ten,
+        };
+        let prepared = super::super::plan::prepare(&project, Tap::Program, None, 0)
+            .expect("Vulkan program scope prepares");
+        assert_eq!(prepared.route, Route::Analyze(analysis));
         let measured = measure_linear(
             (1, 1),
             &project,
             Tap::Program,
-            Analysis {
-                signal: Signal::Pq,
-                depth: super::super::signal::Depth::Ten,
-            },
+            analysis,
             Sampling::CpuReplay,
             [[0.203, 0.203, 0.203, 1.0]],
         )

@@ -1,8 +1,8 @@
 vec3 grade(vec3 c) {
     vec3 corrected = uAutoEnabled > 0.5 ? balance(c, uAutoLift, uAutoGamma, uAutoGain) : c;
     vec3 balanced = balance(corrected, uLift, uGamma, uGain);
-    vec3 saturated = gradeSaturation(balanced, LUMA, uSaturation);
-    return hueRotate(saturated, uHue) + uLightness;
+    vec3 saturated = saturateRec709V1(balanced, uSaturation);
+    return hueRotateRec709V1(saturated, vec2(cos(uHue), sin(uHue))) + uLightness;
 }
 
 float curveChannel(float c) {

@@ -1,6 +1,7 @@
 use framewell_core::color::hdr::Hdr;
-use framewell_core::model::LutColourSpace;
+use framewell_core::model::{ColorGrade, LutColourSpace};
 use framewell_core::render::gles::shaders::{self, Shader};
+use framewell_core::render::grade::{CreativeGradeVersion, grade_pixel_versioned};
 use framewell_core::render::working_space::working_spaces;
 
 const CLIP_SHADER_SOURCE: &str =
@@ -49,9 +50,13 @@ fn kotlin_clip_shader_delegates_grade_math_to_rust_owned_shader_sources() {
         assert!(
             spaces
                 .hdr
-                .contains("gradeSaturation(balanced, LUMA, uSaturation)")
+                .contains("saturateRec709V1(balanced, uSaturation)")
         );
-        assert!(spaces.hdr.contains("hueRotate(saturated, uHue)"));
+        assert!(
+            spaces
+                .hdr
+                .contains("hueRotateRec709V1(saturated, vec2(cos(uHue), sin(uHue)))")
+        );
         for definition in RUST_OWNED_CLIP_TRANSFORMS {
             assert!(
                 spaces.sdr.contains(definition),
@@ -62,5 +67,22 @@ fn kotlin_clip_shader_delegates_grade_math_to_rust_owned_shader_sources() {
                 "HDR space lacks {definition}"
             );
         }
+    }
+}
+
+#[test]
+fn media3_hdr_grade_uses_the_rec709_v1_reference_vector() {
+    let grade = ColorGrade {
+        saturation: 0.6,
+        hue_degrees: 37.0,
+        ..ColorGrade::default()
+    };
+    let actual = grade_pixel_versioned([0.8, 0.2, 0.4], &grade, CreativeGradeVersion::Rec709V1);
+    let expected = [0.543_691_1, 0.259_567_74, 0.564_659_7];
+    for (channel, reference) in actual.into_iter().zip(expected) {
+        assert!(
+            (channel - reference).abs() < 2e-6,
+            "{channel} != {reference}"
+        );
     }
 }

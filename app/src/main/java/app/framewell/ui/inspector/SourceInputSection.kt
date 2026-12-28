@@ -126,6 +126,10 @@ private fun trackLabel(track: VideoTrack): String {
 
 @Composable
 private fun StillEvidenceSummary(evidence: StillEvidence) {
+    if (evidence.inspectionFailed) {
+        Text(stringResource(R.string.source_still_inspection_failed), style = MaterialTheme.typography.bodySmall)
+        return
+    }
     Text(stringResource(stillFormatLabel(evidence.format)), style = MaterialTheme.typography.bodySmall)
     Text(stringResource(stillProfileLabel(evidence.profile)), style = MaterialTheme.typography.bodySmall)
     evidence.signal?.let { signal ->

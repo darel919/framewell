@@ -51,6 +51,7 @@ internal class SoftwarePlayback(
     private var job: Job? = null
     private var requestedUs = 0L
     private var useProxies = false
+    private var argbBuffer = IntArray(0)
     @Volatile private var hdrRequest = 0
 
     val frame: StateFlow<SoftwareFrame?> = frameState.asStateFlow()
@@ -161,21 +162,51 @@ internal class SoftwarePlayback(
         )
         val statusFlags = BooleanArray(2)
         val request = hdrRequest
-        val argb = NativeCore.softwareFrame(
-            projectJson.toString(), timeUs, proxies, sources, files, statusFlags, request,
+        val pixelCount = outputPixelCount(plan)
+        val outputSize = if (request == 0) pixelCount else Math.addExact(
+            Math.multiplyExact(pixelCount, 2),
+            HDR_HEADER_VALUES,
         )
+        if (argbBuffer.size != outputSize) argbBuffer = IntArray(outputSize)
+        val argb = argbBuffer
+        val written = NativeCore.softwareFrame(
+            projectJson.toString(), timeUs, plan.width, plan.height, proxies, sources, files,
+            argb, statusFlags, request,
+        )
+        if (written != pixelCount && (request == 0 || written != outputSize)) {
+            throw IllegalStateException("Software preview returned an invalid frame size")
+        }
         val bitmap = Bitmap.createBitmap(plan.width, plan.height, Bitmap.Config.ARGB_8888)
         bitmap.setPixels(argb, 0, plan.width, 0, 0, plan.width, plan.height)
         val missingMatte = statusFlags[0]
         val gradeUnavailable = statusFlags[1]
-        val tail = if (request == 0) null else softwareTail(request, plan, argb, missingMatte || gradeUnavailable)
+        val tail = if (request == 0) null else softwareTail(
+            request, plan, argb, written, missingMatte || gradeUnavailable,
+        )
         return SoftwareFrame(bitmap, timeUs, next, missingMatte, gradeUnavailable, tail)
     }
 
-    private fun softwareTail(request: Int, plan: SoftwarePlan, argb: IntArray, degraded: Boolean): SoftwareTail {
-        val offset = plan.width * plan.height
-        return if (degraded || argb.size <= offset) SoftwareTail(request, IntArray(0), 0)
-        else SoftwareTail(request, argb, offset)
+    private fun softwareTail(
+        request: Int,
+        plan: SoftwarePlan,
+        argb: IntArray,
+        written: Int,
+        degraded: Boolean,
+    ): SoftwareTail {
+        val offset = outputPixelCount(plan)
+        val tailStart = Math.addExact(offset, HDR_HEADER_VALUES)
+        return if (degraded || written <= tailStart) {
+            SoftwareTail(request, IntArray(0), 0)
+        } else {
+            SoftwareTail(request, argb.copyOfRange(offset, written), 0)
+        }
+    }
+
+    private fun outputPixelCount(plan: SoftwarePlan): Int {
+        if (plan.width <= 0 || plan.height <= 0) {
+            throw IllegalStateException("Software preview has invalid dimensions")
+        }
+        return Math.multiplyExact(plan.width, plan.height)
     }
 
     private fun framePeriodMs(current: Project): Long =
@@ -183,5 +214,6 @@ internal class SoftwarePlayback(
 
     private companion object {
         const val MILLIS_PER_SECOND = 1_000f
+        const val HDR_HEADER_VALUES = 5
     }
 }

@@ -199,7 +199,14 @@ fn original<'a>(project: &'a Project, clip: &crate::model::Clip) -> Result<&'a M
             super::content::element_name(clip, Some(source))
         ));
     }
-    let input = crate::interpretation::effective_input(source, clip).signal;
+    let effective = crate::interpretation::effective_input(source, clip);
+    if effective.confidence == crate::interpretation::InputConfidence::Unresolved {
+        return Err(format!(
+            "{}: PNG export requires an accepted source interpretation.",
+            super::content::element_name(clip, Some(source))
+        ));
+    }
+    let input = effective.signal;
     if hdr_of(input).is_none() && !clip.pre_mapping.is_default() {
         return Err(format!(
             "{}: the shared renderer cannot apply HDR pre-mapping to SDR input.",

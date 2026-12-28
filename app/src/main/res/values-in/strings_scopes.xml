@@ -61,7 +61,6 @@
     <string name="grade_scope_reason_missing_media">Berkas media untuk klip ini hilang.</string>
     <string name="grade_scope_reason_held_value">Pengaturan tersimpan pada klip ini tidak didukung versi ini, sehingga skop yang akurat tidak dapat digambar.</string>
     <string name="grade_scope_reason_preview_degraded">Skop tidak tersedia saat pratinjau menampilkan efek pengganti.</string>
-    <string name="grade_scope_reason_renderer_readback_unavailable">Skop tidak tersedia karena renderer Vulkan aktif tidak menyediakan bingkai hasil render untuk diukur.</string>
     <string name="grade_scope_reason_no_picture">Tidak ada gambar di playhead.</string>
     <string name="grade_scope_parade">Parade RGB</string>
     <string name="grade_scope_failed">Skop tidak dapat dihitung di perangkat ini.</string>

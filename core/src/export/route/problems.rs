@@ -12,7 +12,7 @@ use crate::playback::held_frame::HeldBlock;
 use crate::reference::timeline::selection::{TrackList, media_of, track_list};
 use crate::render::output::active_sequence;
 
-pub(super) fn media3_held_hdr(
+pub(super) fn media3_held_frame(
     route: Route,
     project: &Project,
     window: Option<(Us, Us)>,
@@ -40,7 +40,7 @@ fn held_problem(
         for piece in tail_pieces(project, &track.id, window, false, false, true)? {
             let TailPiece::Hold {
                 clip_index,
-                block: Some(HeldBlock::HdrPrecision),
+                block: Some(HeldBlock::FrameUnavailable),
                 ..
             } = piece
             else {

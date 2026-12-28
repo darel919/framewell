@@ -485,14 +485,14 @@ No cell is `host-tested`. The tests cited in `docs/colour-support.md` §2 were n
 | Vulkan | PQ | implemented | implemented | planned | implemented | not verified | not verified | The HDR window opens only when the instance exposes `VK_EXT_swapchain_colorspace` and the device offers a 10-bit BT.2020 swapchain; otherwise the SDR simulation shows. No Vulkan HDR export: PQ and HLG use the Software P010 route. LUT atlases are capped at 4096 texels. |
 | Vulkan | HLG | implemented | implemented | planned | implemented | not verified | not verified | As PQ, with the HLG colourspace. |
 | Media3 | SDR | implemented | implemented | implemented | not verified | not verified | not verified | Preview is approximate and draws the top layer only. Scopes are native replay, not the Media3 picture. Export is the fallback for an unmanaged 8-bit SDR target when the GLES encoder plan fails. Graded clips are held (`core/tests/export_gates.rs`). Not qualified. |
-| Media3 | PQ | implemented | implemented | not verified | not verified | not verified | not verified | Preview is approximate, and its HDR GLSL uses BT.2020 luma. The core route does not select Media3 for a PQ target: HDR targets use Software or hold. Held PQ or HLG frames hold export only on the Media3 fallback; §7 item 1 is the open audit. |
+| Media3 | PQ | implemented | implemented | not verified | not verified | not verified | not verified | Preview is approximate. Creative saturation and hue use Rec.709 V1; full HDR parity remains unverified because Media3 grades working-space values. The core route uses Software for HDR targets and held frames. |
 | Media3 | HLG | implemented | implemented | not verified | not verified | not verified | not verified | As Media3 PQ, with the HLG colourspace. |
 
 ## 7. Device-only items still open
 
 These items need device or meter evidence. No host test closes them.
 
-1. Held-frame precision audit on the native Software route, on device or by measurement (PRD P0-G.4). The route refuses PQ and HLG held pictures on final export (`core/src/render/software/cover.rs`), but that refusal measures no precision. Re-decoded held frames have no precision or colour measurement (`docs/known-limits.md`, section 6).
+1. Held-frame precision audit on the native Software route, on device or by measurement (PRD P0-G.4). Host coverage verifies reverse PQ holds re-decode at source PTS across chunk resume. Android decoder output precision and colour measurements remain open (`docs/known-limits.md`, section 6).
 2. USB-C to HDMI and direct USB-C display output (PRD §13, EXT-02 and EXT-08; the EXT-08 budgets are in §3 above).
 3. E11 device checks: slow HDMI sink, audio route switch, thermal load and EGL fences. The host tests cover only the queue (`core/src/monitor/queue.rs`) and the mailbox (`core/src/monitor/mailbox.rs`). See also `docs/colour-support.md` §11.
 4. Lossy budget measurements per codec, profile, bitrate and device. `BUDGETS` in `core/src/export/lossy.rs` is empty, so every lossy delivery is `unqualified`.

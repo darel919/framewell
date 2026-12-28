@@ -221,6 +221,25 @@ fn m01_highlight_recovery_changes_an_inserted_hdr_patch_and_its_reset_restores_i
 }
 
 #[test]
+fn m01_sdr_shoulder_matches_independent_absolute_reference_codes() {
+    let cases = [
+        ("pq-1000", ColourTransfer::Pq, 0.994_505_85),
+        ("pq-2000", ColourTransfer::Pq, 0.996_306_7),
+        ("hlg-203", ColourTransfer::Hlg, 0.971_053_2),
+        ("hlg-721", ColourTransfer::Hlg, 0.993_250_2),
+    ];
+    for (media_id, transfer, expected) in cases {
+        let actual = single_patch(media_id, transfer, PreMapping::default()).pixel(0, 0);
+        for channel in actual.into_iter().take(3) {
+            assert!(
+                (channel - expected).abs() < 2e-5,
+                "{media_id} mapped to {channel}, expected {expected}"
+            );
+        }
+    }
+}
+
+#[test]
 fn t22_and_m11_two_sequences_with_different_targets_render_isolated_frames_from_a_shared_asset() {
     let shared = media("shared", ColourTransfer::Pq);
     let pq_clips = vec![clip("a0", "shared", 0)];

@@ -111,19 +111,12 @@ fn an_sdr_hold_redecodes_the_last_source_frame_at_the_transition() {
 }
 
 #[test]
-fn an_hdr_hold_stays_native_but_media3_cannot_carry_its_precision() {
+fn an_hdr_hold_keeps_source_precision_for_native_redecode() {
     let mut project = project(2 * SECOND_US, Some(SECOND_US / 2));
     project.media[0] = pq_media("a", 2 * SECOND_US);
     for exporting in [true, false] {
         let hold = hold_of(&project, exporting);
-        assert_eq!(
-            hold["block"],
-            if exporting {
-                json!("hdrPrecision")
-            } else {
-                Value::Null
-            }
-        );
+        assert_eq!(hold["block"], Value::Null);
         assert_eq!(
             hold["precision"],
             if exporting {

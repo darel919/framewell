@@ -8,7 +8,7 @@ use crate::render::hdr_display::window_clips;
 use crate::render::output::active_sequence;
 use crate::render::renderer::{effective, unavailable_reason};
 use problems::{
-    lut_checkpoint, lut_precision_problem, lut_problem, media3_held_hdr, still_problem,
+    lut_checkpoint, lut_precision_problem, lut_problem, media3_held_frame, still_problem,
 };
 use serde::{Deserialize, Serialize};
 use target::resolve_target;
@@ -190,7 +190,7 @@ fn choose(request: Request) -> Result<Route, String> {
     route.target = Some(target.clone());
     let reversed = clips.iter().any(|clip| clip.reversed);
     let route = configure_route(route, &request, &content, &target, reversed);
-    let route = media3_held_hdr(route, project, window, request.range)?;
+    let route = media3_held_frame(route, project, window, request.range)?;
     Ok(require_native_tone(route, sequence))
 }
 

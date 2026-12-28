@@ -1,14 +1,13 @@
 #![cfg(target_os = "android")]
 
-use super::boundary::{guarded, new_ints, read_string};
+use super::boundary::{guarded, new_ints, read_string, with_ints_mut};
 use super::origin::FileOrigin;
 use super::sources::SOURCES;
 use crate::model::{Project, Us};
-use crate::render::software::Degraded;
 use crate::render::sources::Sources;
 use crate::trace;
 use jni::JNIEnv;
-use jni::objects::{JBooleanArray, JObject, JString};
+use jni::objects::{JBooleanArray, JIntArray, JObject, JString};
 use jni::sys::jint;
 use jni::sys::{jboolean, jintArray, jlong};
 
@@ -18,25 +17,36 @@ pub extern "system" fn Java_app_framewell_engine_NativeCore_softwareFrame(
     _this: JObject,
     project_json: JString,
     time_us: jlong,
+    width: jint,
+    height: jint,
     use_proxies: jboolean,
     sources: jlong,
     origin: JObject,
+    output: JIntArray,
     status_flags: JBooleanArray,
     hdr: jint,
-) -> jintArray {
-    guarded(&mut env, std::ptr::null_mut(), |env| {
+) -> jint {
+    guarded(&mut env, 0, |env| {
         let project_json = read_string(env, &project_json)?;
-        let (frame, degraded) = SOURCES.with(sources, |held| {
+        let width = usize::try_from(width).map_err(|error| error.to_string())?;
+        let height = usize::try_from(height).map_err(|error| error.to_string())?;
+        let frame = SOURCES.with(sources, |held| {
             let origin = FileOrigin::new(&mut *env, origin);
             software_frame(&project_json, time_us, use_proxies != 0, held, &origin, hdr)
         })??;
+        let expected_size = (width, height);
+        let written = with_ints_mut(env, &output, |values| {
+            frame.write_into(expected_size, values)
+        })?;
+        let degraded = frame.degraded();
         env.set_boolean_array_region(
             &status_flags,
             0,
             &[u8::from(degraded.matte), u8::from(degraded.grade)],
         )
         .map_err(|error| error.to_string())?;
-        new_ints(env, &frame)
+        trace::cpu_copy("software-composite", "preview", written.saturating_mul(4));
+        i32::try_from(written).map_err(|error| error.to_string())
     })
 }
 
@@ -47,9 +57,9 @@ fn software_frame(
     sources: &mut Sources,
     origin: &FileOrigin<'_, '_, '_>,
     hdr: jint,
-) -> Result<(Vec<i32>, Degraded), String> {
+) -> Result<crate::render::software::preview::MasteredFrame, String> {
     let project: Project = serde_json::from_str(project_json).map_err(|e| e.to_string())?;
-    let (frame, degraded) = crate::render::software::preview::mastered_frame(
+    crate::render::software::preview::mastered_frame(
         &project,
         time_us,
         sources,
@@ -60,9 +70,7 @@ fn software_frame(
             crate::monitor::HdrTransfer::Pq => crate::model::ColourTransfer::Pq,
             crate::monitor::HdrTransfer::Hlg => crate::model::ColourTransfer::Hlg,
         }),
-    )?;
-    trace::cpu_copy("software-composite", "preview", frame.len() * 4);
-    Ok((frame, degraded))
+    )
 }
 
 #[cfg(target_os = "android")]

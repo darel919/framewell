@@ -25,7 +25,6 @@ impl HeldPrecision {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum HeldBlock {
-    HdrPrecision,
     FrameUnavailable,
 }
 
@@ -48,14 +47,14 @@ pub fn capture(source: HeldPrecision, exporting: bool) -> HeldCapture {
         };
     }
     let block = match source {
-        HeldPrecision::Pq | HeldPrecision::Hlg => HeldBlock::HdrPrecision,
-        HeldPrecision::Sdr8 | HeldPrecision::F16 => HeldBlock::FrameUnavailable,
+        HeldPrecision::Pq | HeldPrecision::Hlg => None,
+        HeldPrecision::Sdr8 | HeldPrecision::F16 => Some(HeldBlock::FrameUnavailable),
     };
     HeldCapture {
         precision: source,
         source,
         approximate: false,
-        block: Some(block),
+        block,
     }
 }
 
@@ -102,10 +101,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn held_pq_frame_holds_an_export_and_is_labelled_eight_bit_in_preview() {
-        let export = capture(HeldPrecision::Pq, true);
-        assert_eq!(export.block, Some(HeldBlock::HdrPrecision));
-        assert_eq!(export.precision, HeldPrecision::Pq);
+    fn hdr_exports_keep_source_precision_for_native_redecode() {
+        for source in [HeldPrecision::Pq, HeldPrecision::Hlg] {
+            let export = capture(source, true);
+            assert_eq!(export.block, None);
+            assert_eq!(export.precision, source);
+        }
         let preview = capture(HeldPrecision::Pq, false);
         assert_eq!(preview.block, None);
         assert_eq!(preview.precision, HeldPrecision::Sdr8);

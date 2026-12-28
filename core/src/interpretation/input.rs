@@ -1,4 +1,4 @@
-use super::evidence::{Fact, SignalFacts};
+use super::evidence::{Fact, Provenance, SignalFacts};
 use crate::model::{
     Clip, ColourIntent, ColourSignal, DecoderColourEvidence, InputOverride, LutKind, Media,
     PreMapping, SourceProfile,
@@ -128,17 +128,30 @@ fn resolve(facts: &SignalFacts, media: &Media, clip: &Clip) -> (ColourSignal, In
     )
 }
 
-fn field<T: Copy>(
+fn field<T: Copy + Eq>(
     detected: &Fact<T>,
     clip: Option<T>,
     asset: Option<T>,
     assumption: Option<T>,
 ) -> (Option<T>, InputConfidence) {
-    match (clip, asset, detected.value, assumption) {
-        (Some(value), _, _, _) => (Some(value), InputConfidence::ClipOverride),
-        (_, Some(value), _, _) => (Some(value), InputConfidence::AssetOverride),
-        (_, _, Some(value), _) => (Some(value), InputConfidence::Detected),
-        (_, _, _, Some(value)) => (Some(value), InputConfidence::AcceptedAssumption),
+    let independently_supported = detected.value.is_some_and(|value| {
+        detected.observations.iter().any(|(provenance, observed)| {
+            *provenance != Provenance::AndroidFormat && *observed == value
+        })
+    });
+    match (
+        clip,
+        asset,
+        detected.value,
+        assumption,
+        independently_supported,
+    ) {
+        (Some(value), _, _, _, _) => (Some(value), InputConfidence::ClipOverride),
+        (_, Some(value), _, _, _) => (Some(value), InputConfidence::AssetOverride),
+        (_, _, Some(_), Some(value), false) => (Some(value), InputConfidence::AcceptedAssumption),
+        (_, _, Some(value), _, true) => (Some(value), InputConfidence::Detected),
+        (_, _, Some(value), _, false) => (Some(value), InputConfidence::Unresolved),
+        (_, _, _, Some(value), _) => (Some(value), InputConfidence::AcceptedAssumption),
         _ => (None, InputConfidence::Unresolved),
     }
 }
@@ -169,4 +182,61 @@ pub fn signal_for(intent: ColourIntent, full_range: bool) -> Option<ColourSignal
         matrix: Some(matrix),
         full_range: Some(full_range),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::{ColourObservation, SourceColorEvidence};
+
+    #[test]
+    fn platform_only_colour_facts_remain_unresolved_until_an_assumption_is_accepted() {
+        let signal = ColourSignal {
+            primaries: Some(9),
+            transfer: Some(16),
+            matrix: Some(9),
+            full_range: Some(false),
+        };
+        let mut media = Media {
+            kind: crate::model::MediaKind::Video,
+            colour_evidence: Some(Box::new(SourceColorEvidence {
+                android_format: Some(ColourObservation {
+                    signal,
+                    ..ColourObservation::default()
+                }),
+                ..SourceColorEvidence::default()
+            })),
+            ..Media::default()
+        };
+        let clip = Clip::default();
+
+        let unresolved = effective_input(&media, &clip);
+        assert_eq!(unresolved.confidence, InputConfidence::Unresolved);
+        assert_eq!(unresolved.signal, signal);
+
+        let assumed = ColourSignal {
+            primaries: Some(1),
+            transfer: Some(1),
+            matrix: Some(1),
+            full_range: Some(false),
+        };
+        media.accepted_input = Some(InputOverride { signal: assumed });
+        let accepted = effective_input(&media, &clip);
+        assert_eq!(accepted.confidence, InputConfidence::AcceptedAssumption);
+        assert_eq!(accepted.signal, assumed);
+
+        media.accepted_input = None;
+        media
+            .colour_evidence
+            .as_mut()
+            .expect("platform evidence exists")
+            .codec
+            .push(ColourObservation {
+                signal,
+                ..ColourObservation::default()
+            });
+        let detected = effective_input(&media, &clip);
+        assert_eq!(detected.confidence, InputConfidence::Detected);
+        assert_eq!(detected.signal, signal);
+    }
 }

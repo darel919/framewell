@@ -8,7 +8,6 @@ import app.framewell.engine.askCore
 import app.framewell.media.MediaFile
 import app.framewell.model.MediaKind
 import app.framewell.model.StillEvidence
-import kotlinx.serialization.builtins.nullable
 import kotlinx.serialization.json.put
 
 internal fun probeImage(context: Context, uri: Uri): ProbedMedia? {
@@ -25,13 +24,13 @@ internal fun probeImage(context: Context, uri: Uri): ProbedMedia? {
     )
 }
 
-private fun inspectStillEvidence(context: Context, uri: Uri): StillEvidence? = runCatching {
+private fun inspectStillEvidence(context: Context, uri: Uri): StillEvidence = runCatching {
     MediaFile.open(context, uri).use { file ->
         val result = askCore("interpretation", "inspectStill") {
             put("fd", file.fd)
             put("offset", file.offset)
             put("length", file.length)
         }
-        CoreJson.format.decodeFromJsonElement(StillEvidence.serializer().nullable, result)
+        CoreJson.format.decodeFromJsonElement(StillEvidence.serializer(), result)
     }
-}.getOrNull()
+}.getOrNull() ?: StillEvidence(inspectionFailed = true)

@@ -26,6 +26,7 @@ internal data class HeldPiece(
     val segment: ClipSegment,
     val sourceUs: Long,
     val name: String,
+    val sourcePrecision: String,
     val block: String?,
     val media3Carries: Boolean,
 ) : TailPiece
@@ -60,6 +61,7 @@ internal class TailSegmenter(private val context: RenderContext, private val wit
                 ClipSegment(startUs, endUs, clip, mediaOf(clip)),
                 sourceUs = json.longField("sourceUs"),
                 name = json.stringField("name"),
+                sourcePrecision = json.stringField("sourcePrecision"),
                 block = json["block"]?.jsonPrimitive?.contentOrNull,
                 media3Carries = json.booleanField("media3Carries"),
             )

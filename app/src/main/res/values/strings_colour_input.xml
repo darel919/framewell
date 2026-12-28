@@ -53,6 +53,7 @@
     <string name="source_input_icc_unverified">An embedded ICC profile is present, but the decoder does not report whether it applied the profile. Colour interpretation is unverified.</string>
     <string name="source_input_gain_map_base_layer">A gain map is present but is not applied. Only the decoded base layer is used.</string>
     <string name="source_still_unavailable">Still colour evidence is unavailable.</string>
+    <string name="source_still_inspection_failed">Still colour inspection failed. HDR export is held until it can be inspected.</string>
     <string name="source_still_format_jpeg">Format: JPEG</string>
     <string name="source_still_format_png">Format: PNG</string>
     <string name="source_still_format_heif">Format: HEIF</string>

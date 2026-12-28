@@ -163,6 +163,13 @@ fn pq_frame() -> Frame {
 }
 
 fn check_hold(project: &Project, resume: Us) {
+    let native_route = route(
+        project,
+        json!([{"name": "main10", "formats": [54], "profiles": [2]}]),
+    );
+    assert_eq!(native_route["renderer"], "software");
+    assert_eq!(native_route["compatibility"], "softwareHeldFrames");
+    assert_eq!(native_route["video"]["format"], 54);
     let tail = playback(json!({
         "op": "dissolveTail", "project": project, "trackId": "v",
         "windowStartUs": resume, "windowEndUs": END, "exporting": true
@@ -171,7 +178,7 @@ fn check_hold(project: &Project, resume: Us) {
     assert_eq!(tail[0]["kind"], "hold");
     assert_eq!(tail[0]["precision"], "pq");
     assert_eq!(tail[0]["sourceUs"], 0);
-    assert_eq!(tail[0]["block"], "hdrPrecision");
+    assert!(tail[0]["block"].is_null());
     let plan = frame_plan(project, resume, (1, 1), false, true).expect("native preview plan");
     let hold = plan.sources().next().expect("outgoing source");
     assert_eq!(hold.source_us, 0);

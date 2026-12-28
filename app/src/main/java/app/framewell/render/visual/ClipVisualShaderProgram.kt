@@ -50,7 +50,8 @@ internal class ClipVisualShaderProgram(
     private val geometryOnly by lazy { settings.geometryOnly() }
     private val appleLogNeeded = !settings.adjustment && settings.plan.input == InputStage.builtIn
     private var inputTransform: InputTransform? = null
-    private var lastReport: FrameReport? = null
+    private var confirmedReport: FrameReport? = null
+    private var pendingOutcome: DrawOutcome? = null
 
     override fun configure(inputWidth: Int, inputHeight: Int): Size {
         this.inputWidth = inputWidth
@@ -61,17 +62,18 @@ internal class ClipVisualShaderProgram(
 
     override fun drawFrame(inputTexId: Int, presentationTimeUs: Long) {
         if (settings.plan.unavailable) {
-            report(
-                FrameReport(PASSTHROUGH_STAGE, emptyList(), false, emptyList()),
+            drawUnavailable()
+            reportAfterDraw(
+                DrawOutcome(PASSTHROUGH_STAGE, emptyList(), false, emptyList()),
                 settings.timing.timelineTimeUs(presentationTimeUs),
             )
-            return drawUnavailable()
+            return
         }
         val failures = mutableListOf<String>()
-        val completed = mutableListOf<String>()
-        val draw = drawWith(program, inputTexId, presentationTimeUs, failures, completed)
-        report(
-            FrameReport(draw, failures, settings.plan.mask != null, completed),
+        val stages = mutableListOf<String>()
+        val draw = drawWith(program, inputTexId, presentationTimeUs, failures, stages)
+        reportAfterDraw(
+            DrawOutcome(draw, failures, settings.plan.mask != null, stages),
             settings.timing.timelineTimeUs(presentationTimeUs),
         )
     }
@@ -81,7 +83,7 @@ internal class ClipVisualShaderProgram(
         inputTexId: Int,
         presentationTimeUs: Long,
         failures: MutableList<String>,
-        completed: MutableList<String>,
+        stageIds: MutableList<String>,
     ): String {
         if (built == null) {
             failures += PROGRAM_STAGE
@@ -92,16 +94,16 @@ internal class ClipVisualShaderProgram(
             failures += CONVERSION_LUT_STAGE
             faults.guard(CONVERSION_LUT_STAGE) { error(clipFailureMessage(appContext, CONVERSION_LUT_STAGE)) }
         } else if (appleLogReady(failures)) {
-            val stages = drawStage(built, settings, inputTexId, presentationTimeUs)
-            if (stages != null) {
-                completed += stages
+            val drawnStages = drawStage(built, settings, inputTexId, presentationTimeUs)
+            if (drawnStages != null) {
+                stageIds += drawnStages
                 if (lookLutMissing()) failures += LOOK_LUT_STAGE
                 passLog.frameDrawn()
                 return CLIP_VISUAL_STAGE
             }
             failures += CLIP_VISUAL_STAGE
         }
-        return drawGeometryOnly(built, inputTexId, presentationTimeUs, failures, completed)
+        return drawGeometryOnly(built, inputTexId, presentationTimeUs, failures, stageIds)
     }
 
     private fun appleLogReady(failures: MutableList<String>): Boolean {
@@ -118,11 +120,11 @@ internal class ClipVisualShaderProgram(
         inputTexId: Int,
         presentationTimeUs: Long,
         failures: MutableList<String>,
-        completed: MutableList<String>,
+        stageIds: MutableList<String>,
     ): String {
-        val stages = drawStage(built, geometryOnly, inputTexId, presentationTimeUs)
-        if (stages != null) {
-            completed += stages
+        val drawnStages = drawStage(built, geometryOnly, inputTexId, presentationTimeUs)
+        if (drawnStages != null) {
+            stageIds += drawnStages
             passLog.frameDrawn()
             return GEOMETRY_ONLY_STAGE
         }
@@ -130,9 +132,45 @@ internal class ClipVisualShaderProgram(
         return drawPassthrough(inputTexId)
     }
 
+    private fun reportAfterDraw(outcome: DrawOutcome, timeUs: Long) {
+        if (settings.intent == RenderIntent.export) {
+            reportExportAfterDraw(outcome, timeUs)
+            return
+        }
+        reportInteractiveAfterDraw(outcome, timeUs)
+    }
+
+    private fun reportExportAfterDraw(outcome: DrawOutcome, timeUs: Long) {
+        val complete = outcome.stages.isEmpty() || Media3DrawFence.awaitAfterDraw()
+        report(outcome.frameReport(complete), timeUs)
+    }
+
+    private fun reportInteractiveAfterDraw(outcome: DrawOutcome, timeUs: Long) {
+        val shouldReport = synchronized(this) {
+            if (outcome.matches(confirmedReport) || outcome == pendingOutcome) {
+                false
+            } else {
+                pendingOutcome = outcome
+                true
+            }
+        }
+        if (!shouldReport) return
+        val confirm: (Boolean) -> Unit = { complete ->
+            val confirmed = outcome.frameReport(complete)
+            synchronized(this) {
+                if (pendingOutcome == outcome) pendingOutcome = null
+                confirmedReport = confirmed
+            }
+            report(confirmed, timeUs)
+        }
+        if (outcome.stages.isEmpty()) {
+            Media3DrawFence.enqueue { confirm(true) }
+        } else {
+            Media3DrawFence.afterDraw(confirm)
+        }
+    }
+
     private fun report(next: FrameReport, timeUs: Long) {
-        if (next == lastReport && settings.intent != RenderIntent.export) return
-        lastReport = next
         val verdict = observeMedia3(settings, next, timeUs)
         verdict.halt?.let { throw VideoFrameProcessingException(media3HaltMessage(appContext, it, verdict.refusal)) }
         if (!settings.intent.substitutes) return
@@ -182,27 +220,27 @@ internal class ClipVisualShaderProgram(
         val clipTimeUs = settings.timing.clipTimeUs(presentationTimeUs)
         val motion = settings.motion.valuesAt(clipTimeUs)
         motion[Animatable.OPACITY.ordinal] *= settings.fade(clipTimeUs)
-        val completed = mutableListOf<String>()
+        val stageIds = mutableListOf<String>()
         program.use()
         bindSamplers(program, inputTexId)
         val lut = uploadedLut.takeIf { settings.grade.lut != null }
-        program.bindStage(completed, APPLE_LOG2_STAGE) { bindInputTransform(inputTransform) }
-        program.bindStage(completed, CONVERSION_LUT_STAGE) { bindConversionLut(settings.plan.input, lut) }
-        program.bindStage(completed, GEOMETRY_STAGE, OPACITY_STAGE, FADE_STAGE) {
+        program.bindStage(stageIds, APPLE_LOG2_STAGE) { bindInputTransform(inputTransform) }
+        program.bindStage(stageIds, CONVERSION_LUT_STAGE) { bindConversionLut(settings.plan.input, lut) }
+        program.bindStage(stageIds, GEOMETRY_STAGE, OPACITY_STAGE, FADE_STAGE) {
             bindGeometry(motion, inputWidth, inputHeight, settings.plan.aspect)
         }
-        program.bindStage(completed, CHROMA_KEY_STAGE) { bindChromaKey(settings.plan.chromaKey) }
-        program.bindStage(completed, GRADE_STAGE, CURVE_STAGE) { bindGrade(settings.grade, lut) }
-        program.bindStage(completed, MASK_STAGE) { bindGradeMask(settings.plan.mask) }
-        program.bindStage(completed, GRAIN_STAGE) {
+        program.bindStage(stageIds, CHROMA_KEY_STAGE) { bindChromaKey(settings.plan.chromaKey) }
+        program.bindStage(stageIds, GRADE_STAGE, CURVE_STAGE) { bindGrade(settings.grade, lut) }
+        program.bindStage(stageIds, MASK_STAGE) { bindGradeMask(settings.plan.mask) }
+        program.bindStage(stageIds, GRAIN_STAGE) {
             bindGrain(settings.plan.grain, settings.timing.timelineTimeUs(presentationTimeUs))
         }
-        program.bindStage(completed, TRANSITION_STAGE) {
+        program.bindStage(stageIds, TRANSITION_STAGE) {
             bindTransitions(settings.plan.transition, settings.plan.transitionOut, clipTimeUs)
         }
-        if (lut != null) completed += LOOK_LUT_STAGE
+        if (lut != null) stageIds += LOOK_LUT_STAGE
         drawQuad(program, settings, presentationTimeUs)
-        return completed
+        return stageIds
     }
 
     private fun drawQuad(program: GlProgram, settings: VisualSettings, presentationTimeUs: Long) {
@@ -323,6 +361,24 @@ internal data class FrameReport(
     val maskBound: Boolean,
     val completed: List<String>,
 )
+
+private data class DrawOutcome(
+    val draw: String,
+    val failures: List<String>,
+    val maskBound: Boolean,
+    val stages: List<String>,
+) {
+    fun frameReport(complete: Boolean): FrameReport = FrameReport(
+        draw,
+        failures,
+        maskBound,
+        stages.takeIf { complete }.orEmpty(),
+    )
+
+    fun matches(report: FrameReport?): Boolean = report != null &&
+        draw == report.draw && failures == report.failures && maskBound == report.maskBound &&
+        stages == report.completed
+}
 
 internal class Media3Verdict(val unavailable: Boolean, val halt: String?, val refusal: JsonObject?)
 

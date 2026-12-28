@@ -44,35 +44,60 @@ pub fn program_words(
         .ok_or("The Program composite does not match the requested HDR transfer".into())
 }
 
+#[cfg(test)]
 pub(super) fn encode_words(
     frame: &Frame,
     domain: Domain,
     transfer: ColourTransfer,
 ) -> Option<Vec<i32>> {
+    let size = frame.width().checked_mul(frame.height())?;
+    let mut words = Vec::new();
+    words.try_reserve_exact(size).ok()?;
+    words.resize(size, 0);
+    let written = encode_words_into(frame, domain, transfer, &mut words).ok()??;
+    words.truncate(written);
+    Some(words)
+}
+
+pub(super) fn encode_words_into(
+    frame: &Frame,
+    domain: Domain,
+    transfer: ColourTransfer,
+    output: &mut [i32],
+) -> Result<Option<usize>, String> {
     let Domain::Mastered(master) = domain else {
-        return None;
+        return Ok(None);
     };
     if !matches!(
         (master, transfer),
         (Master::Pq, ColourTransfer::Pq) | (Master::Hlg, ColourTransfer::Hlg)
     ) {
-        return None;
+        return Ok(None);
     }
-    Some(
-        (0..frame.height())
-            .flat_map(|y| {
-                (0..frame.width()).map(move |x| {
-                    let [r, g, b, _] = frame.pixel(x, y);
-                    let code = crate::color::master::encode_composite(
-                        master,
-                        transfer,
-                        [r, g, b].map(f64::from),
-                    );
-                    pack_rgb10(code) as i32
-                })
-            })
-            .collect(),
-    )
+    let count = frame
+        .width()
+        .checked_mul(frame.height())
+        .ok_or_else(|| "softwarePreview.frameSizeOverflow".to_owned())?;
+    if output.len() < count {
+        return Err(format!(
+            "softwarePreview.bufferTooSmall: expected {count} HDR pixels, holds {}",
+            output.len()
+        ));
+    }
+    let mut index = 0;
+    for y in 0..frame.height() {
+        for x in 0..frame.width() {
+            let [red, green, blue, _] = frame.pixel(x, y);
+            let code = crate::color::master::encode_composite(
+                master,
+                transfer,
+                [red, green, blue].map(f64::from),
+            );
+            output[index] = pack_rgb10(code) as i32;
+            index += 1;
+        }
+    }
+    Ok(Some(count))
 }
 
 pub fn pack_rgb10([red, green, blue]: [f32; 3]) -> u32 {

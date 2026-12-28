@@ -9,6 +9,7 @@ import app.framewell.render.visual.VisualEffectsFactory
 internal class TailSequenceBuilder(
     private val items: MediaItemFactory,
     private val visuals: VisualEffectsFactory,
+    private val exporting: Boolean,
 ) {
     fun build(track: Track, pieces: List<TailPiece>): EditedMediaItemSequence {
         val builder = EditedMediaItemSequence.Builder(setOf(C.TRACK_TYPE_VIDEO))
@@ -24,9 +25,13 @@ internal class TailSequenceBuilder(
     }
 
     private fun heldItem(piece: HeldPiece): EditedMediaItem {
-        piece.block?.let { throw HeldFrameUnavailable(hdr = it == HDR_PRECISION) }
+        val hdr = piece.sourcePrecision == PQ || piece.sourcePrecision == HLG
+        if (piece.block != null || (exporting && !piece.media3Carries)) {
+            throw HeldFrameUnavailable(hdr)
+        }
         return items.transparentItem(piece.segment.durationUs, emptyList())
     }
 }
 
-private const val HDR_PRECISION = "hdrPrecision"
+private const val PQ = "pq"
+private const val HLG = "hlg"

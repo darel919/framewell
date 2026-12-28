@@ -35,10 +35,14 @@ pub struct StillEvidence {
     pub dynamic_metadata: bool,
     pub hdr_unscanned: bool,
     pub alpha: bool,
+    pub inspection_failed: bool,
 }
 
 impl StillEvidence {
     pub fn hdr_limitation(&self) -> Option<&'static str> {
+        if self.inspection_failed {
+            return Some("its colour and HDR metadata could not be inspected");
+        }
         if self.gain_map {
             return Some("its HDR gain map is not decoded");
         }

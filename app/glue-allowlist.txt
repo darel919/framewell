@@ -94,3 +94,4 @@ app/src/main/java/app/framewell/render/timeline/SpeedSteps.kt
 app/src/main/java/app/framewell/render/visual/GrainFrameNative.kt
 app/src/main/java/app/framewell/render/scopes/ScopeAnalyzer.kt
 app/src/main/java/app/framewell/render/scopes/Scopes.kt
+app/src/main/java/app/framewell/render/visual/Media3DrawFence.kt

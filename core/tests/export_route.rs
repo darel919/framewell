@@ -560,3 +560,18 @@ fn persisted_unsupported_still_evidence_holds_hdr_export() {
     assert_eq!(route["problemCode"], "stillHdrLimitation");
     assert_eq!(route["unavailable"], true);
 }
+
+#[test]
+fn persisted_still_inspection_failure_holds_hdr_export() {
+    let media = json!([{
+        "id": "still", "kind": "image", "uri": "content://photos/1",
+        "stillEvidence": {"inspectionFailed": true}
+    }]);
+    let route = call(with_policy(
+        request(true, json!([{"mediaId": "still"}]), media),
+        json!({"intent": "pq"}),
+    ))
+    .unwrap();
+    assert_eq!(route["problemCode"], "stillHdrLimitation");
+    assert_eq!(route["unavailable"], true);
+}

@@ -75,7 +75,7 @@ class CompositionFactory(context: Context) {
         val items = MediaItemFactory(context)
         val audio = AudioSequenceBuilder(segmenter, items, ducking, context)
         val video = VideoSequenceBuilder(segmenter, items, visuals, audio.takeIf { context.options.includeAudio }, context)
-        val tail = TailSequenceBuilder(items, visuals)
+        val tail = TailSequenceBuilder(items, visuals, context.options.intent == RenderIntent.export)
         val picture = videoTracks.asReversed().flatMap { track ->
             listOfNotNull(video.build(track), tails[track.id]?.let { tail.build(track, it) })
         }
