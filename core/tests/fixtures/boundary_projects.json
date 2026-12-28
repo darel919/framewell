@@ -187,7 +187,21 @@
       },
       {
         "id": "media-image-png",
+        "uri": "",
+        "name": "",
         "kind": "image",
+        "durationUs": 0,
+        "sizeBytes": 0,
+        "modifiedMs": 0,
+        "edgeHash": "",
+        "width": 0,
+        "height": 0,
+        "frameRate": null,
+        "hasAudio": false,
+        "proxyPath": null,
+        "offline": false,
+        "binId": null,
+        "keywords": [],
         "stillEvidence": {
           "format": "png",
           "profile": "displayP3",
@@ -200,7 +214,21 @@
       },
       {
         "id": "media-image-heif",
+        "uri": "",
+        "name": "",
         "kind": "image",
+        "durationUs": 0,
+        "sizeBytes": 0,
+        "modifiedMs": 0,
+        "edgeHash": "",
+        "width": 0,
+        "height": 0,
+        "frameRate": null,
+        "hasAudio": false,
+        "proxyPath": null,
+        "offline": false,
+        "binId": null,
+        "keywords": [],
         "stillEvidence": {
           "format": "heif",
           "profile": "unsupported",
@@ -621,7 +649,6 @@
                   ],
                   "auto": null
                 },
-                "lutPath": null,
                 "lutColourSpace": "pq",
                 "lutIntensity": 1.0,
                 "filmGrain": null,
@@ -711,7 +738,6 @@
                   ],
                   "auto": null
                 },
-                "lutPath": null,
                 "lutIntensity": 1.0,
                 "filmGrain": null,
                 "chromaKey": null,
@@ -792,7 +818,6 @@
                   ],
                   "auto": null
                 },
-                "lutPath": null,
                 "lutIntensity": 1.0,
                 "filmGrain": null,
                 "chromaKey": null,
@@ -913,7 +938,6 @@
                   ],
                   "auto": null
                 },
-                "lutPath": null,
                 "lutIntensity": 1.0,
                 "filmGrain": null,
                 "chromaKey": null,
@@ -1070,7 +1094,6 @@
                   ],
                   "auto": null
                 },
-                "lutPath": null,
                 "lutColourSpace": "pq",
                 "lutIntensity": 1.0,
                 "filmGrain": null,

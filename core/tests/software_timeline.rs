@@ -1,3 +1,4 @@
+use framewell_core::color::reference::{reference_rec709_eotf, reference_rec709_oetf};
 use framewell_core::compositor::Frame;
 use framewell_core::model::{
     BlendMode, Clip, ColourIntent, Media, MediaKind, Project, Sequence, Track, TrackKind,
@@ -32,6 +33,17 @@ impl FrameSource for Shots {
 
 fn grey(value: f32) -> [f32; 4] {
     [value, value, value, 1.0]
+}
+
+fn reference_fade(code: f32, coverage: f32) -> f32 {
+    let linear = reference_rec709_eotf(f64::from(code)) * f64::from(coverage);
+    reference_rec709_oetf(linear) as f32
+}
+
+fn reference_screen(backdrop: f32, source: f32) -> f32 {
+    let backdrop = reference_rec709_eotf(f64::from(backdrop));
+    let source = reference_rec709_eotf(f64::from(source));
+    reference_rec709_oetf(backdrop + source - backdrop * source) as f32
 }
 
 fn media(id: &str) -> Media {
@@ -144,7 +156,11 @@ fn screened_over_half(blend: BlendMode) -> Project {
 fn a_blend_mode_on_an_upper_layer_changes_the_timeline_frame_from_normal() {
     let screen = frame_at(&screened_over_half(BlendMode::Screen), SECOND / 2);
     let normal = frame_at(&screened_over_half(BlendMode::Normal), SECOND / 2);
-    assert_pixel(screen.pixel(0, 0), grey(0.85), "screen");
+    assert_pixel(
+        screen.pixel(0, 0),
+        grey(reference_screen(0.5, 0.7)),
+        "screen",
+    );
     assert_pixel(normal.pixel(0, 0), grey(0.7), "normal");
 }
 
@@ -169,7 +185,9 @@ fn midpoint_expectation(kind: TransitionKind, x: usize) -> [f32; 4] {
     match kind {
         TransitionKind::Wipe if x < 2 => grey(0.7),
         TransitionKind::Wipe => grey(0.0),
-        TransitionKind::FadeFromBlack | TransitionKind::CrossDissolve => grey(0.35),
+        TransitionKind::FadeFromBlack | TransitionKind::CrossDissolve => {
+            grey(reference_fade(0.7, 0.5))
+        }
     }
 }
 

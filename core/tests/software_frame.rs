@@ -1,3 +1,4 @@
+use framewell_core::color::reference::{reference_rec709_eotf, reference_rec709_oetf};
 use framewell_core::compositor::Frame;
 use framewell_core::model::{Media, Project, Us};
 use framewell_core::render::Lut3d;
@@ -36,6 +37,14 @@ impl FrameSource for Unavailable {
 
 fn solid(grey: f32) -> Frame {
     Frame::from_fn(4, 4, |_, _| [grey, grey, grey, 1.0])
+}
+
+fn reference_over(backdrop: f32, source: f32, source_alpha: f32) -> f32 {
+    let backdrop = reference_rec709_eotf(f64::from(backdrop));
+    let source = reference_rec709_eotf(f64::from(source));
+    reference_rec709_oetf(
+        backdrop * (1.0 - f64::from(source_alpha)) + source * f64::from(source_alpha),
+    ) as f32
 }
 
 fn project(tracks: Value) -> Project {
@@ -92,10 +101,15 @@ fn visible_clips_stack_bottom_to_top_and_uncovered_time_is_black() {
         }]}
     ]));
     let source = Stills(vec![("a", solid(0.8)), ("b", solid(0.2))]);
-    assert_everywhere(&render(&project, SECOND / 4, &source), [0.4, 0.4, 0.4, 1.0]);
+    let faded = reference_over(0.0, 0.8, 0.5);
+    let stacked = reference_over(0.8, 0.2, 0.5);
+    assert_everywhere(
+        &render(&project, SECOND / 4, &source),
+        [faded, faded, faded, 1.0],
+    );
     assert_everywhere(
         &render(&project, 3 * SECOND / 4, &source),
-        [0.5, 0.5, 0.5, 1.0],
+        [stacked, stacked, stacked, 1.0],
     );
     assert_everywhere(
         &render(&project, 7 * SECOND / 4, &source),

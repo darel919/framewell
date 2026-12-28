@@ -1,7 +1,8 @@
 use super::source::{body_after, split_top, strip_comments, take_attributes};
 
-const SERDE_KEYS: [&str; 8] = [
+const SERDE_KEYS: [&str; 9] = [
     "default",
+    "deny_unknown_fields",
     "rename_all",
     "rename_all_fields",
     "rename",

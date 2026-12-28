@@ -1,3 +1,4 @@
+use framewell_core::color::reference::{reference_rec709_eotf, reference_rec709_oetf};
 use framewell_core::compositor::Frame;
 use framewell_core::model::{Media, Project, Us};
 use framewell_core::render::fault::{Intent, Session, publish};
@@ -129,6 +130,11 @@ fn out_dissolve_alpha(time_us: Us) -> f32 {
     ((SECOND - time_us) as f32 / (SECOND / 2) as f32).clamp(0.0, 1.0)
 }
 
+fn reference_composite_channel(code: f32, alpha: f32) -> f32 {
+    let linear = reference_rec709_eotf(f64::from(code)) * f64::from(alpha);
+    reference_rec709_oetf(linear) as f32
+}
+
 #[test]
 fn masked_grade_look_and_adjustment_match_analytic_values_at_three_timestamps() {
     let project = project(true);
@@ -139,7 +145,7 @@ fn masked_grade_look_and_adjustment_match_analytic_values_at_three_timestamps() 
             for x in 0..SIZE.0 {
                 let [red, green, blue] = base_colour(x, y);
                 let adjusted = [(0.9 * red).min(1.0), (0.95 * green).min(1.0), blue.min(1.0)];
-                let expected = adjusted.map(|channel| channel * alpha);
+                let expected = adjusted.map(|channel| reference_composite_channel(channel, alpha));
                 let actual = frame.pixel(x, y);
                 for (channel, (value, wanted)) in actual.into_iter().zip(expected).enumerate() {
                     assert!(
@@ -180,9 +186,9 @@ fn t05_out_dissolve_renders_the_absolute_alpha_at_three_timestamps() {
         for y in 0..SIZE.1 {
             for x in 0..SIZE.0 {
                 let expected = [
-                    (0.2 + 0.1 * x as f32) * alpha,
-                    (0.3 + 0.1 * y as f32) * alpha,
-                    0.5 * alpha,
+                    reference_composite_channel(0.2 + 0.1 * x as f32, alpha),
+                    reference_composite_channel(0.3 + 0.1 * y as f32, alpha),
+                    reference_composite_channel(0.5, alpha),
                     1.0,
                 ];
                 for (channel, (actual, wanted)) in

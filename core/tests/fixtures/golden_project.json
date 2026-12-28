@@ -250,7 +250,6 @@
                 "curve": [],
                 "auto": null
               },
-              "lutPath": null,
               "lutIntensity": 1.0,
               "filmGrain": null,
               "chromaKey": {
@@ -335,7 +334,6 @@
                 "curve": [],
                 "auto": null
               },
-              "lutPath": null,
               "lutIntensity": 1.0,
               "filmGrain": null,
               "chromaKey": null,
@@ -410,7 +408,6 @@
                 "curve": [],
                 "auto": null
               },
-              "lutPath": null,
               "lutIntensity": 1.0,
               "filmGrain": null,
               "chromaKey": null,
@@ -474,7 +471,6 @@
                 "curve": [],
                 "auto": null
               },
-              "lutPath": null,
               "lutIntensity": 1.0,
               "filmGrain": null,
               "chromaKey": null,
@@ -569,7 +565,6 @@
                 "curve": [],
                 "auto": null
               },
-              "lutPath": null,
               "lutIntensity": 1.0,
               "filmGrain": null,
               "chromaKey": null,
