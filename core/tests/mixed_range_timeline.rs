@@ -223,7 +223,7 @@ fn m01_highlight_recovery_changes_an_inserted_hdr_patch_and_its_reset_restores_i
 #[test]
 fn m01_sdr_shoulder_matches_independent_absolute_reference_codes() {
     let cases = [
-        ("pq-1000", ColourTransfer::Pq, 0.994_505_85),
+        ("pq-1000", ColourTransfer::Pq, 0.994_505_8),
         ("pq-2000", ColourTransfer::Pq, 0.996_306_7),
         ("hlg-203", ColourTransfer::Hlg, 0.971_053_2),
         ("hlg-721", ColourTransfer::Hlg, 0.993_250_2),

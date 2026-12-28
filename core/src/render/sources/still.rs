@@ -87,7 +87,8 @@ mod tests {
         };
         assert_eq!(interpret(&report).space, StillSpace::DisplayP3);
 
-        let frame = frame_from_srgb_argb(1, 1, &[0xff80_8080]).expect("valid sRGB bitmap pixel");
+        let frame = frame_from_srgb_argb(1, 1, &[0xff80_8080_u32.cast_signed()])
+            .expect("valid sRGB bitmap pixel");
         assert_eq!(frame.still_gamut(), Some(Gamut::Rec709));
         let red = f64::from(frame.pixel(0, 0)[0]);
         assert!((srgb_eotf(red) - 0.215_860_5).abs() < 1e-6);
