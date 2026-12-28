@@ -296,8 +296,8 @@ fn removing_an_hdr_tv_keeps_the_pq_master_and_returns_the_local_view_exactly() {
     });
     assert_eq!(removed.status, Status::NoDisplay);
     assert_eq!(removed.path, local_only);
-    assert_eq!(monitor.master, Master::Pq);
     assert_eq!(removed.ticket.project, identity);
+    assert_eq!(monitor.master, Master::Pq);
 }
 
 #[test]

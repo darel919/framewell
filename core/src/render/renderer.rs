@@ -2,7 +2,9 @@ use super::hdr_display::local_hdr_transfer;
 use super::hdr_display::{
     SequenceMaster, ViewerRequest, ViewerStatus, sequence_master, viewer_status,
 };
+use super::output::active_sequence;
 use crate::model::{Media, MediaKind, Project, Renderer};
+use crate::reference::timeline::selection::{TrackList, media_of, track_list};
 use serde::{Deserialize, Serialize};
 
 const CHOICES: [Renderer; 4] = [
