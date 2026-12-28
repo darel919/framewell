@@ -25,6 +25,7 @@ fn still(location: &str) -> SourceNeed {
         width: 4,
         height: 2,
         still: true,
+        video_track_index: None,
         blend: None,
         reversed: false,
         hdr: None,
