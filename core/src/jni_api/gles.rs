@@ -54,14 +54,9 @@ impl Preview {
         )?;
         plan.rasterize_text(|style, size, scale| origin.text(style, size, scale))?;
         self.grade_unavailable.clear();
-        let drawn = self.renderer.draw(
-            &plan,
-            sources,
-            origin,
-            capture,
-            &mut self.session,
-            &self.project,
-        );
+        let drawn = self
+            .renderer
+            .draw(&plan, sources, origin, capture, &mut self.session);
         self.grade_unavailable = unavailable_clips(&plan, &self.session);
         drawn
     }

@@ -1,6 +1,6 @@
 use framewell_core::compositor::Frame;
 use framewell_core::model::{
-    BlendMode, Clip, Media, MediaKind, Project, Sequence, SequenceColourPolicy, Track, TrackKind,
+    BlendMode, Clip, ColourIntent, Media, MediaKind, Project, Sequence, Track, TrackKind,
     Transition, TransitionKind, Us,
 };
 use framewell_core::render::Lut3d;
@@ -71,9 +71,9 @@ fn project(tracks: Vec<Track>) -> Project {
             id: "seq".into(),
             width: SIZE,
             height: SIZE,
-            colour_policy: SequenceColourPolicy {
-                legacy: true,
-                ..SequenceColourPolicy::default()
+            colour_policy: framewell_core::model::SequenceColourPolicy {
+                intent: ColourIntent::Rec709,
+                ..Default::default()
             },
             tracks,
             ..Sequence::default()

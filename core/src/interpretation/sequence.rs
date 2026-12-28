@@ -18,8 +18,6 @@ pub struct SequenceColor<'a> {
     pub minimum_output_depth: Option<u8>,
     pub origin_media_id: Option<&'a str>,
     pub pending_media_id: Option<&'a str>,
-    pub legacy: bool,
-    pub legacy_grade_domain: bool,
     pub working_gamut: &'static str,
     pub working_domain: &'static str,
     pub minimum_working_depth: u8,
@@ -62,8 +60,6 @@ pub fn sequence_color(sequence: &Sequence) -> Result<SequenceColor<'_>, &'static
         minimum_output_depth: master.map(|_| if hdr { 10 } else { 8 }),
         origin_media_id: policy.origin_media_id.as_deref(),
         pending_media_id: policy.pending_media_id.as_deref(),
-        legacy: policy.legacy,
-        legacy_grade_domain: policy.legacy_grade_domain,
         working_gamut: "bt2020D65",
         working_domain: "displayLinear",
         minimum_working_depth: 16,
@@ -110,10 +106,7 @@ pub(crate) fn consider_timeline_media(media: &[Media], sequence: &mut Sequence) 
         colour_policy: policy,
         ..
     } = sequence;
-    if policy.legacy
-        || policy.intent != ColourIntent::Automatic
-        || policy.automatic_master.is_some()
-    {
+    if policy.intent != ColourIntent::Automatic || policy.automatic_master.is_some() {
         return;
     }
     policy.pending_media_id = None;

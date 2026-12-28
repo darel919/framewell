@@ -206,21 +206,6 @@ fn managed_hdr_delivery_overrides_name_the_cross_transfer_mapping() {
 }
 
 #[test]
-fn an_hdr_delivery_from_a_legacy_sdr_sequence_uses_the_override() {
-    let mut request = with_policy(
-        request(true, json!([{"mediaId": "sdr"}]), hlg_and_sdr()),
-        json!({"legacy": true}),
-    );
-    request["hdrOverride"] = json!("pq");
-    let route = call(request).unwrap();
-    assert_eq!(route["target"]["transfer"], 16);
-    assert_eq!(
-        route["target"]["outputTransform"],
-        "sdrMasterToDiffuseWhite203"
-    );
-}
-
-#[test]
 fn audio_only_export_skips_an_unresolved_video_colour_gate() {
     let mut request = with_policy(
         request(false, json!([{"mediaId": "sdr"}]), hlg_and_sdr()),
@@ -259,17 +244,6 @@ fn unresolved_video_colour_holds_name_the_affected_clip() {
         route["problem"]["observed"],
         json!({"kind": "text", "value": "Interview Take"})
     );
-}
-
-#[test]
-fn a_legacy_sdr_project_still_exports_without_a_target() {
-    let route = call(with_policy(
-        request(false, json!([{"mediaId": "sdr"}]), hlg_and_sdr()),
-        json!({"legacy": true}),
-    ))
-    .unwrap();
-    assert_eq!(route["unavailable"], false);
-    assert_eq!(route["video"]["transfer"], 3);
 }
 
 #[test]
@@ -360,27 +334,6 @@ fn an_explicit_sequence_target_is_preserved_for_mixed_sources() {
     .unwrap();
     assert_eq!(route["target"]["transfer"], 16);
     assert_eq!(route["unavailable"], false);
-}
-
-#[test]
-fn a_legacy_match_source_hdr_preset_holds_when_the_sources_disagree() {
-    let route = call(with_policy(
-        request(
-            true,
-            json!([{"mediaId": "hlg"}, {"mediaId": "sdr"}]),
-            hlg_and_sdr(),
-        ),
-        json!({"legacy": true}),
-    ))
-    .unwrap();
-    assert_eq!(route["unavailable"], true);
-    assert!(route["target"].is_null());
-    assert_eq!(route["problemCode"], "mixedSourceTransfers");
-    assert_eq!(route["problem"]["field"], "sourceTransfer");
-    assert_eq!(
-        route["problem"]["observed"],
-        json!({"kind": "text", "value": "sdr"})
-    );
 }
 
 #[test]

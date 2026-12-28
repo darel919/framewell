@@ -1,11 +1,8 @@
 use super::cadence::FrameRate;
 use super::identity::FrameId;
 use super::{Event, Master, Monitor, Picture, Signal, Snapshot};
-use crate::color::hdr::Hdr;
 use crate::model::{Project, Renderer};
-use crate::render::hdr_display::{
-    PreviewRange, SequenceMaster, preview_range, sequence_master, timeline_hdr,
-};
+use crate::render::hdr_display::{SequenceMaster, sequence_master};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
@@ -74,7 +71,7 @@ impl Program {
                 quarter_turns: 0,
             });
         let (master, signal) = program_colour(project, self.software, self.gpu);
-        let hdr_route = crate::render::mastering::managed(project) && self.hdr_capable(project);
+        let hdr_route = self.hdr_capable(project);
         let rate = project
             .sequence(&project.active_sequence_id)
             .map(|sequence| FrameRate {
@@ -106,32 +103,15 @@ impl Monitor {
 
 fn program_colour(project: &Project, software: bool, gpu: bool) -> (Master, Signal) {
     let captures = software || gpu;
-    if crate::render::mastering::managed(project) {
-        let master = match sequence_master(project) {
-            SequenceMaster::Sdr => Master::Sdr,
-            SequenceMaster::Pq => Master::Pq,
-            SequenceMaster::Hlg => Master::Hlg,
-            SequenceMaster::Unresolved => Master::Mixed,
-        };
-        let signal = match (captures, master) {
-            (true, Master::Sdr) => Signal::Sdr8,
-            (true, _) => Signal::SdrSimulation8,
-            _ => Signal::Unavailable,
-        };
-        return (master, signal);
-    }
-    let range = preview_range(project, software);
-    let master = match timeline_hdr(project) {
-        Some(Hdr::Pq) => Master::Pq,
-        Some(Hdr::Hlg) => Master::Hlg,
-        None if range == PreviewRange::Sdr => Master::Sdr,
-        None => Master::Mixed,
+    let master = match sequence_master(project) {
+        SequenceMaster::Sdr => Master::Sdr,
+        SequenceMaster::Pq => Master::Pq,
+        SequenceMaster::Hlg => Master::Hlg,
+        SequenceMaster::Unresolved => Master::Mixed,
     };
-    let signal = match (captures, range) {
-        (true, PreviewRange::Sdr) => Signal::Sdr8,
-        (true, PreviewRange::ToneMappedMixed | PreviewRange::ToneMappedSoftware) => {
-            Signal::SdrSimulation8
-        }
+    let signal = match (captures, master) {
+        (true, Master::Sdr) => Signal::Sdr8,
+        (true, Master::Pq | Master::Hlg | Master::Mixed) => Signal::SdrSimulation8,
         _ => Signal::Unavailable,
     };
     (master, signal)

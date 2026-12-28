@@ -19,7 +19,7 @@ pub enum ColourIntent {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
+#[serde(default, rename_all = "camelCase", deny_unknown_fields)]
 pub struct SequenceColourPolicy {
     pub version: u32,
     #[serde(deserialize_with = "intent_field")]
@@ -35,8 +35,6 @@ pub struct SequenceColourPolicy {
     pub pending_media_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub graphics_white_nits: Option<u32>,
-    pub legacy: bool,
-    pub legacy_grade_domain: bool,
 }
 
 impl Default for SequenceColourPolicy {
@@ -48,17 +46,12 @@ impl Default for SequenceColourPolicy {
             origin_media_id: None,
             pending_media_id: None,
             graphics_white_nits: None,
-            legacy: false,
-            legacy_grade_domain: false,
         }
     }
 }
 
 impl SequenceColourPolicy {
     pub fn master(&self) -> Option<ColourIntent> {
-        if self.legacy {
-            return None;
-        }
         match self.intent {
             ColourIntent::Automatic => self.automatic_master,
             explicit => Some(explicit),

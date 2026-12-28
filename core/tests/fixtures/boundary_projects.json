@@ -1,6 +1,6 @@
 [
   {
-    "formatVersion": 6,
+    "formatVersion": 7,
     "id": "boundary-project",
     "name": "Boundary",
     "media": [
@@ -94,6 +94,16 @@
         "edgeHash": "9f2c41",
         "width": 1920,
         "height": 1080,
+        "videoTracks": [
+          {
+            "index": 0,
+            "mime": "video/hevc",
+            "width": 1920,
+            "height": 1080,
+            "rotation": 90
+          }
+        ],
+        "selectedVideoTrackIndex": 0,
         "frameRate": {
           "num": 24000,
           "den": 1001
@@ -135,6 +145,22 @@
       },
       {
         "id": "media-image",
+        "stillEvidence": {
+          "format": "jpeg",
+          "profile": "srgb",
+          "profileDetail": "IEC 61966-2-1",
+          "signal": {
+            "primaries": 1,
+            "transfer": 1,
+            "matrix": 1,
+            "fullRange": true
+          },
+          "orientation": 6,
+          "gainMap": true,
+          "dynamicMetadata": false,
+          "hdrUnscanned": true,
+          "alpha": true
+        },
         "colourEvidence": {
           "trackIndex": 0,
           "dynamicHdr": "gainMap"
@@ -157,6 +183,39 @@
         "colour": {
           "standard": "OTHER",
           "transfer": "PQ"
+        }
+      },
+      {
+        "id": "media-image-png",
+        "kind": "image",
+        "stillEvidence": {
+          "format": "png",
+          "profile": "displayP3",
+          "orientation": 1,
+          "gainMap": false,
+          "dynamicMetadata": true,
+          "hdrUnscanned": false,
+          "alpha": false
+        }
+      },
+      {
+        "id": "media-image-heif",
+        "kind": "image",
+        "stillEvidence": {
+          "format": "heif",
+          "profile": "unsupported",
+          "profileDetail": "Embedded profile unsupported",
+          "signal": {
+            "primaries": 9,
+            "transfer": 18,
+            "matrix": 9,
+            "fullRange": false
+          },
+          "orientation": 3,
+          "gainMap": false,
+          "dynamicMetadata": false,
+          "hdrUnscanned": false,
+          "alpha": true
         }
       },
       {
@@ -344,7 +403,6 @@
                     ]
                   }
                 },
-                "gradeDomain": "legacy",
                 "lutPath": "luts/look.cube",
                 "lutIntensity": 0.75,
                 "filmGrain": {
@@ -563,7 +621,6 @@
                   ],
                   "auto": null
                 },
-                "gradeDomain": "managed",
                 "lutPath": null,
                 "lutColourSpace": "pq",
                 "lutIntensity": 1.0,
@@ -1110,9 +1167,7 @@
           "version": 1,
           "intent": "automatic",
           "automaticMaster": "rec709",
-          "originMediaId": "media-video",
-          "legacy": false,
-          "legacyGradeDomain": false
+          "originMediaId": "media-video"
         },
         "revision": 7
       },
@@ -1128,9 +1183,7 @@
         "colourPolicy": {
           "version": 1,
           "intent": "automatic",
-          "pendingMediaId": "media-plain",
-          "legacy": false,
-          "legacyGradeDomain": false
+          "pendingMediaId": "media-plain"
         },
         "revision": 2
       }
@@ -1146,7 +1199,7 @@
     "renderer": "software"
   },
   {
-    "formatVersion": 6,
+    "formatVersion": 7,
     "id": "",
     "name": "Vulkan starter",
     "media": [],
@@ -1165,9 +1218,7 @@
         "colourPolicy": {
           "version": 2,
           "intent": "hlg",
-          "graphicsWhiteNits": 300,
-          "legacy": false,
-          "legacyGradeDomain": false
+          "graphicsWhiteNits": 300
         },
         "revision": 0
       }
@@ -1176,7 +1227,7 @@
     "renderer": "vulkan"
   },
   {
-    "formatVersion": 6,
+    "formatVersion": 7,
     "id": "",
     "name": "OpenGL ES starter",
     "media": [],
@@ -1194,9 +1245,7 @@
         "markers": [],
         "colourPolicy": {
           "version": 1,
-          "intent": "pq",
-          "legacy": false,
-          "legacyGradeDomain": false
+          "intent": "pq"
         },
         "revision": 0
       }

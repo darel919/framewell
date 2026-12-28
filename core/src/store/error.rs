@@ -8,8 +8,8 @@ pub enum StoreError {
     Schema(serde_json::Error),
     TooLarge,
     Corrupt(&'static str),
-    Migration(&'static str),
     Invalid(&'static str),
+    UnsupportedVersion { found: u32, supported: u32 },
     UnsupportedPolicy(String),
     NotFound,
     MissingBackup,
@@ -30,8 +30,8 @@ impl StoreError {
             || matches!(
                 self,
                 Self::Schema(_)
-                    | Self::Migration(_)
                     | Self::Invalid(_)
+                    | Self::UnsupportedVersion { .. }
                     | Self::UnsupportedPolicy(_)
             )
     }
@@ -45,8 +45,11 @@ impl fmt::Display for StoreError {
             Self::Schema(error) => write!(f, "project data does not match the format: {error}"),
             Self::TooLarge => f.write_str("project file is larger than 64 MiB"),
             Self::Corrupt(reason) => write!(f, "project file is corrupt: {reason}"),
-            Self::Migration(reason) => write!(f, "project could not be migrated: {reason}"),
             Self::Invalid(reason) => write!(f, "project data is invalid: {reason}"),
+            Self::UnsupportedVersion { found, supported } => write!(
+                f,
+                "project format {found} is not supported; this version requires format {supported}"
+            ),
             Self::UnsupportedPolicy(reason) => {
                 write!(
                     f,

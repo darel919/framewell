@@ -19,8 +19,6 @@ type Decoders = HashMap<DecoderKey, (Decoder, bool)>;
 
 pub struct Pictures<'a> {
     host: &'a dyn Host,
-    ten_bit: bool,
-    managed: bool,
     image: Option<(Depth, Signal)>,
     size: (usize, usize),
     sources: RefCell<Sources>,
@@ -29,11 +27,9 @@ pub struct Pictures<'a> {
 }
 
 impl<'a> Pictures<'a> {
-    pub fn new(host: &'a dyn Host, ten_bit: bool, managed: bool, size: (usize, usize)) -> Self {
+    pub fn new(host: &'a dyn Host, size: (usize, usize)) -> Self {
         Self {
             host,
-            ten_bit,
-            managed,
             image: None,
             size,
             sources: RefCell::default(),
@@ -48,13 +44,9 @@ impl<'a> Pictures<'a> {
         depth: Depth,
         signal: Signal,
     ) -> Self {
-        let mut pictures = Self::new(host, depth == Depth::Sixteen, true, size);
+        let mut pictures = Self::new(host, size);
         pictures.image = Some((depth, signal));
         pictures
-    }
-
-    pub fn inputs(&self, plan: &FramePlan) -> Result<Vec<i32>, String> {
-        self.sources.borrow_mut().pixels(self.host, plan.sources())
     }
 
     pub fn managed_inputs(&self, plan: &FramePlan) -> Result<Vec<Frame>, String> {
@@ -84,10 +76,8 @@ impl<'a> Pictures<'a> {
                 as usize;
             let decoder = if let Some((depth, signal)) = self.image {
                 Decoder::open_image(file, track_index, time, source, depth, signal, input)
-            } else if self.managed || reversed || input != ColourSignal::default() {
-                Decoder::open_interpreted(file, track_index, time, source, input)
             } else {
-                Decoder::open(file, track_index, time, self.ten_bit || source.is_some())
+                Decoder::open_interpreted(file, track_index, time, source, input)
             }
             .map_err(|reason| format!("{uri}: {reason}"))?;
             decoders.insert(key.clone(), (decoder, true));

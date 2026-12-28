@@ -19,23 +19,6 @@ pub struct HdrRequest {
     pub clip: Option<crate::model::Clip>,
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct RangeRequest {
-    pub project: Box<Project>,
-    #[serde(default)]
-    pub software: bool,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum PreviewRange {
-    Sdr,
-    Hdr,
-    ToneMappedMixed,
-    ToneMappedSoftware,
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum SequenceMaster {
@@ -112,19 +95,6 @@ pub fn timeline_hdr(project: &Project) -> Option<Hdr> {
     uniform(&visible_transfers(project))
 }
 
-pub fn preview_range(project: &Project, software: bool) -> PreviewRange {
-    let transfers = visible_transfers(project);
-    if transfers.iter().all(Option::is_none) {
-        PreviewRange::Sdr
-    } else if software {
-        PreviewRange::ToneMappedSoftware
-    } else if uniform(&transfers).is_some() {
-        PreviewRange::Hdr
-    } else {
-        PreviewRange::ToneMappedMixed
-    }
-}
-
 pub fn sequence_master(project: &Project) -> SequenceMaster {
     let Ok(sequence) = active_sequence(project) else {
         return SequenceMaster::Unresolved;
@@ -134,7 +104,6 @@ pub fn sequence_master(project: &Project) -> SequenceMaster {
         Some(ColourIntent::Rec709) => SequenceMaster::Sdr,
         Some(ColourIntent::Pq) => SequenceMaster::Pq,
         Some(ColourIntent::Hlg) => SequenceMaster::Hlg,
-        Some(ColourIntent::Automatic) | None if policy.legacy => inferred_master(project),
         Some(ColourIntent::Automatic) | None => SequenceMaster::Unresolved,
     }
 }
@@ -190,23 +159,10 @@ fn clip_is_hdr(project: &Project, clip: &Clip) -> bool {
             .is_some()
 }
 
-fn inferred_master(project: &Project) -> SequenceMaster {
-    let transfers = visible_transfers(project);
-    if transfers.iter().all(Option::is_none) {
-        return SequenceMaster::Sdr;
-    }
-    match uniform(&transfers) {
-        Some(Hdr::Pq) => SequenceMaster::Pq,
-        Some(Hdr::Hlg) => SequenceMaster::Hlg,
-        None => SequenceMaster::Unresolved,
-    }
-}
-
 pub fn viewer_status(request: &ViewerRequest, renderer: Renderer) -> ViewerStatus {
     let master = sequence_master(&request.project);
     let software = request.software || renderer == Renderer::Software;
-    let managed = super::mastering::managed(&request.project);
-    let (transform, reason, wants_hdr_window) = if managed && !request.source {
+    let (transform, reason, wants_hdr_window) = if !request.source {
         managed_view(
             master,
             request.media3,
@@ -306,9 +262,6 @@ fn hdr_master(master: SequenceMaster, display: &DisplayFacts) -> Decision {
 }
 
 pub fn local_hdr_transfer(project: &Project) -> Option<HdrTransfer> {
-    if !super::mastering::managed(project) {
-        return None;
-    }
     match sequence_master(project) {
         SequenceMaster::Pq => Some(HdrTransfer::Pq),
         SequenceMaster::Hlg => Some(HdrTransfer::Hlg),

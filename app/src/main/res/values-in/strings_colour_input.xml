@@ -5,12 +5,10 @@
     <string name="colour_intent_pq">PQ</string>
     <string name="colour_intent_hlg">HLG</string>
     <string name="sequence_chip_master">%1$s · %2$s</string>
-    <string name="sequence_chip_legacy">%1$s · Lama</string>
     <string name="sequence_master_menu">Warna sekuens</string>
     <string name="sequence_master_title">Warna sekuens</string>
     <string name="sequence_master_note">Master menentukan ruang warna tempat sekuens ini di-grade, di-scope, dan diekspor.</string>
     <string name="sequence_master_unavailable">Warna sekuens tidak tersedia. Tidak ada yang diubah.</string>
-    <string name="sequence_master_legacy_note">Sekuens ini dibuat sebelum ada master warna. Pilih master untuk menetapkan warnanya.</string>
     <string name="sequence_master_status_waiting">Menunggu original pertama untuk menetapkan master.</string>
     <string name="sequence_master_status_unresolved">Master tidak bisa dibaca dari original pertama. Pilih satu.</string>
     <string name="sequence_master_status_chosen">Dipilih: %1$s</string>

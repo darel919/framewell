@@ -60,7 +60,7 @@ fun SourceInputSection(clip: Clip, media: Media, editor: EditorViewModel) {
             val state by editor.state.collectAsStateWithLifecycle()
             val policy = state.view.activeSequence.colourPolicy
             if (policy.intent == ColourIntent.automatic && policy.pendingMediaId == media.id &&
-                !policy.legacy && report.master != null
+                report.master != null
             ) {
                 TextButton(
                     modifier = Modifier.heightIn(min = 48.dp),

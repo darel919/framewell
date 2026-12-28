@@ -145,7 +145,7 @@ Build tools (CI installs 36.0.0): `$ANDROID_HOME/build-tools/36.0.0/apksigner ve
 1. Build both APKs; record SHA-256 of each.
 2. Build one project that uses every built-in effect. Take the list from `EffectContractTest`.
 3. Capture frames at fixed timestamps from each build. Compare pixel by pixel against the tolerance.
-4. Open a project saved in the previous format with the candidate build. Output must match the baseline (ARCH-6).
+4. Open and save a current-format project, then confirm its fields and rendered output remain unchanged.
 5. On the MatePad, a multi-track project takes the ExoPlayer fallback because of the HiSilicon quirk (`PreviewController.selectEngine`). Check that affected effects show the unavailable indicator (ARCH-11).
 6. ARCH-12 needs an injected faulty shader. The repo has no injection hook; decide the method first.
 
@@ -153,10 +153,10 @@ Build tools (CI installs 36.0.0): `$ANDROID_HOME/build-tools/36.0.0/apksigner ve
 
 **Pass (PRD):**
 
-- Gate 1A: "Every current effect renders the same as PR 1 on GLES (golden tests). A test effect is added with one module and one registration line. Migration tests pass for projects from the previous format. The fallback shows unavailable effects."
+- Gate 1A: "Every current effect renders the same as PR 1 on GLES (golden tests). A test effect is added with one module and one registration line. Current-format project checks pass, and unsupported formats are refused. The fallback shows unavailable effects."
 - ARCH-11: "Fallback test: the unavailable indicator appears when the fallback is active."
 
-**Covered in repo:** Rust: `core/tests/render_decisions.rs` `every_builtin_effect_satisfies_the_contract`, `contract_reports_blank_duplicate_and_out_of_range_parameters`, `shipped_parameter_ids_still_resolve`; `core/tests/playback_decisions.rs` `an_active_fallback_reports_every_effect_the_clip_uses`; `core/tests/effect_faults.rs` `a_fault_is_reported_once_and_labels_its_clip_without_fallback`; `core/tests/transition_migration.rs` `legacy_fades_and_transition_in_read_as_unified_transitions`; `core/tests/enum_parity.rs` `blend_mode_and_transition_kind_variants_match_the_wire_fixture`; `core/tests/migration.rs` `legacy_projects_open_as_the_current_format_keeping_the_active_timeline_and_inactive_sequences`. JVM: `KeyframeKeyMigrationTest` `savedClipKeyframesLoadUnderTheShippedKeys`, `UnifiedTransitionsTest` `mappingMatchesRustTransitionMigrationExpectations`.
+**Covered in repo:** Rust: `core/tests/render_decisions.rs` `every_builtin_effect_satisfies_the_contract`, `contract_reports_blank_duplicate_and_out_of_range_parameters`, `shipped_parameter_ids_still_resolve`; `core/tests/playback_decisions.rs` `an_active_fallback_reports_every_effect_the_clip_uses`; `core/tests/effect_faults.rs` `a_fault_is_reported_once_and_labels_its_clip_without_fallback`; `core/tests/enum_parity.rs` `blend_mode_and_transition_kind_variants_match_the_wire_fixture`; `core/tests/store.rs` `older_format_is_refused_without_rewriting_the_project_file`. JVM: `KeyframeKeyWireTest` `savedClipKeyframesLoadUnderTheShippedKeys`.
 
 **Not covered:** any pixel output on GLES. These tests check contracts, mappings and file formats only.
 
@@ -355,7 +355,7 @@ The release workflow currently packages the Huawei client. The review in `docs/h
 | Gate | Evidence the PRD requires | Repo status | If it fails |
 |---|---|---|---|
 | G1 Safe delivery | C01, C02, C05 negative tests and publication checks | Output check in `core/src/export/output_integrity.rs`. No device export checked against it | Hold unverified output |
-| G2 SDR accuracy | Range, matrix, identity, grade, scopes, blend and migration tests on qualified SDR routes | Host tests only. No SDR route qualified on a device | Withhold the SDR accuracy claim for that route |
+| G2 SDR accuracy | Range, matrix, identity, grade, scopes and blend tests on qualified SDR routes | Host tests only. No SDR route qualified on a device | Withhold the SDR accuracy claim for that route |
 | G2b Mixed sequences | M01–M15 with SDR and HDR masters, exact file tags, unchanged-frame evidence | `core/tests/mixed_range_*.rs` (`delivery`, `identity`, `render`, `sequence`). Not run under the VPS memory limit | Do not qualify mixed editing for a failing route |
 | G3 HDR signal | PQ and HLG each pass precision, grading, scopes, mixed content and final-file tests | Neither qualified | Hide or disable the affected HDR delivery option, with a reason |
 | G4 Monitoring and E01–E12 | Correct route, simulation disclosure, display changes, no monitor leakage | Monitor state and host cases exist; external EGL timestamps and optional frame-rate hints are written. No E01–E12 run or Android compile result for those changes | Identify the simulation or the unverified viewing |

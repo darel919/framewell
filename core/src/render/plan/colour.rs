@@ -1,6 +1,4 @@
-use crate::color::master::Contributor;
-use crate::compositor::Domain;
-use crate::model::{Clip, GradeDomain, LutKind, SourceProfile};
+use crate::model::{Clip, LutKind, SourceProfile};
 use serde::Serialize;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -26,12 +24,6 @@ pub fn look_intensity(kind: LutKind, intensity: f32) -> f32 {
         LutKind::Look => intensity.clamp(0.0, 1.0),
         LutKind::Conversion => 0.0,
     }
-}
-
-pub fn sdr_rendition_grade(clip: &Clip, contributor: Contributor, domain: Domain) -> bool {
-    clip.grade_domain == Some(GradeDomain::Legacy)
-        && contributor.is_hdr()
-        && matches!(domain, Domain::Mastered(_))
 }
 
 fn is_conversion(clip: &Clip) -> bool {

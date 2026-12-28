@@ -7,7 +7,6 @@ use crate::render::gles::android::composition::Pictures;
 use crate::render::gles::android::monitor::monotonic_us;
 use crate::render::gles::android::shared::Upload;
 use crate::render::hdr_display::local_hdr_transfer;
-use crate::render::mastering::managed;
 use crate::render::renderer::for_project;
 use crate::render::sources::{Origin, Sources};
 use crate::render::{gles, vulkan};
@@ -61,7 +60,7 @@ impl Surface {
         zero_copy: bool,
         hdr: Option<HdrTransfer>,
     ) -> Result<Self, String> {
-        let decode = zero_copy && project.renderer == Renderer::Vulkan && managed(project);
+        let decode = zero_copy && project.renderer == Renderer::Vulkan;
         let window = (!surface.is_null())
             .then(|| vulkan::Window::open(env, surface))
             .transpose()?;
@@ -154,9 +153,7 @@ impl Surface {
         origin: &dyn Origin,
         capture: bool,
         session: &mut Session,
-        project: &Project,
     ) -> Result<DrawnFrame, String> {
-        let managed = managed(project);
         if let Self::Vulkan {
             renderer,
             window,
@@ -171,7 +168,7 @@ impl Surface {
             let transfer = renderer
                 .as_deref()
                 .and_then(vulkan::Renderer::presentation_hdr);
-            let result = hardware.draw(renderer, plan, origin, session, transfer, managed)?;
+            let result = hardware.draw(renderer, plan, origin, session, transfer)?;
             *copy_warning |= hardware.take_copy_warning();
             if let Some(fault) = result {
                 sources.release();
@@ -186,21 +183,13 @@ impl Surface {
                 );
             }
         }
-        let decoded;
-        let argb;
-        let pixels = if managed {
-            decoded = sources.frames(origin, plan.sources())?;
-            let bytes = decoded
-                .iter()
-                .map(|frame| frame.width() * frame.height() * 16)
-                .sum();
-            trace::cpu_copy("gpu-upload", "preview-rgba32f", bytes);
-            Pictures::Decoded(&decoded)
-        } else {
-            argb = sources.pixels(origin, plan.sources())?;
-            trace::cpu_copy("gpu-upload", "preview-rgba8", argb.len() * 4);
-            Pictures::Argb(&argb)
-        };
+        let decoded = sources.frames(origin, plan.sources())?;
+        let bytes = decoded
+            .iter()
+            .map(|frame| frame.width() * frame.height() * 16)
+            .sum();
+        trace::cpu_copy("gpu-upload", "preview-rgba32f", bytes);
+        let pixels = Pictures::Decoded(&decoded);
         self.draw_copy(plan, pixels, capture, session)
     }
 

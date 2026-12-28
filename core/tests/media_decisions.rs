@@ -263,24 +263,6 @@ fn a_verified_sdr_proxy_with_a_current_manifest_is_reused() {
 }
 
 #[test]
-fn a_legacy_sdr_proxy_of_an_sdr_source_is_migrated_without_regeneration() {
-    let manifest = match judge(sdr_file(), sdr_source(), None) {
-        Verdict::Migrate { manifest } => manifest,
-        other => panic!("expected a migration, got {other:?}"),
-    };
-    assert_eq!(manifest.baked, identity::SDR_PASS);
-    assert_eq!(manifest.version, VERSION);
-}
-
-#[test]
-fn an_older_manifest_version_alone_migrates_instead_of_regenerating() {
-    let mut manifest = recorded(&sdr_file(), FINGERPRINT, sdr_source());
-    manifest["version"] = json!(0);
-    let verdict = judge(sdr_file(), sdr_source(), Some(manifest));
-    assert!(matches!(verdict, Verdict::Migrate { .. }), "{verdict:?}");
-}
-
-#[test]
 fn a_proxy_manifest_records_and_compares_its_colour_matrix() {
     let manifest = recorded(&report_with_matrix(Some(BT709)), FINGERPRINT, sdr_source());
     assert_eq!(manifest["signal"]["matrix"], json!(BT709));
@@ -305,21 +287,6 @@ fn a_proxy_manifest_records_and_compares_its_colour_matrix() {
 }
 
 #[test]
-fn an_old_manifest_without_a_matrix_loads_and_migrates_with_measured_matrix() {
-    let mut legacy = recorded(&report_with_matrix(None), FINGERPRINT, sdr_source());
-    legacy["version"] = json!(VERSION - 1);
-    legacy["signal"]
-        .as_object_mut()
-        .expect("signal object")
-        .remove("matrix");
-    let migrated = match judge(report_with_matrix(Some(BT709)), sdr_source(), Some(legacy)) {
-        Verdict::Migrate { manifest } => manifest,
-        other => panic!("expected matrix migration, got {other:?}"),
-    };
-    assert_eq!(migrated.signal.matrix, Some(BT709 as i32));
-}
-
-#[test]
 fn an_untagged_proxy_is_never_trusted_as_sdr() {
     let untagged = report(None, None, None);
     assert_eq!(
@@ -331,7 +298,7 @@ fn an_untagged_proxy_is_never_trusted_as_sdr() {
 }
 
 #[test]
-fn an_hdr_coded_legacy_proxy_is_regenerated_even_for_an_sdr_source() {
+fn an_hdr_coded_proxy_is_regenerated_even_for_an_sdr_source() {
     let pq = report(Some(PQ_TRANSFER), Some(BT2020), Some(LIMITED));
     assert_eq!(
         judge(pq, sdr_source(), None),
@@ -342,7 +309,7 @@ fn an_hdr_coded_legacy_proxy_is_regenerated_even_for_an_sdr_source() {
 }
 
 #[test]
-fn an_sdr_looking_legacy_proxy_of_an_hdr_source_is_not_assumed_tone_mapped() {
+fn an_sdr_looking_proxy_of_an_hdr_source_is_not_assumed_tone_mapped() {
     assert_eq!(
         judge(sdr_file(), hdr_source(), None),
         Verdict::Regenerate {
@@ -352,7 +319,7 @@ fn an_sdr_looking_legacy_proxy_of_an_hdr_source_is_not_assumed_tone_mapped() {
 }
 
 #[test]
-fn an_offline_legacy_proxy_without_its_own_sdr_tags_is_never_read_as_sdr() {
+fn an_offline_proxy_without_its_own_sdr_tags_is_never_read_as_sdr() {
     let hdr_coded = report(Some(PQ_TRANSFER), Some(BT2020), Some(LIMITED));
     assert_eq!(
         judge(hdr_coded, None, None),
@@ -375,7 +342,7 @@ fn an_offline_legacy_proxy_without_its_own_sdr_tags_is_never_read_as_sdr() {
 }
 
 #[test]
-fn an_offline_sdr_proxy_without_known_provenance_is_kept_but_not_migrated() {
+fn an_offline_sdr_proxy_without_known_provenance_is_regenerated() {
     let verdict = judge(sdr_file(), None, None);
     assert_eq!(
         verdict,
@@ -479,13 +446,21 @@ fn a_manifest_stops_applying_when_its_source_file_or_provenance_changes() {
 }
 
 #[test]
-fn a_manifest_from_a_newer_format_or_without_a_version_is_not_trusted() {
+fn a_proxy_manifest_from_an_unsupported_format_or_without_a_version_is_not_trusted() {
     let mut newer = recorded(&sdr_file(), FINGERPRINT, sdr_source());
     newer["version"] = json!(VERSION + 1);
     assert_eq!(
         judge(sdr_file(), sdr_source(), Some(newer)),
         Verdict::Regenerate {
-            cause: Cause::FutureVersion
+            cause: Cause::UnsupportedVersion
+        }
+    );
+    let mut older = recorded(&sdr_file(), FINGERPRINT, sdr_source());
+    older["version"] = json!(VERSION - 1);
+    assert_eq!(
+        judge(sdr_file(), sdr_source(), Some(older)),
+        Verdict::Regenerate {
+            cause: Cause::UnsupportedVersion
         }
     );
     assert_eq!(
@@ -518,7 +493,7 @@ fn a_missing_video_track_is_regenerated() {
 }
 
 #[test]
-fn a_verdict_crosses_the_core_boundary_as_the_action_the_app_reads() {
+fn a_verdict_without_a_manifest_requests_proxy_regeneration() {
     let request = json!({
         "op": "proxyJudge",
         "probe": probe_json(Some(SDR_TRANSFER), Some(BT709), Some(LIMITED)),
@@ -528,11 +503,8 @@ fn a_verdict_crosses_the_core_boundary_as_the_action_the_app_reads() {
         "manifest": null,
     });
     let response = call(request).expect("judge answers");
-    assert_eq!(response["action"], json!("migrate"));
-    assert_eq!(
-        response["manifest"]["sourceFingerprint"],
-        json!(FINGERPRINT)
-    );
+    assert_eq!(response["action"], json!("regenerate"));
+    assert_eq!(response["cause"], json!("bakedUnknown"));
 }
 
 #[test]

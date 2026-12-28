@@ -4,10 +4,8 @@
     <string name="colour_rec709">Rec.709 SDR</string>
     <string name="colour_pq">Rec.2100 PQ</string>
     <string name="colour_hlg">Rec.2100 HLG</string>
-    <string name="colour_legacy">Legacy colour</string>
     <string name="colour_provisional">Provisional SDR</string>
     <string name="colour_apply">Apply</string>
-    <string name="colour_legacy_note">Uses the saved project’s original colour behavior. Choose a master to upgrade.</string>
     <string name="colour_explicit_note">Master chosen in Sequence Settings.</string>
     <string name="colour_origin">Automatically matched to %1$s.</string>
     <string name="colour_pending_title">Choose how to interpret the first video</string>

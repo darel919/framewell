@@ -68,7 +68,7 @@ Host code was read and the rules below were checked by inspection. No format was
 | Stage | Format | HDR behaviour |
 |---|---|---|
 | GLES intermediate (`render/gles/android/shared.rs`) | RGBA32UI holding float bits | Float storage |
-| Managed preview upload (`jni_api/gles/surface.rs`) | RGBA32F for managed sequences | Legacy sequences upload an 8-bit ARGB bitmap, and they never request an HDR window |
+| Current preview upload (`jni_api/gles/surface.rs`) | RGBA32F source frames for the composition pipeline |
 | Media3 curve and LUT textures (`GlTextures.uploadTexels`) | Half-float when HDR, export or `requiresHalfFloat` is set. Otherwise 8-bit and reported as `lutEightBit`. | An HDR upload fails rather than falling back to RGBA8 |
 | Memory model (`monitor/memory.rs`) | RGBA16F for HDR, RGBA8 for SDR | HDR surface is 16-bit float |
 | GLES composition (`render/gles/android/composition.rs`) | Rejects RGBA8 for mastered HDR | Required P010 pixels |

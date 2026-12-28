@@ -4,7 +4,6 @@ use framewell_core::render::ducking::curve::{CurveRequest, source_db};
 use framewell_core::render::effects::{
     Effect, Parameter, builtin_effects, contract_violations, keyframeable_ids,
 };
-use framewell_core::render::hdr_display::{PreviewRange, preview_range};
 use framewell_core::render::plan::mask::coverage;
 use framewell_core::render::requests::call;
 use framewell_core::render::software::plan::needs;
@@ -474,7 +473,6 @@ fn pq_project(offline: bool, proxy: Option<&str>) -> Project {
 #[test]
 fn an_offline_verified_sdr_proxy_is_the_source_and_is_not_decoded_as_hdr() {
     let project = pq_project(true, Some("/cache/m1/proxy.mp4"));
-    assert_eq!(preview_range(&project, false), PreviewRange::Sdr);
     let found = needs(&project, 0, (1920, 1080)).expect("needs resolve");
     assert_eq!(found.len(), 1);
     assert_eq!(found[0].location, "/cache/m1/proxy.mp4");
@@ -484,7 +482,6 @@ fn an_offline_verified_sdr_proxy_is_the_source_and_is_not_decoded_as_hdr() {
 #[test]
 fn relinking_the_original_drops_the_stale_proxy_and_restores_its_hdr_source() {
     let project = pq_project(false, Some("/cache/m1/proxy.mp4"));
-    assert_eq!(preview_range(&project, false), PreviewRange::Hdr);
     let found = needs(&project, 0, (1920, 1080)).expect("needs resolve");
     assert_eq!(found[0].location, "file:///m1.mp4");
     assert_eq!(found[0].hdr, Some(Hdr::Pq));

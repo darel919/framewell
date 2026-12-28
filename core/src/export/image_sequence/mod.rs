@@ -96,11 +96,8 @@ fn signal(project: &Project, depth: Depth) -> Result<Signal, String> {
     let sequence = project
         .sequence(&project.active_sequence_id)
         .ok_or("The export sequence is missing.")?;
-    if !sequence.colour_policy.is_supported()
-        || sequence.colour_policy.legacy
-        || sequence.colour_policy.legacy_grade_domain
-    {
-        return Err("Choose a managed sequence colour master to export PNG frames.".into());
+    if !sequence.colour_policy.is_supported() {
+        return Err("Choose a supported sequence colour master to export PNG frames.".into());
     }
     match (sequence_master(project), depth) {
         (SequenceMaster::Sdr, _) => Ok(Signal::Rec709),

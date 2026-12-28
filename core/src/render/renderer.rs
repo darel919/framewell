@@ -199,11 +199,10 @@ fn requires_selected_video_track(project: &Project) -> bool {
 }
 
 fn requires_mastered_video(project: &Project) -> bool {
-    super::mastering::managed(project)
-        && matches!(
-            sequence_master(project),
-            SequenceMaster::Pq | SequenceMaster::Hlg
-        )
+    matches!(
+        sequence_master(project),
+        SequenceMaster::Pq | SequenceMaster::Hlg
+    )
 }
 
 fn compose(
@@ -400,11 +399,5 @@ mod media3_graphics_white_tests {
         });
         assert_eq!(choice.effective.renderer, Renderer::Software);
         assert_eq!(choice.fallback, None);
-    }
-
-    #[test]
-    fn legacy_hdr_keeps_the_media3_route() {
-        let project = pq_project(json!({"legacy": true}));
-        assert!(!requires_mastered_video(&project));
     }
 }

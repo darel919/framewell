@@ -34,7 +34,7 @@ pub fn render_diagnostics(
         .0
         .checked_mul(size.1)
         .ok_or("Invalid diagnostic dimensions")?;
-    let domain = preview_domain(project, time_us);
+    let domain = preview_domain(project);
     let mut inputs = vec![InputWarnings::default(); count];
     let frame = composite_observed(
         project,

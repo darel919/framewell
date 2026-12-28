@@ -4,10 +4,8 @@
     <string name="colour_rec709">Rec.709 SDR</string>
     <string name="colour_pq">Rec.2100 PQ</string>
     <string name="colour_hlg">Rec.2100 HLG</string>
-    <string name="colour_legacy">Warna lama</string>
     <string name="colour_provisional">SDR sementara</string>
     <string name="colour_apply">Terapkan</string>
-    <string name="colour_legacy_note">Menggunakan perilaku warna asli proyek tersimpan. Pilih master untuk meningkatkan.</string>
     <string name="colour_explicit_note">Master dipilih di Pengaturan Sekuens.</string>
     <string name="colour_origin">Dicocokkan secara otomatis dengan %1$s.</string>
     <string name="colour_pending_title">Pilih cara menafsirkan video pertama</string>

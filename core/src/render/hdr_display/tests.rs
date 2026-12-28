@@ -217,55 +217,13 @@ fn viewer_status_tracks_display_changes_and_a_software_fallback() {
 }
 
 #[test]
-fn a_legacy_master_never_requests_or_claims_the_hdr_window() {
-    let mut legacy = project(&[Some("PQ")], "pq");
-    legacy.sequences[0].colour_policy.legacy = true;
-    let status = viewer_on(
-        &legacy,
-        DisplayFacts {
-            surface_hdr: true,
-            ..facts(Some(vec![HDR_TYPE_HDR10]), true)
-        },
-        Renderer::OpenGlEs,
-    );
-    assert_eq!(
-        (status.transform, status.reason, status.wants_hdr_window),
-        (Transform::SdrSimulation, Some(Reason::SdrOutput), false)
-    );
-}
-
-#[test]
-fn the_local_surface_is_hdr_only_for_a_managed_pq_or_hlg_master() {
+fn the_local_surface_is_hdr_only_for_a_pq_or_hlg_master() {
     let pq = project(&[Some("PQ")], "pq");
     let hlg = project(&[Some("HLG")], "hlg");
     let sdr = project(&[None], "rec709");
-    let mut legacy = pq.clone();
-    legacy.sequences[0].colour_policy.legacy = true;
     assert_eq!(local_hdr_transfer(&pq), Some(HdrTransfer::Pq));
     assert_eq!(local_hdr_transfer(&hlg), Some(HdrTransfer::Hlg));
     assert_eq!(local_hdr_transfer(&sdr), None);
-    assert_eq!(local_hdr_transfer(&legacy), None);
-}
-
-#[test]
-fn a_legacy_hdr_sequence_on_an_sdr_surface_simulates_the_master() {
-    let mut legacy = project(&[Some("PQ")], "pq");
-    legacy.sequences[0].colour_policy.legacy = true;
-    let status = viewer(&legacy, facts(Some(vec![HDR_TYPE_HDR10]), true));
-    assert_eq!(
-        (
-            status.master,
-            status.transform,
-            status.reason,
-            status.wants_hdr_window
-        ),
-        (
-            SequenceMaster::Pq,
-            Transform::SdrSimulation,
-            Some(Reason::SdrOutput),
-            false
-        )
-    );
 }
 
 #[test]

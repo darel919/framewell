@@ -102,10 +102,6 @@ fn source_and_rendered_scope_routes_preserve_signal_depth() {
         Route::Unavailable(Reason::UnresolvedMaster)
     );
     assert_eq!(
-        decide(Target::Program(Timeline::Mixed)),
-        Route::Unavailable(Reason::MixedProgram)
-    );
-    assert_eq!(
         decide(Target::Simulation(Timeline::Hdr(Signal::Pq))),
         Route::Analyze(Analysis {
             signal: Signal::Sdr,

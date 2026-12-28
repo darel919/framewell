@@ -100,7 +100,7 @@ private fun LazyListScope.videoItems(starter: ExportStarter, state: ExportSettin
             Text(stringResource(R.string.export_metadata_hdr), style = MaterialTheme.typography.bodySmall)
         }
     }
-    if (!policy.legacy && !state.audioOnly && state.selected?.hdr == false && hdrMaster != null) {
+    if (!state.audioOnly && state.selected?.hdr == false && hdrMaster != null) {
         item(key = "hdr-master-sdr-delivery-mismatch") {
             Text(
                 stringResource(
@@ -114,7 +114,7 @@ private fun LazyListScope.videoItems(starter: ExportStarter, state: ExportSettin
     }
     if (
         state.selected?.hdr == true && !state.audioOnly &&
-        !policy.legacy && master != null
+        master != null
     ) {
         item(key = "hdr-delivery-transfer") {
             val deliveryNote = if (master == "rec709") {

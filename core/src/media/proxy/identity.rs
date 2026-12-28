@@ -27,10 +27,6 @@ pub fn baked_for(source: Option<ColourTags>) -> &'static str {
     }
 }
 
-pub fn known_sdr(source: Option<ColourTags>) -> bool {
-    baked_for(source) == SDR_PASS
-}
-
 pub fn key(fingerprint: &str, source: Option<ColourTags>) -> String {
     format!("{fingerprint}|{}|{CODEC}", baked_for(source))
 }

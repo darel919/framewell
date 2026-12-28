@@ -197,7 +197,7 @@ fn m10_pq_transition_keeps_its_reversed_hold_across_chunk_resume() {
     assert!(!outgoing(&forward).reversed);
     assert!(
         serde_json::to_value(outgoing(&forward))
-            .expect("legacy clip shape")
+            .expect("clip shape")
             .get("reversed")
             .is_none()
     );

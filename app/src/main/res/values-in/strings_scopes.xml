@@ -55,7 +55,6 @@
     <string name="grade_scope_updating_pending">Menghitung skop…</string>
     <string name="grade_scope_show_source">Tampilkan Sumber</string>
     <string name="grade_scope_reason_no_accurate_tap">Belum ada titik ukur yang akurat untuk keluaran ini.</string>
-    <string name="grade_scope_reason_mixed_program">Timeline mencampur klip SDR dan HDR di playhead, sehingga skop yang akurat tidak dapat digambar.</string>
     <string name="grade_scope_reason_unresolved_master">Pilih atau tetapkan master warna sekuens sebelum mengukur sinyal rendernya.</string>
     <string name="grade_scope_reason_missing_clip">Klip yang dipilih sudah tidak ada.</string>
     <string name="grade_scope_reason_out_of_range">Playhead berada di luar klip ini.</string>

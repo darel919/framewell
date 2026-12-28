@@ -405,8 +405,6 @@ internal object OutputCheck {
         "unsupportedColourPolicy" -> R.string.export_route_colour_policy
         "sdrOverrideRequired" -> R.string.export_route_sdr_override
         "unresolvedHdrTarget" -> R.string.export_route_unresolved_hdr
-        "unknownSourceTransfer" -> R.string.export_route_unknown_transfer
-        "mixedSourceTransfers" -> R.string.export_route_mixed_transfers
         "deliveryUnsupported" -> R.string.export_route_delivery_unsupported
         "contentUnsupported" -> R.string.export_route_content_unsupported
         "matteUnsupported" -> R.string.export_route_matte_unsupported

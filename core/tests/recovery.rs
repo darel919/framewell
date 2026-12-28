@@ -127,3 +127,39 @@ fn restore_refuses_to_replace_a_newer_format_project() {
     assert_eq!(backup_ids(&dir), backups_before);
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn restore_refuses_to_replace_an_older_format_project() {
+    let dir = scratch("older");
+    let mut store = ProjectStore::create(&dir, &named("current")).expect("create");
+    store.backup_interval = Duration::ZERO;
+    store.save(&named("backup")).expect("save backup");
+
+    let mut body = serde_json::to_value(named("older")).expect("project value");
+    body["formatVersion"] = json!(FORMAT_VERSION - 1);
+    let envelope = json!({
+        "crc": crc32fast::hash(&serde_json::to_vec(&body).expect("project bytes")),
+        "formatVersion": FORMAT_VERSION,
+        "project": body,
+    });
+    let project_file = dir.join("project.json");
+    fs::write(
+        &project_file,
+        serde_json::to_vec(&envelope).expect("envelope"),
+    )
+    .expect("write older project");
+    let project_before = fs::read(&project_file).expect("read older project");
+    let backups_before = backup_ids(&dir);
+
+    assert!(matches!(
+        restore_backup(&dir, backups_before[0]),
+        Err(StoreError::UnsupportedVersion { .. })
+    ));
+
+    assert_eq!(
+        fs::read(&project_file).expect("reread older project"),
+        project_before
+    );
+    assert_eq!(backup_ids(&dir), backups_before);
+    let _ = fs::remove_dir_all(&dir);
+}

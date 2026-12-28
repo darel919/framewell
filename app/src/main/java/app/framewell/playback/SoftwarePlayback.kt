@@ -2,14 +2,10 @@ package app.framewell.playback
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Paint
 import app.framewell.engine.CoreJson
 import app.framewell.engine.NativeCore
 import app.framewell.engine.askCore
 import app.framewell.model.Project
-import app.framewell.model.TextStyle
-import app.framewell.render.visual.TextBitmapRenderer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -37,14 +33,9 @@ class SoftwareFrame internal constructor(
 internal class SoftwareTail(val hdr: Int, val pixels: IntArray, val offset: Int)
 
 @Serializable
-private data class SoftwareTitle(val style: TextStyle, val alpha: Float)
-
-@Serializable
 private data class SoftwarePlan(
     val width: Int,
     val height: Int,
-    val titles: List<SoftwareTitle> = emptyList(),
-    val titleScale: Float = 1f,
 )
 
 internal class SoftwarePlayback(
@@ -166,7 +157,6 @@ internal class SoftwarePlayback(
             SoftwarePlan.serializer(),
             askCore("render", "softwarePlan") {
                 put("project", projectJson)
-                put("timeUs", timeUs)
             },
         )
         val statusFlags = BooleanArray(2)
@@ -176,7 +166,6 @@ internal class SoftwarePlayback(
         )
         val bitmap = Bitmap.createBitmap(plan.width, plan.height, Bitmap.Config.ARGB_8888)
         bitmap.setPixels(argb, 0, plan.width, 0, 0, plan.width, plan.height)
-        drawTitles(bitmap, plan)
         val missingMatte = statusFlags[0]
         val gradeUnavailable = statusFlags[1]
         val tail = if (request == 0) null else softwareTail(request, plan, argb, missingMatte || gradeUnavailable)
@@ -189,21 +178,10 @@ internal class SoftwarePlayback(
         else SoftwareTail(request, argb, offset)
     }
 
-    private fun drawTitles(target: Bitmap, plan: SoftwarePlan) {
-        val canvas = Canvas(target)
-        for (title in plan.titles) {
-            val text = TextBitmapRenderer.render(title.style, plan.width, plan.height, plan.titleScale)
-            val paint = Paint().apply { alpha = (title.alpha * OPAQUE).toInt() }
-            canvas.drawBitmap(text, 0f, 0f, paint)
-            text.recycle()
-        }
-    }
-
     private fun framePeriodMs(current: Project): Long =
         (MILLIS_PER_SECOND / current.frameRate.coerceAtLeast(1f)).toLong()
 
     private companion object {
         const val MILLIS_PER_SECOND = 1_000f
-        const val OPAQUE = 255f
     }
 }

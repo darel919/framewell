@@ -1,9 +1,10 @@
+#![cfg(target_os = "android")]
+
 use super::boundary::{guarded, new_ints, read_string};
 use super::origin::FileOrigin;
 use super::sources::SOURCES;
 use crate::model::{Project, Us};
 use crate::render::software::Degraded;
-use crate::render::software::preview::{preview_frame_with_proxies, preview_needs_with_proxies};
 use crate::render::sources::Sources;
 use crate::trace;
 use jni::JNIEnv;
@@ -45,29 +46,21 @@ fn software_frame(
     use_proxies: bool,
     sources: &mut Sources,
     origin: &FileOrigin<'_, '_, '_>,
-    _hdr: jint,
+    hdr: jint,
 ) -> Result<(Vec<i32>, Degraded), String> {
     let project: Project = serde_json::from_str(project_json).map_err(|e| e.to_string())?;
-    #[cfg(target_os = "android")]
-    if crate::render::mastering::managed(&project) || crate::matting::has_visible(&project) {
-        let (frame, degraded) = crate::render::software::preview::mastered_frame(
-            &project,
-            time_us,
-            sources,
-            origin,
-            &|style, size, scale| origin.text(style, size, scale),
-            use_proxies,
-            crate::monitor::HdrTransfer::from_request(_hdr).map(|transfer| match transfer {
-                crate::monitor::HdrTransfer::Pq => crate::model::ColourTransfer::Pq,
-                crate::monitor::HdrTransfer::Hlg => crate::model::ColourTransfer::Hlg,
-            }),
-        )?;
-        trace::cpu_copy("software-composite", "preview", frame.len() * 4);
-        return Ok((frame, degraded));
-    }
-    let needs = preview_needs_with_proxies(&project, time_us, use_proxies)?;
-    let pixels = sources.pixels(origin, &needs)?;
-    let (frame, degraded) = preview_frame_with_proxies(&project, time_us, &pixels, use_proxies)?;
+    let (frame, degraded) = crate::render::software::preview::mastered_frame(
+        &project,
+        time_us,
+        sources,
+        origin,
+        &|style, size, scale| origin.text(style, size, scale),
+        use_proxies,
+        crate::monitor::HdrTransfer::from_request(hdr).map(|transfer| match transfer {
+            crate::monitor::HdrTransfer::Pq => crate::model::ColourTransfer::Pq,
+            crate::monitor::HdrTransfer::Hlg => crate::model::ColourTransfer::Hlg,
+        }),
+    )?;
     trace::cpu_copy("software-composite", "preview", frame.len() * 4);
     Ok((frame, degraded))
 }

@@ -1,10 +1,9 @@
 use crate::interpretation::{InputConfidence, effective_input, recognized_master};
 use crate::model::{
-    Clip, ClipKind, ColourIntent, ColourStandard, ColourTransfer, Media, MediaKind, Project,
-    SourceColorEvidence,
+    Clip, ClipKind, ColourIntent, ColourTransfer, Media, MediaKind, Project, SourceColorEvidence,
 };
 use crate::reference::timeline::selection::media_of;
-use crate::reference::timeline::source::{clip_colour, has_manual_input};
+use crate::reference::timeline::source::has_manual_input;
 
 pub const DYNAMIC_METADATA_DISCLOSURE: &str = "dynamicMetadataNotCarried";
 pub const HDR_METADATA_DISCLOSURE: &str = "contentLightMeasuredOnEveryPqFrameOnly";
@@ -20,11 +19,6 @@ pub fn dynamic_metadata_disclosure<'a>(
 
 #[derive(Default)]
 pub struct Content {
-    pub video_transfer: Option<ColourTransfer>,
-    pub first_video_element: Option<String>,
-    pub mixed_element: Option<String>,
-    pub mixed_transfers: bool,
-    pub unknown_transfer_element: Option<String>,
     pub unresolved_element: Option<String>,
     pub unsupported_element: Option<String>,
     pub held_element: Option<String>,
@@ -37,16 +31,15 @@ impl Content {
     pub fn classify<'a>(
         project: &Project,
         clips: impl Iterator<Item = &'a Clip>,
-        managed: bool,
     ) -> Result<Self, String> {
         let mut content = Self::default();
         for clip in clips {
-            content.add(project, clip, managed)?;
+            content.add(project, clip)?;
         }
         Ok(content)
     }
 
-    fn add(&mut self, project: &Project, clip: &Clip, managed: bool) -> Result<(), String> {
+    fn add(&mut self, project: &Project, clip: &Clip) -> Result<(), String> {
         match clip.kind {
             ClipKind::Title | ClipKind::Caption if clip.text.is_none() => {
                 return Err(format!("{} has no text style.", element_name(clip, None)));
@@ -96,8 +89,7 @@ impl Content {
                         "{name} uses Dolby Vision without a verified compatible base layer."
                     ));
                 }
-                let transfer = self.video_transfer(media, clip, managed);
-                self.vote(transfer, name);
+                self.inspect_video(media, clip);
                 Ok(())
             }
             _ => Err(format!(
@@ -107,27 +99,8 @@ impl Content {
         }
     }
 
-    fn vote(&mut self, transfer: ColourTransfer, element: String) {
-        if let Some(previous) = self.video_transfer.replace(transfer) {
-            if previous != transfer {
-                self.mixed_transfers = true;
-                self.mixed_element.get_or_insert(element);
-            }
-        } else {
-            self.first_video_element = Some(element);
-        }
-    }
-
-    fn video_transfer(&mut self, media: &Media, clip: &Clip, managed: bool) -> ColourTransfer {
+    fn inspect_video(&mut self, media: &Media, clip: &Clip) {
         self.native_interpretation |= has_manual_input(media, clip);
-        let tagged = legacy_transfer(clip_colour(media, clip));
-        if !managed {
-            if tagged == ColourTransfer::Other {
-                self.unknown_transfer_element
-                    .get_or_insert_with(|| element_name(clip, Some(media)));
-            }
-            return tagged;
-        }
         let input = effective_input(media, clip);
         let transfer = match (input.confidence, recognized_master(input.signal)) {
             (InputConfidence::Unresolved, _) => ColourTransfer::Other,
@@ -146,7 +119,6 @@ impl Content {
             self.unsupported_element
                 .get_or_insert_with(|| element_name(clip, Some(media)));
         }
-        transfer
     }
 }
 
@@ -162,22 +134,4 @@ pub(super) fn element_name(clip: &Clip, media: Option<&Media>) -> String {
         .or_else(|| media.map(|item| item.id.as_str()))
         .unwrap_or("video element")
         .to_owned()
-}
-
-fn legacy_transfer(colour: Option<crate::model::ColourTags>) -> ColourTransfer {
-    match colour {
-        Some(tags)
-            if matches!(
-                (tags.standard, tags.transfer),
-                (ColourStandard::Bt709, ColourTransfer::Sdr)
-                    | (
-                        ColourStandard::Bt2020,
-                        ColourTransfer::Pq | ColourTransfer::Hlg
-                    )
-            ) =>
-        {
-            tags.transfer
-        }
-        _ => ColourTransfer::Other,
-    }
 }

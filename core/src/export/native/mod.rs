@@ -17,7 +17,6 @@ use crate::render::fault::{Intent, Ledger, Session, Span, checkpoint};
 use crate::render::frame_evidence::{FaultStatus, FrameEvidence, FrameFacts, source_ids};
 use crate::render::gles::android::{self, composition::Pictures as GpuPictures};
 use crate::render::gles::frame_plan;
-use crate::render::mastering::managed;
 use crate::render::scopes::signal::Signal as FrameSignal;
 use crate::render::software::plan::needs;
 use crate::render::software::{frame_from_argb, render_delivery_observed};
@@ -224,14 +223,7 @@ fn render_video(
         (None, Renderer::Software) => None,
         _ => return Err("Encoder input layout differs from the selected renderer".into()),
     };
-    let managed = managed(&request.project);
-    let matte = crate::matting::visible_clips(
-        &request.project,
-        Some((request.range.start_us, request.range.end_us)),
-    )
-    .next()
-    .is_some();
-    let pictures = Pictures::new(host, target.depth > 8, managed || matte, size);
+    let pictures = Pictures::new(host, size);
     let origin = request.frame_origin_us.unwrap_or(request.range.start_us);
     if !(0..=request.range.start_us).contains(&origin) {
         return Err("Invalid export frame origin".into());
@@ -252,15 +244,8 @@ fn render_video(
             meter.unmeasured();
             let mut plan = frame_plan(&request.project, time, size, false, true)?;
             plan.rasterize_text(|style, size, scale| host.text(style, size, scale))?;
-            let decoded;
-            let argb;
-            let input = if managed {
-                decoded = pictures.managed_inputs(&plan)?;
-                GpuPictures::Decoded(&decoded)
-            } else {
-                argb = pictures.inputs(&plan)?;
-                GpuPictures::Argb(&argb)
-            };
+            let decoded = pictures.managed_inputs(&plan)?;
+            let input = GpuPictures::Decoded(&decoded);
             renderer.encode(&mut encoder, &plan, input, pts, session)?;
             if index == start {
                 first_sources = source_ids(plan.sources());

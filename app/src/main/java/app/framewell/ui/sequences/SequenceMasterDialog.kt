@@ -41,7 +41,6 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
 internal fun masterLabel(policy: SequenceColourPolicy): Int = when {
-    policy.legacy -> R.string.colour_legacy
     policy.intent != ColourIntent.automatic -> policy.intent.labelRes()
     else -> policy.automaticMaster?.let { it.labelRes() } ?: R.string.colour_provisional
 }
@@ -52,11 +51,11 @@ internal fun SequenceMasterDialog(project: Project, editor: EditorViewModel, pla
     val policy = sequence.colourPolicy
     val playheadUs by produceState(initialValue = 0L, playhead) { value = playhead.first() }
     var chosen by remember(sequence.id, policy) {
-        mutableStateOf(policy.intent.takeUnless { policy.legacy && it == ColourIntent.automatic })
+        mutableStateOf(policy.intent)
     }
-    val masterChanged = chosen != policy.intent || policy.legacy
+    val masterChanged = chosen != policy.intent
     val colour = remember(sequence) { inspectSequence(sequence, null) }
-    val proposed = remember(sequence, chosen) { chosen?.let { inspectSequence(sequence, it) } }
+    val proposed = remember(sequence, chosen) { inspectSequence(sequence, chosen) }
     val whiteApplies = proposed?.masterName().let { it == "pq" || it == "hlg" }
     val white = colour?.get("hdrGraphicsWhiteNits")?.jsonPrimitive?.intOrNull
     val whitePresets = (colour?.get("graphicsWhitePresetsNits") as? JsonArray)
@@ -74,7 +73,7 @@ internal fun SequenceMasterDialog(project: Project, editor: EditorViewModel, pla
             ) {
                 MasterOrigin(project, policy)
                 ChoiceChips(
-                    options = ColourIntent.entries.filterNot { policy.legacy && it == ColourIntent.automatic },
+                    options = ColourIntent.entries,
                     selected = chosen,
                     labelOf = { stringResource(it.labelRes()) },
                     onSelect = { chosen = it },
@@ -100,10 +99,10 @@ internal fun SequenceMasterDialog(project: Project, editor: EditorViewModel, pla
         confirmButton = {
             TextButton(
                 modifier = Modifier.heightIn(min = 48.dp),
-                enabled = chosen != null && (masterChanged || whiteEdit != null),
+                enabled = masterChanged || whiteEdit != null,
                 onClick = {
                     val edits = buildList<Command> {
-                        if (masterChanged) chosen?.let { add(Command.SetSequenceMaster(it)) }
+                        if (masterChanged) add(Command.SetSequenceMaster(chosen))
                         whiteEdit?.let { add(Command.SetGraphicsWhite(it)) }
                     }
                     if (edits.isNotEmpty()) {
@@ -119,10 +118,9 @@ internal fun SequenceMasterDialog(project: Project, editor: EditorViewModel, pla
                     Text(stringResource(R.string.action_cancel))
                 }
                 if (masterChanged) TextButton(
-                    enabled = chosen != null,
                     modifier = Modifier.heightIn(min = 48.dp),
                     onClick = {
-                        editor.applyProject(ProjectCommand.DuplicateSequenceWithMaster(sequence.id, name, requireNotNull(chosen), whiteEdit))
+                        editor.applyProject(ProjectCommand.DuplicateSequenceWithMaster(sequence.id, name, chosen, whiteEdit))
                         onDone()
                     },
                 ) { Text(stringResource(R.string.sequence_duplicate)) }
@@ -137,7 +135,6 @@ private fun MasterOrigin(project: Project, policy: SequenceColourPolicy) {
     val pending = project.mediaById(policy.pendingMediaId)?.name ?: policy.pendingMediaId
     Text(stringResource(masterLabel(policy)))
     when {
-        policy.legacy -> Text(stringResource(R.string.colour_legacy_note))
         policy.intent != ColourIntent.automatic -> Text(stringResource(R.string.colour_explicit_note))
         origin != null -> Text(stringResource(R.string.colour_origin, origin))
         pending != null -> Text(stringResource(R.string.colour_pending, pending))

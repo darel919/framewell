@@ -1,8 +1,7 @@
-use super::argb::{argb_from_frame, frame_from_argb};
+use super::argb::argb_from_frame;
 use super::decoded::Decoded;
-use super::frame::{Degraded, preview_with_status};
+use super::frame::Degraded;
 use super::plan::{SourceNeed, needs, needs_with_proxies, preview_size};
-use super::source::SourceFrame;
 #[cfg(test)]
 use crate::compositor::Frame;
 use crate::model::{Project, Us};
@@ -23,32 +22,6 @@ pub fn preview_needs_with_proxies(
         preview_size(active_sequence(project)?),
         use_proxies,
     )
-}
-
-pub fn preview_frame(
-    project: &Project,
-    time_us: Us,
-    pixels: &[i32],
-) -> Result<(Vec<i32>, Degraded), String> {
-    preview_frame_with_proxies(project, time_us, pixels, false)
-}
-
-pub fn preview_frame_with_proxies(
-    project: &Project,
-    time_us: Us,
-    pixels: &[i32],
-    use_proxies: bool,
-) -> Result<(Vec<i32>, Degraded), String> {
-    let size = preview_size(active_sequence(project)?);
-    let sources = preview_needs_with_proxies(project, time_us, use_proxies)?;
-    let decoded = decode_sources(&sources, pixels)?;
-    let (frame, degraded) = preview_with_status(
-        project,
-        time_us,
-        size,
-        &Decoded::with_proxies(decoded, use_proxies),
-    )?;
-    Ok((argb_from_frame(&frame), degraded))
 }
 
 #[cfg(target_os = "android")]
@@ -90,18 +63,7 @@ pub(super) fn viewer_source<'a>(
     text: &'a super::decoded::TextRaster<'a>,
 ) -> Result<Decoded<'a>, String> {
     let needs = needs(project, time_us, size)?;
-    if crate::render::mastering::managed(project)
-        || crate::matting::has_visible(project)
-        || needs.iter().any(|need| need.signal != Default::default())
-    {
-        return managed_source(needs, sources, origin, text, false);
-    }
-    let pixels = sources.pixels(origin, &needs)?;
-    Ok(Decoded {
-        frames: decode_sources(&needs, &pixels)?,
-        text: Some(text),
-        use_proxies: false,
-    })
+    managed_source(needs, sources, origin, text, false)
 }
 
 #[cfg(target_os = "android")]
@@ -131,39 +93,6 @@ pub(super) fn managed_source<'a>(
         text: Some(text),
         use_proxies,
     })
-}
-
-fn decode_sources(sources: &[SourceNeed], pixels: &[i32]) -> Result<Vec<SourceFrame>, String> {
-    let expected: usize = sources
-        .iter()
-        .map(|source| source.width * source.height)
-        .sum();
-    if pixels.len() != expected {
-        return Err(format!(
-            "expected {expected} source pixels for this frame but received {}",
-            pixels.len()
-        ));
-    }
-    let mut offset = 0;
-    sources
-        .iter()
-        .map(|source| {
-            let count = source.width * source.height;
-            let slice = &pixels[offset..offset + count];
-            offset += count;
-            frame_from_argb(source.width, source.height, slice)
-                .map(|frame| {
-                    (
-                        source.media_id.clone(),
-                        source.source_us,
-                        source.reversed,
-                        source.signal,
-                        frame,
-                    )
-                })
-                .ok_or_else(|| format!("source {} has no picture", source.media_id))
-        })
-        .collect()
 }
 
 #[cfg(test)]

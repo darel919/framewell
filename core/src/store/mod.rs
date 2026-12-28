@@ -3,11 +3,9 @@ mod envelope;
 mod error;
 mod file;
 mod held;
-mod migrate;
 pub mod relink;
 
 use std::fs;
-use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -54,7 +52,12 @@ pub fn restore_backup(dir: &Path, id: u64) -> Result<(), StoreError> {
     let source = backup::load(dir, id)?;
     let staged = match read_current(dir)? {
         Some(current) if envelope::saved_by_newer(&current) => return Err(StoreError::ReadOnly),
-        Some(current) => Some(backup::stage(dir, &current)?),
+        Some(current) => {
+            if let Some(error) = envelope::unsupported_older_version(&current) {
+                return Err(error);
+            }
+            Some(backup::stage(dir, &current)?)
+        }
         None => None,
     };
     replace_primary(dir, &source.bytes, staged)
@@ -106,14 +109,7 @@ impl ProjectStore {
         restored_from_backup: bool,
     ) -> Result<(Self, Project, OpenReport), StoreError> {
         let read_only = envelope.format_version > FORMAT_VERSION;
-        let migrating = envelope.format_version < FORMAT_VERSION;
-        if migrating {
-            keep_older_original(dir, &envelope)?;
-        }
-        let mut store = Self::at(dir, read_only);
-        if migrating {
-            store.save(&envelope.project)?;
-        }
+        let store = Self::at(dir, read_only);
         let report = OpenReport {
             restored_from_backup,
             read_only,
@@ -150,31 +146,6 @@ fn restore(
     file::rename_if_present(&project_path(dir), &dir.join(CORRUPT_FILE))?;
     file::write_atomic(&project_path(dir), &backup.bytes)?;
     ProjectStore::from_envelope(dir, backup, true)
-}
-
-fn keep_older_original(dir: &Path, envelope: &Envelope) -> Result<(), StoreError> {
-    if envelope.format_version >= FORMAT_VERSION {
-        return Ok(());
-    }
-    let mut attempt = 0;
-    loop {
-        let path = dir.join(original_name(envelope.format_version, attempt));
-        match fs::read(&path) {
-            Ok(existing) if existing == envelope.bytes => return Ok(()),
-            Ok(_) => attempt += 1,
-            Err(error) if error.kind() == ErrorKind::NotFound => {
-                return file::write_atomic(&path, &envelope.bytes);
-            }
-            Err(error) => return Err(error.into()),
-        }
-    }
-}
-
-fn original_name(format_version: u32, attempt: u32) -> String {
-    match attempt {
-        0 => format!("project.v{format_version}.json"),
-        n => format!("project.v{format_version}-{}.json", n + 1),
-    }
 }
 
 fn project_path(dir: &Path) -> PathBuf {

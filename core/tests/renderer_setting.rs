@@ -2,11 +2,9 @@ use framewell_core::edit::{Command, History, ProjectEdit, Scope, apply};
 use framewell_core::model::{Project, Renderer};
 use framewell_core::render::renderer::effective;
 use framewell_core::render::software::plan::needs;
-use framewell_core::render::software::preview::preview_frame;
 use serde_json::{Value, json};
 
 const SECOND: i64 = 1_000_000;
-const GREY_ARGB: i32 = 0xFF80_8080_u32 as i32;
 
 fn layered_project() -> Project {
     serde_json::from_value(json!({
@@ -109,24 +107,6 @@ fn software_preview_asks_for_each_layer_at_its_own_source_time() {
             json!({"mediaId": "b", "location": "b.mp4", "sourceUs": 750_000, "width": 4, "height": 4, "still": false}),
         ]
     );
-}
-
-#[test]
-fn software_preview_composes_decoded_pixels_back_to_argb() {
-    let project = layered_project();
-    let pixels = vec![GREY_ARGB; 16 * 2];
-    let (frame, degraded) = preview_frame(&project, SECOND / 2, &pixels).expect("frame renders");
-    assert_eq!(frame.len(), 16);
-    assert!(frame.iter().all(|pixel| *pixel == GREY_ARGB));
-    assert!(!degraded.matte && !degraded.grade);
-}
-
-#[test]
-fn software_preview_refuses_a_pixel_count_that_does_not_match_the_plan() {
-    let project = layered_project();
-    let error = preview_frame(&project, SECOND / 2, &[GREY_ARGB; 16])
-        .expect_err("one layer of pixels is not two");
-    assert!(error.contains("expected 32"));
 }
 
 #[test]

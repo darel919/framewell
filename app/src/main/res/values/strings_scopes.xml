@@ -55,7 +55,6 @@
     <string name="grade_scope_updating_pending">Computing scope…</string>
     <string name="grade_scope_show_source">Show Source</string>
     <string name="grade_scope_reason_no_accurate_tap">No accurate tap exists for this output yet.</string>
-    <string name="grade_scope_reason_mixed_program">The timeline mixes SDR and HDR clips at the playhead, so no accurate scope can be drawn.</string>
     <string name="grade_scope_reason_unresolved_master">Choose or resolve the sequence colour master before measuring its rendered signal.</string>
     <string name="grade_scope_reason_missing_clip">The selected clip no longer exists.</string>
     <string name="grade_scope_reason_out_of_range">The playhead is outside this clip.</string>

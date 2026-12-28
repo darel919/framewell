@@ -13,14 +13,8 @@ pub fn external_depth(format: u32, depth: u8) -> bool {
     matches!((format, depth), (0x23, 8) | (0x36, 10))
 }
 
-pub fn use_surface(
-    explicit: bool,
-    managed: bool,
-    still: bool,
-    reversed: bool,
-    blended: bool,
-) -> bool {
-    explicit && managed && !still && !reversed && !blended
+pub fn use_surface(explicit: bool, still: bool, reversed: bool, blended: bool) -> bool {
+    explicit && !still && !reversed && !blended
 }
 
 #[cfg(test)]
@@ -28,13 +22,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_explicit_managed_video_without_temporal_effects_uses_surface() {
-        assert!(use_surface(true, true, false, false, false));
-        assert!(!use_surface(false, true, false, false, false));
-        assert!(!use_surface(true, false, false, false, false));
-        assert!(!use_surface(true, true, true, false, false));
-        assert!(!use_surface(true, true, false, true, false));
-        assert!(!use_surface(true, true, false, false, true));
+    fn explicit_video_without_temporal_effects_uses_surface() {
+        assert!(use_surface(true, false, false, false));
+        assert!(!use_surface(false, false, false, false));
+        assert!(!use_surface(true, true, false, false));
+        assert!(!use_surface(true, false, true, false));
+        assert!(!use_surface(true, false, false, true));
     }
 
     #[test]

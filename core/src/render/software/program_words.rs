@@ -18,7 +18,7 @@ pub fn program_words(
     source: &dyn FrameSource,
     transfer: ColourTransfer,
 ) -> Result<Vec<i32>, String> {
-    let domain = delivery_domain(project, time_us, transfer);
+    let domain = delivery_domain(project);
     let on_target = match transfer {
         ColourTransfer::Pq => matches!(domain, Domain::Mastered(Master::Pq)),
         ColourTransfer::Hlg => matches!(domain, Domain::Mastered(Master::Hlg)),

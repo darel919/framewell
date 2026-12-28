@@ -111,7 +111,6 @@ fn measure_codes(
 fn measure_linear(
     size: (usize, usize),
     project: &Project,
-    time_us: Us,
     tap: Tap,
     analysis: Analysis,
     sampling: Sampling,
@@ -120,7 +119,7 @@ fn measure_linear(
     let (width, height) = size;
     let signal = analysis.signal;
     let encoded = encoding_signal(tap, project, analysis);
-    let domain = crate::render::mastering::delivery_domain(project, time_us, encoded.transfer());
+    let domain = crate::render::mastering::delivery_domain(project);
     let values = pixels.into_iter().map(move |[red, green, blue, _]| {
         let rgb = [red, green, blue];
         let Domain::Mastered(master) = domain else {
@@ -209,7 +208,6 @@ fn capture_composite(
         Ok(pixels) => measure_linear(
             prepared.size,
             &prepared.project,
-            prepared.time_us,
             prepared.tap,
             analysis,
             Sampling::GlesReadback,
@@ -284,7 +282,6 @@ mod tests {
         let measured = measure_linear(
             (1, 1),
             &project,
-            0,
             Tap::Program,
             Analysis {
                 signal: Signal::Pq,

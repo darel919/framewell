@@ -11,7 +11,7 @@ use crate::render::cache_identity::{CacheStage, Derivation, derived_key};
 use crate::render::frame_evidence::{
     self, FaultStatus, FrameEvidence, FrameFacts, lut_contents, source_ids,
 };
-use crate::render::hdr_display::{PreviewRange, SequenceMaster, preview_range, sequence_master};
+use crate::render::hdr_display::{SequenceMaster, sequence_master};
 use crate::render::output::active_sequence;
 use crate::render::software::plan::{SourceNeed, needs, preview_size};
 use std::borrow::Cow;
@@ -187,18 +187,11 @@ fn isolate(project: &Project, clip_id: &str) -> Project {
 }
 
 pub fn timeline(project: &Project) -> Timeline {
-    if crate::render::mastering::managed(project) {
-        return match sequence_master(project) {
-            SequenceMaster::Sdr => Timeline::Sdr,
-            SequenceMaster::Pq => Timeline::Hdr(Signal::Pq),
-            SequenceMaster::Hlg => Timeline::Hdr(Signal::Hlg),
-            SequenceMaster::Unresolved => Timeline::Unresolved,
-        };
-    }
-    match preview_range(project, false) {
-        PreviewRange::Sdr => Timeline::Sdr,
-        PreviewRange::Hdr => Timeline::Unresolved,
-        PreviewRange::ToneMappedMixed | PreviewRange::ToneMappedSoftware => Timeline::Mixed,
+    match sequence_master(project) {
+        SequenceMaster::Sdr => Timeline::Sdr,
+        SequenceMaster::Pq => Timeline::Hdr(Signal::Pq),
+        SequenceMaster::Hlg => Timeline::Hdr(Signal::Hlg),
+        SequenceMaster::Unresolved => Timeline::Unresolved,
     }
 }
 

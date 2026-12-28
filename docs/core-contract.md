@@ -2,10 +2,9 @@
 
 All times are `i64` microseconds. JSON is camelCase. The model is `core/src/model/mod.rs`; commands are `core/src/edit/command.rs`. Neither file may be changed by module authors.
 
-## Project model (format 3)
+## Project model (format 7)
 
 - `Project { formatVersion, id, name, media, bins, activeSequenceId, sequences, nextId }`. Media and bins are project-scoped.
-- Format 5 adds `Clip.speedKeys`, an optional list of `Keyframe` speed values in clip-local time. It is omitted when empty, so format 5 files without it load unchanged. No migration and no version bump are needed. Fixture: `core/tests/fixtures/commands.json` (`setSpeedKey`, `removeSpeedKey`).
 - `sequences` is the only place timelines live. Each `Sequence { id, name, fpsNum, fpsDen, width, height, tracks, markers, revision }` owns its rational rate, raster, tracks and markers. `revision` increases on every successful timeline edit and on every undo or redo that restores the sequence body.
 - `activeSequenceId` names the sequence shown in the editor. It is UI selection, not content: switching it is never recorded in undo history.
 - Track, clip and marker ids are unique within a sequence. Media and sequence ids are unique project-wide.
@@ -23,9 +22,9 @@ All times are `i64` microseconds. JSON is camelCase. The model is `core/src/mode
 - `interchange::{to_edl(&Project, &Sequence) -> String, to_otio(&Project, &Sequence) -> String, to_fcpxml(&Project, &Sequence) -> String}`.
 - `audio` and `render` and `pressure`: see the module briefs.
 
-## Storage and migration
+## Storage
 
 - `project.json` is an envelope `{ crc, formatVersion, project }`. The crc covers the project bytes.
-- Version 1 and version 2 files are migrated on open. Migration keeps every id, trim, grade, link and marker. The legacy top-level timeline becomes the active sequence, placed first in `sequences`; existing inactive sequences keep their order. Missing legacy ids default to `sequence-main`.
-- Before the migrated project is written, the original bytes are kept as `project.v{n}.json`, and the migrated project must pass `model::validate`. A project that fails validation is refused with `StoreError::Migration` and the files stay unchanged.
+- Only `FORMAT_VERSION` projects are writable. Older formats and current-format projects with an unsupported schema are refused without changing the project file.
 - Files saved by a newer format open read-only and are never written.
+- A damaged current-format envelope can be restored from a valid backup. The damaged primary file is preserved, and the replacement is written atomically.

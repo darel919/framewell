@@ -5,7 +5,6 @@ mod colour_evidence;
 mod ease;
 mod held;
 mod integrity;
-mod legacy_fades;
 mod lut_kind;
 mod mask;
 mod media;
@@ -39,7 +38,7 @@ pub use voiceover::*;
 
 use serde::{Deserialize, Serialize};
 
-pub const FORMAT_VERSION: u32 = 6;
+pub const FORMAT_VERSION: u32 = 7;
 pub const FIRST_SEQUENCE_ID: &str = "sequence-main";
 
 pub type Us = i64;

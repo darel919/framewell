@@ -6,9 +6,9 @@ use framewell_core::interpretation::{
     FactStatus, InputConfidence, SampleEncoding, effective_input, normalize_samples, signal_for,
 };
 use framewell_core::model::{
-    Clip, ClipKind, ColorGrade, ColourIntent, ColourObservation, ColourSignal, ColourStandard,
-    ColourTags, ColourTransfer, FIRST_SEQUENCE_ID, InputOverride, Media, MediaKind, Project,
-    SequenceColourPolicy, SourceColorEvidence, Track, TrackKind,
+    Clip, ClipKind, ColorGrade, ColourIntent, ColourObservation, ColourSignal, FIRST_SEQUENCE_ID,
+    FORMAT_VERSION, InputOverride, Media, MediaKind, Project, SequenceColourPolicy,
+    SourceColorEvidence, Track, TrackKind,
 };
 use framewell_core::store::ProjectStore;
 use serde_json::{Value, json};
@@ -295,83 +295,6 @@ fn clip_override_outranks_asset_override_and_both_survive_undo_and_redo() {
 }
 
 #[test]
-fn v5_projects_open_as_legacy_policy_and_an_explicit_master_upgrades_them() {
-    let project = project_with(tagged_video(pq_signal()));
-    let mut body = serde_json::to_value(&project).expect("project encodes");
-    body["formatVersion"] = json!(5);
-    let dir = stage("legacy", &body, 5);
-
-    let (_, mut opened, _) = ProjectStore::open(&dir).expect("v5 project opens");
-    assert!(opened.sequences[0].colour_policy.legacy);
-    assert_eq!(opened.sequences[0].colour_policy.master(), None);
-
-    let mut history = History::new(4);
-    run(
-        &mut opened,
-        &mut history,
-        Command::timeline(
-            FIRST_SEQUENCE_ID,
-            TimelineEdit::SetSequenceMaster {
-                intent: ColourIntent::Hlg,
-            },
-        ),
-    );
-    assert!(!opened.sequences[0].colour_policy.legacy);
-    assert_eq!(
-        opened.sequences[0].colour_policy.master(),
-        Some(ColourIntent::Hlg)
-    );
-}
-
-#[test]
-fn legacy_migration_leaves_sdr_pq_hlg_mixed_and_untagged_sequences_unchanged() {
-    let cases = [
-        ("sdr", vec![ColourIntent::Rec709]),
-        ("pq", vec![ColourIntent::Pq]),
-        ("hlg", vec![ColourIntent::Hlg]),
-        (
-            "mixed",
-            vec![ColourIntent::Rec709, ColourIntent::Pq, ColourIntent::Hlg],
-        ),
-        ("untagged", vec![ColourIntent::Automatic]),
-    ];
-    for (name, intents) in cases {
-        let mut project = project_with(Media::default());
-        project.media.clear();
-        for (index, intent) in intents.into_iter().enumerate() {
-            let id = format!("media-{index}");
-            let colour = match intent {
-                ColourIntent::Automatic => None,
-                ColourIntent::Rec709 => Some((ColourStandard::Bt709, ColourTransfer::Sdr)),
-                ColourIntent::Pq => Some((ColourStandard::Bt2020, ColourTransfer::Pq)),
-                ColourIntent::Hlg => Some((ColourStandard::Bt2020, ColourTransfer::Hlg)),
-            };
-            project.media.push(Media {
-                id: id.clone(),
-                colour: colour.map(|(standard, transfer)| ColourTags { standard, transfer }),
-                ..Media::default()
-            });
-            project.sequences[0].tracks[0].clips.push(Clip {
-                id: format!("clip-{index}"),
-                media_id: Some(id),
-                duration_us: 1_000_000,
-                color: ColorGrade {
-                    saturation: 0.75,
-                    ..ColorGrade::default()
-                },
-                ..Clip::default()
-            });
-        }
-        let body = serde_json::to_value(&project).expect("legacy fixture encodes");
-        let dir = stage(name, &body, 5);
-        let (_, opened, _) = ProjectStore::open(&dir).expect("legacy fixture opens");
-        assert!(opened.sequences[0].colour_policy.legacy);
-        assert_eq!(opened.sequences[0].tracks, project.sequences[0].tracks);
-        assert_eq!(opened.media, project.media);
-    }
-}
-
-#[test]
 fn colour_policy_and_evidence_round_trip_through_the_saved_project() {
     let mut project = project_with(tagged_video(pq_signal()));
     apply(&mut project, add_clip()).expect("clip adds");
@@ -393,7 +316,7 @@ fn unknown_future_colour_intent_is_refused_instead_of_defaulted() {
     apply(&mut project, add_clip()).expect("clip adds");
     let mut body = serde_json::to_value(&project).expect("project encodes");
     body["sequences"][0]["colourPolicy"]["intent"] = json!("dolbyVision");
-    let dir = stage("future-intent", &body, 6);
+    let dir = stage("future-intent", &body, FORMAT_VERSION);
 
     assert!(ProjectStore::open(&dir).is_err());
 }

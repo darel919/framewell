@@ -5,12 +5,10 @@
     <string name="colour_intent_pq">PQ</string>
     <string name="colour_intent_hlg">HLG</string>
     <string name="sequence_chip_master">%1$s · %2$s</string>
-    <string name="sequence_chip_legacy">%1$s · Legacy</string>
     <string name="sequence_master_menu">Sequence colour</string>
     <string name="sequence_master_title">Sequence colour</string>
     <string name="sequence_master_note">The master sets the colour space this sequence grades in, scopes and exports from.</string>
     <string name="sequence_master_unavailable">Sequence colour is unavailable. Nothing was changed.</string>
-    <string name="sequence_master_legacy_note">This sequence was made before colour masters existed. Choose a master to set its colour.</string>
     <string name="sequence_master_status_waiting">Waiting for the first original to set the master.</string>
     <string name="sequence_master_status_unresolved">The master could not be read from the first original. Choose one.</string>
     <string name="sequence_master_status_chosen">Chosen: %1$s</string>

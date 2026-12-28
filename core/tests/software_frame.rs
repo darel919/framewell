@@ -52,7 +52,7 @@ fn project(tracks: Value) -> Project {
             "fpsDen": 1,
             "width": 4,
             "height": 4,
-            "colourPolicy": {"legacy": true},
+            "colourPolicy": {"intent": "rec709"},
             "tracks": tracks
         }]
     }))

@@ -1,8 +1,7 @@
-use super::cover::{Cover, covers_at, text_at};
+use super::cover::{Cover, covers_at};
 use crate::color::hdr::Hdr;
-use crate::compositor::fade_gain;
-use crate::model::{Clip, ColourSignal, Media, MediaKind, Project, Sequence, TextStyle, Us};
-use crate::reference::timeline::selection::{TrackList, track_list};
+use crate::model::{Clip, ColourSignal, Media, MediaKind, Project, Sequence, Us};
+use crate::reference::timeline::selection::TrackList;
 use crate::reference::timeline::source::{clip_colour, clip_source_choice, decoder_signal};
 use crate::render::output::active_sequence;
 use crate::retime::TimedBlend;
@@ -20,6 +19,7 @@ pub struct SourceNeed {
     pub width: usize,
     pub height: usize,
     pub still: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub video_track_index: Option<u32>,
     #[serde(skip)]
     pub blend: Option<TimedBlend>,
@@ -34,48 +34,18 @@ pub struct SourceNeed {
 }
 
 #[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct PlanRequest {
     project: Box<Project>,
-    time_us: Us,
 }
 
 pub fn plan_json(request: PlanRequest) -> Result<Value, String> {
     let sequence = active_sequence(&request.project)?;
     let size = preview_size(sequence);
-    let titles = if sequence.colour_policy.legacy && !crate::matting::has_visible(&request.project)
-    {
-        titles(&request.project, request.time_us)?
-    } else {
-        Vec::new()
-    };
     Ok(json!({
         "width": size.0,
         "height": size.1,
-        "titles": titles,
-        "titleScale": size.1 as f32 / sequence.height.max(1) as f32,
     }))
-}
-
-#[derive(Serialize)]
-pub struct TitleNeed<'a> {
-    style: &'a TextStyle,
-    alpha: f32,
-}
-
-fn titles(project: &Project, time_us: Us) -> Result<Vec<TitleNeed<'_>>, String> {
-    let sequence = active_sequence(project)?;
-    Ok(track_list(project, TrackList::VisibleVideo)
-        .into_iter()
-        .flat_map(|index| text_at(&sequence.tracks[index], time_us))
-        .filter_map(|clip| {
-            let style = clip.text.as_ref()?;
-            Some(TitleNeed {
-                style,
-                alpha: fade_gain(clip, time_us),
-            })
-        })
-        .collect())
 }
 
 pub fn preview_size(sequence: &Sequence) -> (usize, usize) {

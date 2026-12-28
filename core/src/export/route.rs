@@ -4,9 +4,7 @@ use super::{
 use crate::audio::mixdown::engine_mixes_all;
 use crate::model::{Clip, ColourIntent, Project, Renderer};
 use crate::reference::timeline::selection::{TrackList, track_list};
-use crate::render::hdr_display::{
-    SequenceMaster, has_hdr_contributor_within, sequence_master, window_clips,
-};
+use crate::render::hdr_display::window_clips;
 use crate::render::output::active_sequence;
 use crate::render::renderer::{effective, unavailable_reason};
 use problems::{
@@ -39,7 +37,6 @@ pub use video::{P010, SURFACE};
 pub use video::{PLANAR, SEMIPLANAR};
 
 const SOFTWARE_HDR_DELIVERY: &str = "softwareHdrDelivery";
-const SOFTWARE_LEGACY_COMPOSITION: &str = "softwareLegacyComposition";
 const SOFTWARE_INPUT_INTERPRETATION: &str = "softwareInputInterpretation";
 const SOFTWARE_SELECTED_VIDEO_TRACK: &str = "softwareSelectedVideoTrack";
 const SOFTWARE_HELD_FRAMES: &str = "softwareHeldFrames";
@@ -132,7 +129,7 @@ fn choose(request: Request) -> Result<Route, String> {
     route.checkpoint.push_str("|frame-evidence-v1");
     let visible = track_list(project, TrackList::VisibleVideo);
     let policy = &sequence.colour_policy;
-    if !policy.legacy && policy.master().is_none() {
+    if policy.master().is_none() {
         return Ok(route.hold(RouteProblem::UnresolvedTarget, request.range));
     }
     let window = request.range.map(|range| (range.start_us, range.end_us));
@@ -150,12 +147,11 @@ fn choose(request: Request) -> Result<Route, String> {
     if let Some(luts) = lut_checkpoint(&clips)? {
         route.checkpoint.push_str(&luts);
     }
-    let managed = !policy.legacy && !policy.is_default();
-    let content = match Content::classify(project, clips.iter().copied(), managed) {
+    let content = match Content::classify(project, clips.iter().copied()) {
         Ok(content) => content,
         Err(_) => return Ok(route.hold(RouteProblem::ContentUnsupported, request.range)),
     };
-    let target = match resolve_target(&request, policy, &content) {
+    let target = match resolve_target(&request, policy) {
         Ok(target) => target,
         Err(problem) => return Ok(route.hold(problem, request.range)),
     };
@@ -227,7 +223,6 @@ fn configure_route(
         let problem = RouteProblem::SourceInterpretationUnsupported(element.clone());
         return route.hold(problem, request.range);
     }
-    let managed = crate::render::mastering::managed(&request.project);
     let window = request.range.map(|range| (range.start_us, range.end_us));
     let native_hold = crate::playback::dissolve::requires_native_hold(&request.project, window);
     if content.native_interpretation || content.selected_video_track || native_hold {
@@ -251,14 +246,14 @@ fn configure_route(
         }
         (Renderer::Software, Some(SOFTWARE_BACKGROUND_MATTE))
     } else {
-        composing_renderer(renderer, request, content, target, managed)
+        composing_renderer(renderer, content, target)
     };
     route.compatibility = compatibility;
     if unavailable_reason(native_renderer).is_some() {
         return route.hold(RouteProblem::RendererUnavailable, request.range);
     }
     let video = video_plan(&request.encoders, native_renderer, target).or_else(|reason| {
-        if (managed || reversed) && native_renderer != Renderer::Software && target.depth == 8 {
+        if native_renderer != Renderer::Software && target.depth == 8 {
             let video = video_plan(&request.encoders, Renderer::Software, target)?;
             route.compatibility = Some(SOFTWARE_SDR_ENCODER);
             Ok(video)
@@ -278,7 +273,7 @@ fn configure_route(
                 "|native-grid-v1|{:?}|{}|{}",
                 video.renderer, video.name, video.format
             ));
-            if managed && video.renderer != Renderer::Software {
+            if video.renderer != Renderer::Software {
                 route.checkpoint.push_str("|managed-gpu-v2");
             }
             route.video = Some(video);
@@ -288,8 +283,7 @@ fn configure_route(
             return route.hold(RouteProblem::ReverseNeedsNative, request.range);
         }
         Err(reason)
-            if !managed
-                && target.depth == 8
+            if target.depth == 8
                 && native_renderer == Renderer::OpenGlEs
                 && request
                     .encoders
@@ -305,10 +299,8 @@ fn configure_route(
 
 fn composing_renderer(
     requested: Renderer,
-    request: &Request,
     content: &Content,
     target: &DeliveryTarget,
-    managed: bool,
 ) -> (Renderer, Option<&'static str>) {
     if requested == Renderer::Software {
         return (requested, None);
@@ -321,17 +313,6 @@ fn composing_renderer(
     }
     if target.depth > 8 {
         return (Renderer::Software, Some(SOFTWARE_HDR_DELIVERY));
-    }
-    if !managed {
-        let project = &request.project;
-        let window = request.range.map(|range| (range.start_us, range.end_us));
-        let hdr_master = matches!(
-            sequence_master(project),
-            SequenceMaster::Pq | SequenceMaster::Hlg
-        );
-        if hdr_master || content.mixed_transfers || has_hdr_contributor_within(project, window) {
-            return (Renderer::Software, Some(SOFTWARE_LEGACY_COMPOSITION));
-        }
     }
     (requested, None)
 }

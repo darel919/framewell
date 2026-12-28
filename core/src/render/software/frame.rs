@@ -37,7 +37,7 @@ pub fn render_frame_at(
         size,
         source,
         Intent::Diagnostic,
-        preview_domain(project, time_us),
+        preview_domain(project),
     )
 }
 
@@ -48,7 +48,7 @@ pub fn render_frame_observed(
     source: &dyn FrameSource,
     session: &mut Session,
 ) -> Result<Frame, String> {
-    let domain = preview_domain(project, time_us);
+    let domain = preview_domain(project);
     let composite = composite_observed(project, time_us, size, source, session, domain, None)?;
     Ok(encode_preview(composite, domain))
 }
@@ -61,7 +61,7 @@ pub fn render_delivery_observed(
     session: &mut Session,
     transfer: ColourTransfer,
 ) -> Result<Frame, String> {
-    let domain = delivery_domain(project, time_us, transfer);
+    let domain = delivery_domain(project);
     let composite = composite_observed(project, time_us, size, source, session, domain, None)?;
     match domain {
         Domain::Display => Ok(composite),
@@ -83,7 +83,7 @@ pub fn render_preview_at(
         size,
         source,
         Intent::Interactive,
-        preview_domain(project, time_us),
+        preview_domain(project),
     )
 }
 
@@ -94,20 +94,9 @@ pub(super) fn preview_composite_with_status(
     size: (usize, usize),
     source: &dyn FrameSource,
 ) -> Result<(Frame, Domain, Degraded), String> {
-    let domain = preview_domain(project, time_us);
+    let domain = preview_domain(project);
     let (composite, degraded) = degradable_composite(project, time_us, size, source, domain)?;
     Ok((composite, domain, degraded))
-}
-
-pub(super) fn preview_with_status(
-    project: &Project,
-    time_us: Us,
-    size: (usize, usize),
-    source: &dyn FrameSource,
-) -> Result<(Frame, Degraded), String> {
-    let domain = preview_domain(project, time_us);
-    let (composite, degraded) = degradable_composite(project, time_us, size, source, domain)?;
-    Ok((encode_preview(composite, domain), degraded))
 }
 
 fn degradable_composite(

@@ -86,7 +86,6 @@ internal fun warningRes(warning: String): Int? = when (warning) {
 @StringRes
 internal fun reasonRes(reason: String?): Int = when (reason) {
     "noAccurateTap" -> R.string.grade_scope_reason_no_accurate_tap
-    "mixedProgram" -> R.string.grade_scope_reason_mixed_program
     "unresolvedMaster" -> R.string.grade_scope_reason_unresolved_master
     "missingClip" -> R.string.grade_scope_reason_missing_clip
     "outOfRange" -> R.string.grade_scope_reason_out_of_range

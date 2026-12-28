@@ -58,7 +58,7 @@ fn key(time_us: i64) -> Keyframe {
 }
 
 #[test]
-fn generator_clips_use_the_wire_names_the_app_reads_and_legacy_clips_still_load() {
+fn generator_clips_use_the_wire_names_the_app_reads() {
     let clip = Clip {
         generator: Some(Generator {
             pattern: GeneratorPattern::Solid,
@@ -75,11 +75,6 @@ fn generator_clips_use_the_wire_names_the_app_reads_and_legacy_clips_still_load(
         json!({ "pattern": "solid", "colorArgb": 0xFF00_FF00_u32 })
     );
     assert_eq!(serde_json::from_value::<Clip>(wire).unwrap(), clip);
-
-    let legacy: Clip =
-        serde_json::from_str(r#"{"id":"c1","kind":"media","mediaId":"m1","durationUs":1000}"#)
-            .unwrap();
-    assert_eq!(legacy.generator, None);
 }
 
 #[test]

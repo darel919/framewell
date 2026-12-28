@@ -55,7 +55,7 @@ fun ExportScreen(
     }
     val proofTime = if (
         !settingsState.images && settingsState.canStart && !settingsState.audioOnly &&
-        masterTransfer != null && proofTransfer != masterTransfer && !timeline.activeSequence.colourPolicy.legacy &&
+        masterTransfer != null && proofTransfer != masterTransfer &&
         exportState !is ExportState.Running && (exportState as? ExportState.Paused)?.held != true
     ) {
         settingsState.span?.startUs ?: playheadUs.coerceIn(0L, (timeline.durationUs - 1L).coerceAtLeast(0L))

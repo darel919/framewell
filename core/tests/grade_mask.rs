@@ -45,20 +45,6 @@ fn wire(clip: &Clip) -> Value {
 }
 
 #[test]
-fn clip_without_a_mask_key_loads_as_none_and_encodes_an_explicit_null() {
-    let legacy: Clip = serde_json::from_value(json!({
-        "id": "c1",
-        "kind": "media",
-        "mediaId": "m1",
-        "durationUs": 1000
-    }))
-    .expect("legacy clip decodes");
-
-    assert_eq!(legacy.mask, None);
-    assert_eq!(wire(&legacy)["mask"], Value::Null);
-}
-
-#[test]
 fn mask_round_trips_through_the_wire_format() {
     let mask = GradeMask {
         shape: MaskShape::Ellipse,

@@ -64,7 +64,7 @@ private fun PendingMasterPrompt(state: EditorState, visible: Boolean, onSettings
     var prompted by rememberSaveable(state.view.id) { mutableStateOf(arrayListOf<String>()) }
     val policy = state.view.activeSequence.colourPolicy
     val pendingId = policy.pendingMediaId ?: return
-    if (policy.legacy || policy.intent != ColourIntent.automatic) return
+    if (policy.intent != ColourIntent.automatic) return
     val key = "${state.view.sequenceId}/$pendingId"
     if (key in prompted || !visible) return
     val dismiss = { prompted = ArrayList(prompted + key) }

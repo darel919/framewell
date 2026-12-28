@@ -5,7 +5,6 @@ use super::tap::Tap;
 pub enum Timeline {
     Sdr,
     Hdr(Signal),
-    Mixed,
     Unresolved,
 }
 
@@ -30,7 +29,6 @@ pub enum Target {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Reason {
     NoAccurateTap,
-    MixedProgram,
     UnresolvedMaster,
     MissingClip,
     OutOfRange,
@@ -82,7 +80,6 @@ impl Reason {
     pub fn name(self) -> &'static str {
         match self {
             Self::NoAccurateTap => "noAccurateTap",
-            Self::MixedProgram => "mixedProgram",
             Self::UnresolvedMaster => "unresolvedMaster",
             Self::MissingClip => "missingClip",
             Self::OutOfRange => "outOfRange",
@@ -110,7 +107,6 @@ pub fn decide(target: Target) -> Route {
             signal,
             depth: Depth::Ten,
         }),
-        Target::Program(Timeline::Mixed) => Route::Unavailable(Reason::MixedProgram),
         Target::Program(Timeline::Unresolved) => Route::Unavailable(Reason::UnresolvedMaster),
         Target::Clip(subject, timeline) => clip(subject, timeline),
         Target::Source(Subject::Picture(Some(Signal::Sdr))) => sdr(),
@@ -125,7 +121,6 @@ pub fn decide(target: Target) -> Route {
 fn simulation(timeline: Timeline) -> Route {
     match timeline {
         Timeline::Sdr | Timeline::Hdr(_) => sdr(),
-        Timeline::Mixed => Route::Unavailable(Reason::MixedProgram),
         Timeline::Unresolved => Route::Unavailable(Reason::UnresolvedMaster),
     }
 }
@@ -144,7 +139,6 @@ fn signal(timeline: Timeline) -> Route {
             signal,
             depth: Depth::Ten,
         }),
-        Timeline::Mixed => Route::Unavailable(Reason::MixedProgram),
         Timeline::Unresolved => Route::Unavailable(Reason::UnresolvedMaster),
     }
 }

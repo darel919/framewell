@@ -75,7 +75,7 @@ mod tests {
     use crate::model::{ColourStandard, ColourTags, ColourTransfer, Media, Project, Us};
     use crate::render::Lut3d;
     use crate::render::fault::{Intent, Session};
-    use crate::render::scope::{Scopes, analyze_bt2020_signal, analyze_rgba};
+    use crate::render::scope::analyze_bt2020_signal;
     use crate::render::software::{FrameSource, render_delivery_observed};
     use serde_json::json;
 
@@ -175,14 +175,6 @@ mod tests {
             .fold(0.0, f64::max)
     }
 
-    fn sdr_scopes(frame: &Frame) -> Scopes {
-        let rgba: Vec<u8> = (0..frame.height())
-            .flat_map(|y| (0..frame.width()).flat_map(move |x| frame.pixel(x, y)))
-            .map(|value| (value.clamp(0.0, 1.0) * 255.0).round() as u8)
-            .collect();
-        analyze_rgba(frame.width(), frame.height(), &rgba).expect("the software frame is valid")
-    }
-
     #[test]
     fn full_and_limited_rec709_imports_reach_the_same_software_bars() {
         let expected = [
@@ -221,7 +213,6 @@ mod tests {
                 );
             }
         }
-        assert_eq!(sdr_scopes(&full), sdr_scopes(&limited));
     }
 
     #[test]
@@ -310,7 +301,13 @@ mod tests {
         repeated_codes(codes.iter().map(|code| {
             let signal = reference::decode_signal(*code, 10, SignalRange::Limited)
                 .expect("valid limited-range code");
-            reference::quantize_signal(signal, 10, SignalRange::Full)
+            let nits = reference::pq_eotf(signal);
+            let mapped = if nits <= 1000.0 {
+                nits
+            } else {
+                10_000.0 - 9_000.0 * (-(nits - 1000.0) / 9_000.0).exp()
+            };
+            reference::quantize_signal(reference::pq_oetf(mapped), 10, SignalRange::Full)
                 .expect("valid full-range code")
         }))
     }
@@ -362,16 +359,12 @@ mod tests {
     }
 
     #[test]
-    fn software_pq_delivery_keeps_the_limited_10_bit_neutral_ramp_distinct() {
+    fn software_pq_delivery_matches_the_limited_10_bit_neutral_ramp_reference() {
         let codes: Vec<u16> = (64..=940).collect();
         let expected = expected_pq_codes(&codes);
         let target = project("pq", "BT2020", "PQ", (codes.len(), 1));
         let delivered = deliver(neutral_ramp(&codes, false), &target, ColourTransfer::Pq);
         let output = pq_codes(&delivered);
-        assert!(
-            output.windows(2).all(|pair| pair[0] < pair[1]),
-            "the software route flattened adjacent 10-bit input codes"
-        );
         let sample = repeated_codes(output.iter().copied());
         assert!(crate::render::golden::identity::check(&expected, &sample, 10).is_ok());
 

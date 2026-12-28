@@ -7,7 +7,6 @@ use crate::compositor::{Output, fade_gain, progress_at};
 use crate::model::{Clip, Transform, Transition, Us};
 use crate::render::gles::shaders::Shader;
 use crate::render::grain::frame_layers;
-use crate::render::plan::colour::sdr_rendition_grade;
 use crate::render::plan::{grain::grain_plan, kind_mode, mask::mask_plan};
 use std::ffi::CStr;
 
@@ -84,7 +83,6 @@ impl Params<'_> {
 
     fn hdr_master_operand(&self) -> bool {
         colour::hdr_master(self.output.domain)
-            && !sdr_rendition_grade(self.clip, self.contributor, self.output.domain)
     }
 
     fn graphics_white(&self, p: &impl Uniforms) {

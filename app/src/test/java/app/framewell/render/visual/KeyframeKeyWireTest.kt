@@ -6,7 +6,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class KeyframeKeyMigrationTest {
+class KeyframeKeyWireTest {
     private val shippedKeys = listOf(
         "x", "y", "scale", "rotation", "cropLeft", "cropTop", "cropRight", "cropBottom", "opacity",
     )

@@ -1,10 +1,9 @@
 use super::identity;
-use super::manifest::{self, Manifest, VERSION};
+use super::manifest::{Manifest, VERSION};
 use super::report::FileReport;
 use super::signal::{Class, classify};
 use crate::model::ColourTags;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -17,7 +16,7 @@ pub enum Cause {
     Unverified,
     BakedUnknown,
     Unreadable,
-    FutureVersion,
+    UnsupportedVersion,
     MatrixChanged,
     SourceChanged,
     IdentityChanged,
@@ -28,7 +27,6 @@ pub enum Cause {
 #[serde(tag = "action", rename_all = "camelCase")]
 pub enum Verdict {
     Reuse,
-    Migrate { manifest: Manifest },
     Regenerate { cause: Cause },
 }
 
@@ -73,28 +71,20 @@ fn judge_sdr(query: &Query, report: &FileReport) -> Verdict {
         return regenerate(Cause::BakedUnknown);
     }
     match query.manifest.as_deref() {
-        None if identity::known_sdr(query.source) => migrate(query, report),
         None => regenerate(Cause::BakedUnknown),
         Some(text) => judge_recorded(query, report, text, baked),
     }
 }
 
 fn judge_recorded(query: &Query, report: &FileReport, text: &str, baked: &str) -> Verdict {
-    let Ok(recorded) = serde_json::from_str::<Value>(text) else {
+    let Ok(manifest) = serde_json::from_str::<Manifest>(text) else {
         return regenerate(Cause::Unreadable);
     };
-    let Some(version) = recorded.get("version").and_then(Value::as_u64) else {
-        return regenerate(Cause::Unreadable);
-    };
-    if version > u64::from(VERSION) {
-        return regenerate(Cause::FutureVersion);
+    if manifest.version != VERSION {
+        return regenerate(Cause::UnsupportedVersion);
     }
-    let Ok(manifest) = serde_json::from_value::<Manifest>(recorded) else {
-        return regenerate(Cause::Unreadable);
-    };
     match mismatch(query, report, &manifest, baked) {
         Some(cause) => regenerate(cause),
-        None if version < u64::from(VERSION) => migrate(query, report),
         None => Verdict::Reuse,
     }
 }
@@ -111,10 +101,9 @@ fn mismatch(query: &Query, report: &FileReport, manifest: &Manifest, baked: &str
         Some(Cause::IdentityChanged)
     } else if manifest.file_bytes != query.file_bytes {
         Some(Cause::FileChanged)
-    } else if manifest.version >= VERSION
-        && report
-            .signal()
-            .is_some_and(|signal| manifest.signal.matrix != signal.matrix)
+    } else if report
+        .signal()
+        .is_some_and(|signal| manifest.signal.matrix != signal.matrix)
     {
         Some(Cause::MatrixChanged)
     } else if !facts_match(manifest, report) {
@@ -138,15 +127,8 @@ fn facts_match(manifest: &Manifest, report: &FileReport) -> bool {
             manifest.signal.standard == signal.standard
                 && manifest.signal.transfer == signal.transfer
                 && manifest.signal.range == signal.range
-                && (manifest.version < VERSION || manifest.signal.matrix == signal.matrix)
+                && manifest.signal.matrix == signal.matrix
         })
-}
-
-fn migrate(query: &Query, report: &FileReport) -> Verdict {
-    match manifest::record(report, query.file_bytes, &query.fingerprint, query.source) {
-        Ok(manifest) => Verdict::Migrate { manifest },
-        Err(_) => regenerate(Cause::Unreadable),
-    }
 }
 
 const fn regenerate(cause: Cause) -> Verdict {

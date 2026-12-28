@@ -139,8 +139,6 @@ private fun identity(
         policy.version,
         policy.intent,
         policy.automaticMaster,
-        policy.legacy,
-        policy.legacyGradeDomain,
         "${sequence.width}x${sequence.height}",
     ).joinToString("|")
     val adaptation = listOf(status.transform, display.hdrTypes?.sorted(), display.windowHdr).joinToString("|")

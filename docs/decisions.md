@@ -80,18 +80,6 @@ Item numbers in headings refer to the PRD's Section 10 list where one exists.
 
 ---
 
-## ADR-007: Fade-out in the transition model (ARCH-6, Section 4A.2)
-
-**Context.** `app/src/main/java/app/framewell/model/Project.kt` stores `fadeInUs`, `fadeOutUs` and `transitionIn`. `app/src/main/java/app/framewell/model/UnifiedTransitions.kt` already derives a unified list from them. A non-zero `fadeOutUs` becomes an outgoing `fadeFromBlack` transition. ARCH-6 asks for one transition model, with the old fields migrating under GA-3.
-
-**Decision.** A fade-out is represented as an outgoing FadeFromBlack in the unified model. The old fields stay the stored truth. The unified list is derived from them until GA-3.
-
-**Consequence.** Saved projects keep their current format and need no migration now. Writing new transition data straight into the unified model would make it the stored truth, so that waits for GA-3. Old projects must still render the same output, which the ARCH-6 golden test checks.
-
-**Status:** proposed - taken by agent, owner may overrule
-
----
-
 ## ADR-008: Clip warning threshold (AU-16, Phase 3)
 
 **Context.** The live recording meter, `app/src/main/java/app/framewell/device/recording/LevelMeter.kt`, sets `CLIP_THRESHOLD` to 32000 against a full scale of 32768. That is about -0.2 dBFS. The Rust analysis in `core/src/audio/analysis/level.rs` flags clipping only above 0 dBFS. AU-16 says the clip warning "fires above 0 dBFS". 16-bit PCM cannot exceed 0 dBFS.

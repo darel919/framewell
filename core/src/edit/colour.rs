@@ -11,13 +11,7 @@ pub(super) fn set_master(
     sequence: &mut Sequence,
     intent: ColourIntent,
 ) -> Result<(), EditError> {
-    if sequence.colour_policy.legacy && intent == ColourIntent::Automatic {
-        return Err(EditError::Invalid(
-            "choose an explicit master to upgrade legacy colour",
-        ));
-    }
     let policy = &mut sequence.colour_policy;
-    policy.legacy = false;
     policy.intent = intent;
     if intent == ColourIntent::Automatic {
         consider_timeline(project, sequence);
@@ -57,10 +51,7 @@ pub(super) fn confirm_automatic(
     clip_id: &str,
 ) -> Result<(), EditError> {
     let policy = &mut sequence.colour_policy;
-    if policy.legacy
-        || policy.intent != ColourIntent::Automatic
-        || policy.automatic_master.is_some()
-    {
+    if policy.intent != ColourIntent::Automatic || policy.automatic_master.is_some() {
         return Err(EditError::Invalid("Automatic is not waiting for a source"));
     }
     let (track, index) = locate_clip(sequence, clip_id)?;

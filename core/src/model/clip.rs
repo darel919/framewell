@@ -22,7 +22,7 @@ pub enum ConformMode {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-#[serde(default, rename_all = "camelCase")]
+#[serde(default, rename_all = "camelCase", deny_unknown_fields)]
 pub struct Clip {
     pub id: String,
     pub kind: ClipKind,
@@ -49,7 +49,6 @@ pub struct Clip {
     pub transform: Transform,
     pub color: ColorGrade,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub grade_domain: Option<GradeDomain>,
     pub lut_path: Option<String>,
     pub lut_intensity: f32,
     #[serde(skip_serializing_if = "LutKind::is_look")]
@@ -141,7 +140,6 @@ impl Default for Clip {
             detached_audio: false,
             transform: Transform::default(),
             color: ColorGrade::default(),
-            grade_domain: None,
             lut_path: None,
             lut_intensity: 1.0,
             lut_kind: LutKind::Look,
@@ -201,13 +199,6 @@ impl Default for Transform {
             opacity: 1.0,
         }
     }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum GradeDomain {
-    Legacy,
-    Managed,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

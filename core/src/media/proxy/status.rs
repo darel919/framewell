@@ -25,7 +25,7 @@ pub fn of_media(offline: bool, verdict: Option<&Verdict>) -> Option<ProxyStatus>
     Some(match verdict {
         None => ProxyStatus::NeedsRelink,
         Some(Verdict::Regenerate { cause }) => ProxyStatus::NeedsRegenerate { cause: *cause },
-        Some(Verdict::Reuse | Verdict::Migrate { .. }) => ProxyStatus::Usable,
+        Some(Verdict::Reuse) => ProxyStatus::Usable,
     })
 }
 

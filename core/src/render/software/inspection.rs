@@ -29,10 +29,7 @@ mod android {
     use super::*;
     use crate::model::ClipKind;
     use crate::reference::timeline::selection::{TrackList, media_of, track_list};
-    use crate::render::hdr_display::{
-        SequenceMaster, has_hdr_contributor_within, sequence_master, window_clips,
-    };
-    use crate::render::mastering::managed;
+    use crate::render::hdr_display::{SequenceMaster, sequence_master, window_clips};
     use crate::render::output::active_sequence;
     use crate::render::reference_frame::Diagnostic;
     use crate::render::software::{argb_from_frame, render_diagnostics};
@@ -97,7 +94,7 @@ mod android {
         let window = Some((time_us, time_us.saturating_add(1)));
         match inspection {
             Inspection::DeliveryProof { .. }
-                if !managed(project) || sequence_master(project) == SequenceMaster::Unresolved =>
+                if sequence_master(project) == SequenceMaster::Unresolved =>
             {
                 Err("Delivery proof requires a resolved managed sequence".to_owned())
             }
@@ -110,11 +107,6 @@ mod android {
                 Err("Delivery proof requires a supported output transfer".to_owned())
             }
             Inspection::DeliveryProof { .. } => validate_proof_sources(project, window),
-            Inspection::Overlay { .. }
-                if !managed(project) && has_hdr_contributor_within(project, window) =>
-            {
-                Err("Diagnostics require a managed sequence for HDR source pixels".to_owned())
-            }
             _ => Ok(()),
         }
     }

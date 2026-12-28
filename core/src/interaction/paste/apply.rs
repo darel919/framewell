@@ -3,7 +3,7 @@ use super::groups::{AttributeGroup, supports_speed};
 use super::property;
 use crate::edit::TimelineEdit;
 use crate::interaction::{selection, view};
-use crate::model::{Clip, GradeDomain, Project};
+use crate::model::{Clip, Project};
 use crate::render::effects::keyframeable_ids;
 use std::collections::HashSet;
 
@@ -23,9 +23,8 @@ pub fn paste_attributes(
 }
 
 fn paste_onto(target: &Clip, source: &Clipboard, groups: &[AttributeGroup]) -> Vec<TimelineEdit> {
-    let domain = source.grade_domain();
     let pasted = groups.iter().fold(target.clone(), |clip, group| {
-        apply_group(clip, &source.clip, domain, *group)
+        apply_group(clip, &source.clip, *group)
     });
     let mut edits = Vec::new();
     if pasted != *target {
@@ -40,11 +39,10 @@ fn paste_onto(target: &Clip, source: &Clipboard, groups: &[AttributeGroup]) -> V
     edits
 }
 
-fn apply_group(clip: Clip, source: &Clip, domain: GradeDomain, group: AttributeGroup) -> Clip {
+fn apply_group(clip: Clip, source: &Clip, group: AttributeGroup) -> Clip {
     match group {
         AttributeGroup::Color => Clip {
             color: source.color.clone(),
-            grade_domain: Some(domain),
             ..clip
         },
         AttributeGroup::Lut if source.lut_kind.is_look() && clip.lut_kind.is_look() => Clip {

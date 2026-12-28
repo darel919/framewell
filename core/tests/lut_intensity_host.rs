@@ -193,6 +193,8 @@ fn route_request(lut: &Path, intensity: f32) -> Value {
                 "tracks": [{"clips": [{"mediaId": "sdr", "lutKind": "look",
                     "lutPath": lut.to_string_lossy().into_owned(), "lutIntensity": intensity}]}]}],
             "media": [{"id": "sdr", "kind": "video", "uri": "sdr.mp4",
+                "videoTracks": [{"index": 0, "mime": "video/avc", "width": 4, "height": 4}],
+                "selectedVideoTrackIndex": 0,
                 "colour": {"standard": "BT709", "transfer": "SDR"},
                 "colourEvidence": {"codec": [{"signal": {
                     "primaries": 1, "transfer": 1, "matrix": 1, "fullRange": false

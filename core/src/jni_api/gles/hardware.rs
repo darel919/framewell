@@ -40,7 +40,6 @@ impl Hardware {
         origin: &dyn Origin,
         session: &mut Session,
         transfer: Option<HdrTransfer>,
-        requested: bool,
     ) -> Result<Option<bool>, String> {
         reap();
         let active = renderer.as_deref_mut().ok_or("preview.closed")?;
@@ -48,7 +47,7 @@ impl Hardware {
             self.source = None;
             return Ok(None);
         }
-        let Some(need) = eligible(plan, requested) else {
+        let Some(need) = eligible(plan) else {
             self.source = None;
             if !std::mem::replace(&mut self.ineligible, true) {
                 self.copy_warning = true;
@@ -130,20 +129,14 @@ fn recover(renderer: &mut Option<Box<Renderer>>, plan: &FramePlan) -> Result<(),
     Ok(())
 }
 
-fn eligible<'a>(plan: &'a FramePlan<'_>, managed: bool) -> Option<&'a SourceNeed> {
+fn eligible<'a>(plan: &'a FramePlan<'_>) -> Option<&'a SourceNeed> {
     let [layer] = plan.layers.as_slice() else {
         return None;
     };
     match &layer.input {
         Input::Picture(need)
             if need.signal == Default::default()
-                && use_surface(
-                    true,
-                    managed,
-                    need.still,
-                    need.reversed,
-                    need.blend.is_some(),
-                ) =>
+                && use_surface(true, need.still, need.reversed, need.blend.is_some()) =>
         {
             Some(need)
         }

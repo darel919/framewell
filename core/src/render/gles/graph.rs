@@ -1,7 +1,6 @@
 use crate::compositor::Output;
 use crate::model::{Clip, ClipKind, Generator, MediaKind, Project, Renderer, TextStyle, Us};
 use crate::reference::timeline::selection::{TrackList, media_of, track_list};
-use crate::render::hdr_display::has_hdr_contributor;
 use crate::render::mastering::preview_domain;
 use crate::render::output::active_sequence;
 use crate::render::software::cover::{Cover, covers_at, text_at};
@@ -18,7 +17,6 @@ impl PreviewRequest {
     pub fn supported(&self) -> bool {
         let project = &self.project;
         !crate::matting::has_visible(project)
-            && (crate::render::mastering::managed(project) || !has_hdr_contributor(project))
             && matches!(
                 crate::render::renderer::for_project(project.renderer, project).renderer,
                 Renderer::Vulkan | Renderer::OpenGlEs
@@ -156,7 +154,7 @@ pub fn frame_plan(
             width,
             height,
             time_us,
-            domain: preview_domain(project, time_us),
+            domain: preview_domain(project),
             graphics_white_nits: sequence.colour_policy.graphics_white_nits(),
         },
         layers,

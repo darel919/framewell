@@ -81,7 +81,6 @@ pub fn call(request: Value) -> Result<Value, String> {
             } => {
                 if let Some(intent) = intent {
                     sequence.colour_policy.intent = intent;
-                    sequence.colour_policy.legacy = false;
                 }
                 json!(sequence_color(&sequence)?)
             }
@@ -101,7 +100,6 @@ pub fn call(request: Value) -> Result<Value, String> {
                     .colour_policy
                     .master()
                     .unwrap_or(ColourIntent::Automatic);
-                proposed.colour_policy.legacy = false;
                 proposed.colour_policy.intent = intent;
                 if intent == ColourIntent::Automatic {
                     consider_timeline(&project, &mut proposed);
