@@ -54,28 +54,38 @@ internal class MonitorDisplays(
         manager?.unregisterDisplayListener(this)
     }
 
-    fun externalReported(): Boolean = manager?.displays.orEmpty().any { it.isValid && it.displayId != host }
+    fun reportedDisplays(): List<MonitorDisplay> = manager?.displays.orEmpty().map(::information)
 
     fun presentations(): List<MonitorDisplay> {
         lastHost = host
         return manager?.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION).orEmpty()
-            .filter { it.isValid && it.flags and Display.FLAG_PRESENTATION != 0 }
             .map(::information)
     }
 
     fun display(id: Int): Display? = manager?.getDisplay(id)?.takeIf(Display::isValid)
 
     private fun information(display: Display): MonitorDisplay {
-        val mode = display.mode
+        val valid = display.isValid
+        val mode = if (valid) display.mode else null
         return MonitorDisplay(
             display.displayId,
-            display.name,
-            mode.physicalWidth,
-            mode.physicalHeight,
-            (mode.refreshRate * 1_000).roundToInt(),
-            display.rotation,
-            (display.hdrCapabilities?.supportedHdrTypes ?: intArrayOf()).sorted(),
-            display.supportedModes.map { (it.refreshRate * 1_000).roundToInt() }.distinct(),
+            if (valid) display.name else "",
+            valid,
+            valid && display.flags and Display.FLAG_PRESENTATION != 0,
+            mode?.physicalWidth ?: 0,
+            mode?.physicalHeight ?: 0,
+            mode?.let { (it.refreshRate * 1_000).roundToInt() } ?: 0,
+            if (valid) display.rotation else 0,
+            if (valid) {
+                (display.hdrCapabilities?.supportedHdrTypes ?: intArrayOf()).sorted()
+            } else {
+                emptyList()
+            },
+            if (valid) {
+                display.supportedModes.map { (it.refreshRate * 1_000).roundToInt() }.distinct()
+            } else {
+                emptyList()
+            },
         )
     }
 

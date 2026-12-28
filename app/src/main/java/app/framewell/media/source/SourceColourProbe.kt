@@ -6,16 +6,12 @@ import app.framewell.engine.CoreJson
 import app.framewell.engine.askCore
 import app.framewell.media.MediaFile
 import app.framewell.model.SourceColorEvidence
-import kotlinx.serialization.json.JsonArray
+import app.framewell.model.VideoTrack
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
 
-internal data class SourceVideoTrack(val index: Int, val mime: String)
-
-internal fun sourceVideoTracks(file: MediaFile): List<SourceVideoTrack> {
+internal fun sourceVideoTracks(file: MediaFile): List<VideoTrack> {
     val extractor = MediaExtractor()
     try {
         extractor.setSource(file)
@@ -24,28 +20,35 @@ internal fun sourceVideoTracks(file: MediaFile): List<SourceVideoTrack> {
                 .getOrNull()
                 ?.takeIf { it.startsWith("video/") }
                 ?: return@mapNotNull null
-            SourceVideoTrack(index, mime)
+            val format = extractor.getTrackFormat(index)
+            VideoTrack(
+                index = index,
+                mime = mime,
+                width = format.integer(MediaFormat.KEY_WIDTH) ?: 0,
+                height = format.integer(MediaFormat.KEY_HEIGHT) ?: 0,
+                rotation = format.integer("rotation-degrees") ?: 0,
+            )
         }
     } finally {
         extractor.release()
     }
 }
 
-internal fun probeSourceColour(file: MediaFile, mime: String): SourceColorEvidence? =
+internal fun probeSourceColour(file: MediaFile, track: VideoTrack): SourceColorEvidence? =
     runCatching {
         val extractor = MediaExtractor()
         try {
             extractor.setSource(file)
-            val index = selectVideoTrack(extractor, mime) ?: return null
+            val index = track.index
             if (index !in 0 until extractor.trackCount) return null
             val format = extractor.getTrackFormat(index)
-            if (format.getString(MediaFormat.KEY_MIME) != mime) return null
+            if (format.getString(MediaFormat.KEY_MIME) != track.mime) return null
             extractor.selectTrack(index)
-            val decoder = probeDecoderColour(extractor, format, mime)
+            val decoder = probeDecoderColour(extractor, format, track.mime)
             val result = askCore("interpretation", "probeAndroid") {
                 put("trackIndex", index)
                 put("streamId", format.integer("track-id"))
-                put("mime", mime)
+                put("mime", track.mime)
                 put("fd", file.fd)
                 put("offset", file.offset)
                 put("length", file.length)
@@ -57,17 +60,6 @@ internal fun probeSourceColour(file: MediaFile, mime: String): SourceColorEviden
             extractor.release()
         }
     }.getOrNull()
-
-private fun selectVideoTrack(extractor: MediaExtractor, mime: String): Int? {
-    val tracks = (0 until extractor.trackCount).map {
-        extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)
-    }
-    val selected = askCore("interpretation", "selectVideoTrack") {
-        put("tracks", JsonArray(tracks.map(::JsonPrimitive)))
-        put("mime", mime)
-    }
-    return (selected as JsonPrimitive).intOrNull
-}
 
 private fun MediaExtractor.setSource(file: MediaFile) {
     val descriptor = android.os.ParcelFileDescriptor.fromFd(file.fd)

@@ -20,6 +20,7 @@ pub struct SourceNeed {
     pub width: usize,
     pub height: usize,
     pub still: bool,
+    pub video_track_index: Option<u32>,
     #[serde(skip)]
     pub blend: Option<TimedBlend>,
     #[serde(skip)]
@@ -176,6 +177,13 @@ pub(crate) fn need(
         width,
         height,
         still: media.kind == MediaKind::Image,
+        video_track_index: if media.kind != MediaKind::Video {
+            None
+        } else if choice.is_proxy() {
+            media.selected_video_track_index.map(|_| 0)
+        } else {
+            media.selected_video_track_index
+        },
         source_revision: media.source_revision,
         blend: None,
         reversed: false,

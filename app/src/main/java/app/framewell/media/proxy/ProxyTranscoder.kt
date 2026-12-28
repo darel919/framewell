@@ -15,12 +15,17 @@ import androidx.media3.transformer.ProgressHolder
 import androidx.media3.transformer.Transformer
 import app.framewell.FramewellApp
 import app.framewell.diagnostics.LogLevel
+import app.framewell.engine.askCore
 import java.io.File
+import java.io.IOException
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 
 internal enum class Route(val wire: String) {
     Native("native"),
@@ -37,6 +42,7 @@ internal class ProxyTranscoder(private val context: Context, private val targetH
         when (preferred) {
             Route.Native -> encodeNative(job, segment, output)
             Route.Media3 -> {
+                checkMedia3Track(job)
                 encodeWithMedia3(job, segment, output)
                 Route.Media3
             }
@@ -57,6 +63,7 @@ internal class ProxyTranscoder(private val context: Context, private val targetH
                 val message = "Native proxy cannot finish ${job.mediaId}, using Media3: ${reply.reason}"
                 Log.w(TAG, message)
                 (context.applicationContext as FramewellApp).diagnostics.record(LogLevel.WARN, "proxy", message)
+                checkMedia3Track(job)
                 encodeWithMedia3(job, segment, output)
                 Route.Media3
             }
@@ -112,6 +119,14 @@ internal class ProxyTranscoder(private val context: Context, private val targetH
         } else {
             Effects.EMPTY
         }
+
+    private fun checkMedia3Track(job: ProxyJob) {
+        val available = askCore("media", "proxyTrackAvailable") {
+            put("selectedVideoTrackIndex", job.selectedVideoTrackIndex)
+            put("firstVideoTrackIndex", job.firstVideoTrackIndex)
+        }.jsonPrimitive.boolean
+        if (!available) throw IOException("Media3 cannot select the selected source video track")
+    }
 
     private companion object {
         const val TAG = "ProxyTranscoder"

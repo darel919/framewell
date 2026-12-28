@@ -37,6 +37,8 @@ fn request(lut: &Path) -> Value {
                 "tracks": [{"clips": [{"mediaId": "sdr", "lutKind": "conversion",
                     "lutPath": lut.to_string_lossy().into_owned()}]}]}],
             "media": [{"id": "sdr", "kind": "video", "uri": "sdr.mp4",
+                "videoTracks": [{"index": 0, "mime": "video/avc", "width": 64, "height": 64}],
+                "selectedVideoTrackIndex": 0,
                 "colour": {"standard": "BT709", "transfer": "SDR"},
                 "colourEvidence": {"codec": [{"signal": {
                     "primaries": 1, "transfer": 1, "matrix": 1, "fullRange": false

@@ -63,6 +63,7 @@ class SourceOverlay(context: Context) {
     fun proxyFile(mediaId: String): File = File(File(proxyRoot, mediaId), "proxy.mp4")
 
     suspend fun verifiedProxies(media: List<Media>): Map<String, String> = media.mapNotNull { item ->
+        if (item.selectedVideoTrackIndex == null) return@mapNotNull null
         val file = proxyFile(item.id)
         val usable = file.isFile && verifier.verdict(item.id, fingerprintOf(item), sourceOf(item))?.usable == true
         if (usable) item.id to file.path else null
@@ -76,6 +77,7 @@ class SourceOverlay(context: Context) {
     }
 
     internal suspend fun proxyVerdicts(media: List<Media>): Map<String, ProxyVerdict> = media.mapNotNull { item ->
+        if (item.selectedVideoTrackIndex == null) return@mapNotNull null
         if (!proxyFile(item.id).isFile) return@mapNotNull null
         verifier.verdict(item.id, fingerprintOf(item), sourceOf(item))?.let { item.id to it }
     }.toMap()
@@ -155,7 +157,11 @@ class SourceOverlay(context: Context) {
     private fun sourceOf(item: Media): JsonElement? =
         item.colour?.let { CoreJson.format.encodeToJsonElement(MediaColour.serializer(), it) }
 
-    private fun fingerprintOf(item: Media): String = mediaFingerprint(item.edgeHash, item.modifiedMs)
+    private fun fingerprintOf(item: Media): String = mediaFingerprint(
+        item.edgeHash,
+        item.modifiedMs,
+        item.selectedVideoTrackIndex,
+    )
 
     fun apply(project: Project, offlineIds: Set<String>, proxies: Map<String, String>): Project = project.copy(
         media = project.media.map { media ->

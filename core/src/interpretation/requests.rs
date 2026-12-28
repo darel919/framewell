@@ -52,6 +52,11 @@ enum Request {
         format: AndroidColour,
         decoder: Option<DecoderProbe>,
     },
+    InspectStill {
+        fd: i32,
+        offset: i64,
+        length: i64,
+    },
 }
 
 pub fn call(request: Value) -> Result<Value, String> {
@@ -141,6 +146,12 @@ pub fn call(request: Value) -> Result<Value, String> {
                     format,
                     decoder
                 ))
+            }
+            Request::InspectStill { fd, offset, length } => {
+                let evidence = crate::color::still::inspect_fd(fd, offset, length)
+                    .as_ref()
+                    .map(crate::model::StillEvidence::from);
+                json!(evidence)
             }
         },
     )

@@ -25,6 +25,7 @@ import app.framewell.media.ProxyService
 import app.framewell.media.proxy.ProxyVerdict
 import app.framewell.media.removePartials
 import app.framewell.media.source.reprobeColourEvidence
+import app.framewell.media.source.reprobeVideoTrack
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import app.framewell.ui.feedback.userMessage
@@ -57,6 +58,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     internal var session: ProjectSession? = null
     private var sessionJobs: List<Job> = emptyList()
     private val openLock = Mutex()
+    private val sourceTrackLock = Mutex()
     private val mutableState = MutableStateFlow(EditorState())
     private val mutableMessages = Channel<UserMessage>(Channel.BUFFERED)
 
@@ -181,6 +183,47 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun addMedia(media: Media) = guarded(R.string.editor_add_media_failed) { register(media) }
+
+    fun selectSourceVideoTrack(mediaId: String, trackIndex: Int) = guarded(R.string.editor_source_track_failed) {
+        sourceTrackLock.withLock {
+            val target = session ?: return@guarded
+            target.requireWritable()
+            val media = state.value.view.mediaById(mediaId) ?: return@guarded
+            if (media.selectedVideoTrackIndex == trackIndex) return@guarded
+            val probed = withContext(Dispatchers.IO) {
+                reprobeVideoTrack(getApplication(), Uri.parse(media.uri), trackIndex)
+                    ?: error("The selected source video track could not be inspected.")
+            }
+            probed.videoTracks.firstOrNull { it.index == trackIndex }
+                ?: error("The selected source video track is no longer available.")
+            if (session !== target) return@guarded
+            val current = state.value.view.mediaById(mediaId) ?: return@guarded
+            if (current.uri != media.uri || current.selectedVideoTrackIndex != media.selectedVideoTrackIndex) {
+                return@guarded
+            }
+            val updated = current.copy(
+                videoTracks = probed.videoTracks,
+                selectedVideoTrackIndex = trackIndex,
+                width = probed.width,
+                height = probed.height,
+                durationUs = probed.durationUs,
+                frameRate = probed.frameRate,
+                hasAudio = probed.hasAudio,
+                colour = probed.videoFacts?.colour(),
+                colourEvidence = probed.colourEvidence,
+                sourceRevision = (current.sourceRevision ?: 0L).let {
+                    if (it == Long.MAX_VALUE) it else it + 1L
+                },
+                proxyPath = null,
+            )
+            target.applyProject(ProjectCommand.UpdateMedia(updated))
+            if (!updated.offline) {
+                state.value.directory?.let { directory ->
+                    ProxyService.enqueue(getApplication(), directory, updated)
+                }
+            }
+        }
+    }
 
     fun relink(mediaId: String, uri: Uri) = guarded(R.string.editor_relink_failed) {
         val media = state.value.view.mediaById(mediaId) ?: return@guarded
@@ -346,7 +389,9 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
             val source = measured.getValue(item.id)
             val changed = item.probedFingerprint != null && item.probedFingerprint != source.fingerprint
             val evidence = withContext(Dispatchers.IO) {
-                reprobeColourEvidence(getApplication(), Uri.parse(item.uri))
+                item.selectedVideoTrackIndex?.let { trackIndex ->
+                    reprobeColourEvidence(getApplication(), Uri.parse(item.uri), trackIndex)
+                }
             } ?: return@forEach
             val probed = item.copy(
                 sizeBytes = source.sizeBytes,

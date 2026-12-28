@@ -13,7 +13,19 @@ internal fun needsContentHash(media: Media, candidate: SourceInfo): Boolean =
 internal fun isSameSource(media: Media, candidate: SourceInfo, contentHash: String?): Boolean =
     decideRelink("relinkMatches", media, candidate, contentHash)
 
-internal fun mediaFingerprint(edgeHash: String, modifiedMs: Long): String = "$edgeHash|$modifiedMs"
+internal fun mediaFingerprint(
+    edgeHash: String,
+    modifiedMs: Long,
+    selectedVideoTrackIndex: Int? = null,
+): String = buildString {
+    append(edgeHash)
+    append('|')
+    append(modifiedMs)
+    selectedVideoTrackIndex?.let {
+        append("|videoTrack=")
+        append(it)
+    }
+}
 
 private fun decideRelink(
     op: String,

@@ -21,7 +21,12 @@ pub(super) struct Hardware {
     copy_warning: bool,
 }
 
-type SourceKey = (String, Option<u64>, Option<crate::color::hdr::Hdr>);
+type SourceKey = (
+    String,
+    Option<u64>,
+    Option<u32>,
+    Option<crate::color::hdr::Hdr>,
+);
 
 impl Hardware {
     pub fn take_copy_warning(&mut self) -> bool {
@@ -52,7 +57,12 @@ impl Hardware {
             return Ok(None);
         };
         self.ineligible = false;
-        let key = (need.location.clone(), need.source_revision, need.hdr);
+        let key = (
+            need.location.clone(),
+            need.source_revision,
+            need.video_track_index,
+            need.hdr,
+        );
         let result = self.picture(origin, need, &key).and_then(|picture| {
             picture
                 .map(|picture| active.draw_surface(plan, picture, session, transfer))
@@ -142,7 +152,15 @@ fn eligible<'a>(plan: &'a FramePlan<'_>, managed: bool) -> Option<&'a SourceNeed
 }
 
 fn open(origin: &dyn Origin, need: &SourceNeed) -> Result<Decoder, String> {
-    Decoder::open(origin.open(&need.location)?, need.source_us, need.hdr)
+    let track_index = need
+        .video_track_index
+        .ok_or_else(|| format!("{} has no selected source video track", need.media_id))?;
+    Decoder::open(
+        origin.open(&need.location)?,
+        track_index as usize,
+        need.source_us,
+        need.hdr,
+    )
 }
 
 pub(super) fn reap() {

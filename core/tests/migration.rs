@@ -166,8 +166,8 @@ fn a_queued_legacy_snapshot_can_be_loaded_twice_with_the_same_original_bytes() {
         "encoders": [{"name": "h264", "formats": [21], "profiles": [8]}],
     }))
     .expect("legacy export routes");
-    assert_eq!(route["unavailable"], false, "{}", route["problem"]);
-    assert_eq!(route["target"]["transfer"], 1);
+    assert_eq!(route["unavailable"], true, "{}", route["problem"]);
+    assert_eq!(route["problemCode"], "contentUnsupported");
     let _ = fs::remove_dir_all(&dir);
 }
 

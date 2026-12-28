@@ -152,3 +152,51 @@ fn migrate(query: &Query, report: &FileReport) -> Verdict {
 const fn regenerate(cause: Cause) -> Verdict {
     Verdict::Regenerate { cause }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::media::proxy::manifest;
+    use crate::media::proxy::report::FileReport;
+    use crate::model::{ColourStandard, ColourTags, ColourTransfer};
+    use serde_json::json;
+
+    #[test]
+    fn a_current_sdr_proxy_without_a_matrix_tag_remains_verified() {
+        let report: FileReport = serde_json::from_value(json!({
+            "durationUs": 10_000_000,
+            "width": 1280,
+            "height": 720,
+            "hasAudio": true,
+            "audioMime": "audio/mp4a-latm",
+            "frameRate": {"num": 30, "den": 1},
+            "video": {
+                "mime": "video/avc",
+                "profile": 8,
+                "colourStandard": 1,
+                "colourTransfer": 3,
+                "colourRange": 2,
+                "colourMatrix": null,
+                "colourConflict": false,
+                "bitstreamComplete": true,
+                "rotation": 0,
+                "firstUs": 0
+            }
+        }))
+        .expect("proxy report parses");
+        let source = Some(ColourTags {
+            standard: ColourStandard::Bt2020,
+            transfer: ColourTransfer::Pq,
+        });
+        let recorded = manifest::record(&report, 4096, "source-fingerprint", source)
+            .expect("verified SDR proxy records without a matrix tag");
+        let verdict = judge(&Query {
+            probe: Some(Box::new(report)),
+            file_bytes: 4096,
+            fingerprint: "source-fingerprint".into(),
+            source,
+            manifest: Some(serde_json::to_string(&recorded).expect("manifest serializes")),
+        });
+        assert_eq!(verdict, Verdict::Reuse);
+    }
+}

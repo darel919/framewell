@@ -101,8 +101,13 @@ fn slot_key(need: &SourceNeed) -> String {
         format!("{}#{}x{}", need.location, need.width, need.height)
     } else {
         format!(
-            "{}|{:?}|{:?}|{:?}|{}",
-            need.location, need.source_revision, need.hdr, need.signal, need.reversed
+            "{}|{:?}|{:?}|{:?}|{:?}|{}",
+            need.location,
+            need.source_revision,
+            need.video_track_index,
+            need.hdr,
+            need.signal,
+            need.reversed
         )
     }
 }
@@ -115,6 +120,8 @@ fn open(origin: &dyn Origin, need: &SourceNeed) -> Result<Box<dyn Stream + Send>
     }
     ndk::open_video(
         origin.open(&need.location)?,
+        need.video_track_index
+            .ok_or_else(|| format!("{} has no selected source video track", need.media_id))?,
         need.source_us,
         need.hdr,
         need.reversed,

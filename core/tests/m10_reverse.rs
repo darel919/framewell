@@ -20,6 +20,8 @@ fn project() -> Project {
     let media = |id: &str, duration| {
         json!({
             "id": id, "uri": format!("{id}.mp4"), "durationUs": duration, "hasAudio": id == "out",
+            "videoTracks": [{"index": 0, "mime": "video/hevc", "width": 1, "height": 1}],
+            "selectedVideoTrackIndex": 0,
             "width": 1, "height": 1, "colour": {"standard": "BT2020", "transfer": "PQ"},
             "colourEvidence": {"codec": [{"signal": {
                 "primaries": 9, "transfer": 16, "matrix": 9, "fullRange": false

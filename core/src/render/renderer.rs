@@ -2,7 +2,7 @@ use super::hdr_display::local_hdr_transfer;
 use super::hdr_display::{
     SequenceMaster, ViewerRequest, ViewerStatus, sequence_master, viewer_status,
 };
-use crate::model::{Project, Renderer};
+use crate::model::{Media, MediaKind, Project, Renderer};
 use serde::{Deserialize, Serialize};
 
 const CHOICES: [Renderer; 4] = [
@@ -169,6 +169,31 @@ fn needs_software(project: &Project) -> bool {
         || requires_mastered_video(project)
         || crate::playback::dissolve::requires_native_hold(project, None)
         || crate::reference::timeline::source::needs_native_interpretation(project)
+        || requires_selected_video_track(project)
+}
+
+fn requires_selected_video_track(project: &Project) -> bool {
+    let Ok(sequence) = active_sequence(project) else {
+        return false;
+    };
+    track_list(project, TrackList::VisibleVideo)
+        .into_iter()
+        .filter_map(|index| sequence.tracks.get(index))
+        .flat_map(|track| &track.clips)
+        .filter(|clip| clip.enabled)
+        .any(|clip| {
+            media_of(project, clip).is_some_and(|media| {
+                if media.kind != crate::model::MediaKind::Video {
+                    return false;
+                }
+                let first = media
+                    .video_tracks
+                    .iter()
+                    .find(|track| track.mime.starts_with("video/"))
+                    .map(|track| track.index);
+                media.selected_video_track_index != first
+            })
+        })
 }
 
 fn requires_mastered_video(project: &Project) -> bool {
@@ -200,6 +225,30 @@ pub fn failure(failed: Renderer) -> Failure {
     Failure {
         offers_switch: failed != Renderer::Software,
     }
+}
+
+pub fn media3_source_track_available(media: &Media) -> bool {
+    if media.kind != MediaKind::Video {
+        return true;
+    }
+    let Some(selected) = media.selected_video_track_index else {
+        return false;
+    };
+    if !media
+        .video_tracks
+        .iter()
+        .any(|track| track.index == selected && track.mime.starts_with("video/"))
+    {
+        return false;
+    }
+    if media.proxy_path.is_some() {
+        return true;
+    }
+    media
+        .video_tracks
+        .iter()
+        .find(|track| track.mime.starts_with("video/"))
+        .is_some_and(|track| track.index == selected)
 }
 
 #[cfg(test)]
@@ -259,6 +308,44 @@ fn auto_takes_the_renderer_that_can_show_hdr_on_the_local_screen() {
     assert_eq!(pick(Auto, true, true), Vulkan);
     assert_eq!(pick(Auto, false, false), Vulkan);
     assert_eq!(pick(Vulkan, true, false), Vulkan);
+}
+
+#[cfg(test)]
+#[test]
+fn media3_source_viewer_accepts_only_the_selected_first_video_track() {
+    use crate::model::{Media, MediaKind, VideoTrack};
+    let source = Media {
+        kind: MediaKind::Video,
+        video_tracks: vec![
+            VideoTrack {
+                index: 1,
+                mime: "video/avc".into(),
+                ..VideoTrack::default()
+            },
+            VideoTrack {
+                index: 4,
+                mime: "video/hevc".into(),
+                ..VideoTrack::default()
+            },
+        ],
+        selected_video_track_index: Some(1),
+        ..Media::default()
+    };
+    assert!(media3_source_track_available(&source));
+    assert!(!media3_source_track_available(&Media {
+        selected_video_track_index: Some(4),
+        ..source.clone()
+    }));
+    assert!(media3_source_track_available(&Media {
+        selected_video_track_index: Some(4),
+        proxy_path: Some("verified-proxy.mp4".into()),
+        ..source.clone()
+    }));
+    assert!(!media3_source_track_available(&Media {
+        selected_video_track_index: None,
+        proxy_path: Some("stale-proxy.mp4".into()),
+        ..source
+    }));
 }
 
 #[cfg(test)]

@@ -8,6 +8,7 @@
     <string name="editor_redo_failed">Ulangi gagal</string>
     <string name="editor_import_failed">Impor gagal</string>
     <string name="editor_add_media_failed">Media tidak dapat ditambahkan</string>
+    <string name="editor_source_track_failed">Track video sumber tidak dapat diubah</string>
     <string name="editor_add_clip_failed">Klip tidak dapat ditambahkan</string>
     <string name="editor_relink_failed">Tidak dapat menautkan ulang</string>
     <string name="editor_export_failed">File tidak dapat diekspor</string>

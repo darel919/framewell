@@ -23,6 +23,10 @@ import app.framewell.model.ColourIntent
 import app.framewell.model.HeldValue
 import app.framewell.model.InputOverride
 import app.framewell.model.Media
+import app.framewell.model.StillEvidence
+import app.framewell.model.StillFormat
+import app.framewell.model.StillProfile
+import app.framewell.model.VideoTrack
 import app.framewell.ui.controls.ChoiceChips
 import app.framewell.ui.controls.ValueSlider
 import app.framewell.ui.sequences.labelRes
@@ -47,6 +51,7 @@ fun SourceInputSection(clip: Clip, media: Media, editor: EditorViewModel) {
     val report = remember(clip, media) { loadInputReport(media, clip) }
     val effective = report?.effective
     InspectorSection(R.string.source_input_title) {
+        SourceTrackPicker(media, editor)
         if (report == null || effective == null) {
             Text(stringResource(R.string.source_input_unavailable), style = MaterialTheme.typography.bodySmall)
         } else {
@@ -85,12 +90,84 @@ fun SourceInputSection(clip: Clip, media: Media, editor: EditorViewModel) {
 }
 
 @Composable
-fun StillInputSection(clip: Clip, media: Media) {
-    val limitations = remember(clip, media) { loadInputReport(media, clip)?.metadataLimitations.orEmpty() }
-    if (limitations.isEmpty()) return
+fun StillInputSection(media: Media) {
     InspectorSection(R.string.source_input_title) {
-        MetadataLimitationNotes(limitations)
+        media.stillEvidence?.let(::StillEvidenceSummary)
+            ?: Text(stringResource(R.string.source_still_unavailable), style = MaterialTheme.typography.bodySmall)
     }
+}
+
+@Composable
+private fun SourceTrackPicker(media: Media, editor: EditorViewModel) {
+    val tracks = media.videoTracks
+    if (tracks.isEmpty()) {
+        Text(stringResource(R.string.source_track_unavailable), style = MaterialTheme.typography.bodySmall)
+        return
+    }
+    if (tracks.size < 2 && media.selectedVideoTrackIndex != null) return
+    Text(stringResource(R.string.source_track_title), style = MaterialTheme.typography.bodySmall)
+    ChoiceChips(
+        options = tracks,
+        selected = tracks.firstOrNull { it.index == media.selectedVideoTrackIndex },
+        labelOf = { track -> trackLabel(track) },
+        onSelect = { track -> editor.selectSourceVideoTrack(media.id, track.index) },
+    )
+}
+
+@Composable
+private fun trackLabel(track: VideoTrack): String {
+    val size = if (track.width > 0 && track.height > 0) {
+        stringResource(R.string.source_track_size, track.width, track.height)
+    } else {
+        stringResource(R.string.source_track_size_unavailable)
+    }
+    return stringResource(R.string.source_track_option, track.index + 1, track.mime, size)
+}
+
+@Composable
+private fun StillEvidenceSummary(evidence: StillEvidence) {
+    Text(stringResource(stillFormatLabel(evidence.format)), style = MaterialTheme.typography.bodySmall)
+    Text(stringResource(stillProfileLabel(evidence.profile)), style = MaterialTheme.typography.bodySmall)
+    evidence.signal?.let { signal ->
+        val missing = stringResource(R.string.source_input_status_missing)
+        Text(
+            stringResource(
+                R.string.source_still_signal,
+                signal.primaries?.toString() ?: missing,
+                signal.transfer?.toString() ?: missing,
+                signal.matrix?.toString() ?: missing,
+                signal.fullRange?.let { stringResource(if (it) R.string.source_input_range_full else R.string.source_input_range_limited) } ?: missing,
+            ),
+            style = MaterialTheme.typography.bodySmall,
+        )
+    } ?: Text(stringResource(R.string.source_still_signal_unavailable), style = MaterialTheme.typography.bodySmall)
+    Text(stringResource(R.string.source_still_orientation, evidence.orientation), style = MaterialTheme.typography.bodySmall)
+    Text(
+        stringResource(if (evidence.alpha) R.string.source_still_alpha_present else R.string.source_still_alpha_absent),
+        style = MaterialTheme.typography.bodySmall,
+    )
+    if (evidence.gainMap) Text(stringResource(R.string.source_input_gain_map_base_layer), style = MaterialTheme.typography.bodySmall)
+    if (evidence.dynamicMetadata) Text(stringResource(R.string.source_still_dynamic_metadata), style = MaterialTheme.typography.bodySmall)
+    if (evidence.hdrUnscanned) Text(stringResource(R.string.source_still_hdr_unscanned), style = MaterialTheme.typography.bodySmall)
+    evidence.profileDetail?.let { detail ->
+        Text(stringResource(R.string.source_still_profile_detail, detail), style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+@StringRes
+private fun stillFormatLabel(format: StillFormat): Int = when (format) {
+    StillFormat.jpeg -> R.string.source_still_format_jpeg
+    StillFormat.png -> R.string.source_still_format_png
+    StillFormat.heif -> R.string.source_still_format_heif
+    StillFormat.other -> R.string.source_still_format_other
+}
+
+@StringRes
+private fun stillProfileLabel(profile: StillProfile): Int = when (profile) {
+    StillProfile.missing -> R.string.source_still_profile_missing
+    StillProfile.srgb -> R.string.source_still_profile_srgb
+    StillProfile.displayP3 -> R.string.source_still_profile_display_p3
+    StillProfile.unsupported -> R.string.source_still_profile_unsupported
 }
 
 @Composable

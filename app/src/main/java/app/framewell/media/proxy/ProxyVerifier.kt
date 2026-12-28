@@ -60,7 +60,7 @@ internal class ProxyVerifier(private val layout: ProxyLayout) {
 
     fun probe(file: File): JsonElement = try {
         ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { descriptor ->
-            CoreJson.unwrap(NativeMedia.probe(descriptor.fd, 0L, file.length()))
+            CoreJson.unwrap(NativeMedia.probe(descriptor.fd, 0L, file.length(), -1))
         }
     } catch (error: IOException) {
         JsonNull

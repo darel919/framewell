@@ -11,7 +11,7 @@ mod tests;
 
 use std::io::{Read, Seek, SeekFrom};
 
-use crate::model::ColourSignal;
+use crate::model::{ColourSignal, StillEvidence, StillFormat, StillProfile};
 
 pub use container::Format;
 pub use icc::IccKind;
@@ -47,12 +47,19 @@ pub struct Interpretation {
 }
 
 pub fn inspect_path(path: &str) -> Option<StillReport> {
-    let mut file = std::fs::File::open(path).ok()?;
-    let mut head = Vec::new();
-    (&mut file).take(HEAD_BYTES).read_to_end(&mut head).ok()?;
-    Some(report(&head, |window| {
-        read_window(&mut file, &head, window)
-    }))
+    let file = std::fs::File::open(path).ok()?;
+    let length = file.metadata().ok()?.len();
+    inspect_file(file, 0, Some(length))
+}
+
+pub fn inspect_fd(fd: i32, offset: i64, length: i64) -> Option<StillReport> {
+    let offset = u64::try_from(offset).ok()?;
+    let length = match length {
+        -1 => None,
+        value => Some(u64::try_from(value).ok()?),
+    };
+    let file = std::fs::File::open(format!("/proc/self/fd/{fd}")).ok()?;
+    inspect_file(file, offset, length)
 }
 
 pub fn inspect(head: &[u8]) -> StillReport {
@@ -96,38 +103,71 @@ fn window_in(head: &[u8], window: ItemWindow) -> Option<Vec<u8>> {
         .map(<[u8]>::to_vec)
 }
 
-fn read_window(file: &mut std::fs::File, head: &[u8], window: ItemWindow) -> Option<Vec<u8>> {
+fn inspect_file(mut file: std::fs::File, offset: u64, length: Option<u64>) -> Option<StillReport> {
+    file.seek(SeekFrom::Start(offset)).ok()?;
+    let limit = length.map_or(HEAD_BYTES, |length| length.min(HEAD_BYTES));
+    let mut head = Vec::new();
+    (&mut file).take(limit).read_to_end(&mut head).ok()?;
+    Some(report(&head, |window| {
+        read_window(&mut file, offset, length, &head, window)
+    }))
+}
+
+fn read_window(
+    file: &mut std::fs::File,
+    base: u64,
+    length: Option<u64>,
+    head: &[u8],
+    window: ItemWindow,
+) -> Option<Vec<u8>> {
     if let Some(bytes) = window_in(head, window) {
         return Some(bytes);
     }
-    file.seek(SeekFrom::Start(window.offset)).ok()?;
+    let end = window.offset.checked_add(window.length as u64)?;
+    if length.is_some_and(|length| end > length) {
+        return None;
+    }
+    file.seek(SeekFrom::Start(base.checked_add(window.offset)?))
+        .ok()?;
     let mut bytes = Vec::with_capacity(window.length);
     file.take(u64::try_from(window.length).ok()?)
         .read_to_end(&mut bytes)
         .ok()?;
+    if bytes.len() != window.length {
+        return None;
+    }
     Some(bytes)
 }
 
+impl From<&StillReport> for StillEvidence {
+    fn from(report: &StillReport) -> Self {
+        let (profile, profile_detail) = match report.icc {
+            IccKind::Missing => (StillProfile::Missing, None),
+            IccKind::Srgb => (StillProfile::Srgb, None),
+            IccKind::DisplayP3 => (StillProfile::DisplayP3, None),
+            IccKind::Unsupported(reason) => (StillProfile::Unsupported, Some(reason.to_owned())),
+        };
+        Self {
+            format: match report.format {
+                Format::Jpeg => StillFormat::Jpeg,
+                Format::Png => StillFormat::Png,
+                Format::Heif => StillFormat::Heif,
+                Format::Other => StillFormat::Other,
+            },
+            profile,
+            profile_detail,
+            signal: report.signal,
+            orientation: report.orientation,
+            gain_map: report.gain_map,
+            dynamic_metadata: report.dynamic_metadata,
+            hdr_unscanned: report.hdr_unscanned,
+            alpha: report.alpha,
+        }
+    }
+}
+
 pub fn hdr_limitation(report: &StillReport) -> Option<&'static str> {
-    if report.gain_map {
-        return Some("its HDR gain map is not decoded");
-    }
-    if report.dynamic_metadata {
-        return Some("its dynamic HDR metadata is not decoded");
-    }
-    if report.hdr_unscanned {
-        return Some("its HDR metadata may lie beyond the scanned part of the file");
-    }
-    if report
-        .signal
-        .is_some_and(|signal| signal_space(signal).is_none())
-    {
-        return Some("its HEIF colour signal is unsupported or uses an HDR transfer");
-    }
-    match report.icc {
-        IccKind::Unsupported(reason) => Some(reason),
-        IccKind::Missing | IccKind::Srgb | IccKind::DisplayP3 => None,
-    }
+    StillEvidence::from(report).hdr_limitation()
 }
 
 pub fn interpret(report: &StillReport) -> Interpretation {

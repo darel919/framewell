@@ -59,6 +59,7 @@ internal class NativeSegmentEncoder(private val context: Context, private val ta
             put("length", source[2])
             put("startUs", segment.startUs)
             put("endUs", segment.endUs)
+            put("selectedVideoTrackIndex", job.selectedVideoTrackIndex)
             put("targetHeight", targetHeight)
             put("frameRate", job.frameRate)
             putJsonArray("encoders") {

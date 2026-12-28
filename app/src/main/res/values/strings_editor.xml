@@ -8,6 +8,7 @@
     <string name="editor_redo_failed">Redo failed</string>
     <string name="editor_import_failed">Import failed</string>
     <string name="editor_add_media_failed">Could not add the media</string>
+    <string name="editor_source_track_failed">Could not change the source video track</string>
     <string name="editor_add_clip_failed">Could not add the clip</string>
     <string name="editor_relink_failed">Could not relink</string>
     <string name="editor_export_failed">Could not export the file</string>

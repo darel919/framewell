@@ -31,6 +31,9 @@ impl Extractor {
     }
 
     pub fn track_format(&self, index: usize) -> Result<MediaFormat, String> {
+        if index >= self.track_count() {
+            return Err("The selected media track is no longer available".to_owned());
+        }
         let raw = unsafe { ffi::extractor_track_format(self.raw, index) };
         let mut format = MediaFormat::from_raw(raw, "track format")?;
         self.apply_container_rotation(&mut format);
@@ -103,6 +106,18 @@ impl Extractor {
             }
         }
         Err(format!("No {prefix} track in the source"))
+    }
+
+    pub fn select_video(&self, index: usize) -> Result<MediaFormat, String> {
+        let format = self.track_format(index)?;
+        if !format
+            .get_string(Key::Mime)
+            .is_some_and(|mime| mime.starts_with("video/"))
+        {
+            return Err("The selected source track is not a video track".to_owned());
+        }
+        self.select_track(index)?;
+        Ok(format)
     }
 
     pub fn sample_flags(&self) -> u32 {

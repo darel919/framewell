@@ -10,4 +10,5 @@ pub mod reprobe;
 pub mod segments;
 pub mod signal;
 pub mod status;
+pub mod track;
 pub mod verdict;

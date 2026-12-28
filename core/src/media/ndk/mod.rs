@@ -51,22 +51,28 @@ pub fn open_pcm(
 #[cfg(target_os = "android")]
 pub fn open_video(
     file: (i32, i64, i64),
+    track_index: u32,
     start_us: Us,
     hdr: Option<Hdr>,
     reversed: bool,
     input: crate::model::ColourSignal,
 ) -> Result<Box<dyn Stream + Send>, String> {
     let decoder = if reversed || input != crate::model::ColourSignal::default() {
-        video::Decoder::open_interpreted(file, start_us, hdr, input)?
+        video::Decoder::open_interpreted(file, track_index as usize, start_us, hdr, input)?
     } else {
-        video::Decoder::open(file, start_us, hdr.is_some())?
+        video::Decoder::open(file, track_index as usize, start_us, hdr.is_some())?
     };
     Ok(Box::new(decoder.tone_mapped(hdr)))
 }
 
 #[cfg(target_os = "android")]
-pub fn probe(fd: i32, offset: i64, length: i64) -> Result<Option<Probe>, String> {
-    tracks::read_probe(fd, offset, length)
+pub fn probe(
+    fd: i32,
+    offset: i64,
+    length: i64,
+    selected_video_track: Option<usize>,
+) -> Result<Option<Probe>, String> {
+    tracks::read_probe(fd, offset, length, selected_video_track)
 }
 
 #[cfg(target_os = "android")]
@@ -101,6 +107,7 @@ pub fn open_pcm(
 #[cfg(not(target_os = "android"))]
 pub fn open_video(
     _file: (i32, i64, i64),
+    _track_index: u32,
     _start_us: Us,
     _hdr: Option<Hdr>,
     _reversed: bool,
@@ -110,7 +117,12 @@ pub fn open_video(
 }
 
 #[cfg(not(target_os = "android"))]
-pub fn probe(_fd: i32, _offset: i64, _length: i64) -> Result<Option<Probe>, String> {
+pub fn probe(
+    _fd: i32,
+    _offset: i64,
+    _length: i64,
+    _selected_video_track: Option<usize>,
+) -> Result<Option<Probe>, String> {
     Err(UNAVAILABLE.to_owned())
 }
 

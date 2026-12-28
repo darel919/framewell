@@ -130,6 +130,10 @@ class ProxyService : Service() {
         fun enqueue(context: Context, projectDir: File, media: Media) {
             require(media.id.isNotBlank()) { "Media needs a core-assigned id before it can be proxied" }
             if (media.kind != MediaKind.video || media.durationUs <= 0L) return
+            val selectedTrackIndex = media.selectedVideoTrackIndex ?: return
+            val videoTracks = media.videoTracks.filter { it.mime.startsWith("video/") }
+            if (videoTracks.none { it.index == selectedTrackIndex }) return
+            val firstVideoTrackIndex = videoTracks.firstOrNull()?.index ?: return
             val app = context.applicationContext
             val job = ProxyJob(
                 mediaId = media.id,
@@ -138,8 +142,10 @@ class ProxyService : Service() {
                 projectDir = projectDir.path,
                 durationUs = media.durationUs,
                 sourceHeight = media.height,
+                selectedVideoTrackIndex = selectedTrackIndex,
+                firstVideoTrackIndex = firstVideoTrackIndex,
                 frameRate = media.frameRate?.let { rate -> rate.num.toDouble() / rate.den },
-                sourceFingerprint = mediaFingerprint(media.edgeHash, media.modifiedMs),
+                sourceFingerprint = mediaFingerprint(media.edgeHash, media.modifiedMs, selectedTrackIndex),
                 sourceColour = media.colour?.let { CoreJson.format.encodeToJsonElement(MediaColour.serializer(), it) },
             )
             appScope.launch {

@@ -41,9 +41,14 @@ pub struct Decoder {
 }
 
 impl Decoder {
-    pub fn open(file: (i32, i64, i64), start: i64, hdr: Option<Hdr>) -> Result<Self, String> {
+    pub fn open(
+        file: (i32, i64, i64),
+        track_index: usize,
+        start: i64,
+        hdr: Option<Hdr>,
+    ) -> Result<Self, String> {
         let extractor = Extractor::open(file.0, file.1, file.2)?;
-        let mut track = extractor.select("video/")?;
+        let mut track = extractor.select_video(track_index)?;
         let mime = track.get_string(Key::Mime).ok_or("Missing video MIME")?;
         let depth = probe(&mime, track.get_i32(Key::Profile), &track.config(c"csd-0"))
             .filter(|depth| matches!(depth, 8 | 10))

@@ -2,7 +2,9 @@ use super::identity::FrameId;
 use super::measurements::TrialSummary;
 use super::memory::{self, MemoryReport};
 use super::state::{Display, Monitor, Status, Ticket};
-use super::{ModePlan, OutputPath, SdrViewing, Viewport, effective_viewing, fit, plan_mode};
+use super::{
+    ModePlan, MonitorSource, OutputPath, SdrViewing, Viewport, effective_viewing, fit, plan_mode,
+};
 use serde::Serialize;
 
 #[derive(Debug, Serialize)]
@@ -39,6 +41,7 @@ pub struct Snapshot<'a> {
     pub audio_drift_worst_us: Option<u64>,
     pub identity: Option<FrameId>,
     pub memory: Option<MemoryReport>,
+    pub source: MonitorSource,
 }
 
 impl Monitor {
@@ -75,7 +78,12 @@ impl Monitor {
             show,
             reveal: status == Status::Active,
             feed,
-            viewing: effective_viewing(self.viewing, self.master, self.path(), self.gpu_draw),
+            viewing: effective_viewing(
+                self.viewing,
+                self.master,
+                self.path(),
+                self.source == MonitorSource::Gpu,
+            ),
             requested_viewing: self.viewing,
             matching: self.matching,
             mode: self.mode_plan(),
@@ -87,6 +95,7 @@ impl Monitor {
                 .flatten(),
             identity: self.presented_identity(),
             memory: self.output_memory(),
+            source: self.source,
         }
     }
 
@@ -103,7 +112,7 @@ impl Monitor {
                 .as_ref()
                 .map(|picture| (picture.width, picture.height)),
             self.hdr_request().is_some(),
-            self.gpu_draw,
+            self.source == MonitorSource::Gpu,
         )
     }
 

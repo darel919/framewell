@@ -86,6 +86,8 @@ internal data class MonitorTicket(val project: Long, val surface: Long)
 internal data class MonitorDisplay(
     val id: Int,
     val name: String,
+    val valid: Boolean,
+    val presentation: Boolean,
     val width: Int,
     val height: Int,
     val refreshMillihz: Int,
@@ -139,4 +141,5 @@ internal data class MonitorState(
     val audioDriftWorstUs: Long? = null,
     val identity: MonitorIdentity? = null,
     val memory: MonitorMemory? = null,
+    val source: String,
 )

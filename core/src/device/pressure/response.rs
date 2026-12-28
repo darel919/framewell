@@ -97,3 +97,39 @@ fn calm(state: &mut ResponseState, response: Response) {
         state.calm_runs.remove(&response);
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pressure_responses_engage_by_level_and_release_after_three_calm_samples() {
+        let initial = ResponseState {
+            active: BTreeSet::new(),
+            calm_runs: BTreeMap::new(),
+        };
+        let warned = step_responses(initial, Level::Warn);
+        assert_eq!(
+            warned.active,
+            BTreeSet::from([Response::SlowBackgroundWork])
+        );
+        assert_eq!(warned.work().background_delay_ms, BACKGROUND_DELAY_MS);
+        assert!(!warned.work().pause_ml);
+
+        let reduced = step_responses(warned, Level::Reduce);
+        assert!(reduced.active.contains(&Response::LowerPreviewStep));
+        assert!(reduced.active.contains(&Response::PauseMlJobs));
+
+        let paused = step_responses(reduced, Level::Pause);
+        assert!(paused.active.contains(&Response::PauseExportAtCheckpoint));
+        let first_calm = step_responses(paused, Level::Nominal);
+        let second_calm = step_responses(first_calm, Level::Nominal);
+        assert_eq!(second_calm.active.len(), Response::ALL.len());
+
+        let recovered = step_responses(second_calm, Level::Nominal);
+        assert!(recovered.active.is_empty());
+        assert!(recovered.calm_runs.is_empty());
+        assert_eq!(recovered.work().background_delay_ms, 0);
+        assert!(!recovered.work().pause_ml);
+    }
+}

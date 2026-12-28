@@ -5,12 +5,13 @@ use crate::model::ColourSignal;
 impl Decoder {
     pub fn open_interpreted(
         file: (i32, i64, i64),
+        track_index: usize,
         start: i64,
         expected_hdr: Option<Hdr>,
         input: ColourSignal,
     ) -> Result<Self, String> {
         let extractor = Extractor::open(file.0, file.1, file.2)?;
-        let format = extractor.select("video/")?;
+        let format = extractor.select_video(track_index)?;
         validate_interpretation(input)?;
         let transfer = format.get_i32(Key::ColorTransfer);
         if input.transfer.is_none()

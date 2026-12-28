@@ -229,6 +229,15 @@ fn source_fingerprints(
             .map_err(|error| format!("{}: {error}", contributor.media.name))?;
         Decoder::verify_image_source(
             file,
+            contributor
+                .media
+                .selected_video_track_index
+                .ok_or_else(|| {
+                    format!(
+                        "{} has no selected source video track",
+                        contributor.media.name
+                    )
+                })? as usize,
             hdr_of(contributor.input),
             depth,
             signal,

@@ -5,6 +5,12 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct MediaRequest {
+    media: Box<crate::model::Media>,
+}
+
+#[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "camelCase")]
 enum Request {
     RendererChoices,
@@ -21,6 +27,7 @@ enum Request {
     WorkingSpaces(Box<super::hdr_display::HdrRequest>),
     SdrWorkingSpace,
     RendererEffective(RendererRequest),
+    Media3SourceTrackAvailable(MediaRequest),
     RendererFailure(RendererRequest),
     SoftwarePlan(PlanRequest),
     RenderWindow(output::WindowRequest),
@@ -86,6 +93,9 @@ pub fn call(request: Value) -> Result<Value, String> {
             json!(super::working_space::working_spaces(None, Default::default()).sdr)
         }
         Request::RendererEffective(request) => json!(renderer::preview(request)),
+        Request::Media3SourceTrackAvailable(request) => {
+            json!(renderer::media3_source_track_available(&request.media))
+        }
         Request::RendererFailure(request) => json!(renderer::failure(request.renderer)),
         Request::SoftwarePlan(request) => software_plan::plan_json(request)?,
         Request::RenderWindow(request) => json!(output::render_window(request)?),

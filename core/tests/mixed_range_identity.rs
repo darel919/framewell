@@ -135,6 +135,32 @@ fn a_shared_asset_with_different_interpretations_gets_different_decoded_keys() {
 }
 
 #[test]
+fn selecting_a_different_source_track_changes_the_decoded_source_key() {
+    let (media, clip) = source();
+    let first = decoded_source_key(CacheStage::Thumbnail, &media, Some(&clip), 0)
+        .expect("first source key");
+    let second_track = Media {
+        video_tracks: vec![
+            framewell_core::model::VideoTrack {
+                index: 0,
+                mime: "video/avc".into(),
+                ..framewell_core::model::VideoTrack::default()
+            },
+            framewell_core::model::VideoTrack {
+                index: 3,
+                mime: "video/hevc".into(),
+                ..framewell_core::model::VideoTrack::default()
+            },
+        ],
+        selected_video_track_index: Some(3),
+        ..media
+    };
+    let second = decoded_source_key(CacheStage::Thumbnail, &second_track, Some(&clip), 0)
+        .expect("second source key");
+    assert_ne!(first, second);
+}
+
+#[test]
 fn m13_program_identity_is_deterministic_for_the_same_time_and_changes_at_dependency_boundaries() {
     let sequence = sequence("main", ColourIntent::Pq);
     let base = derivation("pq", 4, "f16");

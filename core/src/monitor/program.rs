@@ -6,7 +6,15 @@ use crate::model::{Project, Renderer};
 use crate::render::hdr_display::{
     PreviewRange, SequenceMaster, preview_range, sequence_master, timeline_hdr,
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum MonitorSource {
+    None,
+    Software,
+    Gpu,
+}
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -18,6 +26,16 @@ pub struct Program {
 }
 
 impl Program {
+    fn source(&self) -> MonitorSource {
+        if self.software {
+            MonitorSource::Software
+        } else if self.gpu {
+            MonitorSource::Gpu
+        } else {
+            MonitorSource::None
+        }
+    }
+
     fn hdr_capable(&self, project: &Project) -> bool {
         self.software
             || (self.gpu
@@ -28,6 +46,7 @@ impl Program {
     }
 
     pub fn into_event(self, identity: Option<FrameId>) -> Event {
+        let source = self.source();
         let Some((directory, project)) = self.directory.as_ref().zip(self.project.as_deref())
         else {
             return Event::Program {
@@ -37,7 +56,7 @@ impl Program {
                 signal: Signal::Unavailable,
                 hdr_route: false,
                 rate: None,
-                gpu_draw: false,
+                source: MonitorSource::None,
                 identity: None,
             };
         };
@@ -69,7 +88,7 @@ impl Program {
             signal,
             hdr_route,
             rate,
-            gpu_draw: self.gpu && !self.software,
+            source,
             identity,
         }
     }
@@ -136,5 +155,12 @@ mod tests {
         let project = Project::default();
         assert!(route(true, false).hdr_capable(&project));
         assert!(!route(false, false).hdr_capable(&project));
+    }
+
+    #[test]
+    fn software_precedes_gpu_when_selecting_the_program_source() {
+        assert_eq!(route(true, true).source(), MonitorSource::Software);
+        assert_eq!(route(false, true).source(), MonitorSource::Gpu);
+        assert_eq!(route(false, false).source(), MonitorSource::None);
     }
 }

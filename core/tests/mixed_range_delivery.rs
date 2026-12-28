@@ -17,11 +17,15 @@ fn request(intent: &str, preset_hdr: bool, range: (i64, i64)) -> Value {
             }],
             "media": [
                 {"id": "sdr", "kind": "video", "uri": "sdr.mp4",
+                    "videoTracks": [{"index": 0, "mime": "video/avc", "width": 64, "height": 64}],
+                    "selectedVideoTrackIndex": 0,
                     "colour": {"standard": "BT709", "transfer": "SDR"},
                     "colourEvidence": {"codec": [{"signal": {
                         "primaries": 1, "transfer": 1, "matrix": 1, "fullRange": false
                     }}]}},
                 {"id": "pq", "kind": "video", "uri": "pq.mp4",
+                    "videoTracks": [{"index": 0, "mime": "video/avc", "width": 64, "height": 64}],
+                    "selectedVideoTrackIndex": 0,
                     "colour": {"standard": "BT2020", "transfer": "PQ"},
                     "colourEvidence": {"codec": [{"signal": {
                         "primaries": 9, "transfer": 16, "matrix": 9, "fullRange": false

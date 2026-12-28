@@ -1,3 +1,5 @@
+#[cfg(target_os = "android")]
+use super::boundary::new_ints;
 use super::boundary::{envelope, guarded, new_floats, read_string};
 use crate::media::decode::job::Job;
 use crate::media::decode::request::Request;
@@ -6,6 +8,8 @@ use crate::media::source::probe::{Kind, Probe, VideoFacts};
 use crate::registry::Registry;
 use jni::JNIEnv;
 use jni::objects::{JObject, JString};
+#[cfg(target_os = "android")]
+use jni::sys::jintArray;
 use jni::sys::{JNI_FALSE, JNI_TRUE, jboolean, jfloatArray, jint, jlong, jstring};
 use serde_json::{Value, json};
 
@@ -18,12 +22,58 @@ pub extern "system" fn Java_app_framewell_media_NativeMedia_probe(
     fd: jint,
     offset: jlong,
     length: jlong,
+    selected_video_track: jint,
 ) -> jstring {
     guarded(&mut env, std::ptr::null_mut(), |env| {
-        let probe = ndk::probe(fd, offset, length)?;
+        let selected_video_track = if selected_video_track < 0 {
+            None
+        } else {
+            Some(selected_video_track as usize)
+        };
+        let probe = ndk::probe(fd, offset, length, selected_video_track)?;
         envelope(env, Ok(probe_json(probe.as_ref())))
     })
 }
+
+#[unsafe(no_mangle)]
+#[cfg(target_os = "android")]
+pub extern "system" fn Java_app_framewell_media_NativeMedia_frame(
+    mut env: JNIEnv,
+    _this: JObject,
+    fd: jint,
+    offset: jlong,
+    length: jlong,
+    selected_video_track: jint,
+    time_us: jlong,
+    width: jint,
+    height: jint,
+) -> jintArray {
+    guarded(&mut env, std::ptr::null_mut(), |env| {
+        let track_index = usize::try_from(selected_video_track)
+            .map_err(|_| "No source video track is selected")?;
+        let width = usize::try_from(width).map_err(|error| error.to_string())?;
+        let height = usize::try_from(height).map_err(|error| error.to_string())?;
+        let pixels = width.checked_mul(height);
+        if width == 0 || height == 0 || pixels.is_none_or(|pixels| pixels > MAX_THUMBNAIL_PIXELS) {
+            return Err("Invalid thumbnail dimensions".to_owned());
+        }
+        if time_us < 0 {
+            return Err("Invalid thumbnail timestamp".to_owned());
+        }
+        let mut decoder = crate::media::ndk::video::Decoder::open(
+            (fd, offset, length),
+            track_index,
+            time_us,
+            false,
+        )?;
+        let frame = decoder.picture(time_us, Some((width, height)))?;
+        let pixels = crate::render::software::argb_from_frame(&frame);
+        new_ints(env, &pixels)
+    })
+}
+
+#[cfg(target_os = "android")]
+const MAX_THUMBNAIL_PIXELS: usize = 16 * 1024 * 1024;
 
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_app_framewell_media_NativeMedia_open(
@@ -108,6 +158,7 @@ fn probe_json(probe: Option<&Probe>) -> Value {
         "hasAudio": probe.has_audio,
         "audioMime": probe.audio_mime,
         "frameRate": probe.frame_rate,
+        "selectedVideoTrackIndex": probe.selected_video_track_index,
         "video": probe.video.as_ref().map(video_json),
     })
 }

@@ -18,6 +18,7 @@ pub struct Request {
     length: i64,
     start_us: i64,
     end_us: i64,
+    selected_video_track_index: u32,
     target_height: usize,
     frame_rate: Option<f64>,
     encoders: Vec<Candidate>,

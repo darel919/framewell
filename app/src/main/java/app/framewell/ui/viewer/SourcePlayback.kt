@@ -14,7 +14,13 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.SeekParameters
+import app.framewell.engine.askCore
 import app.framewell.model.Media
+import app.framewell.model.MediaKind
+import app.framewell.render.timeline.modelJson
+import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 import java.io.File
 import kotlinx.coroutines.delay
 
@@ -127,6 +133,12 @@ fun rememberSourcePlayback(uri: String?): SourcePlayback {
     return playback
 }
 
-fun playbackUri(media: Media?): String? = media?.takeUnless { it.offline }?.let { source ->
+fun media3SourceTrackAvailable(media: Media): Boolean = askCore("render", "media3SourceTrackAvailable") {
+    put("media", modelJson(Media.serializer(), media))
+}.jsonPrimitive.boolean
+
+fun playbackUri(media: Media?, trackAvailable: Boolean): String? = media
+    ?.takeUnless { it.offline || (it.kind == MediaKind.video && !trackAvailable) }
+    ?.let { source ->
     source.proxyPath?.let { Uri.fromFile(File(it)).toString() } ?: source.uri
 }

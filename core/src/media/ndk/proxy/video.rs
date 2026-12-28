@@ -12,15 +12,20 @@ use crate::model::Renderer;
 const MIME: &str = "video/avc";
 
 pub fn encode(request: &Request, span: &Span, host: &dyn Host, path: &str) -> Result<bool, Stop> {
-    let media = source_format(span.file)?;
+    let media = source_format(span.file, request.selected_video_track_index as usize)?;
     let mime = media.get_string(Key::Mime).unwrap_or_default();
     if !plan::native_video(&mime) {
         return Err(Stop::Fallback(format!("No native proxy path for {mime}")));
     }
     let hdr = source_hdr(&media);
-    let mut decoder = Decoder::open(span.file, span.start_us, hdr.is_some())
-        .map_err(Stop::Fallback)?
-        .tone_mapped(hdr);
+    let mut decoder = Decoder::open(
+        span.file,
+        request.selected_video_track_index as usize,
+        span.start_us,
+        hdr.is_some(),
+    )
+    .map_err(Stop::Fallback)?
+    .tone_mapped(hdr);
     let (width, height) = decoder.oriented_size()?;
     let size = plan::output_size(width, height, request.target_height);
     let (candidate, format) = request
@@ -57,9 +62,9 @@ pub fn encode(request: &Request, span: &Span, host: &dyn Host, path: &str) -> Re
     Ok(true)
 }
 
-fn source_format(file: (i32, i64, i64)) -> Result<MediaFormat, Stop> {
+fn source_format(file: (i32, i64, i64), track_index: usize) -> Result<MediaFormat, Stop> {
     let extractor = Extractor::open(file.0, file.1, file.2).map_err(Stop::Fallback)?;
-    extractor.select("video/").map_err(Stop::Fallback)
+    extractor.select_video(track_index).map_err(Stop::Fallback)
 }
 
 fn source_hdr(format: &MediaFormat) -> Option<Hdr> {

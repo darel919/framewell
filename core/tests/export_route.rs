@@ -1,7 +1,20 @@
 use framewell_core::export::call;
 use serde_json::{Value, json};
 
-fn request(hdr: bool, clips: Value, media: Value) -> Value {
+fn request(hdr: bool, clips: Value, mut media: Value) -> Value {
+    if let Some(sources) = media.as_array_mut() {
+        for source in sources {
+            let kind = source.get("kind").and_then(Value::as_str);
+            if (kind.is_none() || kind == Some("video"))
+                && source.get("selectedVideoTrackIndex").is_none()
+            {
+                source["videoTracks"] = json!([
+                    {"index": 0, "mime": "video/hevc", "width": 64, "height": 64}
+                ]);
+                source["selectedVideoTrackIndex"] = json!(0);
+            }
+        }
+    }
     json!({
         "op": "renderRoute",
         "project": {
@@ -29,12 +42,16 @@ fn hlg_and_sdr() -> Value {
     json!([
         {
             "id": "hlg", "colour": {"standard": "BT2020", "transfer": "HLG"},
+            "videoTracks": [{"index": 0, "mime": "video/hevc", "width": 64, "height": 64}],
+            "selectedVideoTrackIndex": 0,
             "colourEvidence": {"codec": [{"signal": {
                 "primaries": 9, "transfer": 18, "matrix": 9, "fullRange": false
             }}]}
         },
         {
             "id": "sdr", "colour": {"standard": "BT709", "transfer": "SDR"},
+            "videoTracks": [{"index": 0, "mime": "video/hevc", "width": 64, "height": 64}],
+            "selectedVideoTrackIndex": 0,
             "colourEvidence": {"codec": [{"signal": {
                 "primaries": 1, "transfer": 1, "matrix": 1, "fullRange": false
             }}]}
@@ -58,6 +75,51 @@ fn an_explicit_sdr_sequence_exports_natively() {
     assert!(route["compatibility"].is_null());
     assert_eq!(route["video"]["format"], 21);
     assert_eq!(route["video"]["transfer"], 3);
+}
+
+#[test]
+fn selecting_a_nonfirst_video_track_uses_the_exact_source_route() {
+    let media = json!([{
+        "id": "sdr",
+        "kind": "video",
+        "colour": {"standard": "BT709", "transfer": "SDR"},
+        "videoTracks": [
+            {"index": 1, "mime": "video/hevc", "width": 1920, "height": 1080},
+            {"index": 4, "mime": "video/avc", "width": 1280, "height": 720}
+        ],
+        "selectedVideoTrackIndex": 4,
+        "colourEvidence": {"codec": [{"signal": {
+            "primaries": 1, "transfer": 1, "matrix": 1, "fullRange": false
+        }}]}
+    }]);
+    let route = call(with_policy(
+        request(false, json!([{"mediaId": "sdr"}]), media),
+        json!({"intent": "rec709"}),
+    ))
+    .unwrap();
+    assert_eq!(route["unavailable"], false, "{}", route["problem"]);
+    assert_eq!(route["renderer"], "software");
+    assert_eq!(route["compatibility"], "softwareSelectedVideoTrack");
+    assert!(route["checkpoint"].as_str().unwrap().contains("track=true"));
+    let other = json!([{
+        "id": "sdr",
+        "kind": "video",
+        "colour": {"standard": "BT709", "transfer": "SDR"},
+        "videoTracks": [
+            {"index": 1, "mime": "video/hevc", "width": 1920, "height": 1080},
+            {"index": 5, "mime": "video/avc", "width": 1280, "height": 720}
+        ],
+        "selectedVideoTrackIndex": 5,
+        "colourEvidence": {"codec": [{"signal": {
+            "primaries": 1, "transfer": 1, "matrix": 1, "fullRange": false
+        }}]}
+    }]);
+    let other_route = call(with_policy(
+        request(false, json!([{"mediaId": "sdr"}]), other),
+        json!({"intent": "rec709"}),
+    ))
+    .unwrap();
+    assert_ne!(route["checkpoint"], other_route["checkpoint"]);
 }
 
 #[test]
@@ -420,6 +482,8 @@ fn t08_hdr_masters_choose_rec709_delivery_independently_of_graphics_white() {
     for (intent, transfer, tag) in [("pq", 16, "PQ"), ("hlg", 18, "HLG")] {
         let media = json!([{
             "id":"hdr", "kind":"video", "colour":{"standard":"BT2020","transfer": tag},
+            "videoTracks":[{"index":0,"mime":"video/hevc","width":64,"height":64}],
+            "selectedVideoTrackIndex":0,
             "colourEvidence":{"codec":[{"signal":{"primaries":9,"transfer":transfer,"matrix":9,"fullRange":false}}]}
         }]);
         let route = call(with_policy(
@@ -471,6 +535,8 @@ fn titles_and_a_display_p3_photo_leave_a_pq_master_in_the_export_route() {
     let media = json!([
         {
             "id": "pq", "kind": "video", "colour": {"standard": "BT2020", "transfer": "PQ"},
+            "videoTracks": [{"index": 0, "mime": "video/hevc", "width": 64, "height": 64}],
+            "selectedVideoTrackIndex": 0,
             "colourEvidence": {"codec": [{"signal": {
                 "primaries": 9, "transfer": 16, "matrix": 9, "fullRange": false
             }}]}
@@ -507,4 +573,37 @@ fn titles_and_a_display_p3_photo_leave_a_pq_master_in_the_export_route() {
     assert_eq!(route["video"]["convertSdr"], false);
     assert_eq!(route["target"], video_only["target"]);
     assert_eq!(route["video"], video_only["video"]);
+}
+
+#[test]
+fn an_uninspectable_host_still_path_does_not_hold_hdr_export() {
+    let media = json!([{
+        "id": "still", "kind": "image", "uri": "/no/such/framewell-still.png"
+    }]);
+    let route = call(with_policy(
+        request(true, json!([{"mediaId": "still"}]), media),
+        json!({"intent": "pq"}),
+    ))
+    .unwrap();
+    assert_eq!(route["unavailable"], false, "{route}");
+    assert!(route["problem"].is_null(), "{route}");
+}
+
+#[test]
+fn persisted_unsupported_still_evidence_holds_hdr_export() {
+    let media = json!([{
+        "id": "still", "kind": "image", "uri": "content://photos/1",
+        "stillEvidence": {
+            "format": "jpeg", "profile": "unsupported", "profileDetail": "unsupported ICC",
+            "orientation": 1, "gainMap": false, "dynamicMetadata": false,
+            "hdrUnscanned": false, "alpha": false
+        }
+    }]);
+    let route = call(with_policy(
+        request(true, json!([{"mediaId": "still"}]), media),
+        json!({"intent": "pq"}),
+    ))
+    .unwrap();
+    assert_eq!(route["problemCode"], "stillHdrLimitation");
+    assert_eq!(route["unavailable"], true);
 }

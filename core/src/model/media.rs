@@ -1,6 +1,16 @@
 use super::*;
 use serde::{Deserialize, Serialize};
 
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct VideoTrack {
+    pub index: u32,
+    pub mime: String,
+    pub width: u32,
+    pub height: u32,
+    pub rotation: i32,
+}
+
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub enum MediaKind {
@@ -17,6 +27,10 @@ pub struct Media {
     pub uri: String,
     pub name: String,
     pub kind: MediaKind,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub video_tracks: Vec<VideoTrack>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub selected_video_track_index: Option<u32>,
     pub duration_us: Us,
     pub size_bytes: u64,
     pub modified_ms: i64,
@@ -33,6 +47,8 @@ pub struct Media {
     pub colour: Option<ColourTags>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub colour_evidence: Option<Box<SourceColorEvidence>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub still_evidence: Option<Box<StillEvidence>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub input_override: Option<InputOverride>,
     #[serde(skip_serializing_if = "Option::is_none")]

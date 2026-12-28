@@ -11,6 +11,8 @@ internal data class ProxyJob(
     val projectDir: String,
     val durationUs: Long,
     val sourceHeight: Int,
+    val selectedVideoTrackIndex: Int,
+    val firstVideoTrackIndex: Int,
     val frameRate: Double? = null,
     val attempts: Int = 0,
     val sourceFingerprint: String = "",

@@ -180,6 +180,43 @@ fn vulkan_can_present_hdr_and_software_keeps_the_sdr_simulation() {
 }
 
 #[test]
+fn viewer_status_tracks_display_changes_and_a_software_fallback() {
+    let project = project(&[Some("PQ")], "pq");
+    let mut request = ViewerRequest {
+        project: Box::new(project),
+        software: false,
+        proxies: false,
+        grade_unavailable: false,
+        source: false,
+        media3: false,
+        media3_lut_eight_bit: false,
+        display: facts(None, false),
+    };
+    let unreported = viewer_status(&request, Renderer::OpenGlEs);
+    assert_eq!(
+        (unreported.transform, unreported.reason),
+        (Transform::SdrSimulation, Some(Reason::DisplayUnreported))
+    );
+    request.display = facts(Some(vec![HDR_TYPE_HDR10]), true);
+    let surface_not_hdr = viewer_status(&request, Renderer::OpenGlEs);
+    assert_eq!(
+        (surface_not_hdr.transform, surface_not_hdr.reason),
+        (Transform::SdrSimulation, Some(Reason::SdrOutput))
+    );
+    request.display.surface_hdr = true;
+    let hdr_surface = viewer_status(&request, Renderer::OpenGlEs);
+    assert_eq!(
+        (hdr_surface.transform, hdr_surface.reason),
+        (Transform::HdrPreview, None)
+    );
+    let software_fallback = viewer_status(&request, Renderer::Software);
+    assert_eq!(
+        (software_fallback.transform, software_fallback.reason),
+        (Transform::SdrSimulation, Some(Reason::SdrOutput))
+    );
+}
+
+#[test]
 fn a_legacy_master_never_requests_or_claims_the_hdr_window() {
     let mut legacy = project(&[Some("PQ")], "pq");
     legacy.sequences[0].colour_policy.legacy = true;

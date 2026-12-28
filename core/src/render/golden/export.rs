@@ -103,6 +103,6 @@ fn decode(path: &Path) -> Result<Frame, String> {
         File::open(path).map_err(|error| format!("cannot reopen the encoded file: {error}"))?;
     let length = file.metadata().map_err(|error| error.to_string())?.len();
     let length = i64::try_from(length).map_err(|_| "the encoded file is too large".to_owned())?;
-    let mut decoder = Decoder::open((file.as_raw_fd(), 0, length), 0, false)?;
+    let mut decoder = Decoder::open((file.as_raw_fd(), 0, length), 0, 0, false)?;
     decoder.picture(0, None)
 }

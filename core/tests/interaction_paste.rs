@@ -197,6 +197,36 @@ fn a_grade_and_lut_pasted_from_another_sequence_keep_their_authored_domain() {
 }
 
 #[test]
+fn a_managed_grade_pasted_between_sequences_keeps_its_authored_domain() {
+    let mut project = Project::default();
+    project.sequences[0].id = "pq-sequence".into();
+    project.sequences[0].colour_policy.intent = ColourIntent::Pq;
+    let mut sdr = project.sequences[0].clone();
+    sdr.id = "sdr-sequence".into();
+    sdr.colour_policy.intent = ColourIntent::Rec709;
+    sdr.tracks = vec![track("video", false, vec![clip("dst", ClipKind::Media)])];
+    project.sequences.push(sdr);
+    project.active_sequence_id = "sdr-sequence".into();
+    let source = Clip {
+        id: "source".into(),
+        kind: ClipKind::Media,
+        grade_domain: Some(GradeDomain::Managed),
+        color: ColorGrade {
+            saturation: 0.5,
+            ..ColorGrade::default()
+        },
+        ..Clip::default()
+    };
+    let doc = serde_json::to_value(&project).expect("project serializes");
+    let edits = paste(&doc, &["dst"], &source, json!(["Color"]));
+    let updated = edit_for(&edits, "updateClip", "dst").expect("dst updated");
+    let pasted: Clip =
+        serde_json::from_value(updated["clip"].clone()).expect("pasted clip deserializes");
+    assert_eq!(pasted.grade_domain, Some(GradeDomain::Managed));
+    assert_eq!(pasted.color.saturation, 0.5);
+}
+
+#[test]
 fn a_grade_copied_from_a_legacy_sequence_keeps_its_domain_and_leaves_unselected_clips_alone() {
     let source = Clip {
         id: "source".into(),

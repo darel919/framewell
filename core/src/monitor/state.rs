@@ -2,7 +2,10 @@ use super::event::Event;
 use super::identity::{FrameId, IdentityCache};
 use super::measurements::{Measurements, Sample};
 use super::snapshot::Snapshot;
-use super::{FrameRate, HdrTransfer, Master, OutputPath, Picture, SdrViewing, Signal, output_path};
+use super::{
+    FrameRate, HdrTransfer, Master, MonitorSource, OutputPath, Picture, SdrViewing, Signal,
+    output_path,
+};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
@@ -10,6 +13,8 @@ use serde::{Deserialize, Serialize};
 pub struct Display {
     pub id: i32,
     pub name: String,
+    pub valid: bool,
+    pub presentation: bool,
     pub width: u32,
     pub height: u32,
     pub refresh_millihz: u32,
@@ -68,7 +73,7 @@ pub struct Monitor {
     pub(super) viewing: SdrViewing,
     pub(super) matching: bool,
     pub(super) rate: Option<FrameRate>,
-    pub(super) gpu_draw: bool,
+    pub(super) source: MonitorSource,
     pub(super) graphics_kib: Option<u64>,
     pub(super) identity: Option<FrameId>,
     pub(super) identity_cache: IdentityCache,
@@ -106,7 +111,7 @@ impl Monitor {
             viewing: SdrViewing::Reference,
             matching: false,
             rate: None,
-            gpu_draw: false,
+            source: MonitorSource::None,
             graphics_kib: None,
             identity: None,
             identity_cache: IdentityCache::default(),
@@ -119,14 +124,14 @@ impl Monitor {
                 host,
                 active,
                 displays,
-                another_display_reported,
+                reported_displays,
                 connection_changed,
             } => {
                 self.discover(
                     host,
                     active,
                     displays,
-                    another_display_reported,
+                    reported_displays,
                     connection_changed,
                 );
             }
@@ -137,12 +142,12 @@ impl Monitor {
                 signal,
                 hdr_route,
                 rate,
-                gpu_draw,
+                source,
                 identity,
             } => {
-                self.sequence_rate(rate, gpu_draw);
+                self.sequence_rate(rate);
                 self.identity = identity;
-                self.program(key, picture, master, signal, hdr_route);
+                self.program(key, picture, master, signal, hdr_route, source);
             }
             Event::Viewing { viewing } if self.viewing != viewing => {
                 self.viewing = viewing;
@@ -221,14 +226,16 @@ impl Monitor {
         host: i32,
         active: bool,
         displays: Vec<Display>,
-        mirror: bool,
+        reported_displays: Vec<Display>,
         connection_changed: Option<i32>,
     ) {
         self.active = active;
-        self.mirror = mirror;
+        self.mirror = reported_displays
+            .iter()
+            .any(|display| display.valid && display.id != host);
         self.options = displays
             .into_iter()
-            .filter(|display| display.id != host)
+            .filter(|display| display.id != host && display.valid && display.presentation)
             .collect();
         self.rejected.retain(|display| {
             active && self.options.contains(display) && Some(display.id) != connection_changed
@@ -301,10 +308,14 @@ impl Monitor {
         master: Master,
         signal: Signal,
         hdr_route: bool,
+        source: MonitorSource,
     ) {
         let path = output_path(master, signal, false, false);
         let before = self.hdr_request();
-        let changed = key != self.key || path != self.sdr_path || picture != self.picture;
+        let changed = key != self.key
+            || path != self.sdr_path
+            || picture != self.picture
+            || source != self.source;
         if key != self.key {
             self.ticket.project = self.ticket.project.wrapping_add(1);
         }
@@ -316,16 +327,16 @@ impl Monitor {
         self.master = master;
         self.sdr_path = path;
         self.hdr_route = hdr_route;
+        self.source = source;
         if changed || before != self.hdr_request() {
             self.refresh_route(before);
             self.select_target(None);
         }
     }
 
-    fn sequence_rate(&mut self, rate: Option<FrameRate>, gpu_draw: bool) {
-        if self.rate != rate || self.gpu_draw != gpu_draw {
+    fn sequence_rate(&mut self, rate: Option<FrameRate>) {
+        if self.rate != rate {
             self.rate = rate;
-            self.gpu_draw = gpu_draw;
             self.invalidate_frames();
         }
     }

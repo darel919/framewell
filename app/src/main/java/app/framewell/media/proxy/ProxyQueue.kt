@@ -19,6 +19,36 @@ internal class ProxyQueue(private val file: File) {
         if (element is JsonNull) null else CoreJson.format.decodeFromJsonElement(ProxyJob.serializer(), element)
     }
 
+    suspend fun removeIfCurrent(job: ProxyJob): Boolean = locked {
+        val queue = read()
+        val current = askCore("media", "queueFind") {
+            put("queue", queue)
+            put("mediaId", job.mediaId)
+        }
+        if (current is JsonNull || !sameSource(current, job)) return@locked false
+        val updated = askCore("media", "queueRemove") {
+            put("queue", queue)
+            put("mediaId", job.mediaId)
+        }
+        write(CoreJson.string(updated))
+        true
+    }
+
+    suspend fun replaceIfCurrent(job: ProxyJob, replacement: ProxyJob): Boolean = locked {
+        val queue = read()
+        val current = askCore("media", "queueFind") {
+            put("queue", queue)
+            put("mediaId", job.mediaId)
+        }
+        if (current is JsonNull || !sameSource(current, job)) return@locked false
+        val updated = askCore("media", "queueReplace") {
+            put("queue", queue)
+            put("job", jobJson(replacement))
+        }
+        write(CoreJson.string(updated))
+        true
+    }
+
     suspend fun isEmpty(): Boolean = head() == null
 
     suspend fun add(job: ProxyJob) = update("queueAdd") { put("job", jobJson(job)) }
@@ -46,6 +76,13 @@ internal class ProxyQueue(private val file: File) {
     }
 
     private fun jobJson(job: ProxyJob): JsonElement = CoreJson.format.encodeToJsonElement(ProxyJob.serializer(), job)
+
+    private fun sameSource(element: JsonElement, job: ProxyJob): Boolean {
+        val queued = CoreJson.format.decodeFromJsonElement(ProxyJob.serializer(), element)
+        return queued.sourceFingerprint == job.sourceFingerprint &&
+            queued.sourceColour == job.sourceColour &&
+            queued.selectedVideoTrackIndex == job.selectedVideoTrackIndex
+    }
 
     private companion object {
         val lock = Mutex()

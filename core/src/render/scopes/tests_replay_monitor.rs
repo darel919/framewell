@@ -23,6 +23,8 @@ fn external_display() -> Display {
     Display {
         id: 3,
         name: "Living room TV".into(),
+        valid: true,
+        presentation: true,
         width: 1920,
         height: 1080,
         refresh_millihz: 59_940,
@@ -37,7 +39,7 @@ fn attach_external_output(monitor: &mut Monitor, scene_key: &str) {
         host: 1,
         active: true,
         displays: vec![external_display()],
-        another_display_reported: true,
+        reported_displays: vec![external_display()],
         connection_changed: None,
     });
     monitor.apply(Event::Program {
@@ -47,7 +49,7 @@ fn attach_external_output(monitor: &mut Monitor, scene_key: &str) {
         signal: crate::monitor::Signal::Sdr8,
         hdr_route: false,
         rate: None,
-        gpu_draw: true,
+        source: crate::monitor::MonitorSource::Gpu,
         identity: None,
     });
 }
@@ -83,7 +85,10 @@ fn attach_pq_output(monitor: &mut Monitor, scene_key: &str) -> i32 {
             hdr_types: vec![2],
             ..external_display()
         }],
-        another_display_reported: true,
+        reported_displays: vec![Display {
+            hdr_types: vec![2],
+            ..external_display()
+        }],
         connection_changed: None,
     });
     monitor
@@ -94,7 +99,7 @@ fn attach_pq_output(monitor: &mut Monitor, scene_key: &str) -> i32 {
             signal: crate::monitor::Signal::Pq10,
             hdr_route: true,
             rate: None,
-            gpu_draw: true,
+            source: crate::monitor::MonitorSource::Gpu,
             identity: None,
         })
         .hdr_request

@@ -14,7 +14,7 @@ use crate::render::{Lut3d, parse_cube};
 use std::cell::RefCell;
 use std::collections::HashMap;
 
-type DecoderKey = (String, Option<Hdr>, ColourSignal, bool);
+type DecoderKey = (String, Option<u32>, Option<Hdr>, ColourSignal, bool);
 type Decoders = HashMap<DecoderKey, (Decoder, bool)>;
 
 pub struct Pictures<'a> {
@@ -68,22 +68,26 @@ impl<'a> Pictures<'a> {
         colour: Option<ColourTags>,
         input: ColourSignal,
         reversed: bool,
+        track_index: Option<u32>,
     ) -> Result<Frame, String> {
         let mut decoders = self.decoders.borrow_mut();
         let source = Hdr::of(colour);
-        let key = (uri.to_owned(), source, input, reversed);
+        let key = (uri.to_owned(), track_index, source, input, reversed);
         if decoders
             .get(&key)
             .is_none_or(|(decoder, _)| !reversed && decoder.needs_seek(time))
         {
             decoders.remove(&key);
             let file = self.host.open(uri)?;
+            let track_index = track_index
+                .ok_or_else(|| format!("{uri} has no selected source video track"))?
+                as usize;
             let decoder = if let Some((depth, signal)) = self.image {
-                Decoder::open_image(file, time, source, depth, signal, input)
+                Decoder::open_image(file, track_index, time, source, depth, signal, input)
             } else if self.managed || reversed || input != ColourSignal::default() {
-                Decoder::open_interpreted(file, time, source, input)
+                Decoder::open_interpreted(file, track_index, time, source, input)
             } else {
-                Decoder::open(file, time, self.ten_bit || source.is_some())
+                Decoder::open(file, track_index, time, self.ten_bit || source.is_some())
             }
             .map_err(|reason| format!("{uri}: {reason}"))?;
             decoders.insert(key.clone(), (decoder, true));
@@ -123,6 +127,7 @@ impl FrameSource for Pictures<'_> {
                 clip_colour(media, clip),
                 decoder_signal(media, clip),
                 clip.reversed,
+                media.selected_video_track_index,
             );
         }
         if self.image.is_some() {

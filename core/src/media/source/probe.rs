@@ -53,11 +53,18 @@ pub struct Probe {
     pub has_audio: bool,
     pub audio_mime: Option<String>,
     pub frame_rate: Option<Rate>,
+    pub selected_video_track_index: Option<u32>,
     pub video: Option<VideoFacts>,
 }
 
-pub fn interpret(tracks: &[Track], timing: Timing) -> Option<Probe> {
-    let video = tracks.iter().find(|track| track.mime.starts_with("video/"));
+pub fn interpret(
+    tracks: &[Track],
+    timing: Timing,
+    selected_video_track: Option<usize>,
+) -> Option<Probe> {
+    let video = selected_video_track
+        .and_then(|index| tracks.get(index))
+        .filter(|track| track.mime.starts_with("video/"));
     let audio = tracks.iter().find(|track| track.mime.starts_with("audio/"));
     let has_audio = audio.is_some();
     if video.is_none() && !has_audio {
@@ -80,6 +87,8 @@ pub fn interpret(tracks: &[Track], timing: Timing) -> Option<Probe> {
         has_audio,
         audio_mime: audio.map(|track| track.mime.clone()),
         frame_rate: video.and(timing.frame_rate),
+        selected_video_track_index: selected_video_track
+            .and_then(|index| u32::try_from(index).ok()),
         video: video.map(|track| video_facts(track, timing.first_us)),
     })
 }

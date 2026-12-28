@@ -54,6 +54,8 @@ fn project(picture_look: Option<f32>, adjustment_look: Option<f32>) -> Project {
         "activeSequenceId": FIRST_SEQUENCE_ID,
         "media": [{
             "id": "m", "kind": "video", "uri": "m.mp4", "durationUs": 1_000_000,
+                "videoTracks": [{"index": 0, "mime": "video/avc", "width": 4, "height": 4}],
+                "selectedVideoTrackIndex": 0,
             "width": SIZE, "height": SIZE,
             "colour": {"standard": "BT709", "transfer": "SDR"},
         }],

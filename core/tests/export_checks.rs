@@ -263,6 +263,33 @@ fn decoder_output_colour_tags_must_match_the_delivery_target() {
 }
 
 #[test]
+fn decoder_format_changes_at_stream_boundaries_hold_the_delivery() {
+    let mut evidence = delivery_evidence(16);
+    evidence["decode"]["formatChanges"] = json!([
+        {
+            "mime": "video/hevc",
+            "standard": 6,
+            "transfer": 6,
+            "range": 2,
+            "width": 1920,
+            "height": 1080,
+            "hdrStatic": false
+        },
+        {
+            "mime": "video/hevc",
+            "standard": 6,
+            "transfer": 6,
+            "range": 2,
+            "width": 1280,
+            "height": 720,
+            "hdrStatic": false
+        }
+    ]);
+    let issue = delivery_check(16, evidence);
+    assert_delivery(issue, "decoderFormat", "mismatch");
+}
+
+#[test]
 fn an_unspecified_platform_standard_is_unspecified_and_an_unexposed_one_is_missing() {
     let mut expected = expectation(10);
     expected["target"]["requireContainerColour"] = json!(false);

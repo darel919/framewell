@@ -14,6 +14,7 @@ mod renderer;
 mod sequence;
 mod sequence_colour;
 mod source_profile;
+mod still_evidence;
 mod track;
 mod voiceover;
 
@@ -32,6 +33,7 @@ pub use renderer::*;
 pub use sequence::*;
 pub use sequence_colour::*;
 pub use source_profile::*;
+pub use still_evidence::*;
 pub use track::*;
 pub use voiceover::*;
 

@@ -4,12 +4,12 @@ import app.framewell.device.BackgroundWork
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.util.LruCache
 import app.framewell.engine.askCore
 import app.framewell.model.Clip
 import app.framewell.model.Media
+import app.framewell.model.MediaKind
 import app.framewell.render.timeline.modelJson
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -34,7 +34,7 @@ class ThumbnailCache(private val context: Context) {
     }
 
     suspend fun analysisFrame(media: Media, timeUs: Long): Bitmap? = withContext(Dispatchers.IO) {
-        extract(media, timeUs, argb8888Params())
+        extract(media, timeUs)
     }
 
     private suspend fun loadOrExtract(media: Media, key: String, timeUs: Long): Bitmap? {
@@ -52,21 +52,26 @@ class ThumbnailCache(private val context: Context) {
     private fun extract(
         media: Media,
         timeUs: Long,
-        params: MediaMetadataRetriever.BitmapParams = rgb565Params(),
     ): Bitmap? = try {
-        MediaMetadataRetriever().use { retriever ->
-            retriever.setDataSource(context, Uri.parse(media.uri))
-            retriever.getScaledFrameAtTime(
-                timeUs,
-                MediaMetadataRetriever.OPTION_CLOSEST,
-                thumbnailWidth(media),
-                THUMBNAIL_HEIGHT,
-                params,
-            )
+        if (media.kind == MediaKind.image) {
+            context.contentResolver.openInputStream(Uri.parse(media.uri))?.use { BitmapFactory.decodeStream(it) }
+        } else {
+            val track = media.selectedVideoTrackIndex ?: return null
+            MediaFile.open(context, Uri.parse(media.uri)).use { file ->
+                val width = thumbnailWidth(media)
+                val pixels = NativeMedia.frame(
+                    file.fd,
+                    file.offset,
+                    file.length,
+                    track,
+                    timeUs,
+                    width,
+                    THUMBNAIL_HEIGHT,
+                )
+                Bitmap.createBitmap(pixels, width, THUMBNAIL_HEIGHT, Bitmap.Config.ARGB_8888)
+            }
         }
-    } catch (error: IllegalArgumentException) {
-        null
-    } catch (error: SecurityException) {
+    } catch (error: Exception) {
         null
     }
 
@@ -76,12 +81,6 @@ class ThumbnailCache(private val context: Context) {
         } else {
             THUMBNAIL_HEIGHT
         }
-
-    private fun rgb565Params(): MediaMetadataRetriever.BitmapParams =
-        MediaMetadataRetriever.BitmapParams().apply { preferredConfig = Bitmap.Config.RGB_565 }
-
-    private fun argb8888Params(): MediaMetadataRetriever.BitmapParams =
-        MediaMetadataRetriever.BitmapParams().apply { preferredConfig = Bitmap.Config.ARGB_8888 }
 
     companion object {
         private const val THUMBNAIL_STAGE = "thumbnail"

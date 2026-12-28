@@ -83,7 +83,7 @@ fn background_and_blackout_keep_old_frames_out_and_never_resume_by_themselves() 
         host: 7,
         active: false,
         displays: vec![tv(8)],
-        another_display_reported: false,
+        reported_displays: vec![tv(8)],
         connection_changed: None,
     });
     assert_eq!(backgrounded.status, Status::Suspended);
@@ -110,7 +110,7 @@ fn background_and_blackout_keep_old_frames_out_and_never_resume_by_themselves() 
         host: 7,
         active: true,
         displays: vec![tv(8)],
-        another_display_reported: false,
+        reported_displays: vec![tv(8)],
         connection_changed: None,
     });
     assert_eq!(resumed.status, Status::Opening);
@@ -161,7 +161,7 @@ fn program_on<'a>(
         signal,
         hdr_route,
         rate: None,
-        gpu_draw: false,
+        source: MonitorSource::Software,
         identity: None,
     })
 }
@@ -279,17 +279,24 @@ fn removing_an_hdr_tv_keeps_the_pq_master_and_returns_the_local_view_exactly() {
         replaced: false,
         hdr: 1,
     });
+    assert_eq!(monitor.master, Master::Pq);
     assert_eq!(monitor.snapshot().path, OutputPath::Pq);
+    let viewing = monitor.apply(Event::Viewing {
+        viewing: SdrViewing::Srgb,
+    });
+    assert_eq!(viewing.viewing, SdrViewing::Reference);
+    assert_eq!(viewing.path, OutputPath::Pq);
     submit(&mut monitor, ticket, 3_000_000);
     let removed = monitor.apply(Event::Discover {
         host: 7,
         active: true,
         displays: vec![],
-        another_display_reported: false,
+        reported_displays: vec![],
         connection_changed: Some(8),
     });
     assert_eq!(removed.status, Status::NoDisplay);
     assert_eq!(removed.path, local_only);
+    assert_eq!(monitor.master, Master::Pq);
     assert_eq!(removed.ticket.project, identity);
 }
 
@@ -301,10 +308,70 @@ fn a_mirrored_screen_without_a_presentation_display_is_reported_as_mirror_only()
         host: 7,
         active: true,
         displays: vec![],
-        another_display_reported: true,
+        reported_displays: vec![tv(8)],
         connection_changed: None,
     });
     assert_eq!(mirrored.status, Status::MirrorOnly);
     assert_eq!(mirrored.display, None);
     assert!(!mirrored.show);
+}
+
+#[test]
+fn e11_slow_sink_backpressure_keeps_the_program_clock_live_during_route_and_thermal_stress() {
+    use crate::monitor::identity::FrameId;
+    use crate::monitor::queue::{Admission, Queue};
+
+    let mut monitor = Monitor::new(false);
+    project(&mut monitor, "a");
+    let ticket = discover(&mut monitor, vec![tv(8)]).ticket;
+    monitor.apply(Event::Ready {
+        ticket,
+        width: 1920,
+        height: 1080,
+        replaced: false,
+        hdr: 0,
+    });
+    let active = submit(&mut monitor, ticket, 1_000_000);
+    assert_eq!(active.status, Status::Active);
+    let mut queue = Queue::default();
+    let frame = |pts_us| FrameId {
+        revision: 1,
+        pts_us,
+        render: 0,
+        plan_hash: 0,
+    };
+    let first = match queue.submit(frame(1_000_000)) {
+        Admission::Present { frame } => frame,
+        other => panic!("expected the sink's in-flight frame, got {other:?}"),
+    };
+
+    let mut last_pts_us = 1_000_000;
+    for (route_offset_us, thermal_burst) in [(0, 16), (12_000, 32), (7_000, 64)] {
+        for _ in 0..thermal_burst {
+            last_pts_us += 33_333;
+            let admission = queue.submit(frame(last_pts_us));
+            assert!(!matches!(admission, Admission::Present { .. }));
+            let progress = monitor.apply(Event::Playhead {
+                ticket,
+                clock_us: last_pts_us + route_offset_us,
+            });
+            assert_eq!(progress.status, Status::Active);
+            assert_eq!(progress.ticket, ticket);
+            assert_eq!(progress.pts_us, Some(1_000_000));
+        }
+    }
+
+    let released = queue.acknowledge(first.stamp, true);
+    assert!(released.accepted);
+    assert_eq!(released.dropped, 111);
+    assert_eq!(released.next.map(|next| next.id.pts_us), Some(last_pts_us));
+    let resumed = monitor.apply(Event::Submitted {
+        ticket,
+        dropped: released.dropped,
+        pts_us: last_pts_us,
+        sample: Sample::default(),
+    });
+    assert_eq!(resumed.status, Status::Active);
+    assert_eq!(resumed.pts_us, Some(last_pts_us));
+    assert_eq!(resumed.ticket, ticket);
 }

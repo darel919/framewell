@@ -29,6 +29,8 @@ pub struct Content {
     pub unsupported_element: Option<String>,
     pub held_element: Option<String>,
     pub native_interpretation: bool,
+    pub selected_video_track: bool,
+    pub selected_video_tracks: Vec<(String, u32)>,
 }
 
 impl Content {
@@ -64,6 +66,26 @@ impl Content {
             MediaKind::Image => Ok(()),
             MediaKind::Video => {
                 let name = element_name(clip, Some(media));
+                let selected = media
+                    .selected_video_track_index
+                    .ok_or_else(|| format!("{name} has no selected source video track."))?;
+                if !media
+                    .video_tracks
+                    .iter()
+                    .any(|track| track.index == selected && track.mime.starts_with("video/"))
+                {
+                    return Err(format!(
+                        "{name} no longer has its selected source video track."
+                    ));
+                }
+                let first = media
+                    .video_tracks
+                    .iter()
+                    .find(|track| track.mime.starts_with("video/"))
+                    .map(|track| track.index);
+                self.selected_video_track |= Some(selected) != first;
+                self.selected_video_tracks
+                    .push((media.id.clone(), selected));
                 if media
                     .colour_evidence
                     .as_deref()

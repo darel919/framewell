@@ -42,7 +42,10 @@ internal class ProxyRunner(
     }
 
     private suspend fun finish(job: ProxyJob, output: File) {
-        queue.remove(job.mediaId)
+        if (!queue.removeIfCurrent(job)) {
+            cacheLimit.enforce()
+            return
+        }
         withContext(Dispatchers.IO) { layout.clear(job.mediaId) }
         completions.emit(job.mediaId to output.path)
         cacheLimit.enforce()
@@ -51,11 +54,12 @@ internal class ProxyRunner(
     private suspend fun fail(job: ProxyJob, error: Exception) {
         val attempts = job.attempts + 1
         if (attempts < MAX_ATTEMPTS) {
-            queue.replace(job.copy(attempts = attempts))
-            delay(RETRY_DELAY_MS * attempts)
+            if (queue.replaceIfCurrent(job, job.copy(attempts = attempts))) {
+                delay(RETRY_DELAY_MS * attempts)
+            }
             return
         }
-        queue.remove(job.mediaId)
+        if (!queue.removeIfCurrent(job)) return
         withContext(Dispatchers.IO) { layout.clear(job.mediaId) }
         notifier.failed(job.name, error.message)
     }

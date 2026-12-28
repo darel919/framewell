@@ -109,6 +109,59 @@ impl FrameSource for TitleAndPhoto {
     }
 }
 
+struct P3RedPhoto;
+
+impl FrameSource for P3RedPhoto {
+    fn frame(&self, _: &Media, _: Us) -> Result<Frame, String> {
+        Ok(Frame::from_fn(1, 1, |_, _| [1.0, 0.0, 0.0, 1.0]).as_still(Gamut::DisplayP3))
+    }
+
+    fn text(&self, _: &TextStyle, _: (usize, usize), _: f32) -> Result<Option<Frame>, String> {
+        Ok(Some(Frame::from_fn(1, 1, |_, _| [1.0; 4])))
+    }
+
+    fn lut(&self, _: &str) -> Result<Lut3d, String> {
+        Err("unexpected LUT in P3 title test".into())
+    }
+}
+
+fn delivered_p3_red_with_title() -> [f32; 4] {
+    use framewell_core::model::ColourTransfer;
+    use framewell_core::render::fault::{Intent, Session};
+    use framewell_core::render::software::render_delivery_observed;
+    use serde_json::json;
+
+    let project: Project = serde_json::from_value(json!({
+        "media": [{"id": "photo", "uri": "photo.png", "kind": "image"}],
+        "sequences": [{
+            "id": FIRST_SEQUENCE_ID, "width": 1, "height": 1,
+            "colourPolicy": {"intent": "pq"},
+            "tracks": [
+                {"id": "photo", "clips": [{
+                    "id": "photo-clip", "mediaId": "photo", "startUs": 0,
+                    "durationUs": 1000000, "sourceInUs": 0
+                }]},
+                {"id": "title", "clips": [{
+                    "id": "title-clip", "kind": "title", "startUs": 0,
+                    "durationUs": 1000000, "transform": {"opacity": 0.5},
+                    "text": {"content": "W"}
+                }]}
+            ]
+        }]
+    }))
+    .expect("P3 title project");
+    render_delivery_observed(
+        &project,
+        0,
+        (1, 1),
+        &P3RedPhoto,
+        &mut Session::new(Intent::Export),
+        ColourTransfer::Pq,
+    )
+    .expect("P3 photo and title render")
+    .pixel(0, 0)
+}
+
 fn pq_code(nits: f64) -> f64 {
     const M1: f64 = 2610.0 / 16384.0;
     const M2: f64 = 2523.0 / 32.0;
@@ -175,4 +228,20 @@ fn a_title_and_a_display_p3_photo_keep_the_pq_master_in_delivery() {
     for channel in [r, g, b] {
         assert!((f64::from(channel) - pq_code(203.0)).abs() < 1e-4);
     }
+}
+
+#[test]
+fn a_translucent_title_over_a_p3_red_photo_matches_an_independent_pq_target() {
+    let p3_to_2020_red = [
+        0.753_833_034_361_721_7,
+        0.045_743_848_965_358_214,
+        -0.001_210_340_354_518_394,
+    ];
+    let expected_nits = p3_to_2020_red.map(|channel| (channel * 203.0 + 203.0) * 0.5);
+    let expected = expected_nits.map(pq_code);
+    let [red, green, blue, alpha] = delivered_p3_red_with_title();
+    for (actual, target) in [red, green, blue].into_iter().zip(expected) {
+        assert!((f64::from(actual) - target).abs() < 2e-4);
+    }
+    assert!((alpha - 1.0).abs() < 1e-6);
 }

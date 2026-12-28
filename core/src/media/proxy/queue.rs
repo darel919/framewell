@@ -10,6 +10,8 @@ pub struct Job {
     pub project_dir: String,
     pub duration_us: i64,
     pub source_height: u32,
+    pub selected_video_track_index: u32,
+    pub first_video_track_index: u32,
     #[serde(default)]
     pub attempts: u32,
     #[serde(default)]
@@ -22,6 +24,12 @@ pub struct Job {
 
 pub fn head(queue: &str) -> Option<Job> {
     parse(queue).into_iter().next()
+}
+
+pub fn find(queue: &str, media_id: &str) -> Option<Job> {
+    parse(queue)
+        .into_iter()
+        .find(|job| job.media_id == media_id)
 }
 
 pub fn add(queue: &str, job: Job) -> Result<String, String> {

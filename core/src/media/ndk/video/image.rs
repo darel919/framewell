@@ -18,6 +18,7 @@ pub(super) struct PictureSignal {
 impl Decoder {
     pub(crate) fn open_image(
         file: (i32, i64, i64),
+        track_index: usize,
         start: i64,
         hdr: Option<Hdr>,
         depth: Depth,
@@ -26,7 +27,7 @@ impl Decoder {
     ) -> Result<Self, String> {
         validate_interpretation(interpretation)?;
         let (extractor, format, bits, input) =
-            image_input(file, hdr, depth, signal, interpretation)?;
+            image_input(file, track_index, hdr, depth, signal, interpretation)?;
         let mut decoder = Self::configure(extractor, format, start, bits == 10, hdr)?;
         decoder.managed = true;
         decoder.image_signal = Some(input);
@@ -36,13 +37,15 @@ impl Decoder {
 
     pub(crate) fn verify_image_source(
         file: (i32, i64, i64),
+        track_index: usize,
         hdr: Option<Hdr>,
         depth: Depth,
         signal: Signal,
         interpretation: ColourSignal,
         transfer_override: bool,
     ) -> Result<(), String> {
-        let (_, format, bits, input) = image_input(file, hdr, depth, signal, interpretation)?;
+        let (_, format, bits, input) =
+            image_input(file, track_index, hdr, depth, signal, interpretation)?;
         let mime = format
             .get_string(Key::Mime)
             .ok_or("Video MIME is unavailable.")?;
@@ -52,13 +55,14 @@ impl Decoder {
 
 fn image_input(
     (fd, offset, length): (i32, i64, i64),
+    track_index: usize,
     hdr: Option<Hdr>,
     depth: Depth,
     signal: Signal,
     interpretation: ColourSignal,
 ) -> Result<(Extractor, MediaFormat, u8, PictureSignal), String> {
     let extractor = Extractor::open(fd, offset, length)?;
-    let format = extractor.select("video/")?;
+    let format = extractor.select_video(track_index)?;
     let mime = format
         .get_string(Key::Mime)
         .ok_or("Video MIME is unavailable.")?;

@@ -49,8 +49,6 @@ internal class ProgramMonitor(
     private var target: MonitorOutput.Target? = null
     private var resumed = false
     private var closed = false
-    private var software = false
-    private var gpu = false
     @Volatile private var project: Project? = null
     private var heldSpans: List<HeldSpan> = emptyList()
 
@@ -83,11 +81,8 @@ internal class ProgramMonitor(
     }
 
     fun program(directory: File?, project: Project, software: Boolean, gpu: Boolean) {
-        val routeChanged = this.software != software || this.gpu != gpu
         this.project = project.takeIf { directory != null }
         heldSpans = if (directory != null) loadHeldSpans(project) else emptyList()
-        this.software = software
-        this.gpu = gpu
         val message = buildJsonObject {
             put("directory", directory?.absolutePath)
             if (directory != null) put("project", CoreJson.format.encodeToJsonElement(Project.serializer(), project))
@@ -95,12 +90,13 @@ internal class ProgramMonitor(
             put("gpu", gpu)
         }
         apply(decode(message.toString(), program = true))
-        if (routeChanged) configureOutput()
     }
 
     fun softwareFrame(frame: SoftwareFrame?) {
         val current = target ?: return
-        if (!software || state.value?.feed != true || state.value?.pattern == true) return
+        if (state.value?.source != "software" || state.value?.feed != true || state.value?.pattern == true) {
+            return
+        }
         when {
             frame == null -> output.black(current)
             frame.project != project -> Unit
@@ -139,12 +135,15 @@ internal class ProgramMonitor(
         send("discover") {
             put("host", displays.host)
             put("active", resumed && displays.awake)
-            put("anotherDisplayReported", displays.externalReported())
             if (connectionChanged != null) put("connectionChanged", connectionChanged)
             val options = displays.presentations().map {
                 CoreJson.format.encodeToJsonElement(MonitorDisplay.serializer(), it)
             }
+            val reported = displays.reportedDisplays().map {
+                CoreJson.format.encodeToJsonElement(MonitorDisplay.serializer(), it)
+            }
             put("displays", kotlinx.serialization.json.JsonArray(options))
+            put("reportedDisplays", kotlinx.serialization.json.JsonArray(reported))
         }
     }
 
@@ -171,7 +170,10 @@ internal class ProgramMonitor(
         if (previous?.mode != next.mode || previous?.matching != next.matching) {
             window?.cadence(next.mode.sourceMillihz, next.matching)
         }
-        if (previous?.ticket != next.ticket || previous?.size != next.size || previous?.feed != next.feed) {
+        if (
+            previous?.ticket != next.ticket || previous?.size != next.size ||
+            previous?.feed != next.feed || previous?.source != next.source
+        ) {
             configureOutput()
         }
     }
@@ -279,11 +281,11 @@ internal class ProgramMonitor(
         when {
             !next.feed -> output.black(attached)
             next.pattern -> output.pattern(attached)
-            software -> {
+            next.source == "software" -> {
                 softwareHdr(next.hdrRequest)
                 softwareFrame(latestSoftwareFrame())
             }
-            gpu -> gpuSink(glSink(attached, next.hdrRequest, viewingCode(next.viewing)))
+            next.source == "gpu" -> gpuSink(glSink(attached, next.hdrRequest, viewingCode(next.viewing)))
         }
     }
 

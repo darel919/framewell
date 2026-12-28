@@ -52,8 +52,11 @@ class MediaImporter(private val context: Context) {
             height = probed.height,
             frameRate = probed.frameRate,
             hasAudio = probed.hasAudio,
+            videoTracks = probed.videoTracks,
+            selectedVideoTrackIndex = probed.selectedVideoTrackIndex,
             colour = probed.videoFacts?.colour(),
             colourEvidence = probed.colourEvidence,
+            stillEvidence = probed.stillEvidence,
             probedFingerprint = mediaFingerprint(edgeHash, source.modifiedMs),
         )
     }

@@ -12,7 +12,14 @@ pub(super) struct Managed {
     still: Option<(StillKey, Frame)>,
 }
 
-type VideoKey = (String, Option<u64>, Option<Hdr>, ColourSignal, bool);
+type VideoKey = (
+    String,
+    Option<u64>,
+    Option<u32>,
+    Option<Hdr>,
+    ColourSignal,
+    bool,
+);
 type StillKey = (String, Option<u64>, usize, usize);
 
 struct Video {
@@ -44,6 +51,7 @@ impl Managed {
         let key = (
             need.location.clone(),
             need.source_revision,
+            need.video_track_index,
             need.hdr,
             need.signal,
             need.reversed,
@@ -125,6 +133,15 @@ impl Video {
 
 fn open(origin: &dyn Origin, need: &SourceNeed) -> Result<Decoder, String> {
     let file = origin.open(&need.location)?;
-    Decoder::open_interpreted(file, need.source_us, need.hdr, need.signal)
-        .map_err(|reason| format!("{}: {reason}", need.media_id))
+    let track_index = need
+        .video_track_index
+        .ok_or_else(|| format!("{} has no selected source video track", need.media_id))?;
+    Decoder::open_interpreted(
+        file,
+        track_index as usize,
+        need.source_us,
+        need.hdr,
+        need.signal,
+    )
+    .map_err(|reason| format!("{}: {reason}", need.media_id))
 }

@@ -23,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -84,7 +85,8 @@ fun SourceViewer(
     val state by editor.state.collectAsStateWithLifecycle()
     val match = rememberSourceMatch(editor, mediaId, state.sourceMatch)
     val media = state.view.mediaById(match?.mediaId ?: mediaId)
-    val playback = rememberSourcePlayback(playbackUri(media))
+    val media3TrackAvailable = remember(media) { media?.let(::media3SourceTrackAvailable) ?: true }
+    val playback = rememberSourcePlayback(playbackUri(media, media3TrackAvailable))
     LaunchedEffect(programPlaying) { if (programPlaying) playback.player.pause() }
     LaunchedEffect(playback.playing) { if (playback.playing) onPlay() }
     val marksStore = viewModel<SourceMarksViewModel>()
@@ -94,7 +96,17 @@ fun SourceViewer(
             Text(stringResource(R.string.viewer_no_source))
         }
     } else {
-        SourceMonitor(editor, media, state.view.frameRate, playback, marksStore, timeline, match, modifier)
+        SourceMonitor(
+            editor,
+            media,
+            state.view.frameRate,
+            playback,
+            marksStore,
+            timeline,
+            match,
+            media3TrackAvailable,
+            modifier,
+        )
     }
 }
 
@@ -107,6 +119,7 @@ private fun SourceMonitor(
     marksStore: SourceMarksViewModel,
     timeline: PreviewViewModel,
     match: SourceMatch?,
+    media3TrackAvailable: Boolean,
     modifier: Modifier,
 ) {
     val state by editor.state.collectAsStateWithLifecycle()
@@ -129,6 +142,7 @@ private fun SourceMonitor(
             status,
             state.proxyWarnings.media[media.id],
             inputInterpretationUnapplied,
+            media3TrackAvailable,
             Modifier.weight(1f).fillMaxWidth(),
         )
         SourceRangeLane(marks, playback.positionUs, durationUs, frameUs, edits::setMarks, playback::seekTo)
@@ -143,12 +157,16 @@ private fun SourceSurface(
     status: ViewerStatus,
     proxyWarning: ProxyStatus?,
     inputInterpretationUnapplied: Boolean,
+    media3TrackAvailable: Boolean,
     modifier: Modifier,
 ) {
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
         PlayerSurface(player = playback.player, modifier = Modifier.fillMaxSize())
         if (media.offline) {
             Text(stringResource(R.string.viewer_source_offline), style = MaterialTheme.typography.titleMedium)
+        }
+        if (!media3TrackAvailable) {
+            Text(stringResource(R.string.source_track_media3_unavailable), style = MaterialTheme.typography.titleMedium)
         }
         Column(
             modifier = Modifier.align(Alignment.TopStart).padding(8.dp),

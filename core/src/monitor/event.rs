@@ -1,7 +1,7 @@
 use super::identity::FrameId;
 use super::measurements::Sample;
 use super::state::{Display, Ticket};
-use super::{FrameRate, Master, Picture, SdrViewing, Signal};
+use super::{FrameRate, Master, MonitorSource, Picture, SdrViewing, Signal};
 use serde::Deserialize;
 
 #[derive(Debug, Deserialize)]
@@ -15,7 +15,7 @@ pub enum Event {
         host: i32,
         active: bool,
         displays: Vec<Display>,
-        another_display_reported: bool,
+        reported_displays: Vec<Display>,
         connection_changed: Option<i32>,
     },
     Program {
@@ -25,7 +25,7 @@ pub enum Event {
         signal: Signal,
         hdr_route: bool,
         rate: Option<FrameRate>,
-        gpu_draw: bool,
+        source: MonitorSource,
         #[serde(skip)]
         identity: Option<FrameId>,
     },

@@ -117,7 +117,7 @@ fn atlas_fixture() -> Lut3d {
 }
 
 fn decode_clip(input: &Run) -> Result<(Vec<i32>, Frame), String> {
-    let mut decoder = Decoder::open((input.fd, input.offset, input.length), 0, false)?;
+    let mut decoder = Decoder::open((input.fd, input.offset, input.length), 0, 0, false)?;
     let pixels = argb_from_frame(&decoder.picture(0, Some(SIZE))?);
     let frame = frame_from_argb(SIZE.0, SIZE.1, &pixels).ok_or("Missing decoded probe image")?;
     Ok((pixels, frame))

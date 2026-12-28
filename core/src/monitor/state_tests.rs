@@ -4,6 +4,8 @@ fn tv(id: i32) -> Display {
     Display {
         id,
         name: format!("Display {id}"),
+        valid: true,
+        presentation: true,
         width: 1920,
         height: 1080,
         refresh_millihz: 59_940,
@@ -17,8 +19,8 @@ fn discover(monitor: &mut Monitor, displays: Vec<Display>) -> Snapshot<'_> {
     monitor.apply(Event::Discover {
         host: 7,
         active: true,
+        reported_displays: displays.clone(),
         displays,
-        another_display_reported: false,
         connection_changed: None,
     })
 }
@@ -31,7 +33,7 @@ fn project<'a>(monitor: &'a mut Monitor, key: &str) -> Snapshot<'a> {
         signal: Signal::Sdr8,
         hdr_route: false,
         rate: None,
-        gpu_draw: false,
+        source: MonitorSource::Software,
         identity: None,
     })
 }
@@ -142,6 +144,72 @@ fn selection_uses_platform_order_excludes_host_and_keeps_equivalent_window() {
 }
 
 #[test]
+fn discovery_rejects_invalid_and_non_presentation_displays_in_rust() {
+    let mut monitor = Monitor::new(false);
+    project(&mut monitor, "a");
+    let mut invalid = tv(8);
+    invalid.valid = false;
+    let mut non_presentation = tv(9);
+    non_presentation.presentation = false;
+    let opening = discover(&mut monitor, vec![invalid, non_presentation, tv(10)]);
+    assert_eq!(opening.status, Status::Opening);
+    assert_eq!(opening.display.map(|display| display.id), Some(10));
+
+    let mirror = monitor.apply(Event::Discover {
+        host: 7,
+        active: true,
+        displays: vec![],
+        reported_displays: vec![tv(9)],
+        connection_changed: None,
+    });
+    assert_eq!(mirror.status, Status::MirrorOnly);
+    assert_eq!(mirror.display, None);
+}
+
+#[test]
+fn switching_program_sources_keeps_the_window_but_rejects_old_frames() {
+    let mut monitor = Monitor::new(false);
+    project(&mut monitor, "a");
+    let opening = discover(&mut monitor, vec![tv(8)]);
+    let window_generation = opening.window_generation;
+    let previous = opening.ticket;
+    monitor.apply(Event::Ready {
+        ticket: previous,
+        width: 1920,
+        height: 1080,
+        replaced: false,
+        hdr: 0,
+    });
+    monitor.apply(Event::Submitted {
+        ticket: previous,
+        dropped: 0,
+        pts_us: 1_000_000,
+        sample: Sample::default(),
+    });
+
+    let switched = monitor.apply(Event::Program {
+        key: Some("a".into()),
+        picture: None,
+        master: Master::Sdr,
+        signal: Signal::Sdr8,
+        hdr_route: false,
+        rate: None,
+        source: MonitorSource::Gpu,
+        identity: None,
+    });
+    assert_eq!(switched.source, MonitorSource::Gpu);
+    assert_eq!(switched.window_generation, window_generation);
+    assert_ne!(switched.ticket.surface, previous.surface);
+    let stale = monitor.apply(Event::Submitted {
+        ticket: previous,
+        dropped: 0,
+        pts_us: 1_033_333,
+        sample: Sample::default(),
+    });
+    assert_eq!(stale.pts_us, None);
+}
+
+#[test]
 fn failed_window_retries_only_on_changed_configuration_or_resume() {
     let mut monitor = Monitor::new(false);
     project(&mut monitor, "a");
@@ -155,7 +223,7 @@ fn failed_window_retries_only_on_changed_configuration_or_resume() {
         host: 7,
         active: false,
         displays: vec![],
-        another_display_reported: false,
+        reported_displays: vec![],
         connection_changed: None,
     });
     assert_eq!(discover(&mut monitor, vec![tv(8)]).status, Status::Opening);
@@ -219,7 +287,7 @@ fn hdr_probe_and_submission_belong_to_the_matching_surface_generation() {
         signal: Signal::SdrSimulation8,
         hdr_route: true,
         rate: None,
-        gpu_draw: false,
+        source: MonitorSource::Software,
         identity: None,
     });
     let mut display = tv(8);

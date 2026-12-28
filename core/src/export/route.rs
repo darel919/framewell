@@ -41,6 +41,7 @@ pub use video::{PLANAR, SEMIPLANAR};
 const SOFTWARE_HDR_DELIVERY: &str = "softwareHdrDelivery";
 const SOFTWARE_LEGACY_COMPOSITION: &str = "softwareLegacyComposition";
 const SOFTWARE_INPUT_INTERPRETATION: &str = "softwareInputInterpretation";
+const SOFTWARE_SELECTED_VIDEO_TRACK: &str = "softwareSelectedVideoTrack";
 const SOFTWARE_HELD_FRAMES: &str = "softwareHeldFrames";
 const SOFTWARE_SDR_ENCODER: &str = "softwareSdrEncoder";
 const SOFTWARE_BACKGROUND_MATTE: &str = "softwareBackgroundMatte";
@@ -167,6 +168,16 @@ fn choose(request: Request) -> Result<Route, String> {
     route
         .checkpoint
         .push_str(&serde_json::to_string(&target).map_err(|e| e.to_string())?);
+    if !content.selected_video_tracks.is_empty() {
+        let mut tracks = content.selected_video_tracks.clone();
+        tracks.sort_unstable();
+        tracks.dedup();
+        let identity = serde_json::to_string(&tracks).map_err(|error| error.to_string())?;
+        route.checkpoint.push_str("|selected-video-tracks-v1:");
+        route
+            .checkpoint
+            .push_str(&super::digest::of_text(&identity));
+    }
     if matches!(policy.master(), Some(ColourIntent::Pq | ColourIntent::Hlg))
         || target.output_transform.is_some()
     {
@@ -219,15 +230,17 @@ fn configure_route(
     let managed = crate::render::mastering::managed(&request.project);
     let window = request.range.map(|range| (range.start_us, range.end_us));
     let native_hold = crate::playback::dissolve::requires_native_hold(&request.project, window);
-    if content.native_interpretation || native_hold {
+    if content.native_interpretation || content.selected_video_track || native_hold {
         route.checkpoint.push_str(&format!(
-            "|native-software-v1:interpretation={}:held={native_hold}",
-            content.native_interpretation
+            "|native-software-v2:interpretation={}:track={}:held={native_hold}",
+            content.native_interpretation, content.selected_video_track
         ));
     }
     let mut mattes = crate::matting::visible_clips(&request.project, window).peekable();
     let (native_renderer, compatibility) = if content.native_interpretation {
         (Renderer::Software, Some(SOFTWARE_INPUT_INTERPRETATION))
+    } else if content.selected_video_track {
+        (Renderer::Software, Some(SOFTWARE_SELECTED_VIDEO_TRACK))
     } else if native_hold {
         (Renderer::Software, Some(SOFTWARE_HELD_FRAMES))
     } else if mattes.peek().is_some() {
@@ -302,6 +315,9 @@ fn composing_renderer(
     }
     if content.native_interpretation {
         return (Renderer::Software, Some(SOFTWARE_INPUT_INTERPRETATION));
+    }
+    if content.selected_video_track {
+        return (Renderer::Software, Some(SOFTWARE_SELECTED_VIDEO_TRACK));
     }
     if target.depth > 8 {
         return (Renderer::Software, Some(SOFTWARE_HDR_DELIVERY));

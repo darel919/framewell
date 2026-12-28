@@ -68,8 +68,10 @@ fn held_dissolve_frames_select_software_and_version_the_route_checkpoint() {
             "activeSequenceId": "main", "renderer": "openGlEs",
             "media": [
                 {"id": "out", "uri": "out.mp4", "kind": "video", "durationUs": 2000000,
+                 "videoTracks": [{"index": 0, "mime": "video/avc", "width": 1280, "height": 720}], "selectedVideoTrackIndex": 0,
                  "colourEvidence": {"codec": [{"signal": {"primaries": 1, "transfer": 1, "matrix": 1, "fullRange": false}}]}},
                 {"id": "in", "uri": "in.mp4", "kind": "video", "durationUs": 10000000,
+                 "videoTracks": [{"index": 0, "mime": "video/avc", "width": 1280, "height": 720}], "selectedVideoTrackIndex": 0,
                  "colourEvidence": {"codec": [{"signal": {"primaries": 1, "transfer": 1, "matrix": 1, "fullRange": false}}]}}
             ],
             "sequences": [{
@@ -102,7 +104,7 @@ fn held_dissolve_frames_select_software_and_version_the_route_checkpoint() {
     assert!(
         route
             .checkpoint
-            .contains("|native-software-v1:interpretation=false:held=true")
+            .contains("|native-software-v2:interpretation=false:track=false:held=true")
     );
 }
 

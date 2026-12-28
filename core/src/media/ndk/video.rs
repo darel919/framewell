@@ -64,9 +64,14 @@ enum Poll {
 }
 
 impl Decoder {
-    pub fn open(file: (i32, i64, i64), start: i64, ten_bit: bool) -> Result<Self, String> {
+    pub fn open(
+        file: (i32, i64, i64),
+        track_index: usize,
+        start: i64,
+        ten_bit: bool,
+    ) -> Result<Self, String> {
         let extractor = Extractor::open(file.0, file.1, file.2)?;
-        let format = extractor.select("video/")?;
+        let format = extractor.select_video(track_index)?;
         Self::configure(extractor, format, start, ten_bit, None)
     }
 
