@@ -159,7 +159,8 @@
           "gainMap": true,
           "dynamicMetadata": false,
           "hdrUnscanned": true,
-          "alpha": true
+          "alpha": true,
+          "inspectionFailed": false
         },
         "colourEvidence": {
           "trackIndex": 0,
@@ -209,7 +210,8 @@
           "gainMap": false,
           "dynamicMetadata": true,
           "hdrUnscanned": false,
-          "alpha": false
+          "alpha": false,
+          "inspectionFailed": false
         }
       },
       {
@@ -243,7 +245,8 @@
           "gainMap": false,
           "dynamicMetadata": false,
           "hdrUnscanned": false,
-          "alpha": true
+          "alpha": true,
+          "inspectionFailed": true
         }
       },
       {
