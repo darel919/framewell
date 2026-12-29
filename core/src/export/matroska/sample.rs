@@ -1,5 +1,5 @@
+use super::config;
 use super::ebml::data_vint;
-use super::mp4::config;
 use crate::export::bitstream::{Codec, Observations};
 
 pub(super) fn frames_in_block(bytes: &[u8]) -> Option<(u64, Vec<&[u8]>)> {
@@ -114,9 +114,9 @@ fn annex_b(data: &[u8], observations: &mut Observations) -> Option<()> {
     if data.get(..first)?.iter().any(|byte| *byte != 0) {
         return None;
     }
-    let mut found = false;
     loop {
-        let mut end = start_code(data, next).map_or(data.len(), |(start, _)| start);
+        let following = start_code(data, next);
+        let mut end = following.map_or(data.len(), |(start, _)| start);
         while end > next && data.get(end - 1) == Some(&0) {
             end -= 1;
         }
@@ -125,16 +125,11 @@ fn annex_b(data: &[u8], observations: &mut Observations) -> Option<()> {
             return None;
         }
         Codec::Avc.nal(nal, observations)?;
-        found = true;
-        let Some((start, after)) = start_code(data, end) else {
-            break;
+        let Some((_, after)) = following else {
+            return Some(());
         };
         next = after;
-        if start != end {
-            return None;
-        }
     }
-    found.then_some(())
 }
 
 fn start_code(data: &[u8], from: usize) -> Option<(usize, usize)> {

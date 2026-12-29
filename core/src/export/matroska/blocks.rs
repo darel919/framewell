@@ -1,5 +1,5 @@
+use super::Window;
 use super::ebml::{Header, data_vint, header};
-use super::mp4::window::Window;
 use super::sample::{frames_in_block, inspect_sample};
 use crate::export::bitstream::{Codec, Observations};
 use std::ops::Range;
