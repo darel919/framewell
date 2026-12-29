@@ -143,7 +143,7 @@ fn contributor_of(domain: Domain, profile: SourceProfile, layer: &Layer<'_>) -> 
 
 fn output_contributor(source: Contributor, input: InputStage, layer: &Layer<'_>) -> Contributor {
     let converts = input == InputStage::ConversionLut && layer.lut.is_some();
-    if converts && layer.clip.kind == ClipKind::Media && !source.is_encoded() {
+    if converts && source == Contributor::DisplayP3 {
         Contributor::of_lut_space(layer.clip.lut_colour_space)
     } else {
         source

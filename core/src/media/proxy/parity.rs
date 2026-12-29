@@ -1,6 +1,6 @@
 use super::identity::CODEC;
 use super::report::{FileReport, VideoReport};
-use super::signal::{Class, classify};
+use super::signal::{Class, MATRIX_BT709, classify};
 use crate::model::Rate;
 use serde::{Deserialize, Serialize};
 
@@ -62,10 +62,23 @@ fn intrinsic(segment: &Segment, report: &FileReport) -> Vec<Mismatch> {
     if classify(signal) != Class::Sdr {
         found.push(segment.mismatch("signal", SDR_SIGNAL, format!("{signal:?}")));
     }
+    if video.colour_conflict {
+        found.push(segment.mismatch("signalConflict", "no conflict", "conflicting tags"));
+    }
+    if video.colour_matrix != Some(MATRIX_BT709) {
+        found.push(segment.mismatch(
+            "matrix",
+            MATRIX_BT709.to_string(),
+            format!("{:?}", video.colour_matrix),
+        ));
+    }
     if video.mime != CODEC {
         found.push(segment.mismatch("mime", CODEC, video.mime.clone()));
     }
-    if video.bit_depth().is_some_and(|depth| depth != 8) {
+    if !video.bitstream_complete {
+        found.push(segment.mismatch("bitstream", "complete", "incomplete"));
+    }
+    if video.bit_depth() != Some(8) {
         found.push(segment.mismatch("bitDepth", "8", format!("{:?}", video.bit_depth())));
     }
     if !report.duration_matches(segment.length_us) {

@@ -21,11 +21,7 @@ internal class ProxyQueue(private val file: File) {
 
     suspend fun removeIfCurrent(job: ProxyJob): Boolean = locked {
         val queue = read()
-        val current = askCore("media", "queueFind") {
-            put("queue", queue)
-            put("mediaId", job.mediaId)
-        }
-        if (current is JsonNull || !sameSource(current, job)) return@locked false
+        if (!isCurrent(queue, job)) return@locked false
         val updated = askCore("media", "queueRemove") {
             put("queue", queue)
             put("mediaId", job.mediaId)
@@ -36,14 +32,22 @@ internal class ProxyQueue(private val file: File) {
 
     suspend fun replaceIfCurrent(job: ProxyJob, replacement: ProxyJob): Boolean = locked {
         val queue = read()
-        val current = askCore("media", "queueFind") {
-            put("queue", queue)
-            put("mediaId", job.mediaId)
-        }
-        if (current is JsonNull || !sameSource(current, job)) return@locked false
+        if (!isCurrent(queue, job)) return@locked false
         val updated = askCore("media", "queueReplace") {
             put("queue", queue)
             put("job", jobJson(replacement))
+        }
+        write(CoreJson.string(updated))
+        true
+    }
+
+    suspend fun publishIfCurrent(job: ProxyJob, publish: () -> Unit): Boolean = locked {
+        val queue = read()
+        if (!isCurrent(queue, job)) return@locked false
+        publish()
+        val updated = askCore("media", "queueRemove") {
+            put("queue", queue)
+            put("mediaId", job.mediaId)
         }
         write(CoreJson.string(updated))
         true
@@ -77,11 +81,24 @@ internal class ProxyQueue(private val file: File) {
 
     private fun jobJson(job: ProxyJob): JsonElement = CoreJson.format.encodeToJsonElement(ProxyJob.serializer(), job)
 
+    private fun isCurrent(queue: String, job: ProxyJob): Boolean {
+        val current = askCore("media", "queueFind") {
+            put("queue", queue)
+            put("mediaId", job.mediaId)
+        }
+        return current !is JsonNull && sameSource(current, job)
+    }
+
     private fun sameSource(element: JsonElement, job: ProxyJob): Boolean {
         val queued = CoreJson.format.decodeFromJsonElement(ProxyJob.serializer(), element)
-        return queued.sourceFingerprint == job.sourceFingerprint &&
+        return queued.sourceUri == job.sourceUri &&
+            queued.durationUs == job.durationUs &&
+            queued.sourceHeight == job.sourceHeight &&
             queued.sourceColour == job.sourceColour &&
-            queued.selectedVideoTrackIndex == job.selectedVideoTrackIndex
+            queued.selectedVideoTrackIndex == job.selectedVideoTrackIndex &&
+            queued.firstVideoTrackIndex == job.firstVideoTrackIndex &&
+            queued.frameRate == job.frameRate &&
+            queued.sourceFingerprint == job.sourceFingerprint
     }
 
     private companion object {

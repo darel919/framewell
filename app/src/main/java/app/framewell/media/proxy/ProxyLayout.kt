@@ -33,6 +33,17 @@ internal class ProxyLayout(cacheDir: File) {
     fun segmentFile(mediaId: String, index: Int): File =
         File(checkpointDir(mediaId), segmentName(index))
 
+    fun segmentRouteFile(mediaId: String, index: Int): File =
+        File(checkpointDir(mediaId), "${segmentName(index)}.route")
+
+    fun readSegmentRoute(mediaId: String, index: Int): String? = runCatching {
+        segmentRouteFile(mediaId, index).takeIf { it.isFile }?.readText()
+    }.getOrNull()
+
+    fun writeSegmentRoute(mediaId: String, index: Int, route: String) {
+        segmentRouteFile(mediaId, index).writeAtomically { it.writeText(route) }
+    }
+
     fun outputFile(mediaId: String): File = File(checkpointDir(mediaId), names.output)
 
     fun manifestFile(mediaId: String): File = File(checkpointDir(mediaId), names.manifest)

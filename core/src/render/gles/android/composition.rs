@@ -7,7 +7,7 @@ use crate::color::master::Contributor;
 use crate::color::source::resolve;
 use crate::compositor::motion::sampled_transform;
 use crate::compositor::{Domain, Frame as Picture, Gamut, Output};
-use crate::model::{ClipKind, SourceProfile, Transform};
+use crate::model::{SourceProfile, Transform};
 use crate::playback::effect_health::{Outcome, isolate};
 use crate::reference::generator;
 use crate::render::fault::{self, Frame, Session, Span};
@@ -143,6 +143,7 @@ pub(crate) trait Backend {
     ) -> Result<(), String> {
         let grade = stages.partition_point(|pass| pass.shader < Shader::Grade);
         let transition = stages.partition_point(|pass| pass.shader < Shader::Transition);
+        let needs_creative_input = params.contributor == Contributor::DisplayP3;
         for &pass in &stages[..grade] {
             if pass.shader == Shader::Geometry {
                 continue;
@@ -150,8 +151,7 @@ pub(crate) trait Backend {
             let applied = self.effect(pass, params, None, stack)?;
             if applied
                 && pass.shader == Shader::Conversion
-                && params.clip.kind == ClipKind::Media
-                && !params.contributor.is_encoded()
+                && params.contributor == Contributor::DisplayP3
             {
                 params.contributor = Contributor::of_lut_space(params.clip.lut_colour_space);
             }
@@ -160,7 +160,7 @@ pub(crate) trait Backend {
         if mastered {
             stack.encoded = stack.current;
         }
-        if mastered || params.contributor == Contributor::DisplayP3 {
+        if mastered || needs_creative_input {
             stack.current = self.pass(Shader::CreativeInput, params, None, stack)?;
         }
         stack.ungraded = stack.current;

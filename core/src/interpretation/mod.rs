@@ -10,6 +10,7 @@ pub use input::{
     AlphaConvention, EffectiveInput, InputConfidence, effective_input, recognized_master,
     signal_for,
 };
+pub(crate) use levels::normalize_ycbcr_codes;
 pub use levels::{SampleEncoding, normalize_samples};
 pub use requests::call;
 pub use sequence::{SequenceColor, sequence_color};

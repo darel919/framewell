@@ -270,12 +270,40 @@ fn route_decides_in_rust_that_an_earlier_response_is_late() {
 }
 
 #[test]
-fn program_scope_samples_the_frame_time_the_export_delivers() {
+fn a_preview_route_change_makes_an_earlier_scope_response_late() {
+    let scene = project(base_clip(), title_clip(WHITE));
+    let project_json = serde_json::to_value(&scene).expect("project json");
+    let ready = route(
+        serde_json::from_value(json!({
+            "project": project_json,
+            "tap": "program",
+            "timeUs": SECOND / 4,
+            "plan": { "nativePreview": true },
+        }))
+        .expect("ready request"),
+    )
+    .expect("ready route");
+    let changed = route(
+        serde_json::from_value(json!({
+            "project": serde_json::to_value(&scene).expect("project json"),
+            "tap": "program",
+            "timeUs": SECOND / 4,
+            "previewDegraded": true,
+            "plan": { "nativePreview": true },
+            "responseIdentity": ready["identity"],
+        }))
+        .expect("changed request"),
+    )
+    .expect("changed route");
+    assert_eq!(changed["verdict"], "late");
+}
+
+#[test]
+fn program_scope_keeps_the_requested_preview_timestamp_for_time_based_stages() {
     let scene = sdr_master(project(base_clip(), title_clip(WHITE)));
-    let prepared = prepare(&scene, Tap::Program, None, SECOND / 4).expect("program request");
-    let delivered =
-        crate::export::timing::time_us(crate::model::Rate::new(30, 1).expect("30 fps"), 8);
-    assert_eq!(prepared.time_us, delivered);
+    let requested = SECOND / 4 + 4_000;
+    let prepared = prepare(&scene, Tap::Program, None, requested).expect("program request");
+    assert_eq!(prepared.time_us, requested);
     assert_eq!(prepared.evidence.frame_index, 8);
 }
 

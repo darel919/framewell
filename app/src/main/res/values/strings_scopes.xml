@@ -31,10 +31,12 @@
     <string name="grade_scope_gamut_rec709">Rec.709</string>
     <string name="grade_scope_gamut_bt2020">BT.2020</string>
     <string name="grade_scope_measured">Measured %1$d of %2$d pixels · %3$d invalid</string>
+    <string name="grade_scope_grid">Analysis sample grid · %1$d × %2$d pixels</string>
     <string name="grade_scope_sampling_gles">GLES render-plan readback · preview resolution</string>
     <string name="grade_scope_sampling_cpu">CPU render-plan replay · preview resolution</string>
     <string name="grade_scope_sampling_source">Decoded source pixels</string>
     <string name="grade_scope_sampling_fallback">Software fallback: GPU scope readback unavailable · preview resolution</string>
+    <string name="grade_scope_sampling_vulkan">Vulkan Program buffer readback · native 8/10-bit signal · preview resolution</string>
     <string name="grade_scope_excursions">Below 0: luma %1$d, RGB %3$d · above 1: luma %2$d, RGB %4$d</string>
     <string name="grade_scope_marker_legal_black">Legal black %1$d</string>
     <string name="grade_scope_marker_legal_white">Legal white %1$d</string>
@@ -61,6 +63,7 @@
     <string name="grade_scope_reason_missing_media">The media file for this clip is missing.</string>
     <string name="grade_scope_reason_held_value">A saved setting on this clip is not supported by this version, so no accurate scope can be drawn.</string>
     <string name="grade_scope_reason_preview_degraded">Scopes are unavailable while the preview is showing a substituted effect.</string>
+    <string name="grade_scope_reason_vulkan_program_readback">The Vulkan Program frame could not be rendered or sampled on this device. Show Source to inspect the decoded input.</string>
     <string name="grade_scope_reason_no_picture">No picture at the playhead.</string>
     <string name="grade_scope_parade">RGB parade</string>
     <string name="grade_scope_failed">Scope could not be computed on this device.</string>

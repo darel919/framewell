@@ -37,8 +37,9 @@ internal fun ExternalProgramMonitor(
             activity = activity,
             gpuSink = preview.openGl::monitor,
             softwareHdr = preview.softwareHdrRequest,
-            latestSoftwareFrame = { preview.softwareFrame.value },
+            latestSoftwareFrame = { preview.programSoftwareFrame.value },
             playheadUs = { preview.positionUs.value },
+            externalProgramReason = preview.externalProgramReason,
             localTiming = preview.frameTiming,
             blackout = preview.programBlackout,
             storeBlackout = { preview.programBlackout = it },
@@ -51,7 +52,7 @@ internal fun ExternalProgramMonitor(
         onDispose {
             lifecycle.removeObserver(observer)
             controller.close()
-            preview.setExternalProgram(false)
+            preview.setExternalProgram(false, null)
             monitor.value = null
         }
     }
@@ -59,12 +60,24 @@ internal fun ExternalProgramMonitor(
     LaunchedEffect(editor, preview, monitor.value) {
         preview.bind(editor)
         val controller = monitor.value ?: return@LaunchedEffect
-        launch { preview.softwareFrame.collect { controller.softwareFrame(it) } }
+        launch { preview.programSoftwareFrame.collect { controller.softwareFrame(it) } }
         launch {
-            controller.state.map { it?.show == true }.distinctUntilChanged().collect { preview.setExternalProgram(it) }
+            controller.state.map { state ->
+                val active = state?.show == true
+                active to state?.outputSize?.getOrNull(1)?.takeIf { active }
+            }.distinctUntilChanged().collect { (active, outputHeight) ->
+                preview.setExternalProgram(active, outputHeight)
+            }
         }
-        combine(editor.state, preview.softwareActive, preview.openGl.active) { state, software, gpu ->
-            ProgramInput(state.directory, state.view, software, gpu)
+        combine(
+            editor.state,
+            preview.softwareActive,
+            preview.openGl.active,
+            preview.externalSoftwareActive,
+            preview.externalProgramReason,
+        ) { state, software, gpu, externalSoftware, reason ->
+            val programSoftware = externalSoftware || (software && reason == null)
+            ProgramInput(state.directory, state.view, programSoftware, gpu && reason == null)
         }.distinctUntilChanged().collect { controller.program(it.directory, it.project, it.software, it.gpu) }
     }
 

@@ -2,16 +2,22 @@ mod ffi;
 mod transfer;
 
 use self::ffi::*;
-use super::device::{Device, check};
+use super::device::{Device, Lifetime, check};
 use super::ffi::Handle;
 use super::{Batch, Buffer, Window};
 use crate::monitor::HdrTransfer;
 use std::ffi::c_void;
 use std::mem::zeroed;
 use std::ptr::{null, null_mut};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::thread;
 
 const DISPLAY_WAIT_NS: u64 = 30_000_000;
 const ENCODER_WAIT_NS: u64 = 5_000_000_000;
+
+static RETIREMENT_IN_FLIGHT: AtomicBool = AtomicBool::new(false);
+static RETIREMENT: OnceLock<Mutex<Option<Presentation>>> = OnceLock::new();
 
 #[derive(Clone, Copy)]
 pub enum Delivery {
@@ -31,6 +37,9 @@ impl Delivery {
 pub(super) struct Presentation {
     instance: Handle,
     device: Handle,
+    queue: Handle,
+    lifetime: Arc<Lifetime>,
+    native_window: usize,
     surface: Handle,
     swapchain: Handle,
     acquired: Handle,
@@ -39,11 +48,101 @@ pub(super) struct Presentation {
     timing: bool,
     serial: u32,
     stale: bool,
+    pending_present: Option<(u32, i32, Delivery)>,
     hdr: Option<HdrTransfer>,
     presented: bool,
 }
 
 impl Presentation {
+    pub(super) fn retire(presentation: Self) -> Result<(), (String, Option<Self>)> {
+        Self::admit_retirement(presentation)?;
+        if let Err(error) = Self::spawn_retirement() {
+            let reason = format!(
+                "renderer.unavailable: Could not start safe Vulkan presentation retirement ({error})"
+            );
+            crate::trace::present_fallback(&reason);
+            return Err((reason, None));
+        }
+        Ok(())
+    }
+
+    fn admit_retirement(presentation: Self) -> Result<(), (String, Option<Self>)> {
+        if RETIREMENT_IN_FLIGHT
+            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+            .is_err()
+        {
+            return Err((
+                "renderer.busy: Vulkan presentation retirement is in progress".into(),
+                Some(presentation),
+            ));
+        }
+        let retirement = RETIREMENT.get_or_init(|| Mutex::new(None));
+        let mut current = match retirement.lock() {
+            Ok(current) => current,
+            Err(_) => {
+                RETIREMENT_IN_FLIGHT.store(false, Ordering::Release);
+                return Err((
+                    "renderer.unavailable: Vulkan presentation retirement is unavailable".into(),
+                    Some(presentation),
+                ));
+            }
+        };
+        if current.is_some() {
+            drop(current);
+            RETIREMENT_IN_FLIGHT.store(false, Ordering::Release);
+            return Err((
+                "renderer.busy: Vulkan presentation retirement is in progress".into(),
+                Some(presentation),
+            ));
+        }
+        *current = Some(presentation);
+        drop(current);
+        Ok(())
+    }
+
+    fn spawn_retirement() -> Result<(), std::io::Error> {
+        thread::Builder::new()
+            .name("framewell-vulkan-present-retirement".into())
+            .spawn(Self::complete_retirement)
+            .map(|_| ())
+    }
+
+    fn complete_retirement() {
+        let completion = RETIREMENT.get().and_then(|retirement| {
+            let current = retirement.lock().ok()?;
+            let presentation = current.as_ref()?;
+            let _queue = presentation.lifetime.queue_lock().ok()?;
+            Some(unsafe { vkQueueWaitIdle(presentation.queue) })
+        });
+        if matches!(completion, Some(0 | -4)) && Self::release_retired_presentation() {
+            return;
+        }
+        let reason = match completion {
+            Some(status) => format!(
+                "renderer.unavailable: Vulkan did not confirm retired presentation completion ({status})"
+            ),
+            None => {
+                "renderer.unavailable: Vulkan presentation retirement could not complete safely"
+                    .into()
+            }
+        };
+        crate::trace::present_fallback(&reason);
+    }
+
+    fn release_retired_presentation() -> bool {
+        let Some(retirement) = RETIREMENT.get() else {
+            return false;
+        };
+        let Ok(mut current) = retirement.lock() else {
+            return false;
+        };
+        let presentation = current.take();
+        drop(current);
+        drop(presentation);
+        RETIREMENT_IN_FLIGHT.store(false, Ordering::Release);
+        true
+    }
+
     pub fn open(
         device: &Device,
         window: &Window,
@@ -53,6 +152,9 @@ impl Presentation {
         let mut state = Self {
             instance: device.adapter.instance,
             device: device.raw,
+            queue: device.queue,
+            lifetime: device.lifetime(),
+            native_window: window.retain(),
             surface: 0,
             swapchain: 0,
             acquired: 0,
@@ -64,6 +166,7 @@ impl Presentation {
             timing: device.display_timing,
             serial: 0,
             stale: false,
+            pending_present: None,
             hdr,
             presented: false,
         };
@@ -205,7 +308,7 @@ impl Presentation {
     pub fn present(
         &mut self,
         window: &Window,
-        batch: &Batch,
+        batch: &mut Batch,
         device: &Device,
         output: &Buffer,
         delivery: Delivery,
@@ -216,6 +319,12 @@ impl Presentation {
         if matches!(delivery, Delivery::Encoder { .. }) && !self.timing {
             return Err("renderer.failed: Vulkan encoder presentation needs display timing".into());
         }
+        if let Some((index, acquire, pending_delivery)) = self.pending_present {
+            batch.complete(pending_delivery.wait_ns())?;
+            self.pending_present = None;
+            return self.queue(window, device, index, acquire, pending_delivery);
+        }
+        batch.complete(delivery.wait_ns())?;
         let mut index = 0;
         let status = unsafe {
             vkAcquireNextImageKHR(
@@ -242,7 +351,20 @@ impl Presentation {
             .images
             .get(index as usize)
             .ok_or("renderer.invalid: Invalid Vulkan window image")?;
-        transfer::copy(batch, device, output, image, self.extent, self.acquired)?;
+        if let Err(error) = transfer::copy(
+            batch,
+            device,
+            output,
+            image,
+            self.extent,
+            self.acquired,
+            delivery.wait_ns(),
+        ) {
+            if batch.completion_pending() {
+                self.pending_present = Some((index, status, delivery));
+            }
+            return Err(error);
+        }
         self.queue(window, device, index, status, delivery)
     }
 
@@ -287,7 +409,9 @@ impl Presentation {
             indices: &index,
             results: null_mut(),
         };
+        let _queue = device.queue_lock()?;
         let post = unsafe { vkQueuePresentKHR(device.queue, &info) };
+        drop(_queue);
         self.stale = acquire == SUBOPTIMAL || post == SUBOPTIMAL;
         if post != SUBOPTIMAL {
             check(post, "present window image")?;
@@ -335,5 +459,6 @@ impl Drop for Presentation {
                 vkDestroySurfaceKHR(self.instance, self.surface, null());
             }
         }
+        Window::release_retained(self.native_window);
     }
 }

@@ -40,16 +40,22 @@ impl Tables {
         window: &mut Window,
         media_data: &[Range<u64>],
         limit: Option<u32>,
+        allow_empty: bool,
         mut visit: impl FnMut(usize, &[u8]) -> Option<()>,
     ) -> Option<u32> {
         let sizes = self.sizes?;
-        let mut mapping = self.mapping?.into_iter().peekable();
+        let offsets = self.offsets?;
+        let mapping = self.mapping?;
+        if sizes.count == 0 {
+            return (allow_empty && offsets.is_empty() && mapping.is_empty()).then_some(0);
+        }
+        let mut mapping = mapping.into_iter().peekable();
         let mut current = mapping.next()?;
         if current.first != 1 {
             return None;
         }
         let mut index = 0;
-        for (chunk, mut offset) in self.offsets?.into_iter().enumerate() {
+        for (chunk, mut offset) in offsets.into_iter().enumerate() {
             if mapping
                 .peek()
                 .is_some_and(|next| next.first as usize == chunk + 1)
@@ -76,7 +82,7 @@ impl Tables {
     }
 }
 
-fn read_sample(
+pub(super) fn read_sample(
     window: &mut Window,
     media_data: &[Range<u64>],
     offset: u64,

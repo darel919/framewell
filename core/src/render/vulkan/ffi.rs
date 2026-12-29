@@ -303,7 +303,6 @@ unsafe extern "C" {
         p_submits: *const SubmitInfo,
         fence: Handle,
     ) -> i32;
-    pub fn vkQueueWaitIdle(queue: Handle) -> i32;
     pub fn vkCreateQueryPool(
         device: Handle,
         p_create_info: *const QueryPoolCreateInfo,

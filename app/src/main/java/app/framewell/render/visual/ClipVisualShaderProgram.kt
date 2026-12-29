@@ -2,6 +2,7 @@ package app.framewell.render.visual
 
 import android.content.Context
 import android.opengl.GLES20
+import android.os.SystemClock
 import android.util.Log
 import androidx.media3.common.VideoFrameProcessingException
 import androidx.media3.common.util.GlProgram
@@ -50,8 +51,12 @@ internal class ClipVisualShaderProgram(
     private val geometryOnly by lazy { settings.geometryOnly() }
     private val appleLogNeeded = !settings.adjustment && settings.plan.input == InputStage.builtIn
     private var inputTransform: InputTransform? = null
-    private var confirmedReport: FrameReport? = null
+    private var confirmedOutcome: DrawOutcome? = null
+    private var confirmedComplete: Boolean? = null
+    private var lastConfirmationAttemptMs = 0L
     private var pendingOutcome: DrawOutcome? = null
+    @Volatile private var released = false
+    private val gradeSession = settings.gradeSession
 
     override fun configure(inputWidth: Int, inputHeight: Int): Size {
         this.inputWidth = inputWidth
@@ -147,21 +152,48 @@ internal class ClipVisualShaderProgram(
 
     private fun reportInteractiveAfterDraw(outcome: DrawOutcome, timeUs: Long) {
         val shouldReport = synchronized(this) {
-            if (outcome.matches(confirmedReport) || outcome == pendingOutcome) {
+            val nowMs = SystemClock.elapsedRealtime()
+            val sameOutcome = outcome == confirmedOutcome
+            val recentlyFailed = sameOutcome && confirmedComplete == false &&
+                nowMs - lastConfirmationAttemptMs < FENCE_RETRY_MS
+            if (
+                released || !gradeSessionIsCurrent() || outcome == pendingOutcome ||
+                (sameOutcome && confirmedComplete == true) || recentlyFailed
+            ) {
                 false
             } else {
                 pendingOutcome = outcome
+                lastConfirmationAttemptMs = nowMs
                 true
             }
         }
         if (!shouldReport) return
         val confirm: (Boolean) -> Unit = { complete ->
-            val confirmed = outcome.frameReport(complete)
-            synchronized(this) {
-                if (pendingOutcome == outcome) pendingOutcome = null
-                confirmedReport = confirmed
+            val accepted = synchronized(this) {
+                if (released || !gradeSessionIsCurrent()) {
+                    if (pendingOutcome == outcome) pendingOutcome = null
+                    false
+                } else {
+                    if (pendingOutcome == outcome) pendingOutcome = null
+                    confirmedOutcome = outcome
+                    confirmedComplete = complete
+                    lastConfirmationAttemptMs = SystemClock.elapsedRealtime()
+                    true
+                }
             }
-            report(confirmed, timeUs)
+            if (accepted) {
+                try {
+                    report(outcome.frameReport(complete), timeUs)
+                } catch (failure: Exception) {
+                    synchronized(this) {
+                        confirmedOutcome = outcome
+                        confirmedComplete = false
+                        lastConfirmationAttemptMs = SystemClock.elapsedRealtime()
+                    }
+                    gradeSession?.let { GradeUnavailable.mark(settings.clip.id, it) }
+                    Log.e("FramewellColour", "Media3 preview stage confirmation failed", failure)
+                }
+            }
         }
         if (outcome.stages.isEmpty()) {
             Media3DrawFence.enqueue { confirm(true) }
@@ -173,9 +205,17 @@ internal class ClipVisualShaderProgram(
     private fun report(next: FrameReport, timeUs: Long) {
         val verdict = observeMedia3(settings, next, timeUs)
         verdict.halt?.let { throw VideoFrameProcessingException(media3HaltMessage(appContext, it, verdict.refusal)) }
-        if (!settings.intent.substitutes) return
-        if (verdict.unavailable) GradeUnavailable.mark(settings.clip.id) else GradeUnavailable.clear(settings.clip.id)
+        gradeSession?.let { session ->
+            if (verdict.unavailable) {
+                GradeUnavailable.mark(settings.clip.id, session)
+            } else {
+                GradeUnavailable.clear(settings.clip.id, session)
+            }
+        }
     }
+
+    private fun gradeSessionIsCurrent(): Boolean =
+        gradeSession?.let { GradeUnavailable.isCurrent(it) } ?: true
 
     private fun drawStage(
         program: GlProgram,
@@ -199,6 +239,7 @@ internal class ClipVisualShaderProgram(
     }
 
     override fun release() {
+        released = true
         super.release()
         try {
             program?.delete()
@@ -347,6 +388,7 @@ private const val CHROMA_KEY_STAGE = "chromaKey"
 private const val MASK_STAGE = "mask"
 private const val GRAIN_STAGE = "grain"
 private const val TRANSITION_STAGE = "transition"
+private const val FENCE_RETRY_MS = 1_000L
 
 internal fun clipFailureMessage(context: Context, stage: String): String = context.getString(
     when (stage) {
@@ -374,10 +416,6 @@ private data class DrawOutcome(
         maskBound,
         stages.takeIf { complete }.orEmpty(),
     )
-
-    fun matches(report: FrameReport?): Boolean = report != null &&
-        draw == report.draw && failures == report.failures && maskBound == report.maskBound &&
-        stages == report.completed
 }
 
 internal class Media3Verdict(val unavailable: Boolean, val halt: String?, val refusal: JsonObject?)
@@ -457,7 +495,26 @@ internal object GradeUnavailable {
     private val clipIds = MutableStateFlow<Set<String>>(emptySet())
     private val media3Ids = mutableSetOf<String>()
     private var openGlIds: Set<String> = emptySet()
+    private var media3Session = 0L
     val unavailableClipIds: StateFlow<Set<String>> = clipIds.asStateFlow()
+
+    @Synchronized
+    fun beginMedia3Session(): Long {
+        media3Session += 1L
+        media3Ids.clear()
+        publish()
+        return media3Session
+    }
+
+    @Synchronized
+    fun isCurrent(session: Long): Boolean = session == media3Session
+
+    @Synchronized
+    fun clearMedia3Session() {
+        media3Session += 1L
+        media3Ids.clear()
+        publish()
+    }
 
     @Synchronized
     fun replaceOpenGl(ids: Set<String>) {
@@ -466,13 +523,15 @@ internal object GradeUnavailable {
     }
 
     @Synchronized
-    fun mark(clipId: String) {
+    fun mark(clipId: String, session: Long) {
+        if (session != media3Session) return
         media3Ids += clipId
         publish()
     }
 
     @Synchronized
-    fun clear(clipId: String) {
+    fun clear(clipId: String, session: Long) {
+        if (session != media3Session) return
         media3Ids -= clipId
         publish()
     }

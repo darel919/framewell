@@ -20,8 +20,9 @@ internal class VisualEffectsFactory(
     visibleVideo: List<Track>,
     opaque: Boolean,
     intent: RenderIntent = RenderIntent.interactive,
+    gradeSession: Long?,
 ) {
-    private val stages = StageSettings(context, GradeAssets(), opaque, intent)
+    private val stages = StageSettings(context, GradeAssets(), opaque, intent, gradeSession)
     private val layers = AdjustmentLayers.plan(context, visibleVideo)
 
     fun compositionEffects(textTracks: List<Track>): List<Effect> {

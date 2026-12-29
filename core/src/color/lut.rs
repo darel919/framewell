@@ -145,8 +145,27 @@ mod tests {
 
     const ORIGINAL: &str =
         "LUT_3D_SIZE 2\n0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n";
+    const DECLARED: &str = "DOMAIN_MIN -1 0 0.25\nDOMAIN_MAX 2 1 0.75\nLUT_3D_SIZE 2\n0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n";
     const REPLACED: &str =
         "LUT_3D_SIZE 2\n0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n0.5 1 1\n";
+
+    fn cube_text(size: usize) -> String {
+        let mut text = format!("LUT_3D_SIZE {size}\n");
+        let edge = (size - 1) as f32;
+        for blue in 0..size {
+            for green in 0..size {
+                for red in 0..size {
+                    text.push_str(&format!(
+                        "{} {} {}\n",
+                        red as f32 / edge,
+                        green as f32 / edge,
+                        blue as f32 / edge
+                    ));
+                }
+            }
+        }
+        text
+    }
 
     #[test]
     fn a_lut_replaced_at_its_path_stops_matching_the_saved_record() {
@@ -168,14 +187,59 @@ mod tests {
     }
 
     #[test]
-    fn a_record_states_the_colour_space_and_stage_it_was_inspected_with() {
-        let record = inspect(ORIGINAL, LutColourSpace::Pq, LutKind::Conversion)
-            .expect("inspects a valid LUT");
+    fn a_record_preserves_the_declared_domain_and_inspection_metadata() {
+        let record = crate::color::call(json!({
+            "op": "inspectLut",
+            "text": DECLARED,
+            "space": "pq",
+            "stage": "conversion",
+        }))
+        .expect("inspects a valid LUT");
+        assert_eq!(record["digest"], json!(digest(DECLARED)));
+        assert_eq!(record["size"], json!(2));
+        assert_eq!(record["atlasSize"], json!(2));
+        assert_eq!(record["atlasPrecision"], json!("float32"));
+        assert_eq!(record["approximated"], json!(false));
+        assert_eq!(record["domainMin"], json!([-1.0, 0.0, 0.25]));
+        assert_eq!(record["domainMax"], json!([2.0, 1.0, 0.75]));
         assert_eq!(record["interpretation"], json!("assumed"));
+        assert_eq!(record["interpolation"], json!("trilinear"));
+        assert_eq!(record["intensity"], json!(1.0));
         assert_eq!(record["transfer"], json!("pq"));
         assert_eq!(record["inputGamut"], json!("rec2020"));
         assert_eq!(record["outputGamut"], json!("rec2020"));
         assert_eq!(record["processingStage"], json!("conversion"));
+    }
+
+    #[test]
+    fn a_cube_with_an_oversized_tiled_atlas_uses_compatible_float_banks() {
+        let atlas = crate::color::call(json!({
+            "op": "lutAtlas",
+            "text": cube_text(17),
+            "limit": 32,
+        }))
+        .expect("banked LUT atlas");
+        assert_eq!(atlas["size"], json!(17));
+        assert_eq!(atlas["columns"], json!(0));
+        assert_eq!(atlas["bankCapacity"], json!(32 * 32));
+        let pages = atlas["pages"].as_array().expect("texture banks");
+        assert_eq!(pages.len(), 5);
+        for page in &pages[..4] {
+            assert_eq!(page["width"], json!(32));
+            assert_eq!(page["height"], json!(32));
+            assert!(
+                page["rgba16f"]
+                    .as_str()
+                    .is_some_and(|bytes| !bytes.is_empty())
+            );
+        }
+        assert_eq!(pages[4]["width"], json!(32));
+        assert_eq!(pages[4]["height"], json!(26));
+        assert!(
+            pages[4]["rgba16f"]
+                .as_str()
+                .is_some_and(|bytes| !bytes.is_empty())
+        );
     }
 
     #[test]

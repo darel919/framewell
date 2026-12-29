@@ -1,10 +1,9 @@
 use crate::media::ndk::surface_video::{Decoder, Picture};
 use crate::monitor::HdrTransfer;
 use crate::render::fault::Session;
-use crate::render::gles::{FramePlan, Input};
+use crate::render::gles::FramePlan;
 use crate::render::software::plan::SourceNeed;
 use crate::render::sources::Origin;
-use crate::render::surface_policy::use_surface;
 use crate::render::vulkan::Renderer;
 use crate::trace;
 use std::cell::RefCell;
@@ -73,6 +72,7 @@ impl Hardware {
                 Ok(Some(fault))
             }
             Ok(None) => Ok(None),
+            Err(reason) if reason.starts_with("renderer.busy:") => Err(reason),
             Err(reason) => {
                 self.copy_warning = true;
                 trace::decode_fallback(&reason);
@@ -111,7 +111,9 @@ fn recover(renderer: &mut Option<Box<Renderer>>, plan: &FramePlan) -> Result<(),
         .is_some_and(|active| active.pending_decoder())
     {
         if let Some(mut active) = renderer.take() {
-            active.stop_presentation();
+            if let Err(reason) = active.stop_presentation() {
+                trace::present_fallback(&reason);
+            }
             RETIRED.set(Some(ManuallyDrop::new(active)));
         }
     } else if renderer
@@ -129,19 +131,8 @@ fn recover(renderer: &mut Option<Box<Renderer>>, plan: &FramePlan) -> Result<(),
     Ok(())
 }
 
-fn eligible<'a>(plan: &'a FramePlan<'_>) -> Option<&'a SourceNeed> {
-    let [layer] = plan.layers.as_slice() else {
-        return None;
-    };
-    match &layer.input {
-        Input::Picture(need)
-            if need.signal == Default::default()
-                && use_surface(true, need.still, need.reversed, need.blend.is_some()) =>
-        {
-            Some(need)
-        }
-        _ => None,
-    }
+fn eligible(plan: &FramePlan<'_>) -> Option<&SourceNeed> {
+    plan.surface_decode_need()
 }
 
 fn open(origin: &dyn Origin, need: &SourceNeed) -> Result<Decoder, String> {

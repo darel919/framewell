@@ -21,6 +21,7 @@ pub enum RouteProblem {
     RendererUnavailable,
     ReverseNeedsNative,
     NoEncoderForProfile,
+    Media3ColourApproximation,
     ReferenceToneNeedsNative,
     #[cfg(target_os = "android")]
     ReverseRenderFailed,
@@ -54,6 +55,7 @@ impl RouteProblem {
             Self::RendererUnavailable => "rendererUnavailable",
             Self::ReverseNeedsNative => "reverseNeedsNative",
             Self::NoEncoderForProfile => "noEncoderForProfile",
+            Self::Media3ColourApproximation => "media3ColourApproximation",
             Self::ReferenceToneNeedsNative => "referenceToneNeedsNative",
             #[cfg(target_os = "android")]
             Self::ReverseRenderFailed => "reverseRenderFailed",
@@ -199,6 +201,13 @@ impl RouteProblem {
                 "unsupported",
                 Source::EncoderCatalog,
                 Recovery::ChooseDelivery,
+            ),
+            Self::Media3ColourApproximation => fact(
+                "colourTransform",
+                "framewellManaged",
+                "media3Approximate",
+                Source::ExportPlan,
+                Recovery::ChooseRenderer,
             ),
             Self::ReferenceToneNeedsNative => fact(
                 "referenceTone",

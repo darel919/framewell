@@ -1,5 +1,5 @@
 use super::*;
-use crate::color::hdr::{hlg_signal_to_display_nits, pq_oetf};
+use crate::color::hdr::{hlg_signal_to_display_nits, pq_eotf, pq_oetf};
 use crate::model::{ColourTransfer, LutColourSpace, PreMapping};
 use crate::render::{Lut3d, LutDomain};
 
@@ -88,6 +88,43 @@ fn hlg_seventy_five_percent_signal_is_diffuse_white_at_the_reference_display() {
         PreMapping::default(),
     );
     assert!((composite[0] - 0.203).abs() < 0.002);
+}
+
+#[test]
+fn cross_master_delivery_matches_absolute_diffuse_white_references() {
+    let sdr_master = to_composite(
+        Contributor::Sdr,
+        Master::Sdr,
+        [1.0; 3],
+        PreMapping::default(),
+    );
+    let sdr_to_pq = encode_composite(Master::Sdr, ColourTransfer::Pq, sdr_master);
+    let sdr_to_hlg = encode_composite(Master::Sdr, ColourTransfer::Hlg, sdr_master);
+    assert!((pq_eotf(f64::from(sdr_to_pq[0])) - 203.0).abs() < 0.1);
+    assert!((hlg_signal_to_display_nits(sdr_to_hlg.map(f64::from))[0] - 203.0).abs() < 0.1);
+
+    let pq_master = to_composite(
+        Contributor::Pq,
+        Master::Pq,
+        [pq_oetf(203.0) as f32; 3],
+        PreMapping::default(),
+    );
+    let pq_to_hlg = encode_composite(Master::Pq, ColourTransfer::Hlg, pq_master);
+    assert!((hlg_signal_to_display_nits(pq_to_hlg.map(f64::from))[0] - 203.0).abs() < 0.1);
+
+    let hlg_master = to_composite(
+        Contributor::Hlg,
+        Master::Hlg,
+        [0.75; 3],
+        PreMapping::default(),
+    );
+    let hlg_to_pq = encode_composite(Master::Hlg, ColourTransfer::Pq, hlg_master);
+    assert!((pq_eotf(f64::from(hlg_to_pq[0])) - 203.0).abs() < 1.0);
+
+    let hdr_to_sdr = encode_composite(Master::Pq, ColourTransfer::Sdr, pq_master);
+    let mapped_white = 1.0 - 0.1 / 3.0_f64.sqrt();
+    let expected_sdr = crate::color::rec709::oetf(mapped_white);
+    assert!((f64::from(hdr_to_sdr[0]) - expected_sdr).abs() < 1e-5);
 }
 
 #[test]

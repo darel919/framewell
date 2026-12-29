@@ -134,3 +134,149 @@ fn internal_project_payloads_keep_partial_model_defaults() {
         .expect("partial internal media payload");
     assert_eq!(media.id, "partial-media");
 }
+
+fn source_colour_project() -> Project {
+    let mut value = default_project_value();
+    value["media"] = json!([{
+        "id": "media-colour",
+        "uri": "file:///source.mov",
+        "kind": "video",
+        "videoTracks": [
+            {"index": 0, "mime": "video/avc", "width": 1920, "height": 1080},
+            {"index": 2, "mime": "video/hevc", "width": 3840, "height": 2160}
+        ],
+        "selectedVideoTrackIndex": 2,
+        "colourEvidence": {
+            "trackIndex": 2,
+            "mime": "video/hevc",
+            "dynamicHdr": "hdr10Plus",
+            "streamId": 7,
+            "container": [{
+                "signal": {"primaries": 9, "transfer": 16, "matrix": 9, "fullRange": false},
+                "bitDepth": 10,
+                "subsampling": "4:2:0",
+                "staticMetadata": true,
+                "dynamicMetadata": true
+            }],
+            "codec": [{"signal": {"primaries": 9, "transfer": 16, "matrix": 9, "fullRange": false}, "bitDepth": 10}],
+            "androidFormat": {"signal": {"primaries": 9, "transfer": 16, "matrix": 9, "fullRange": false}, "bitDepth": 10},
+            "decoder": {
+                "output": {"signal": {"primaries": 9, "transfer": 16, "matrix": 9, "fullRange": false}, "bitDepth": 10},
+                "pixelFormat": 54,
+                "transformations": ["none"]
+            }
+        },
+        "inputOverride": {"signal": {"primaries": 1, "transfer": 1, "matrix": 1, "fullRange": false}},
+        "acceptedInput": {"signal": {"primaries": 9, "transfer": 16, "matrix": 9, "fullRange": false}},
+        "sourceRevision": 4,
+        "probedFingerprint": "source-fingerprint-v4"
+    }]);
+    value["sequences"][0]["colourPolicy"] = json!({
+        "version": 2,
+        "intent": "automatic",
+        "automaticMaster": "pq",
+        "originMediaId": "media-colour",
+        "graphicsWhiteNits": 300
+    });
+    value["sequences"][0]["tracks"] = json!([{
+        "id": "track-colour",
+        "kind": "video",
+        "clips": [{
+            "id": "clip-colour",
+            "mediaId": "media-colour",
+            "durationUs": 1000000,
+            "inputOverride": {"signal": {"primaries": 9, "transfer": 16, "matrix": 9, "fullRange": false}}
+        }]
+    }]);
+    serde_json::from_value(value).expect("source colour project")
+}
+
+fn workspace_key(snapshot_sha256: &str) -> String {
+    crate::export::call(json!({
+        "op": "queueAdmit",
+        "busy": false,
+        "draft": {
+            "sequenceId": "sequence-main",
+            "snapshotSha256": snapshot_sha256,
+            "preset": {
+                "id": "sdr",
+                "videoMime": "video/avc",
+                "videoBitrate": 12000000,
+                "frameRate": {"num": 30, "den": 1},
+                "hdr": false,
+                "shortEdge": 1080
+            },
+            "audioOnly": false,
+            "startUs": null,
+            "endUs": null
+        }
+    }))
+    .expect("export admission")["workspaceKey"]
+        .as_str()
+        .expect("snapshot-scoped workspace key")
+        .to_owned()
+}
+
+fn open_checkpoint(stored: Option<&str>, key: &str) -> String {
+    crate::export::call(json!({
+        "op": "checkpointOpen",
+        "stored": stored,
+        "key": key,
+        "sources": "file:///source.mov:4096:1234"
+    }))
+    .expect("open checkpoint manifest")
+    .as_str()
+    .expect("checkpoint manifest")
+    .to_owned()
+}
+
+fn record_checkpoint(manifest: &str) -> String {
+    crate::export::call(json!({
+        "op": "checkpointRecord",
+        "manifest": manifest,
+        "chunk": 0,
+        "file": {"bytes": 12, "sha256": "a".repeat(64)}
+    }))
+    .expect("record checkpoint")
+    .as_str()
+    .expect("recorded checkpoint manifest")
+    .to_owned()
+}
+
+#[test]
+fn source_colour_policy_survives_snapshot_reload_and_scopes_checkpoints() {
+    let directory = StoreDirectory::new();
+    let project = source_colour_project();
+    ProjectStore::create(&directory.0, &project).expect("save source colour project");
+
+    let snapshot_path = directory.0.join("project.json");
+    let snapshot = super::load_snapshot(&snapshot_path).expect("load immutable snapshot");
+    assert_eq!(snapshot, project);
+
+    let snapshot_sha256 = crate::export::digest::of_bytes(
+        &fs::read(&snapshot_path).expect("read persisted snapshot bytes"),
+    );
+    let key = workspace_key(&snapshot_sha256);
+    let recorded = record_checkpoint(&open_checkpoint(None, &key));
+    let reopened = serde_json::from_str::<Value>(&open_checkpoint(Some(&recorded), &key))
+        .expect("parse matching checkpoint");
+    assert!(reopened["chunks"]["0"].is_object());
+
+    let mut changed = project;
+    changed.sequences[0].tracks[0].clips[0]
+        .input_override
+        .as_mut()
+        .expect("clip input interpretation")
+        .signal
+        .transfer = Some(18);
+    let changed_bytes = super::envelope::encode(&changed).expect("encode changed policy snapshot");
+    let changed_key = workspace_key(&crate::export::digest::of_bytes(&changed_bytes));
+    assert_ne!(changed_key, key);
+    let fresh = serde_json::from_str::<Value>(&open_checkpoint(Some(&recorded), &changed_key))
+        .expect("parse changed-policy checkpoint");
+    assert!(
+        fresh["chunks"]
+            .as_object()
+            .is_some_and(|chunks| chunks.is_empty())
+    );
+}

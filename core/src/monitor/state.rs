@@ -37,7 +37,7 @@ pub enum Status {
     Off,
     Suspended,
     NoDisplay,
-    MirrorOnly,
+    NoPresentation,
     Opening,
     Waiting,
     Active,
@@ -51,7 +51,7 @@ pub struct Monitor {
     pub(super) off: bool,
     pub(super) blackout: bool,
     pub(super) pattern: bool,
-    pub(super) mirror: bool,
+    pub(super) external_display_reported: bool,
     preferred: Option<i32>,
     pub(super) options: Vec<Display>,
     pub(super) display: Option<Display>,
@@ -86,7 +86,7 @@ impl Monitor {
             off,
             blackout: false,
             pattern: false,
-            mirror: false,
+            external_display_reported: false,
             preferred: None,
             options: Vec::new(),
             display: None,
@@ -230,7 +230,7 @@ impl Monitor {
         connection_changed: Option<i32>,
     ) {
         self.active = active;
-        self.mirror = reported_displays
+        self.external_display_reported = reported_displays
             .iter()
             .any(|display| display.valid && display.id != host);
         self.options = displays

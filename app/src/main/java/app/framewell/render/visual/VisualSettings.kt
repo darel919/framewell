@@ -18,6 +18,7 @@ internal class VisualSettings(
     val spaces: WorkingSpaces,
     val straightInput: Boolean = false,
     val intent: RenderIntent = RenderIntent.interactive,
+    val gradeSession: Long?,
 ) {
     fun geometryOnly(): VisualSettings {
         val geometry = geometryPlan.value
@@ -36,6 +37,7 @@ internal class VisualSettings(
             spaces = spaces,
             straightInput = straightInput,
             intent = intent,
+            gradeSession = gradeSession,
         )
     }
 }

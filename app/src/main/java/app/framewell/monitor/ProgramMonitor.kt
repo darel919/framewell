@@ -10,7 +10,7 @@ import android.view.Surface
 import android.view.WindowManager
 import app.framewell.engine.CoreJson
 import app.framewell.model.Project
-import app.framewell.playback.SoftwareFrame
+import app.framewell.playback.ProgramSoftwareFeed
 import app.framewell.preview.FrameTiming
 import app.framewell.ui.viewer.HeldSpan
 import app.framewell.ui.viewer.isHeldAt
@@ -30,8 +30,9 @@ internal class ProgramMonitor(
     private val activity: Activity,
     private val gpuSink: (MonitorGpuSink?) -> Unit,
     private val softwareHdr: (Int) -> Unit,
-    private val latestSoftwareFrame: () -> SoftwareFrame?,
+    private val latestSoftwareFrame: () -> ProgramSoftwareFeed,
     private val playheadUs: () -> Long,
+    val externalProgramReason: StateFlow<String?>,
     val localTiming: StateFlow<FrameTiming>,
     blackout: Boolean,
     private val storeBlackout: (Boolean) -> Unit,
@@ -42,17 +43,20 @@ internal class ProgramMonitor(
     private val preferences = activity.getSharedPreferences("program_monitor", Context.MODE_PRIVATE)
     private val handle = MonitorCore.open(preferences.getBoolean(OFF, false))
     private val mutableState = MutableStateFlow<MonitorState?>(null)
+    private val mutableLocalUnavailableReason = MutableStateFlow<String?>(null)
     private var window: ProgramPresentation? = null
     private var surface: Surface? = null
     private var surfaceReadyUs: Long? = null
     private var surfaceSize: Pair<Int, Int>? = null
     private var target: MonitorOutput.Target? = null
+    private var softwareFeedGeneration: Long? = null
     private var resumed = false
     private var closed = false
     @Volatile private var project: Project? = null
     private var heldSpans: List<HeldSpan> = emptyList()
 
     val state = mutableState.asStateFlow()
+    val localUnavailableReason = mutableLocalUnavailableReason.asStateFlow()
     private val power = activity.getSystemService(PowerManager::class.java)
     private val mutableThermal = MutableStateFlow(power?.currentThermalStatus?.let { MonitorThermal(it, 0) })
     private val thermalListener = PowerManager.OnThermalStatusChangedListener(::thermalChanged)
@@ -81,7 +85,9 @@ internal class ProgramMonitor(
     }
 
     fun program(directory: File?, project: Project, software: Boolean, gpu: Boolean) {
-        this.project = project.takeIf { directory != null }
+        val nextProject = project.takeIf { directory != null }
+        if (this.project != nextProject) mutableLocalUnavailableReason.value = null
+        this.project = nextProject
         heldSpans = if (directory != null) loadHeldSpans(project) else emptyList()
         val message = buildJsonObject {
             put("directory", directory?.absolutePath)
@@ -92,17 +98,33 @@ internal class ProgramMonitor(
         apply(decode(message.toString(), program = true))
     }
 
-    fun softwareFrame(frame: SoftwareFrame?) {
+    fun softwareFrame(feed: ProgramSoftwareFeed) {
+        if (softwareFeedGeneration != feed.generation) {
+            softwareFeedGeneration = feed.generation
+            output.reset()
+        }
         val current = target ?: return
         if (state.value?.source != "software" || state.value?.feed != true || state.value?.pattern == true) {
             return
         }
+        val frame = feed.frame
         when {
-            frame == null -> output.black(current)
+            frame == null -> {
+                mutableLocalUnavailableReason.value = null
+                output.black(current)
+            }
             frame.project != project -> Unit
-            current.hdr == 0 -> output.software(current, frame)
-            else -> frame.tail?.takeIf { it.hdr == current.hdr }?.let {
+            current.hdr == 0 -> {
+                mutableLocalUnavailableReason.value = null
+                output.software(current, frame)
+            }
+            frame.tail?.hdr == current.hdr -> {
+                mutableLocalUnavailableReason.value = null
                 output.softwareHdr(current, frame.timeUs, frame)
+            }
+            else -> {
+                mutableLocalUnavailableReason.value = SOFTWARE_HDR_TAIL_UNAVAILABLE
+                output.black(current)
             }
         }
     }
@@ -311,6 +333,7 @@ internal class ProgramMonitor(
     }
 
     private fun detachOutput() {
+        mutableLocalUnavailableReason.value = null
         target?.valid = false
         target = null
         output.reset()
@@ -347,6 +370,7 @@ internal class ProgramMonitor(
         const val GRAPHICS_STAT = "summary.graphics"
         const val VIEWING_REFERENCE = 0
         const val VIEWING_SRGB = 1
+        const val SOFTWARE_HDR_TAIL_UNAVAILABLE = "softwareHdrTailUnavailable"
     }
 }
 

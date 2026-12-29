@@ -11,6 +11,8 @@ pub struct Identity {
     pub clip_id: Option<String>,
     pub plan_hash: u64,
     pub derived: Option<String>,
+    pub context: String,
+    pub route: String,
 }
 
 impl Identity {

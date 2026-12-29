@@ -19,6 +19,7 @@ pub extern "system" fn Java_app_framewell_engine_NativeCore_softwareFrame(
     project_json: JString,
     time_us: jlong,
     use_proxies: jboolean,
+    output_height: jint,
     sources: jlong,
     origin: JObject,
     hdr: jint,
@@ -28,9 +29,22 @@ pub extern "system" fn Java_app_framewell_engine_NativeCore_softwareFrame(
         if hdr != 0 && crate::monitor::HdrTransfer::from_request(hdr).is_none() {
             return Err("external.invalidHdrTransfer".into());
         }
+        let output_height = match output_height {
+            0 => None,
+            value if value > 0 => Some(usize::try_from(value).map_err(|error| error.to_string())?),
+            _ => return Err("softwarePreview.invalidOutputHeight".into()),
+        };
         let frame = SOURCES.with(sources, |held| {
             let origin = FileOrigin::new(&mut *env, origin);
-            software_frame(&project_json, time_us, use_proxies != 0, held, &origin, hdr)
+            software_frame(
+                &project_json,
+                time_us,
+                use_proxies != 0,
+                output_height,
+                held,
+                &origin,
+                hdr,
+            )
         })??;
         let (width, height) = frame.size();
         let pixel_count = width
@@ -48,20 +62,12 @@ pub extern "system" fn Java_app_framewell_engine_NativeCore_softwareFrame(
         let written = frame.write_into((width, height), buffer.values_mut())?;
         let degraded = frame.degraded();
         trace::cpu_copy("software-composite", "preview", written.saturating_mul(4));
-        let tail_offset = if hdr == 0 {
-            None
-        } else {
-            let tail_start = pixel_count
-                .checked_add(HDR_HEADER_VALUES)
-                .ok_or_else(|| "softwarePreview.frameSizeOverflow".to_owned())?;
-            Some(
-                if degraded.matte || degraded.grade || written <= tail_start {
-                    output_size
-                } else {
-                    pixel_count
-                },
-            )
-        };
+        let tail_offset = crate::render::software::preview::hdr_tail_offset(
+            hdr != 0,
+            pixel_count,
+            output_size,
+            written,
+        );
         let frame_width = width;
         let frame_height = height;
         let width = i64::try_from(frame_width).map_err(|error| error.to_string())?;
@@ -82,7 +88,7 @@ pub extern "system" fn Java_app_framewell_engine_NativeCore_softwareFrame(
                 height,
                 i64::from(u8::from(degraded.matte)),
                 i64::from(u8::from(degraded.grade)),
-                i64::from(hdr),
+                tail_offset.map_or(0, |_| i64::from(hdr)),
             ],
         );
         match result {
@@ -101,6 +107,7 @@ fn software_frame(
     project_json: &str,
     time_us: Us,
     use_proxies: bool,
+    output_height: Option<usize>,
     sources: &mut Sources,
     origin: &FileOrigin<'_, '_, '_>,
     hdr: jint,
@@ -113,6 +120,7 @@ fn software_frame(
         origin,
         &|style, size, scale| origin.text(style, size, scale),
         use_proxies,
+        output_height,
         crate::monitor::HdrTransfer::from_request(hdr).map(|transfer| match transfer {
             crate::monitor::HdrTransfer::Pq => crate::model::ColourTransfer::Pq,
             crate::monitor::HdrTransfer::Hlg => crate::model::ColourTransfer::Hlg,

@@ -22,7 +22,9 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
@@ -32,9 +34,13 @@ internal enum class Route(val wire: String) {
     Media3("media3");
 
     fun alternate(): Route = if (this == Native) Media3 else Native
+
+    companion object {
+        fun fromWire(value: String?): Route? = values().firstOrNull { it.wire == value }
+    }
 }
 
-internal class ProxyTranscoder(private val context: Context, private val targetHeight: Int) {
+internal class ProxyTranscoder(private val context: Context, internal val targetHeight: Int) {
     private val nativeEncoder = NativeSegmentEncoder(context, targetHeight)
     private var current: Transformer? = null
 
@@ -54,6 +60,8 @@ internal class ProxyTranscoder(private val context: Context, private val targetH
         return if (transformer.getProgress(holder) == Transformer.PROGRESS_STATE_AVAILABLE) holder.progress else 0
     }
 
+    fun checkpointCodecConfiguration(): String = "media3-h264-sdr/1|${nativeEncoder.codecConfiguration()}"
+
     private suspend fun encodeNative(job: ProxyJob, segment: Segment, output: File): Route {
         val reply = nativeEncoder.encode(job, segment, output)
         return when (reply.status) {
@@ -63,6 +71,11 @@ internal class ProxyTranscoder(private val context: Context, private val targetH
                 val message = "Native proxy cannot finish ${job.mediaId}, using Media3: ${reply.reason}"
                 Log.w(TAG, message)
                 (context.applicationContext as FramewellApp).diagnostics.record(LogLevel.WARN, "proxy", message)
+                withContext(Dispatchers.IO) {
+                    if (output.exists() && !output.delete()) {
+                        throw IOException("Cannot remove the incomplete native proxy segment")
+                    }
+                }
                 checkMedia3Track(job)
                 encodeWithMedia3(job, segment, output)
                 Route.Media3

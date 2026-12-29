@@ -100,6 +100,7 @@
     <string name="export_route_renderer_unavailable">Renderer yang diminta tidak tersedia.</string>
     <string name="export_route_reverse_native">Pemutaran mundur memerlukan rute enkoder video native. Pilih Software atau preset pengiriman yang kompatibel.</string>
     <string name="export_route_no_encoder">Tidak ada enkoder yang mendukung profil pengiriman dan tata letak input yang diminta. Pilih preset pengiriman yang kompatibel.</string>
+    <string name="export_route_media3_colour_approximation">Rute kompatibilitas Media3 tidak dapat menangani data gambar HDR atau transformasi warna Framewell secara akurat untuk ekspor ini. Pilih Software atau rute enkoder native yang kompatibel, lalu coba lagi.</string>
     <string name="export_route_reference_tone">Nada referensi 1 kHz memerlukan rute audio native, yang tidak dipakai ekspor ini. Pilih preset video native, atau matikan nada referensi.</string>
     <string name="export_route_reverse_failed">Pemutaran terbalik tidak dapat dirender di rute ini.</string>
 </resources>

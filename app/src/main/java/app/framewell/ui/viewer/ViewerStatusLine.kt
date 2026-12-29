@@ -85,14 +85,23 @@ private fun ProxyWarningRow(text: String) {
 }
 
 @Composable
-private fun headline(status: ViewerStatus): String = when {
-    status.gradeUnavailable -> stringResource(R.string.viewer_status_grade_unavailable)
-    status.master == SequenceMaster.Unresolved -> stringResource(R.string.viewer_status_input_unresolved)
-    else -> stringResource(
-        R.string.viewer_status_headline,
-        stringResource(masterLabel(status.master)),
-        stringResource(transformLabel(status.transform)),
-    )
+private fun headline(status: ViewerStatus): String {
+    val master = stringResource(masterLabel(status.master))
+    val transform = stringResource(transformLabel(status.transform))
+    return if (status.gradeUnavailable) {
+        stringResource(
+            R.string.viewer_status_grade_headline,
+            stringResource(R.string.viewer_status_grade_unavailable),
+            master,
+            transform,
+        )
+    } else {
+        stringResource(
+            R.string.viewer_status_headline,
+            master,
+            transform,
+        )
+    }
 }
 
 @StringRes
@@ -136,4 +145,5 @@ private fun reasonLabel(reason: ViewerReason): Int = when (reason) {
     ViewerReason.DisplayUnreported -> R.string.viewer_status_reason_display_unreported
     ViewerReason.DisplayNotHdr -> R.string.viewer_status_reason_display_not_hdr
     ViewerReason.WindowNotHdr -> R.string.viewer_status_reason_window
+    ViewerReason.SurfaceUnconfirmed -> R.string.viewer_status_reason_surface_unconfirmed
 }

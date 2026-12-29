@@ -70,7 +70,7 @@ pub fn call(request: Value) -> Result<Value, String> {
         #[cfg(target_os = "android")]
         Request::RunProbe(input) => super::probe::run(input),
         Request::OpenGlPreview(request) => json!(request.supported()),
-        Request::ExternalSoftwarePreview(request) => json!(request.supports_external_software()),
+        Request::ExternalSoftwarePreview(request) => json!(request.external_software_decision()),
         Request::RendererChoices => json!(renderer::choices()),
         Request::WorkingSpaces(request) => {
             let timeline = super::hdr_display::timeline_hdr(&request.project);

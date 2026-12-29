@@ -5,6 +5,7 @@ const MAX_BOX_BYTES: u64 = 64 * 1024 * 1024;
 
 #[derive(Clone)]
 pub struct Atom {
+    pub start: u64,
     pub kind: [u8; 4],
     pub payload: Range<u64>,
 }
@@ -39,6 +40,7 @@ fn atom_at(window: &mut Window, offset: u64, end: u64) -> Option<Atom> {
         return None;
     }
     Some(Atom {
+        start: offset,
         kind,
         payload: offset.checked_add(header_size)?..next,
     })

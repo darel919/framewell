@@ -16,6 +16,7 @@ pub enum StillFormat {
 pub enum StillProfile {
     #[default]
     Missing,
+    Unscanned,
     Srgb,
     DisplayP3,
     Unsupported,
@@ -57,6 +58,9 @@ impl StillEvidence {
         }
         if self.profile == StillProfile::Unsupported {
             return Some("its ICC profile is unsupported");
+        }
+        if self.profile == StillProfile::Unscanned {
+            return Some("its colour profile metadata is incomplete");
         }
         None
     }

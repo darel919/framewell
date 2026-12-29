@@ -7,6 +7,8 @@ use super::{
 };
 use serde::Serialize;
 
+const MAX_PROGRAM_RENDER_HEIGHT: u32 = 1_440;
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Snapshot<'a> {
@@ -27,6 +29,7 @@ pub struct Snapshot<'a> {
     pub first_submission_trials: Option<TrialSummary>,
     pub size: Option<(u32, u32)>,
     pub viewport: Option<Viewport>,
+    pub output_size: Option<(u32, u32)>,
     pub dropped: Option<u64>,
     pub pts_us: Option<i64>,
     pub show: bool,
@@ -52,6 +55,10 @@ impl Monitor {
             && self.size.is_some()
             && !self.blackout
             && (self.pattern || self.path() != OutputPath::Unavailable);
+        let viewport = self
+            .size
+            .and_then(|(width, height)| fit(self.picture?, width, height));
+        let output_size = program_output_size(self.picture, viewport);
         Snapshot {
             options: &self.options,
             display: self.display.as_ref(),
@@ -72,7 +79,8 @@ impl Monitor {
                 .then(|| self.measurements.summary())
                 .flatten(),
             size: self.size,
-            viewport: self.size.and_then(|(w, h)| fit(self.picture?, w, h)),
+            viewport,
+            output_size,
             dropped: self.last.map(|(dropped, _)| dropped),
             pts_us: self.last.map(|(_, pts)| pts),
             show,
@@ -128,7 +136,9 @@ impl Monitor {
         match () {
             () if self.off => Status::Off,
             () if !self.active || self.key.is_none() => Status::Suspended,
-            () if self.display.is_none() && self.mirror => Status::MirrorOnly,
+            () if self.display.is_none() && self.external_display_reported => {
+                Status::NoPresentation
+            }
             () if self.display.is_none() => Status::NoDisplay,
             () if self.failed => Status::Failed,
             () if self.size.is_none() => Status::Opening,
@@ -137,5 +147,79 @@ impl Monitor {
             () if self.last.is_some() => Status::Active,
             () => Status::Waiting,
         }
+    }
+}
+
+fn program_output_size(
+    picture: Option<super::Picture>,
+    viewport: Option<Viewport>,
+) -> Option<(u32, u32)> {
+    let picture = picture?;
+    let viewport = viewport?;
+    let size = crate::export::geometry::scaled_to_height(
+        crate::export::geometry::Size {
+            width: i64::from(picture.width),
+            height: i64::from(picture.height),
+        },
+        Some(i64::from(viewport.height.min(MAX_PROGRAM_RENDER_HEIGHT))),
+    );
+    Some((
+        u32::try_from(size.width).ok()?,
+        u32::try_from(size.height).ok()?,
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn picture(width: u32, height: u32) -> super::Picture {
+        super::Picture {
+            width,
+            height,
+            pixel_width: 1,
+            pixel_height: 1,
+            quarter_turns: 0,
+        }
+    }
+
+    #[test]
+    fn program_render_size_tracks_the_external_viewport_with_a_cap_and_no_upscale() {
+        assert_eq!(
+            program_output_size(
+                Some(picture(3840, 2160)),
+                Some(Viewport {
+                    x: 0,
+                    y: 0,
+                    width: 1920,
+                    height: 1080,
+                }),
+            ),
+            Some((1920, 1080))
+        );
+        assert_eq!(
+            program_output_size(
+                Some(picture(3840, 2160)),
+                Some(Viewport {
+                    x: 0,
+                    y: 0,
+                    width: 3840,
+                    height: 2160,
+                }),
+            ),
+            Some((2560, 1440))
+        );
+        assert_eq!(
+            program_output_size(
+                Some(picture(1280, 720)),
+                Some(Viewport {
+                    x: 0,
+                    y: 0,
+                    width: 3840,
+                    height: 2160,
+                }),
+            ),
+            Some((1280, 720))
+        );
     }
 }

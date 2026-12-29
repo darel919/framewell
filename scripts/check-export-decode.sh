@@ -6,19 +6,37 @@ declare -A EXPECT=()
 declare -A STREAM=()
 declare -A FRAME=()
 SAMPLES=()
+SAMPLE_RESULTS=()
 FILE=""
 TIME=0
 TOLERANCE=0
 FAILURES=0
 WORK=""
 MANIFEST=""
-TOOL=""
+DEVICE_EXPORT=0
+DEVICE_MODEL=""
+ANDROID_BUILD=""
+APP_BUILD=""
+APP_REVISION=""
+ROUTE=""
+BACKEND=""
+SURFACE_FORMAT=""
+FFMPEG_VERSION=""
+FFPROBE_VERSION=""
 RESULTS=()
 
 usage() {
   cat >&2 <<'USAGE'
 usage: check-export-decode.sh FILE [options]
   --manifest FILE           write a JSON evidence manifest for this run
+  --device-export           require device, build, route, target and patch inputs
+  --device-model NAME       device model reported for this export
+  --android-build NAME      Android build reported for this export
+  --app-build NAME          Framewell build/version reported for this export
+  --app-revision REVISION   Framewell source revision reported for this export
+  --route NAME              actual export route reported by Framewell
+  --backend NAME            actual rendering backend, if separately known
+  --surface-format NAME     encoder input surface format, if known
   --time SECONDS            frame to decode (default 0)
   --expect-primaries NAME   ffprobe color_primaries, for example bt709 or bt2020
   --expect-transfer NAME    ffprobe color_transfer, for example bt709, smpte2084 or arib-std-b67
@@ -55,6 +73,14 @@ parse_args() {
   while (($# > 0)); do
     case "$1" in
       --manifest) MANIFEST="${2:?missing value for --manifest}"; shift 2 ;;
+      --device-export) DEVICE_EXPORT=1; shift ;;
+      --device-model) DEVICE_MODEL="${2:?missing value for --device-model}"; shift 2 ;;
+      --android-build) ANDROID_BUILD="${2:?missing value for --android-build}"; shift 2 ;;
+      --app-build) APP_BUILD="${2:?missing value for --app-build}"; shift 2 ;;
+      --app-revision) APP_REVISION="${2:?missing value for --app-revision}"; shift 2 ;;
+      --route) ROUTE="${2:?missing value for --route}"; shift 2 ;;
+      --backend) BACKEND="${2:?missing value for --backend}"; shift 2 ;;
+      --surface-format) SURFACE_FORMAT="${2:?missing value for --surface-format}"; shift 2 ;;
       --time) TIME="${2:?missing value for --time}"; shift 2 ;;
       --expect-primaries) EXPECT[color_primaries]="${2:?}"; shift 2 ;;
       --expect-transfer) EXPECT[color_transfer]="${2:?}"; shift 2 ;;
@@ -66,6 +92,28 @@ parse_args() {
       *) usage ;;
     esac
   done
+}
+
+validate_device_export_inputs() {
+  ((DEVICE_EXPORT)) || return 0
+  [[ -n "$MANIFEST" ]] || die "--device-export requires --manifest"
+  [[ -n "$DEVICE_MODEL" ]] || die "--device-export requires --device-model"
+  [[ -n "$ANDROID_BUILD" ]] || die "--device-export requires --android-build"
+  [[ -n "$APP_BUILD" ]] || die "--device-export requires --app-build"
+  [[ -n "$APP_REVISION" ]] || die "--device-export requires --app-revision"
+  [[ -n "$ROUTE" ]] || die "--device-export requires --route"
+  local key option
+  for key in color_primaries color_transfer color_space color_range pix_fmt; do
+    case "$key" in
+      color_primaries) option="--expect-primaries" ;;
+      color_transfer) option="--expect-transfer" ;;
+      color_space) option="--expect-matrix" ;;
+      color_range) option="--expect-range" ;;
+      pix_fmt) option="--expect-pix-fmt" ;;
+    esac
+    [[ -n "${EXPECT[$key]:-}" ]] || die "--device-export requires $option"
+  done
+  ((${#SAMPLES[@]} > 0)) || die "--device-export requires at least one --sample"
 }
 
 parse_into() {
@@ -83,7 +131,7 @@ bytes_per_sample() {
   case "$1" in
     yuv420p) echo 1 ;;
     yuv420p10le) echo 2 ;;
-    *) die "unsupported pixel format '$1' (yuv420p and yuv420p10le are supported)" ;;
+    *) return 1 ;;
   esac
 }
 
@@ -135,7 +183,7 @@ compare_code() {
 
 check_sample() {
   local spec="$1" raw="$2" width="$3" height="$4" bytes="$5"
-  local x y expected_y expected_cb expected_cr
+  local x y expected_y expected_cb expected_cr actual_y actual_cb actual_cr result
   IFS=',:' read -r x y expected_y expected_cb expected_cr <<<"$spec"
   [[ "$x" =~ ^[0-9]+$ && "$y" =~ ^[0-9]+$ && "$expected_y" =~ ^[0-9]+$ &&
     "$expected_cb" =~ ^[0-9]+$ && "$expected_cr" =~ ^[0-9]+$ ]] || die "bad sample '$spec'"
@@ -146,22 +194,37 @@ check_sample() {
   local cb_offset=$((width * height * bytes + chroma * bytes))
   local cr_offset=$((width * height * bytes + chroma_width * chroma_height * bytes + chroma * bytes))
   local chroma_label="chroma $((x / 2)),$((y / 2))"
-  compare_code "Y at $x,$y" "$expected_y" "$(sample_code "$raw" "$luma_offset" "$bytes")"
-  compare_code "Cb at $chroma_label" "$expected_cb" "$(sample_code "$raw" "$cb_offset" "$bytes")"
-  compare_code "Cr at $chroma_label" "$expected_cr" "$(sample_code "$raw" "$cr_offset" "$bytes")"
+  actual_y="$(sample_code "$raw" "$luma_offset" "$bytes")"
+  actual_cb="$(sample_code "$raw" "$cb_offset" "$bytes")"
+  actual_cr="$(sample_code "$raw" "$cr_offset" "$bytes")"
+  local failures_before="$FAILURES"
+  compare_code "Y at $x,$y" "$expected_y" "$actual_y"
+  compare_code "Cb at $chroma_label" "$expected_cb" "$actual_cb"
+  compare_code "Cr at $chroma_label" "$expected_cr" "$actual_cr"
+  result="PASS"
+  ((FAILURES == failures_before)) || result="FAIL"
+  SAMPLE_RESULTS+=("{\"x\": $x, \"y\": $y, \"expected\": {\"Y\": $expected_y, \"Cb\": $expected_cb, \"Cr\": $expected_cr}, \"observed\": {\"Y\": $actual_y, \"Cb\": $actual_cb, \"Cr\": $actual_cr}, \"tolerance\": $TOLERANCE, \"result\": \"$result\"}")
 }
 
 check_samples() {
   ((${#SAMPLES[@]} > 0)) || return 0
   local pix_fmt="${STREAM[pix_fmt]:-}" width="${STREAM[width]:-0}" height="${STREAM[height]:-0}"
   local bytes raw spec
-  bytes="$(bytes_per_sample "$pix_fmt")"
+  if ! bytes="$(bytes_per_sample "$pix_fmt")"; then
+    fail "unsupported pixel format '$pix_fmt' (yuv420p and yuv420p10le are supported)"
+    return 0
+  fi
   raw="$WORK/frame.raw"
-  ffmpeg -v error -ss "$TIME" -i "$FILE" -frames:v 1 -f rawvideo -pix_fmt "$pix_fmt" -y "$raw" ||
-    die "ffmpeg could not decode the frame at ${TIME}s"
+  if ! ffmpeg -v error -ss "$TIME" -i "$FILE" -frames:v 1 -f rawvideo -pix_fmt "$pix_fmt" -y "$raw"; then
+    fail "ffmpeg could not decode the frame at ${TIME}s"
+    return 0
+  fi
   local chroma_size=$((((width + 1) / 2) * ((height + 1) / 2) * bytes * 2))
   local expected_size=$((width * height * bytes + chroma_size))
-  [[ "$(stat -c %s "$raw")" == "$expected_size" ]] || die "decoded frame is not ${width}x${height} $pix_fmt"
+  if [[ "$(stat -c %s "$raw")" != "$expected_size" ]]; then
+    fail "decoded frame is not ${width}x${height} $pix_fmt"
+    return 0
+  fi
   for spec in "${SAMPLES[@]}"; do
     check_sample "$spec" "$raw" "$width" "$height" "$bytes"
   done
@@ -172,10 +235,20 @@ require_tools() {
   command -v ffprobe >/dev/null 2>&1 || die "ffprobe is not installed"
 }
 
+collect_tool_versions() {
+  FFMPEG_VERSION="$(ffmpeg -version 2>&1 | sed -n 1p)"
+  FFPROBE_VERSION="$(ffprobe -version 2>&1 | sed -n 1p)"
+}
+
 json_string() {
   local text="$1"
   text="${text//\\/\\\\}"
   text="${text//\"/\\\"}"
+  text="${text//$'\n'/\\n}"
+  text="${text//$'\r'/\\r}"
+  text="${text//$'\t'/\\t}"
+  text="${text//$'\b'/\\b}"
+  text="${text//$'\f'/\\f}"
   printf '"%s"' "$text"
 }
 
@@ -186,6 +259,35 @@ expected_json() {
     ((first)) || printf ', '
     first=0
     printf '%s: %s' "$(json_string "$key")" "$(json_string "${EXPECT[$key]}")"
+  done
+}
+
+json_value() {
+  if [[ -n "$1" ]]; then
+    json_string "$1"
+  else
+    printf 'null'
+  fi
+}
+
+observed_fields_json() {
+  local values_name="$1"
+  shift
+  local -n values="$values_name"
+  local first=1 key
+  for key in "$@"; do
+    ((first)) || printf ', '
+    first=0
+    printf '%s: %s' "$(json_string "$key")" "$(json_value "${values[$key]:-}")"
+  done
+}
+
+samples_json() {
+  local first=1 sample
+  for sample in "${SAMPLE_RESULTS[@]+"${SAMPLE_RESULTS[@]}"}"; do
+    ((first)) || printf ', '
+    first=0
+    printf '%s' "$sample"
   done
 }
 
@@ -200,25 +302,31 @@ checks_json() {
 
 write_manifest() {
   [[ -n "$MANIFEST" ]] || return 0
-  local digest result="PASS"
+  local digest result="PASS" evidence_kind="file-check"
+  ((DEVICE_EXPORT)) && evidence_kind="device-export"
   ((FAILURES == 0)) || result="FAIL"
   digest="$(sha256sum "$FILE" | cut -d' ' -f1)"
   mkdir -p "$(dirname "$MANIFEST")"
   {
     printf '{\n'
-    printf '  "version": 1,\n'
-    printf '  "fixture": {"name": %s, "sha256": "%s", "bytes": %s},\n' \
-      "$(json_string "$(basename "$FILE")")" "$digest" "$(stat -c %s "$FILE")"
-    printf '  "revision": %s,\n' "$(json_string "${GITHUB_SHA:-unavailable}")"
-    printf '  "decoder": {"tool": %s, "codec": %s},\n' \
-      "$(json_string "$TOOL")" "$(json_string "${STREAM[codec_name]:-unavailable}")"
-    printf '  "backend": "host ffmpeg software decode",\n'
-    printf '  "surfaceFormats": {"decoded": %s, "device": "unavailable"},\n' \
-      "$(json_string "${STREAM[pix_fmt]:-unavailable}")"
-    printf '  "transformOrder": "unavailable",\n'
+    printf '  "version": 2,\n'
+    printf '  "input": {"kind": %s, "name": %s, "sha256": "%s", "bytes": %s},\n' \
+      "$(json_string "$evidence_kind")" "$(json_string "$(basename "$FILE")")" "$digest" "$(stat -c %s "$FILE")"
+    printf '  "device": {"model": %s, "androidBuild": %s},\n' \
+      "$(json_value "$DEVICE_MODEL")" "$(json_value "$ANDROID_BUILD")"
+    printf '  "build": {"app": %s, "appRevision": %s, "evidenceToolRevision": %s},\n' \
+      "$(json_value "$APP_BUILD")" "$(json_value "$APP_REVISION")" "$(json_value "${GITHUB_SHA:-}")"
+    printf '  "route": {"name": %s, "backend": %s, "surfaceFormat": %s},\n' \
+      "$(json_value "$ROUTE")" "$(json_value "$BACKEND")" "$(json_value "$SURFACE_FORMAT")"
+    printf '  "independentDecoder": {"name": "FFmpeg", "version": %s, "probe": {"name": "ffprobe", "version": %s}, "codec": %s},\n' \
+      "$(json_string "$FFMPEG_VERSION")" "$(json_string "$FFPROBE_VERSION")" "$(json_value "${STREAM[codec_name]:-}")"
     printf '  "target": {%s},\n' "$(expected_json)"
+    printf '  "observed": {"stream": {%s}, "frame": {%s}},\n' \
+      "$(observed_fields_json STREAM codec_name width height pix_fmt color_primaries color_transfer color_space color_range)" \
+      "$(observed_fields_json FRAME color_primaries color_transfer color_space color_range)"
+    printf '  "patches": [%s],\n' "$(samples_json)"
     printf '  "numericSummary": {"samples": %s, "tolerance": %s},\n' "${#SAMPLES[@]}" "$TOLERANCE"
-    printf '  "measurement": "host decode of one frame; no display measurement",\n'
+    printf '  "measurement": "independent FFmpeg decode of one frame to coded YCbCr samples; no display measurement",\n'
     printf '  "checks": [%s],\n' "$(checks_json)"
     printf '  "result": "%s"\n' "$result"
     printf '}\n'
@@ -232,12 +340,14 @@ main() {
   parse_args "$@"
   require_tools
   [[ -f "$FILE" ]] || die "no such file: $FILE"
+  validate_device_export_inputs
   [[ "$TIME" =~ ^[0-9]+(\.[0-9]+)?$ ]] || die "--time must be a number of seconds"
   [[ "$TOLERANCE" =~ ^[0-9]+$ ]] || die "--tolerance must be a whole number of codes"
   WORK="$(mktemp -d)"
   trap 'rm -rf "$WORK"' EXIT
-  TOOL="$(ffprobe -version 2>&1 | sed -n 1p)"
-  echo "tool: $TOOL"
+  collect_tool_versions
+  echo "independent decoder: $FFMPEG_VERSION"
+  echo "metadata probe: $FFPROBE_VERSION"
   local stream_text frame_text
   stream_text="$(ffprobe -v error -select_streams v:0 \
     -show_entries stream=codec_name,width,height,pix_fmt,color_primaries,color_transfer,color_space,color_range \

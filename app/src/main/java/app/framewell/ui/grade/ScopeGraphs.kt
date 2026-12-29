@@ -61,6 +61,10 @@ internal fun ScopeGraphs(scopes: Scopes, images: ScopeBitmaps, route: ScopeRoute
         stringResource(R.string.grade_scope_measured, scopes.samples, scopes.samples + scopes.invalid, scopes.invalid),
         style = MaterialTheme.typography.bodySmall,
     )
+    Text(
+        stringResource(R.string.grade_scope_grid, scopes.width, scopes.height),
+        style = MaterialTheme.typography.bodySmall,
+    )
     Text(stringResource(samplingLabel(scopes.sampling)), style = MaterialTheme.typography.bodySmall)
 }
 
@@ -69,6 +73,7 @@ private fun samplingLabel(sampling: ScopeSampling): Int = when (sampling) {
     ScopeSampling.CpuReplay -> R.string.grade_scope_sampling_cpu
     ScopeSampling.SourceDecode -> R.string.grade_scope_sampling_source
     ScopeSampling.SoftwareFallback -> R.string.grade_scope_sampling_fallback
+    ScopeSampling.VulkanReadback -> R.string.grade_scope_sampling_vulkan
 }
 
 @Composable

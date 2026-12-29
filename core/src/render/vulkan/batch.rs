@@ -16,11 +16,13 @@ pub struct Batch {
     cmd: Handle,
     capacity: u32,
     sampled_per_set: u32,
-    pending: Handle,
+    completion: Handle,
+    surface_pending: bool,
     pub decoder_device_lost: bool,
     used: u32,
     uniforms: Option<Buffer>,
     uploads: Vec<Upload>,
+    retained: Vec<Buffer>,
     upload_index: usize,
 }
 
@@ -34,11 +36,13 @@ impl Batch {
             cmd: 0,
             capacity: 0,
             sampled_per_set: 0,
-            pending: 0,
+            completion: 0,
+            surface_pending: false,
             decoder_device_lost: false,
             used: 0,
             uniforms: None,
             uploads: Vec::new(),
+            retained: Vec::new(),
             upload_index: 0,
         };
         unsafe {
@@ -110,15 +114,14 @@ impl Batch {
         timing: &Timer,
         sampled_per_set: u32,
     ) -> Result<(), String> {
-        if self.pending != 0 {
-            return Err("renderer.busy: A decoder frame is still in use by Vulkan".into());
-        }
+        self.ensure_complete()?;
         self.reserve(device, count, sampled_per_set)?;
         self.used = 0;
         self.upload_index = 0;
         self.begin_commands()?;
         unsafe {
             timing.begin(self.cmd);
+            self.barrier(0x1800, 0x1840, 0x1000, 0x1000);
             vkCmdFillBuffer(self.cmd, first.raw, 0, first.info().range_, 0);
         }
         self.barrier(0x1000, 0x1000, 0x800, 0x20);
@@ -126,8 +129,8 @@ impl Batch {
         Ok(())
     }
 
-    pub fn begin_commands(&self) -> Result<(), String> {
-        if self.pending() {
+    pub fn begin_commands(&mut self) -> Result<(), String> {
+        if !self.poll_completion()? {
             return Err("renderer.busy: Vulkan commands are still in flight".into());
         }
         check(
@@ -244,12 +247,12 @@ impl Batch {
         Ok(())
     }
 
-    fn barrier(&self, source: u32, writes: u32, target: u32, reads: u32) {
+    fn barrier(&self, source: u32, source_access: u32, target: u32, target_access: u32) {
         unsafe {
             let barrier = MemoryBarrier {
                 s_type: 46,
-                src_access_mask: writes,
-                dst_access_mask: reads,
+                src_access_mask: source_access,
+                dst_access_mask: target_access,
                 ..zeroed()
             };
             vkCmdPipelineBarrier(
@@ -267,29 +270,78 @@ impl Batch {
         }
     }
 
-    fn queue(&mut self, queue: Handle, fence: Handle) -> Result<(), String> {
+    fn queue(
+        &mut self,
+        device: &Device,
+        fence: Handle,
+        wait: Option<(Handle, u32)>,
+    ) -> Result<(), String> {
         self.uploads.truncate(self.upload_index);
         self.barrier(0x800, 0x40, 0x4000, 0x2000);
         check(unsafe { vkEndCommandBuffer(self.cmd) }, "finish recording")?;
-        let submit = SubmitInfo {
+        let mut submit = SubmitInfo {
             s_type: 4,
             command_buffer_count: 1,
             p_command_buffers: &self.cmd,
             ..unsafe { zeroed() }
         };
-        let status = unsafe { vkQueueSubmit(queue, 1, &submit, fence) };
+        if let Some((semaphore, stage)) = wait {
+            submit.wait_semaphore_count = 1;
+            submit.p_wait_semaphores = &semaphore;
+            submit.p_wait_dst_stage_mask = &stage;
+        }
+        let _queue = device.queue_lock()?;
+        let status = unsafe { vkQueueSubmit(device.queue, 1, &submit, fence) };
         if fence != 0 && status == -4 {
             self.decoder_device_lost = true;
         }
         check(status, "submit")
     }
 
-    pub fn submit(&mut self, queue: Handle) -> Result<(), String> {
-        self.queue(queue, 0)?;
-        check(unsafe { vkQueueWaitIdle(queue) }, "wait for frame")
+    pub fn submit(&mut self, device: &Device) -> Result<(), String> {
+        self.submit_with_fence(device, false, None)
     }
 
-    pub fn submit_surface(&mut self, queue: Handle) -> Result<(), String> {
+    pub fn submit_surface(&mut self, device: &Device) -> Result<(), String> {
+        self.submit_with_fence(device, true, None)?;
+        self.finish_surface(150_000_000)
+    }
+
+    pub fn submit_waiting(
+        &mut self,
+        device: &Device,
+        semaphore: Handle,
+        stage: u32,
+        timeout_ns: u64,
+    ) -> Result<(), String> {
+        self.submit_with_fence(device, false, Some((semaphore, stage)))?;
+        self.complete(timeout_ns)
+    }
+
+    pub fn submit_and_wait(&mut self, device: &Device, timeout_ns: u64) -> Result<(), String> {
+        self.submit(device)?;
+        self.complete(timeout_ns)
+    }
+
+    pub fn complete(&mut self, timeout_ns: u64) -> Result<(), String> {
+        self.wait_for_completion(timeout_ns)
+    }
+
+    pub fn retain_until_complete(&mut self, buffer: Buffer) {
+        self.retained.push(buffer);
+    }
+
+    pub fn completion_pending(&self) -> bool {
+        self.completion != 0
+    }
+
+    fn submit_with_fence(
+        &mut self,
+        device: &Device,
+        surface: bool,
+        wait: Option<(Handle, u32)>,
+    ) -> Result<(), String> {
+        self.ensure_complete()?;
         let info = FenceCreateInfo {
             s_type: 8,
             p_next: null(),
@@ -298,39 +350,72 @@ impl Batch {
         let mut fence = 0;
         check(
             unsafe { vkCreateFence(self.device, &info, null(), &mut fence) },
-            "create decoder fence",
+            "create frame fence",
         )?;
-        if let Err(error) = self.queue(queue, fence) {
+        if let Err(error) = self.queue(device, fence, wait) {
             unsafe { vkDestroyFence(self.device, fence, null()) };
             return Err(error);
         }
-        self.pending = fence;
-        self.finish_surface(150_000_000)
+        self.completion = fence;
+        self.surface_pending = surface;
+        Ok(())
     }
 
     pub fn pending(&self) -> bool {
-        self.pending != 0
+        self.surface_pending && self.completion != 0
     }
 
     pub fn finish_surface(&mut self, timeout_ns: u64) -> Result<(), String> {
-        if self.pending == 0 {
+        self.wait_for_completion(timeout_ns)
+    }
+
+    pub fn ensure_complete(&mut self) -> Result<(), String> {
+        if self.poll_completion()? {
+            Ok(())
+        } else {
+            Err("renderer.busy: Vulkan commands are still in flight".into())
+        }
+    }
+
+    pub fn poll_completion(&mut self) -> Result<bool, String> {
+        match self.wait_for_completion(0) {
+            Ok(()) => Ok(true),
+            Err(error) if error == "renderer.busy: Vulkan commands are still in flight" => {
+                Ok(false)
+            }
+            Err(error) => Err(error),
+        }
+    }
+
+    fn wait_for_completion(&mut self, timeout_ns: u64) -> Result<(), String> {
+        if self.completion == 0 {
+            self.surface_pending = false;
+            self.retained.clear();
             return Ok(());
         }
-        let result = unsafe { vkWaitForFences(self.device, 1, &self.pending, 1, timeout_ns) };
+        let result = unsafe { vkWaitForFences(self.device, 1, &self.completion, 1, timeout_ns) };
+        if result == 2 {
+            return Err("renderer.busy: Vulkan commands are still in flight".into());
+        }
         if result == -4 {
             self.decoder_device_lost = true;
         }
-        if matches!(result, 0 | -4) {
-            unsafe { vkDestroyFence(self.device, self.pending, null()) };
-            self.pending = 0;
+        if result == 0 || result == -4 {
+            unsafe { vkDestroyFence(self.device, self.completion, null()) };
+            self.completion = 0;
+            self.surface_pending = false;
+            self.retained.clear();
         }
-        check(result, "wait for the decoder-buffer submission")
+        check(result, "wait for Vulkan commands")
     }
 }
 
 impl Drop for Batch {
     fn drop(&mut self) {
         unsafe {
+            if self.completion != 0 {
+                vkDestroyFence(self.device, self.completion, null());
+            }
             vkDestroyCommandPool(self.device, self.pool, null());
             vkDestroyDescriptorPool(self.device, self.sets, null());
         }

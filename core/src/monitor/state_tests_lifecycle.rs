@@ -301,19 +301,21 @@ fn removing_an_hdr_tv_keeps_the_pq_master_and_returns_the_local_view_exactly() {
 }
 
 #[test]
-fn a_mirrored_screen_without_a_presentation_display_is_reported_as_mirror_only() {
+fn a_reported_external_display_without_a_presentation_target_has_an_accurate_status() {
     let mut monitor = Monitor::new(false);
     project(&mut monitor, "a");
-    let mirrored = monitor.apply(Event::Discover {
+    let mut external = tv(8);
+    external.presentation = false;
+    let unavailable = monitor.apply(Event::Discover {
         host: 7,
         active: true,
         displays: vec![],
-        reported_displays: vec![tv(8)],
+        reported_displays: vec![external],
         connection_changed: None,
     });
-    assert_eq!(mirrored.status, Status::MirrorOnly);
-    assert_eq!(mirrored.display, None);
-    assert!(!mirrored.show);
+    assert_eq!(unavailable.status, Status::NoPresentation);
+    assert_eq!(unavailable.display, None);
+    assert!(!unavailable.show);
 }
 
 #[test]

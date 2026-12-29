@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="viewer_status_headline">%1$s · %2$s</string>
+    <string name="viewer_status_grade_headline">%1$s · %2$s · %3$s</string>
     <string name="viewer_status_master_sdr">SDR master</string>
     <string name="viewer_status_master_pq">PQ master</string>
     <string name="viewer_status_master_hlg">HLG master</string>
@@ -17,10 +18,11 @@
     <string name="viewer_status_reason_display_not_hdr">This display does not report HDR for this master. Showing an SDR simulation. Check signal values on the Program scopes, or switch display.</string>
     <string name="viewer_status_reason_window">HDR output is not active on this window. Showing an SDR simulation. Check signal values on the Program scopes.</string>
     <string name="viewer_status_proxy_detail">Proxy preview. Check final frames on the original.</string>
-    <string name="viewer_status_source_detail">The source file as this device decodes it. Not graded. Program follows the sequence master.</string>
+    <string name="viewer_status_source_detail">The source file as this device decodes it. Not graded. Decoder capability for this source is not reported. Program follows the sequence master.</string>
     <string name="viewer_status_transform_approximate">Approximate preview</string>
     <string name="viewer_status_approximate_detail">Media3 uses device colour processing. The picture can differ from export.</string>
-    <string name="viewer_status_reason_sdr_output">The preview surface displays SDR. The sequence master remains HDR. Check signal values on the Program scopes.</string>
+    <string name="viewer_status_reason_sdr_output">This preview route does not provide confirmed HDR output. Showing an SDR simulation. The sequence master remains HDR. Check signal values on the Program scopes.</string>
+    <string name="viewer_status_reason_surface_unconfirmed">The preview surface did not confirm HDR output. Showing an SDR simulation. The sequence master remains HDR. Check signal values on the Program scopes.</string>
     <string name="viewer_status_lut_eight_bit_detail">The look LUT is stored at 8 bits on this device, so grading precision is reduced.</string>
     <string name="viewer_status_decoder_hardware_ten_bit">Decoder reports 10-bit hardware decode for HDR sources.</string>
     <string name="viewer_status_decoder_no_hardware_ten_bit">Decoder reports no 10-bit hardware decode for an HDR source. Playback may decode in software.</string>

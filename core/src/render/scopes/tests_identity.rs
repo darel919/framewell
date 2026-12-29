@@ -1,4 +1,4 @@
-use super::plan::prepare;
+use super::plan::{ScopePlanOptions, prepare, prepare_with_options};
 use super::tap::Tap;
 use crate::model::Project;
 use serde_json::json;
@@ -64,6 +64,98 @@ fn sequence_taps_carry_a_derived_key_that_separates_program_from_simulation() {
     let _ = std::fs::remove_file(&path);
     assert!(program.is_some());
     assert_ne!(program, simulation);
+}
+
+#[test]
+fn changing_replay_options_changes_the_scope_identity() {
+    let scene = project("");
+    let original = prepare(&scene, Tap::Program, None, 0)
+        .expect("program request")
+        .identity
+        .key();
+    let changed = prepare_with_options(
+        &scene,
+        Tap::Program,
+        None,
+        0,
+        ScopePlanOptions {
+            effects: false,
+            ..ScopePlanOptions::default()
+        },
+    )
+    .expect("changed program request")
+    .identity
+    .key();
+    assert_ne!(original, changed);
+}
+
+#[test]
+fn exact_software_program_scope_uses_the_cpu_replay_route() {
+    let scene = project("");
+    let prepared = prepare_with_options(
+        &scene,
+        Tap::Program,
+        None,
+        0,
+        ScopePlanOptions {
+            exact_preview: true,
+            height_limit: None,
+            native_preview: false,
+            renderer: Some(crate::model::Renderer::Software),
+            ..ScopePlanOptions::default()
+        },
+    )
+    .expect("software Program scope prepares");
+    assert!(matches!(prepared.route, super::route::Route::Analyze(_)));
+    assert_eq!(prepared.size, (960, 540));
+}
+
+#[test]
+fn exact_software_scope_uses_the_external_output_size_with_a_bounded_readback() {
+    let mut scene = project("");
+    scene.sequences[0].width = 1920;
+    scene.sequences[0].height = 1080;
+    let prepared = prepare_with_options(
+        &scene,
+        Tap::Program,
+        None,
+        0,
+        ScopePlanOptions {
+            exact_preview: true,
+            height_limit: Some(1080),
+            native_preview: false,
+            renderer: Some(crate::model::Renderer::Software),
+            ..ScopePlanOptions::default()
+        },
+    )
+    .expect("software Program scope prepares");
+
+    assert!(matches!(prepared.route, super::route::Route::Analyze(_)));
+    assert!(prepared.size.0 > 960);
+    assert!(prepared.size.1 > 540);
+    assert!(prepared.size.0 * prepared.size.1 <= 1_048_576);
+}
+
+#[test]
+fn exact_software_program_scope_rejects_a_native_preview_claim() {
+    let scene = project("");
+    let prepared = prepare_with_options(
+        &scene,
+        Tap::Program,
+        None,
+        0,
+        ScopePlanOptions {
+            exact_preview: true,
+            native_preview: true,
+            renderer: Some(crate::model::Renderer::Software),
+            ..ScopePlanOptions::default()
+        },
+    )
+    .expect("software Program scope prepares");
+    assert_eq!(
+        prepared.route,
+        super::route::Route::Unavailable(super::route::Reason::NoAccurateTap)
+    );
 }
 
 fn proxy_project(proxy_path: &str) -> Project {

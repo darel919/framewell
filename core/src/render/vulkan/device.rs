@@ -5,6 +5,7 @@ use super::{API_VERSION, FEATURES};
 use std::ffi::c_void;
 use std::mem::zeroed;
 use std::ptr::{null, null_mut};
+use std::sync::{Arc, Mutex, MutexGuard, TryLockError};
 
 pub fn check(code: i32, operation: &str) -> Result<(), String> {
     if code == 0 {
@@ -160,13 +161,38 @@ impl Drop for Adapter {
 
 pub struct Device {
     pub raw: Handle,
-    pub adapter: Adapter,
+    pub adapter: Arc<Adapter>,
     pub queue: Handle,
     memory: PhysicalDeviceMemoryProperties,
     pub surface_decode: bool,
     pub external_descriptors: u32,
     pub display_timing: bool,
     pub shared_memory: bool,
+    lifetime: Arc<Lifetime>,
+}
+
+pub(super) struct Lifetime {
+    raw: Handle,
+    _adapter: Arc<Adapter>,
+    queue: Mutex<()>,
+}
+
+impl Lifetime {
+    pub(super) fn queue_lock(&self) -> Result<MutexGuard<'_, ()>, String> {
+        self.queue
+            .lock()
+            .map_err(|_| "renderer.unavailable: Vulkan queue synchronization is unavailable".into())
+    }
+
+    pub(super) fn try_queue_lock(&self) -> Result<MutexGuard<'_, ()>, String> {
+        match self.queue.try_lock() {
+            Ok(guard) => Ok(guard),
+            Err(TryLockError::WouldBlock) => Err("renderer.busy: Vulkan queue is busy".into()),
+            Err(TryLockError::Poisoned(_)) => {
+                Err("renderer.unavailable: Vulkan queue synchronization is unavailable".into())
+            }
+        }
+    }
 }
 
 impl Device {
@@ -220,21 +246,35 @@ impl Device {
             (adapter.create(extensions, null())?, false, 0)
         };
         let mut queue = 0;
+        let adapter = Arc::new(adapter);
         unsafe {
             let mut memory = zeroed();
             vkGetPhysicalDeviceMemoryProperties(adapter.physical, &mut memory);
             vkGetDeviceQueue(raw, adapter.family, 0, &mut queue);
             Ok(Self {
                 raw,
-                adapter,
+                adapter: Arc::clone(&adapter),
                 queue,
                 memory,
                 surface_decode,
                 external_descriptors,
                 display_timing: false,
                 shared_memory,
+                lifetime: Arc::new(Lifetime {
+                    raw,
+                    _adapter: adapter,
+                    queue: Mutex::new(()),
+                }),
             })
         }
+    }
+
+    pub(super) fn lifetime(&self) -> Arc<Lifetime> {
+        Arc::clone(&self.lifetime)
+    }
+
+    pub(super) fn queue_lock(&self) -> Result<MutexGuard<'_, ()>, String> {
+        self.lifetime.try_queue_lock()
     }
 
     pub fn validate_image(&self, format: u32, extent: Extent3D) -> Result<(), String> {
@@ -308,7 +348,7 @@ impl Device {
     }
 }
 
-impl Drop for Device {
+impl Drop for Lifetime {
     fn drop(&mut self) {
         unsafe { vkDestroyDevice(self.raw, null()) };
     }

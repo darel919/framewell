@@ -10,6 +10,7 @@ import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -33,18 +34,30 @@ internal class JobEncoder(
         val segments = planSegments(job.durationUs)
         val routes = mutableMapOf<Int, Route>()
         withContext(Dispatchers.IO) { prepareCheckpoint(job) }
+        withContext(Dispatchers.IO) {
+            segments.forEach { segment ->
+                Route.fromWire(layout.readSegmentRoute(job.mediaId, segment.index))?.let {
+                    routes[segment.index] = it
+                }
+            }
+        }
         for (segment in segments) encodeSegment(job, segments.size, segment, routes, Route.Native)
         verifySegments(job, segments, routes)
         diagnostic(
             "proxy segment routes: native=${routes.values.count { it == Route.Native }}, " +
-                "media3=${routes.values.count { it == Route.Media3 }}, total=${segments.size}",
+                "media3=${routes.values.count { it == Route.Media3 }}, " +
+                "unknown=${segments.size - routes.size}, total=${segments.size}",
         )
         return segments.map { SegmentFile(layout.segmentFile(job.mediaId, it.index), it.lengthUs) }
     }
 
     private fun prepareCheckpoint(job: ProxyJob) {
         layout.checkpointDir(job.mediaId).mkdirs()
-        val identity = verifier.identity(job)
+        val identity = verifier.identity(
+            job,
+            transcoder.targetHeight,
+            transcoder.checkpointCodecConfiguration(),
+        )
         if (layout.readIdentity(job.mediaId) == identity) return
         layout.clear(job.mediaId)
         layout.writeIdentity(job.mediaId, identity)
@@ -86,7 +99,10 @@ internal class JobEncoder(
         val target = layout.segmentFile(job.mediaId, segment.index)
         while (!target.isFile) {
             awaitUnpaused(job, count, segment)
-            encodeUnlessPaused(job, count, segment, target, preferred)?.let { routes[segment.index] = it }
+            encodeUnlessPaused(job, count, segment, target, preferred)?.let { route ->
+                routes[segment.index] = route
+                withContext(Dispatchers.IO) { layout.writeSegmentRoute(job.mediaId, segment.index, route.wire) }
+            }
         }
     }
 
@@ -99,9 +115,13 @@ internal class JobEncoder(
     ): Route? {
         val temp = target.tempSibling()
         withContext(Dispatchers.IO) { temp.delete() }
-        val route = coroutineScope { raceEncodeAgainstPause(job, count, segment, temp, preferred) } ?: return null
-        withContext(Dispatchers.IO) { target.publishFrom(temp) }
-        return route
+        try {
+            val route = coroutineScope { raceEncodeAgainstPause(job, count, segment, temp, preferred) } ?: return null
+            withContext(Dispatchers.IO) { target.publishFrom(temp) }
+            return route
+        } finally {
+            withContext(NonCancellable + Dispatchers.IO) { temp.delete() }
+        }
     }
 
     private suspend fun CoroutineScope.raceEncodeAgainstPause(

@@ -223,13 +223,22 @@ internal class MonitorOutput(private val main: Handler, private val currentIdent
             next
         }
 
-    private fun draw(frame: Frame): Long? =
-        try {
-            frame.post().takeIf { it > 0 }
-        } catch (_: RuntimeException) {
-            main.post { if (frame.target.valid) frame.target.failed() }
+    private fun draw(frame: Frame): Long? = try {
+        val submittedUs = frame.post()
+        if (submittedUs > 0L) submittedUs else {
+            fail(frame)
             null
         }
+    } catch (_: RuntimeException) {
+        fail(frame)
+        null
+    }
+
+    private fun fail(frame: Frame) {
+        main.post {
+            if (frame.target.valid) frame.target.failed()
+        }
+    }
 
     private fun release(stamp: MonitorStamp, delivered: Boolean): Long =
         synchronized(lock) {

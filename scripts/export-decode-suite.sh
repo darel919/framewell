@@ -4,13 +4,53 @@ export LC_ALL=C
 
 usage() {
   echo "usage: export-decode-suite.sh OUTPUT_DIR" >&2
+  echo "       export-decode-suite.sh --device-export FILE OUTPUT_DIR [check-export-decode options]" >&2
   exit 2
 }
 
-(($# == 1)) || usage
-OUT="$1"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CHECK="$HERE/check-export-decode.sh"
+
+run_device_export() {
+  (($# >= 2)) || usage
+  local file="$1" out="$2" manifest report run_manifest status=0 escaped reproduction
+  shift 2
+  local manifests="$out/manifests" reports="$out/reports"
+  manifest="$manifests/device-export.json"
+  report="$reports/device-export.txt"
+  run_manifest="$out/run-manifest.json"
+  mkdir -p "$manifests" "$reports"
+
+  printf -v escaped '%q' "$file"
+  reproduction="scripts/export-decode-suite.sh --device-export $escaped"
+  for escaped in "$out" "$@"; do
+    printf -v escaped '%q' "$escaped"
+    reproduction+=" $escaped"
+  done
+
+  bash "$CHECK" "$file" "$@" --device-export --manifest "$manifest" | tee "$report" || status=$?
+  if [[ -f "$manifest" ]]; then
+    jq -n --arg reproduction "$reproduction" --slurpfile evidence "$manifest" \
+      '{version: 1, kind: "device-export", artifact: $evidence[0].input,
+        device: $evidence[0].device, build: $evidence[0].build, route: $evidence[0].route,
+        independentDecoder: $evidence[0].independentDecoder, target: $evidence[0].target,
+        observed: $evidence[0].observed, patches: $evidence[0].patches,
+        numericSummary: $evidence[0].numericSummary, checks: $evidence[0].checks,
+        reproduction: $reproduction, result: $evidence[0].result}' >"$run_manifest"
+  fi
+
+  ((status == 0)) || exit "$status"
+  echo "device export decode: PASS"
+}
+
+if [[ "${1:-}" == "--device-export" ]]; then
+  shift
+  run_device_export "$@"
+  exit 0
+fi
+
+(($# == 1)) || usage
+OUT="$1"
 FIXTURES="$OUT/fixtures"
 MANIFESTS="$OUT/manifests"
 REPORTS="$OUT/reports"
@@ -118,7 +158,7 @@ expect_rejected "SDR file read as BT.2020 primaries" "$SDR" "${SDR_TAGS[@]}" --e
 expect_rejected "SDR file read as BT.2020 matrix" "$SDR" "${SDR_TAGS[@]}" --expect-matrix bt2020nc
 
 for manifest in "$MANIFESTS"/*.json; do
-  jq -e '.result == "PASS" and (.fixture.sha256 | length == 64)' "$manifest" >/dev/null
+  jq -e '.result == "PASS" and (.input.sha256 | length == 64)' "$manifest" >/dev/null
   echo "manifest ok: $(basename "$manifest")"
 done
 write_run_manifest

@@ -354,11 +354,11 @@ The release workflow currently packages the Huawei client. The review in `docs/h
 
 | Gate | Evidence the PRD requires | Repo status | If it fails |
 |---|---|---|---|
-| G1 Safe delivery | C01, C02, C05 negative tests and publication checks | Output check in `core/src/export/output_integrity.rs`. No device export checked against it | Hold unverified output |
+| G1 Safe delivery | C01, C02, C05 negative tests and publication checks | Output check in `core/src/export/output_integrity.rs`; `scripts/export-decode-suite.sh --device-export` records independent final-file checks. No device export has been checked yet, and the script does not replace the negative tests or publication checks | Hold unverified output |
 | G2 SDR accuracy | Range, matrix, identity, grade, scopes and blend tests on qualified SDR routes | Host tests only. No SDR route qualified on a device | Withhold the SDR accuracy claim for that route |
 | G2b Mixed sequences | M01–M15 with SDR and HDR masters, exact file tags, unchanged-frame evidence | `core/tests/mixed_range_*.rs` (`delivery`, `identity`, `render`, `sequence`). Not run under the VPS memory limit | Do not qualify mixed editing for a failing route |
 | G3 HDR signal | PQ and HLG each pass precision, grading, scopes, mixed content and final-file tests | Neither qualified | Hide or disable the affected HDR delivery option, with a reason |
-| G4 Monitoring and E01–E12 | Correct route, simulation disclosure, display changes, no monitor leakage | Monitor state and host cases exist; external EGL timestamps and optional frame-rate hints are written. No E01–E12 run or Android compile result for those changes | Identify the simulation or the unverified viewing |
+| G4 Monitoring and E01–E12 | Correct route, simulation disclosure, display changes, no monitor leakage | Monitor state and host cases exist; external EGL timestamps and optional frame-rate hints are written. EXT-08 host aggregation validates supplied trial records only. No E01–E12 run or Android compile result for those changes | Identify the simulation or the unverified viewing |
 | G5 Operational reliability | Resume, relink, cache, memory and long-run evidence | Resume and relink host tests (`core/tests/store_relink.rs`). No long run | Reject stale segments and keep the project recoverable |
 | G6 Reference display claim | Calibrated physical measurements for the exact device and mode | No meter run | Keep the device-dependent label |
 
@@ -370,21 +370,61 @@ Rules, from PRD Section 10 and Section 9:
 - E01–E12 (PRD Section 13): fake display events for race tests, Android simulated secondary displays for layout and lifecycle, and real wired hardware for connection qualification. Test one SDR TV and one supported HDR chain before claiming either. Record the Android build, device model, adapter or dock, TV model, display mode, renderer and measured behaviour. The E01–E12 mapping to the repo is in `docs/colour-support.md` §11.
 - EXT-08 budgets: at least 30 trials at 1080p on a declared reference device, reporting median, p95 and worst case. Simulated-display success cannot qualify USB-C to HDMI, HDR transport or reference monitoring.
 
+#### T20 and E11 stress runs
+
+- **T20.** Use a 4K project with a proxy, LUT and mixed-range clips. Record the device, build, project and fixture digests, then run extended playback and export under memory pressure. Capture memory and thermal readings, preview quality and dropped frames, and export pause, checkpoint and resume events. Independently decode the completed export and record its signal tags. Check that the project and its saved edits survive the run.
+- **E11.** Play for 30 minutes over a slow HDMI path. Change the audio route during playback and continue through thermal load. Capture local and external frame timestamps and drops, audio drift, thermal recovery, and renderer or fence errors. Confirm that external lag does not stall editing, local playback, or audio. Record the adapter, sink, display mode and renderer for each run.
+
+#### EXT-08 measured trial aggregation
+
+`scripts/aggregate-ext08-trials.py` validates an operator-collected JSON manifest and writes a summary without contacting a device. Run it with Python 3:
+
+```bash
+python3 scripts/aggregate-ext08-trials.py "$EVIDENCE_DIR/ext08-run.json" "$EVIDENCE_DIR/ext08-summary.json"
+```
+
+The input has `schemaVersion: 1`, a `run` object, a `trials` array and `recoveryAfter30Minutes`. `run` records the run and device identity (`runId`, `deviceModel`, `androidBuild`, `appBuild`, `appRevision`, `policyRevision`), actual route (`route`, `backend`, `surfaceFormat`, `connectionMode`, `adapterOrDock`, `sinkModel`, `displayMode`), decoder and measurement method, fixture ID/path/SHA-256, 1920×1080 resolution, sequence frame rate, target, source facts, transform order, sustained-load duration and recorded errors. `connectionMode` is `physical` or `simulated`.
+
+Each trial has a unique `id`, a positive `loadWindowSeconds`, true `presentationSurfaceReady` and `timelineFrameReady` preconditions, `firstSubmittedFrameMs`, `pausedLocalPtsUs` and `pausedExternalPtsUs` in microseconds, and `steadyMaxSubmissionSkewUs`. It also has paired `singleDisplay` and `externalDisplay` metrics. Each metrics object records `localDroppedFrames`, `renderTimeP95Ms`, `gpuMemoryPeakMiB`, `audioDriftAbsMs` and signed `thermalDeltaC`; `externalDisplay` also records `externalDroppedFrames`. Physical trials additionally require `cableToPictureMs`, `physicalTvLatencyMs` and `physicalLatencyMethod: "frame-counter-and-synchronized-capture"`; simulated trials must set those three fields to `null`. Each trial and the `recoveryAfter30Minutes` record include one or more `evidence` entries with a relative `path` and SHA-256 digest. The fixture has `id`, `path` and `sha256` fields and is checked the same way. Evidence files must remain in the manifest directory tree.
+
+The recovery object has `observed`, `timeMs` and `evidence`. Set `timeMs` to `null` when recovery was not observed. The declared sustained-load duration is checked against 30 minutes. A trial represents a paired single-display and external-display measurement under the same workload; record the method and captured evidence used to produce each value.
+
+The summary reports median, nearest-rank p95 and worst case for measured timings, PTS skew, submission skew, display metrics and paired external-minus-single-display deltas. It checks at least 30 trials, 30 minutes of load, the one-second p95 first-frame target, exact paused PTS equality, no more than one sequence frame of app-side submission skew, observed recovery and recorded run errors. Exit status `0` means these checks pass, `1` means a measurement budget fails (the summary is still written), and `2` means the manifest, referenced evidence or digest is invalid. Physical latency is reported separately and has no PRD numeric budget.
+
+The summary validates supplied measurements and file hashes only. It cannot authenticate the device, route, display, capture method or measurement values. A passing budget result from a simulated route is marked `simulated-route-only`; a physical result remains `physical-evidence-review-required`. Neither result closes G4 or qualifies HDMI, HDR transport or reference monitoring. Keep raw captures private or redact personal paths before sharing the packet.
+
 #### Evidence packet (PRD Section 9)
 
-No single per-run manifest exists yet. The fields below come from separate records. A run is not qualified until the missing fields are added or recorded by hand.
+The device-export mode writes `run-manifest.json` for the independent final-file check. This is a G1 evidence component, not a complete device run packet: a check records only facts it observes or values explicitly supplied on the command line. The file digest and decoded values are measured from the file; the device, build and route strings are operator-supplied and are not attested by the decoder.
+
+Example command shape; supply values from the actual device run and its approved target/patch record, not estimates:
+
+```bash
+bash scripts/export-decode-suite.sh --device-export "$EXPORT_FILE" "$EVIDENCE_DIR" \
+  --device-model "$DEVICE_MODEL" --android-build "$ANDROID_BUILD" \
+  --app-build "$APP_BUILD" --app-revision "$APP_REVISION" --route "$ACTUAL_ROUTE" \
+  --backend "$ACTUAL_BACKEND" --surface-format "$ENCODER_INPUT_FORMAT" \
+  --expect-primaries "$EXPECTED_PRIMARIES" --expect-transfer "$EXPECTED_TRANSFER" \
+  --expect-matrix "$EXPECTED_MATRIX" --expect-range "$EXPECTED_RANGE" \
+  --expect-pix-fmt "$EXPECTED_PIXEL_FORMAT" \
+  --sample "$PATCH_1" --sample "$PATCH_2"
+```
+
+The device-export mode requires device model, Android build, app build, app revision, actual route, all five expected stream target values, and at least one `--sample X,Y:Y,CB,CR`. `--backend` and `--surface-format` are optional when those facts were not recorded. The checker reads the supplied file without modifying or publishing it. It records its SHA-256 and byte count, FFmpeg and ffprobe version lines, observed stream and first-frame tags, decoded raster and pixel format, expected and observed coded Y/Cb/Cr values, tolerance, checks and result. The output report is `reports/device-export.txt`; the combined manifest is `run-manifest.json`.
+
+These records establish only what the independent decoder observed about that file and which identity strings were supplied. They do not run C01, C02 or C05, prove the app published the file atomically, attest the supplied route/build strings, or measure a display. Keep those checks and records with the same G1 run; do not mark G1 passed from this manifest alone.
 
 | Packet field | Produced today | Missing |
 |---|---|---|
-| Fixture ID and digest | Frozen fixtures in `docs/color-numerical-verification.md` | Digest of each fixture at run time |
-| Code revision and policy revision | Commit from `git rev-parse HEAD`; sequence colour policy in `core/src/model/sequence_colour.rs` | Not written into any run record |
-| Decoder, backend and surface formats | Route decision in `core/src/export/route/decision.rs`; frame and output records in `core/src/render/frame_evidence.rs` and `core/src/export/output_evidence.rs` | Decoder version and surface format per run |
-| External display and monitor route | Android Display facts and monitor state; `core/src/monitor/` | Device/build, connection method, display mode, presentation size, surface format, output signal and independent HDMI-link evidence |
-| Frame PTS and presentation timing | Monitor panel reports PTS and app-side local-to-external submission skew | Timestamped output capture and physical display latency; `eglPresentationTimeANDROID`/`Surface.setFrameRate` acceptance by the OS |
-| Target, source facts and errors | Frame evidence (plan hash, source and proxy ids, signal, precision); fault ledger in `core/src/render/fault/` | Joined into one record |
-| Expected and observed tables | Output tag rows in `OutputEvidence`, checked by `app/.../export/OutputCheck.kt` | Numeric tables per patch |
-| Export probe reports | `scripts/check-export-decode.sh` (independent decoder), `OutputEvidence` | Decoder version recorded with the report |
-| Numeric summary and measurement method | Golden comparator in `core/src/render/golden/` | No device measurement |
+| Fixture or export identity and digest | Frozen fixtures in `docs/color-numerical-verification.md`; device-export mode hashes the supplied file | Project and source fixture digests remain separate inputs |
+| Code revision and policy revision | Device-export mode records the supplied app revision; EXT-08 manifest records app and policy revisions supplied for that measured run | Values are operator-supplied, not attested by the host tool |
+| Decoder, backend and surface formats | Device-export mode records FFmpeg and ffprobe versions, and supplied route, backend and encoder input surface format; decoded pixel format is observed from the file | Supplied route/backend/surface strings are not independently verified |
+| External display and monitor route | Android Display facts and monitor state; EXT-08 manifest records supplied device, connection, sink, display mode and route fields | Host validation does not attest the route or HDMI link |
+| Frame PTS and presentation timing | Monitor panel reports PTS and app-side local-to-external submission skew; EXT-08 summary aggregates supplied paused PTS and steady skew trials | Timestamped capture and physical latency depend on operator-provided evidence; `eglPresentationTimeANDROID`/`Surface.setFrameRate` acceptance by the OS |
+| Target, source facts and errors | Frame evidence (plan hash, source and proxy ids, signal, precision); EXT-08 manifest accepts target, source facts and errors; fault ledger is in `core/src/render/fault/` | Runtime frame evidence and EXT-08 records are not joined automatically |
+| Expected and observed tables | Output tag rows in `OutputEvidence`, checked by `app/.../export/OutputCheck.kt`; device-export manifest records expected and observed stream/frame tags and patch codes | OutputEvidence and decoder records are not joined automatically |
+| Export probe reports | `scripts/check-export-decode.sh` and `scripts/export-decode-suite.sh --device-export` (independent FFmpeg decoder) | The manifest records FFmpeg and ffprobe versions; no device export has been run here |
+| Numeric summary and measurement method | Golden comparator in `core/src/render/golden/`; device-export mode records coded YCbCr patch codes and tolerance; EXT-08 tool aggregates measured timing and load trials | No calibrated display-color measurement; EXT-08 values and capture provenance are not independently attested |
 | Redaction | `core/src/diagnostics/redact/` and `app/.../diagnostics/Redactor.kt` | Not checked against a shared packet |
 
 Use this record for each fixture, route and target. Keep raw tables, captures, probe output and exact reproduction commands beside it. Use `null` or `unavailable` when a device value was not measured; do not infer a result from tags or a host test.
@@ -484,9 +524,9 @@ No cell is `host-tested`. The tests cited in `docs/colour-support.md` §2 were n
 | Vulkan | SDR | implemented | implemented | implemented | implemented | not verified | not verified | Export uses the copy route. The experimental encoder-surface route is ineligible. Zero-copy import is not verified on a device. |
 | Vulkan | PQ | implemented | implemented | planned | implemented | not verified | not verified | The HDR window opens only when the instance exposes `VK_EXT_swapchain_colorspace` and the device offers a 10-bit BT.2020 swapchain; otherwise the SDR simulation shows. No Vulkan HDR export: PQ and HLG use the Software P010 route. LUT atlases are capped at 4096 texels. |
 | Vulkan | HLG | implemented | implemented | planned | implemented | not verified | not verified | As PQ, with the HLG colourspace. |
-| Media3 | SDR | implemented | implemented | implemented | not verified | not verified | not verified | Preview is approximate and draws the top layer only. Scopes are native replay, not the Media3 picture. Export is the fallback for an unmanaged 8-bit SDR target when the GLES encoder plan fails. Graded clips are held (`core/tests/export_gates.rs`). Not qualified. |
-| Media3 | PQ | implemented | implemented | not verified | not verified | not verified | not verified | Preview is approximate. Creative saturation and hue use Rec.709 V1; full HDR parity remains unverified because Media3 grades working-space values. The core route uses Software for HDR targets and held frames. |
-| Media3 | HLG | implemented | implemented | not verified | not verified | not verified | not verified | As Media3 PQ, with the HLG colourspace. |
+| Media3 | SDR | implemented | implemented | implemented | not verified | not verified | not verified | Preview is approximate; its shader grades Rec.709 code values and scopes are native replay, not the Media3 picture. The 8-bit SDR compatibility export is allowed only after native Software input planning fails and no HDR contributor or managed output transform is present. Required stage completion is fence-gated. Texture format and preview/export parity are not verified. |
+| Media3 | PQ | implemented | implemented | not verified | not verified | not verified | not verified | Preview is approximate. The shader maps sampled linear working values to PQ signal code for grading, then returns linear values; buffer precision and parity with Software remain unverified. HDR delivery and any export requiring a managed transform or containing an HDR contributor are held before Media3 fallback. |
+| Media3 | HLG | implemented | implemented | not verified | not verified | not verified | not verified | Preview is approximate. The shader grades HLG signal code and returns scene-linear values; buffer precision and parity with Software remain unverified. HDR delivery and any export requiring a managed transform or containing an HDR contributor are held before Media3 fallback. |
 
 ## 7. Device-only items still open
 
@@ -496,8 +536,9 @@ These items need device or meter evidence. No host test closes them.
 2. USB-C to HDMI and direct USB-C display output (PRD §13, EXT-02 and EXT-08; the EXT-08 budgets are in §3 above).
 3. E11 device checks: slow HDMI sink, audio route switch, thermal load and EGL fences. The host tests cover only the queue (`core/src/monitor/queue.rs`) and the mailbox (`core/src/monitor/mailbox.rs`). See also `docs/colour-support.md` §11.
 4. Lossy budget measurements per codec, profile, bitrate and device. `BUDGETS` in `core/src/export/lossy.rs` is empty, so every lossy delivery is `unqualified`.
-5. PQ and HLG independent decoder checks at coded precision on device output (PRD §9, step 5). The host suite in item 9 uses synthetic black fixtures and does not cover device output.
+5. PQ and HLG independent decoder checks at coded precision on device output (PRD §9, step 5). Use the device-export mode above with the expected target and patch values for each file. No device export was supplied or checked in this task.
 6. Calibrated meter checks for G6 on the exact device and mode (§3 colour gates above; PRD §9, step 7).
 7. EXT-04: Vulkan shared texture and fence handoff to the external monitor (PRD EXT-04, single playback clock and two outputs). The fenced shared texture exists for the GL path (`core/src/render/gles/android/shared.rs`). The Vulkan path is not verified.
 8. HDR packed-word readback question in the external monitor. Host reading found no CPU readback in `core/src/render/gles/android/monitor.rs` (`Capture::present`) or `shared.rs`. A device trace must confirm that no packed-word readback runs on the HDR window or the external HDR path, and that the packed words reach the panel unchanged.
-9. Export-decode suite run on fixtures: `scripts/export-decode-suite.sh OUTPUT_DIR`, as the CI job `export-decode` runs it (`.github/workflows/ci.yml`). That job has not run yet. Record the manifests from the run.
+9. Export-decode suite run on fixtures: `scripts/export-decode-suite.sh OUTPUT_DIR`, as the CI job `export-decode` runs it (`.github/workflows/ci.yml`). A local run passed the SDR, PQ and HLG fixtures and all eight negative controls. This synthetic-fixture mode does not qualify device exports. Keep manifests from qualification runs with their code revision.
+10. Media3 grade and draw-fence qualification on each supported reference device: record device model, SoC/GPU and driver, Android build/API, app revision and Media3 version; capture the effect input texture target/internal format and channel precision for SDR, PQ and HLG clips, plus sampled values and transfer semantics; compare matching timeline frames with the Software reference; exercise mixed SDR/HDR timelines and record whether they route to Software or Media3 rejects them; force Media3 compatibility export and verify SDR/no-transform/no-HDR admission, managed-transform/HDR-contributor holds, render-decision ownership and no publication on hold; record EGL version and fence create/wait/destroy outcomes, timeout/error rates, p50/p95/max wait, preview retry cadence and worker queue depth, playback frame drops, and callbacks after release. Keep raw logs and frame comparisons with the device run record. |

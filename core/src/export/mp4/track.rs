@@ -1,10 +1,12 @@
 use super::boxes::{Atom, be32, read, tail, walk};
 use super::config::{self, Colr};
+use super::fragments::{self, Fragment, TrackDefaults};
 use super::samples::Tables;
 use super::window::Window;
 use super::{Inspection, SampleDescription};
 use crate::export::bitstream::{Codec, Observations, Signal};
 use crate::export::light::ContentLight;
+use std::collections::BTreeMap;
 use std::ops::Range;
 
 #[derive(Default)]
@@ -191,24 +193,55 @@ impl Description {
 }
 
 impl VideoTrack {
-    pub fn description(self, mime: &str) -> Option<SampleDescription> {
-        let mut matching = self
-            .descriptions
-            .into_iter()
-            .filter(|entry| entry.codec.mime() == mime);
-        let description = matching.next()?;
-        matching.next().is_none().then(|| description.into_sample())
-    }
-
     pub fn inspect(self, window: &mut Window, media_data: &[Range<u64>]) -> Option<Inspection> {
         let mut descriptions = self.descriptions;
         let samples = self
             .tables
-            .inspect(window, media_data, None, |index, sample| {
+            .inspect(window, media_data, None, false, |index, sample| {
                 let entry = descriptions.get_mut(index)?;
                 config::sample(entry.codec, entry.length, sample, &mut entry.observations)
             })?;
         Some(Inspection {
+            container: "mp4".to_owned(),
+            tracks: descriptions
+                .into_iter()
+                .map(Description::into_sample)
+                .collect(),
+            samples,
+        })
+    }
+
+    pub fn inspect_fragments(
+        self,
+        window: &mut Window,
+        fragments: &[Fragment],
+        media_data: &[Range<u64>],
+        track_id: u32,
+        defaults: &BTreeMap<u32, TrackDefaults>,
+    ) -> Option<Inspection> {
+        let mut descriptions = self.descriptions;
+        let table_samples =
+            self.tables
+                .inspect(window, media_data, None, true, |index, sample| {
+                    let entry = descriptions.get_mut(index)?;
+                    config::sample(entry.codec, entry.length, sample, &mut entry.observations)
+                })?;
+        let description_count = descriptions.len();
+        let fragment_samples = fragments::inspect(
+            window,
+            fragments,
+            media_data,
+            track_id,
+            defaults,
+            None,
+            |index| (index < description_count).then_some(()),
+            |index, sample| {
+                let entry = descriptions.get_mut(index)?;
+                config::sample(entry.codec, entry.length, sample, &mut entry.observations)
+            },
+        )?;
+        let samples = table_samples.checked_add(fragment_samples)?;
+        (samples > 0).then(|| Inspection {
             container: "mp4".to_owned(),
             tracks: descriptions
                 .into_iter()
@@ -236,17 +269,117 @@ impl VideoTrack {
             return None;
         }
         let mut descriptions = self.descriptions;
-        self.tables
-            .inspect(window, media_data, Some(limit), |sample_index, sample| {
+        self.tables.inspect(
+            window,
+            media_data,
+            Some(limit),
+            false,
+            |sample_index, sample| {
                 if sample_index != index {
                     return Some(());
                 }
                 let entry = descriptions.get_mut(index)?;
                 config::sample(entry.codec, entry.length, sample, &mut entry.observations)
-            })?;
+            },
+        )?;
         descriptions
             .into_iter()
             .nth(index)
             .map(Description::into_sample)
     }
+
+    pub fn probe_fragments(
+        self,
+        window: &mut Window,
+        fragments: &[Fragment],
+        media_data: &[Range<u64>],
+        track_id: u32,
+        defaults: &BTreeMap<u32, TrackDefaults>,
+        mime: &str,
+        limit: u32,
+    ) -> Option<SampleDescription> {
+        let mut descriptions = self.descriptions;
+        let mut used = vec![false; descriptions.len()];
+        let supported: Vec<_> = descriptions
+            .iter()
+            .map(|entry| entry.codec.mime() == mime)
+            .collect();
+        let samples = fragments::inspect(
+            window,
+            fragments,
+            media_data,
+            track_id,
+            defaults,
+            Some(limit),
+            |index| {
+                supported
+                    .get(index)
+                    .copied()
+                    .filter(|value| *value)
+                    .map(|_| ())
+            },
+            |index, sample| {
+                let entry = descriptions.get_mut(index)?;
+                if entry.codec.mime() != mime {
+                    return None;
+                }
+                *used.get_mut(index)? = true;
+                config::sample(entry.codec, entry.length, sample, &mut entry.observations)
+            },
+        )?;
+        (samples > 0).then_some(())?;
+        merge_used_descriptions(descriptions, used)
+    }
+}
+
+fn merge_used_descriptions(
+    descriptions: Vec<Description>,
+    used: Vec<bool>,
+) -> Option<SampleDescription> {
+    let mut merged: Option<SampleDescription> = None;
+    for (description, used) in descriptions.into_iter().zip(used) {
+        if !used {
+            continue;
+        }
+        let next = description.into_sample();
+        if let Some(current) = &mut merged {
+            merge_sample_descriptions(current, next)?;
+        } else {
+            merged = Some(next);
+        }
+    }
+    merged
+}
+
+fn merge_sample_descriptions(
+    merged: &mut SampleDescription,
+    next: SampleDescription,
+) -> Option<()> {
+    if merged.mime != next.mime {
+        return None;
+    }
+    for signal in next.container_colour {
+        if !merged.container_colour.contains(&signal) {
+            merged.container_colour.push(signal);
+        }
+    }
+    for header in next.headers {
+        if !merged.headers.contains(&header) {
+            if merged.headers.len() == 64 {
+                return None;
+            }
+            merged.headers.push(header);
+        }
+    }
+    merged.icc |= next.icc;
+    merged.hdr_metadata |= next.hdr_metadata;
+    match (merged.content_light, next.content_light) {
+        (Some(current), Some(observed)) if current == observed => {}
+        (None, None) => {}
+        _ => {
+            merged.content_light = None;
+            merged.hdr_metadata = true;
+        }
+    }
+    Some(())
 }

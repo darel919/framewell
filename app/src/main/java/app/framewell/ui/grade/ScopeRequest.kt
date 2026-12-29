@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import app.framewell.R
 import app.framewell.model.Project
 import app.framewell.render.scopes.Scopes
+import app.framewell.ui.viewer.ScopeRenderSettings
 
 internal enum class ScopeTap(
     val wire: String,
@@ -24,6 +25,7 @@ internal data class ScopeRequest(
     val playing: Boolean,
     val proxyRevision: String,
     val previewDegraded: Boolean,
+    val renderSettings: ScopeRenderSettings?,
 ) {
     val cadence: String get() = if (playing) CADENCE_PLAYBACK else CADENCE_PAUSED
 

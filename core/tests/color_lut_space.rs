@@ -134,6 +134,64 @@ fn reference_sdr_lut_output(code: [f64; 3], space: LutColourSpace, scale: f64) -
         .map(|value| reference::reference_rec709_oetf((value / 100.0).clamp(0.0, 1.0)))
 }
 
+fn reference_nits_to_lut_signal(nits: [f64; 3], space: LutColourSpace, white: f64) -> [f64; 3] {
+    match space {
+        LutColourSpace::Rec709 => reference::linear_bt2020_to_bt709(nits)
+            .map(|value| reference::reference_rec709_oetf(value / white)),
+        LutColourSpace::Pq => nits.map(reference::pq_oetf),
+        LutColourSpace::Hlg => {
+            reference::hlg_inverse_ootf(nits, 1000.0, 1.2).map(reference::hlg_oetf)
+        }
+    }
+}
+
+fn reference_lut_signal_to_nits(signal: [f64; 3], space: LutColourSpace, white: f64) -> [f64; 3] {
+    match space {
+        LutColourSpace::Rec709 => reference::linear_bt709_to_bt2020(
+            signal.map(|value| reference::reference_rec709_eotf(value) * white),
+        ),
+        LutColourSpace::Pq => signal.map(reference::pq_eotf),
+        LutColourSpace::Hlg => reference::hlg_ootf(signal.map(reference::hlg_eotf), 1000.0, 1.2),
+    }
+}
+
+fn reference_display_p3_to_bt2020(rgb: [f64; 3]) -> [f64; 3] {
+    let rows = [
+        [
+            0.753_833_034_361_722,
+            0.198_597_369_052_617,
+            0.047_569_596_585_662,
+        ],
+        [
+            0.045_743_848_965_358,
+            0.941_777_219_811_694,
+            0.012_478_931_222_948,
+        ],
+        [
+            -0.001_210_340_354_518,
+            0.017_601_717_301_090,
+            0.983_608_623_053_429,
+        ],
+    ];
+    rows.map(|row| row[0] * rgb[0] + row[1] * rgb[1] + row[2] * rgb[2])
+}
+
+fn reference_srgb_eotf(code: f64) -> f64 {
+    if code <= 0.04045 {
+        code / 12.92
+    } else {
+        ((code + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+fn reference_srgb_oetf(linear: f64) -> f64 {
+    if linear <= 0.003_130_8 {
+        12.92 * linear
+    } else {
+        1.055 * linear.powf(1.0 / 2.4) - 0.055
+    }
+}
+
 fn identity_lut(domain: LutDomain) -> Lut3d {
     let mut rgb = Vec::with_capacity(24);
     for blue in 0..2 {
@@ -184,7 +242,7 @@ fn an_identity_look_round_trips_every_code_through_the_pq_and_hlg_domains() {
 }
 
 #[test]
-fn a_declared_domain_conversion_samples_an_encoded_source_in_that_domain() {
+fn rec709_source_returns_rec709_codes_after_hdr_domain_conversion() {
     let input = [0.5, 0.25, 0.75];
     let lut = scaled_lut(0.5);
     for space in [LutColourSpace::Hlg, LutColourSpace::Pq] {
@@ -197,6 +255,55 @@ fn a_declared_domain_conversion_samples_an_encoded_source_in_that_domain() {
             SDR_WHITE_NITS,
         );
         assert_rgb_close(widen(actual), expected, 2e-5);
+    }
+}
+
+#[test]
+fn display_p3_conversion_uses_the_declared_pq_and_hlg_domains() {
+    let input = [0.72_f32, 0.43, 0.19];
+    let white_nits = 203.0;
+    let lut = scaled_lut(0.5);
+    for space in [LutColourSpace::Pq, LutColourSpace::Hlg] {
+        let linear_p3 = input.map(|value| reference_srgb_eotf(f64::from(value)));
+        let nits = reference_display_p3_to_bt2020(linear_p3).map(|value| value * white_nits);
+        let expected =
+            reference_nits_to_lut_signal(nits, space, white_nits).map(|value| value * 0.5);
+        let actual = convert_in_space(input, &lut, Contributor::DisplayP3, space, white_nits);
+        assert_rgb_close(widen(actual), expected, 3e-5);
+    }
+}
+
+#[test]
+fn composite_conversion_uses_the_declared_hdr_domain_and_returns_working_light() {
+    let input = [0.72_f32, 0.42, 0.18];
+    let working_white_nits = 1000.0;
+    let lut = scaled_lut(0.5);
+    for space in [LutColourSpace::Pq, LutColourSpace::Hlg] {
+        let input_nits = input.map(|value| f64::from(value) * working_white_nits);
+        let output_signal = reference_nits_to_lut_signal(input_nits, space, working_white_nits)
+            .map(|value| value * 0.5);
+        let output_nits = reference_lut_signal_to_nits(output_signal, space, working_white_nits);
+        let expected = output_nits.map(|value| value / working_white_nits);
+        let actual = convert_in_space(input, &lut, Contributor::Composite, space, 203.0);
+        assert_rgb_close(widen(actual), expected, 4e-5);
+    }
+}
+
+#[test]
+fn srgb_conversion_round_trips_to_its_source_encoding_after_hdr_lut_sampling() {
+    let input = [0.71_f32, 0.39, 0.22];
+    let white_nits = 203.0;
+    let lut = scaled_lut(0.5);
+    for space in [LutColourSpace::Pq, LutColourSpace::Hlg] {
+        let linear_709 = input.map(|value| reference_srgb_eotf(f64::from(value)) * white_nits);
+        let nits = reference::linear_bt709_to_bt2020(linear_709);
+        let output_signal =
+            reference_nits_to_lut_signal(nits, space, white_nits).map(|value| value * 0.5);
+        let output_nits = reference_lut_signal_to_nits(output_signal, space, white_nits);
+        let output_709 = reference::linear_bt2020_to_bt709(output_nits);
+        let expected = output_709.map(|value| reference_srgb_oetf(value / white_nits));
+        let actual = convert_in_space(input, &lut, Contributor::Srgb, space, white_nits);
+        assert_rgb_close(widen(actual), expected, 4e-5);
     }
 }
 
@@ -218,29 +325,58 @@ fn a_pq_source_stays_pq_coded_through_a_declared_pq_conversion() {
 }
 
 #[test]
-fn rec709_domains_and_unencoded_sources_apply_the_lut_to_raw_codes() {
+fn rec709_declared_space_applies_the_lut_to_source_codes() {
     let lut = scaled_lut(0.5);
     let code = [0.5_f32; 3];
-    assert_eq!(
-        convert_in_space(
+    assert_rgb_close(
+        widen(convert_in_space(
             code,
             &lut,
             Contributor::Sdr,
             LutColourSpace::Rec709,
-            SDR_WHITE_NITS
-        ),
-        [0.25; 3]
+            SDR_WHITE_NITS,
+        )),
+        [0.25; 3],
+        1e-6,
     );
-    assert_eq!(
-        convert_in_space(
-            code,
-            &lut,
-            Contributor::Composite,
-            LutColourSpace::Pq,
-            SDR_WHITE_NITS
-        ),
-        [0.25; 3]
+}
+
+#[test]
+fn rec709_conversion_transforms_display_p3_and_round_trips_pq_sources() {
+    let lut = scaled_lut(0.5);
+    let p3_input = [0.72_f32, 0.43, 0.19];
+    let white = SDR_WHITE_NITS;
+    let p3_linear = p3_input.map(|value| reference_srgb_eotf(f64::from(value)) * white);
+    let p3_nits = reference_display_p3_to_bt2020(p3_linear);
+    let p3_signal = reference::linear_bt2020_to_bt709(p3_nits)
+        .map(|value| reference::reference_rec709_oetf(value / white).clamp(0.0, 1.0))
+        .map(|value| value * 0.5);
+    let p3_actual = convert_in_space(
+        p3_input,
+        &lut,
+        Contributor::DisplayP3,
+        LutColourSpace::Rec709,
+        white,
     );
+    assert_rgb_close(widen(p3_actual), p3_signal, 4e-5);
+
+    let pq_input = [0.25_f32, 0.5, 0.8];
+    let pq_nits = pq_input.map(|value| reference::pq_eotf(f64::from(value)));
+    let rec709_signal = reference::linear_bt2020_to_bt709(pq_nits)
+        .map(|value| reference::reference_rec709_oetf(value / white).clamp(0.0, 1.0))
+        .map(|value| value * 0.5);
+    let output_nits = reference::linear_bt709_to_bt2020(
+        rec709_signal.map(|value| reference::reference_rec709_eotf(value) * white),
+    );
+    let expected_pq = output_nits.map(reference::pq_oetf);
+    let pq_actual = convert_in_space(
+        pq_input,
+        &lut,
+        Contributor::Pq,
+        LutColourSpace::Rec709,
+        white,
+    );
+    assert_rgb_close(widen(pq_actual), expected_pq, 5e-5);
 }
 
 #[test]

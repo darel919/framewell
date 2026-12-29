@@ -169,6 +169,7 @@ fn needs_software(project: &Project) -> bool {
     crate::matting::has_visible(project)
         || crate::retime::has_reverse_picture(project)
         || requires_mastered_video(project)
+        || super::hdr_display::has_hdr_contributor(project)
         || crate::playback::dissolve::requires_native_hold(project, None)
         || crate::reference::timeline::source::needs_native_interpretation(project)
         || requires_selected_video_track(project)
@@ -239,6 +240,30 @@ pub fn failure(failed: Renderer) -> Failure {
     }
 }
 
+pub fn media3_source_track_available(media: &Media) -> bool {
+    if media.kind != MediaKind::Video {
+        return true;
+    }
+    let Some(selected) = media.selected_video_track_index else {
+        return false;
+    };
+    if !media
+        .video_tracks
+        .iter()
+        .any(|track| track.index == selected && track.mime.starts_with("video/"))
+    {
+        return false;
+    }
+    if media.proxy_path.is_some() {
+        return true;
+    }
+    media
+        .video_tracks
+        .iter()
+        .find(|track| track.mime.starts_with("video/"))
+        .is_some_and(|track| track.index == selected)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -268,30 +293,6 @@ mod tests {
         assert_eq!(preview.effective.renderer, Renderer::Software);
         assert_eq!(preview.fallback, Some(SOFTWARE_REQUIRED));
     }
-}
-
-pub fn media3_source_track_available(media: &Media) -> bool {
-    if media.kind != MediaKind::Video {
-        return true;
-    }
-    let Some(selected) = media.selected_video_track_index else {
-        return false;
-    };
-    if !media
-        .video_tracks
-        .iter()
-        .any(|track| track.index == selected && track.mime.starts_with("video/"))
-    {
-        return false;
-    }
-    if media.proxy_path.is_some() {
-        return true;
-    }
-    media
-        .video_tracks
-        .iter()
-        .find(|track| track.mime.starts_with("video/"))
-        .is_some_and(|track| track.index == selected)
 }
 
 #[cfg(test)]
@@ -429,6 +430,18 @@ mod media3_graphics_white_tests {
             assert_eq!(choice.effective.renderer, Renderer::Software);
             assert_eq!(choice.fallback, Some("softwareRequired"));
         }
+    }
+
+    #[test]
+    fn an_hdr_contributor_uses_software_when_the_native_preview_is_unavailable() {
+        let choice = preview(RendererRequest {
+            renderer: Renderer::OpenGlEs,
+            native_video: Some(false),
+            project: Some(Box::new(pq_project(json!({"intent": "rec709"})))),
+            viewer: None,
+        });
+        assert_eq!(choice.effective.renderer, Renderer::Software);
+        assert_eq!(choice.fallback, Some(SOFTWARE_REQUIRED));
     }
 
     #[test]

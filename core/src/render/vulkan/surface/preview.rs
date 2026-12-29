@@ -13,6 +13,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 static HARDWARE_DISABLED: AtomicBool = AtomicBool::new(false);
 static HARDWARE_FLIGHT: Mutex<()> = Mutex::new(());
+const MAX_SCOPE_PIXELS: usize = 1 << 20;
+const SCOPE_COMPLETION_TIMEOUT_NS: u64 = 1_000_000_000;
 
 impl Renderer {
     pub fn open_preview(size: (usize, usize), requested: bool) -> Result<Self, String> {
@@ -68,7 +70,7 @@ impl Renderer {
         window: &Window,
         hdr: Option<HdrTransfer>,
     ) -> Result<(), String> {
-        self.stop_presentation();
+        self.stop_presentation()?;
         window.resize(self.size)?;
         self.presentation = Some(Presentation::open(&self.device, window, self.size, hdr)?);
         Ok(())
@@ -86,8 +88,19 @@ impl Renderer {
             .is_some_and(|presentation| presentation.hdr_presented())
     }
 
-    pub fn stop_presentation(&mut self) {
-        self.presentation = None;
+    pub fn stop_presentation(&mut self) -> Result<(), String> {
+        if let Some(presentation) = self.presentation.take() {
+            match Presentation::retire(presentation) {
+                Ok(()) => Ok(()),
+                Err((reason, Some(presentation))) => {
+                    self.presentation = Some(presentation);
+                    Err(reason)
+                }
+                Err((reason, None)) => Err(reason),
+            }
+        } else {
+            Ok(())
+        }
     }
 
     pub fn presenting(&self) -> bool {
@@ -103,7 +116,13 @@ impl Renderer {
         self.presentation
             .as_mut()
             .ok_or("renderer.unavailable: Vulkan window presentation is unavailable")?
-            .present(window, &self.batch, &self.device, source, Delivery::Display)
+            .present(
+                window,
+                &mut self.batch,
+                &self.device,
+                source,
+                Delivery::Display,
+            )
     }
 
     pub(crate) fn encode_frame(
@@ -120,7 +139,7 @@ impl Renderer {
             .ok_or("renderer.unavailable: Vulkan export surface is unavailable")?
             .present(
                 window,
-                &self.batch,
+                &mut self.batch,
                 &self.device,
                 &self.output,
                 Delivery::Encoder {
@@ -186,6 +205,9 @@ impl Renderer {
     }
 
     pub(crate) fn program_words(&mut self) -> Result<&[u32], String> {
+        if !self.shared_submissions.ready()? {
+            return Err("renderer.busy: Vulkan Program copy is still in flight".into());
+        }
         let source = self
             .program_index
             .and_then(|index| self.targets.get(index))
@@ -204,11 +226,41 @@ impl Renderer {
             .ok_or("renderer.missing: Missing Program copy buffer")?;
         self.batch.begin_commands()?;
         self.batch.copy_program(source, readback);
-        self.batch.submit(self.device.queue)?;
+        self.batch.submit_and_wait(&self.device, 5_000_000_000)?;
         Ok(readback.words())
     }
 
-    pub(crate) fn surface_output(&mut self, hdr: Option<HdrTransfer>) -> (&[u32], Option<&[u32]>) {
-        (self.output.words(), hdr.map(|_| &*self.hdr_output.words()))
+    pub(crate) fn surface_output(
+        &mut self,
+        hdr: Option<HdrTransfer>,
+    ) -> Result<(&[u32], Option<&[u32]>), String> {
+        self.batch.ensure_complete()?;
+        Ok((self.output.words(), hdr.map(|_| &*self.hdr_output.words())))
+    }
+
+    pub(crate) fn scope_output_words(
+        &mut self,
+        hdr: Option<HdrTransfer>,
+    ) -> Result<Vec<u32>, String> {
+        let count = self
+            .size
+            .0
+            .checked_mul(self.size.1)
+            .filter(|count| *count > 0 && *count <= MAX_SCOPE_PIXELS)
+            .ok_or("renderer.limit: Vulkan scope exceeds its pixel limit")?;
+        if self.program_index.is_none() {
+            return Err("renderer.unavailable: No rendered Vulkan Program frame".into());
+        }
+        self.batch.complete(SCOPE_COMPLETION_TIMEOUT_NS)?;
+        let (output, hdr_output) = self.surface_output(hdr)?;
+        let words = match hdr {
+            Some(_) => hdr_output
+                .ok_or("renderer.unavailable: Vulkan HDR Program output is unavailable")?,
+            None => output,
+        };
+        if words.len() != count {
+            return Err("renderer.failed: Vulkan Program output has invalid dimensions".into());
+        }
+        Ok(words.to_vec())
     }
 }

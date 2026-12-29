@@ -40,6 +40,7 @@ internal enum class ViewerReason {
     @SerialName("displayUnreported") DisplayUnreported,
     @SerialName("displayNotHdr") DisplayNotHdr,
     @SerialName("windowNotHdr") WindowNotHdr,
+    @SerialName("surfaceUnconfirmed") SurfaceUnconfirmed,
 }
 
 @Serializable
@@ -91,7 +92,8 @@ internal fun viewerStatus(project: Project, input: ViewerInput, lutEightBit: Boo
         )
     }
     val status = CoreJson.format.decodeFromJsonElement(RouteReply.serializer(), reply).viewer
-    return status.copy(decoder = decoderVerdict(project))
+    val decoder = if (input.source) DecoderVerdict.NotNeeded else decoderVerdict(project)
+    return status.copy(decoder = decoder)
 }
 
 @Composable

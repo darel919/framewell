@@ -101,6 +101,7 @@
     <string name="export_route_renderer_unavailable">The requested renderer is unavailable.</string>
     <string name="export_route_reverse_native">Reverse playback requires a native video encoder route. Choose Software or a compatible delivery preset.</string>
     <string name="export_route_no_encoder">No encoder supports the requested delivery profile and input layout. Choose a compatible delivery preset.</string>
+    <string name="export_route_media3_colour_approximation">The Media3 compatibility route cannot accurately handle HDR picture data or Framewell’s managed colour transform in this export. Choose Software or a compatible native encoder route, then retry.</string>
     <string name="export_route_reference_tone">The 1 kHz reference tone needs the native audio route, which this export does not use. Choose a native video preset, or turn off the reference tone.</string>
     <string name="export_route_reverse_failed">Reversed playback could not be rendered on this route.</string>
 </resources>

@@ -46,6 +46,7 @@ internal class OpenGlPlayback(
     private val files = PreviewFiles(context)
     private val sources = NativeCore.openSources()
     private val enabled = MutableStateFlow(false)
+    private val zeroCopyState = MutableStateFlow(false)
     private val hdrRequested = MutableStateFlow(false)
     private val hdrPresented = MutableStateFlow(false)
     private var content: Content? = null
@@ -61,6 +62,7 @@ internal class OpenGlPlayback(
     @Volatile private var monitor: MonitorGpuSink? = null
 
     val active = enabled.asStateFlow()
+    val zeroCopyActive = zeroCopyState.asStateFlow()
     val hdrWindow: StateFlow<Boolean> = hdrRequested.asStateFlow()
     val surfaceHdr: StateFlow<Boolean> = hdrPresented.asStateFlow()
 
@@ -136,6 +138,7 @@ internal class OpenGlPlayback(
     private fun disconnect() {
         session?.pending?.set(null)
         session = null
+        zeroCopyState.value = false
         hdrPresented.value = false
         if (!worker.isShutdown) worker.execute {
             NativeCore.closeOpenGl()
@@ -235,6 +238,7 @@ internal class OpenGlPlayback(
         hdrPresented.value = false
         if (!appliedZeroCopy || !zeroCopy) warnedAboutCopy = false
         appliedZeroCopy = zeroCopy
+        zeroCopyState.value = zeroCopy
         appliedHdr = hdr
         connected = next
         applied = picture

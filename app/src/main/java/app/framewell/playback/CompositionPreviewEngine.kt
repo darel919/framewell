@@ -11,6 +11,7 @@ import app.framewell.model.Project
 import app.framewell.render.CompositionFactory
 import app.framewell.render.RenderOptions
 import app.framewell.render.RenderWindow
+import app.framewell.render.visual.GradeUnavailable
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
@@ -61,6 +62,7 @@ internal class CompositionPreviewEngine(
 
     override fun release() {
         compositionPlayer.release()
+        GradeUnavailable.clearMedia3Session()
     }
 
     private fun offsetMs(originUs: Long, positionUs: Long): Long = askCore("playback", "windowOffsetMs") {

@@ -1,21 +1,123 @@
 mod api;
 
 use self::api::*;
-use super::device::{Device, check};
+use super::Renderer;
+use super::device::{Device, Lifetime, check};
 use super::ffi::*;
 use super::memory::Buffer;
-use super::{Batch, Renderer};
 use std::mem::zeroed;
 use std::os::fd::{FromRawFd, OwnedFd};
 use std::ptr::{from_ref, null};
+use std::sync::{Arc, Mutex, MutexGuard, TryLockError};
 
-pub(crate) struct Export<'a> {
-    device: &'a Device,
+const MAX_IN_FLIGHT: usize = 2;
+
+pub(crate) struct Export {
+    _lifetime: Arc<Lifetime>,
+    device: Handle,
+    queue: Handle,
+    family: u32,
     buffer: Handle,
     memory: Handle,
     ready: Handle,
+    command_pool: Handle,
+    command: Handle,
+    fence: Handle,
+    source: Handle,
     pub bytes: u64,
     pub allocation: u64,
+}
+
+pub(crate) struct Submissions {
+    state: Mutex<SubmissionState>,
+}
+
+struct SubmissionState {
+    in_flight: Vec<Export>,
+    retired_sources: Vec<Buffer>,
+}
+
+impl Submissions {
+    pub(crate) fn new() -> Self {
+        Self {
+            state: Mutex::new(SubmissionState {
+                in_flight: Vec::with_capacity(MAX_IN_FLIGHT),
+                retired_sources: Vec::new(),
+            }),
+        }
+    }
+
+    pub(crate) fn reap(&self) -> Result<(), String> {
+        self.try_state()?.reap()
+    }
+
+    pub(crate) fn ready(&self) -> Result<bool, String> {
+        let mut state = match self.state.try_lock() {
+            Ok(state) => state,
+            Err(TryLockError::WouldBlock) => return Ok(false),
+            Err(TryLockError::Poisoned(_)) => {
+                return Err(
+                    "renderer.unavailable: Vulkan Program submissions are unavailable".into(),
+                );
+            }
+        };
+        state.reap()?;
+        Ok(state.in_flight.is_empty())
+    }
+
+    pub(crate) fn retire_targets(&self, targets: &mut Vec<Buffer>) -> Result<(), String> {
+        let mut state = self.try_state()?;
+        state.reap()?;
+        let sources = state
+            .in_flight
+            .iter()
+            .map(|submission| submission.source)
+            .collect::<Vec<_>>();
+        for target in targets.drain(..) {
+            if sources.contains(&target.raw) {
+                state.retired_sources.push(target);
+            }
+        }
+        state.release_retired_sources();
+        Ok(())
+    }
+
+    fn try_state(&self) -> Result<MutexGuard<'_, SubmissionState>, String> {
+        match self.state.try_lock() {
+            Ok(state) => Ok(state),
+            Err(TryLockError::WouldBlock) => {
+                Err("renderer.busy: Vulkan Program submissions are in progress".into())
+            }
+            Err(TryLockError::Poisoned(_)) => {
+                Err("renderer.unavailable: Vulkan Program submissions are unavailable".into())
+            }
+        }
+    }
+}
+
+impl SubmissionState {
+    fn reap(&mut self) -> Result<(), String> {
+        let mut index = 0;
+        while index < self.in_flight.len() {
+            if self.in_flight[index].completed()? {
+                drop(self.in_flight.swap_remove(index));
+            } else {
+                index += 1;
+            }
+        }
+        self.release_retired_sources();
+        Ok(())
+    }
+
+    fn release_retired_sources(&mut self) {
+        let active_sources = self
+            .in_flight
+            .iter()
+            .map(|submission| submission.source)
+            .collect::<Vec<_>>();
+        self.retired_sources
+            .retain(|buffer| active_sources.contains(&buffer.raw));
+    }
 }
 
 impl Renderer {
@@ -32,35 +134,54 @@ impl Renderer {
 
     pub(crate) fn share_program<T>(
         &self,
-        receive: impl FnOnce(&Export<'_>) -> Result<T, String>,
+        receive: impl FnOnce(&Export) -> Result<T, String>,
     ) -> Result<T, String> {
         let source = self
             .program_index
             .and_then(|index| self.targets.get(index))
             .ok_or("renderer.unavailable: No completed Vulkan Program frame")?;
-        let frame = Export::new(&self.device, source.info().range_)?;
-        frame.copy(&self.batch, source)?;
-        receive(&frame)
+        let mut state = self.shared_submissions.try_state()?;
+        state.reap()?;
+        if state.in_flight.len() >= MAX_IN_FLIGHT {
+            return Err("renderer.busy: Vulkan external Program queue is full".into());
+        }
+        let mut frame = Export::new(&self.device, source.info().range_)?;
+        frame.source = source.raw;
+        frame.copy(source)?;
+        state.in_flight.push(frame);
+        let frame = state
+            .in_flight
+            .last()
+            .ok_or("renderer.missing: Missing Vulkan Program submission")?;
+        receive(frame)
     }
 }
 
-impl<'a> Export<'a> {
-    fn new(device: &'a Device, bytes: u64) -> Result<Self, String> {
+impl Export {
+    fn new(device: &Device, bytes: u64) -> Result<Self, String> {
         if !device.shared_memory {
             return Err("renderer.unavailable: Vulkan shared Program memory is unavailable".into());
         }
         check_buffer(device.adapter.physical)?;
         let mut frame = Self {
-            device,
+            _lifetime: device.lifetime(),
+            device: device.raw,
+            queue: device.queue,
+            family: device.adapter.family,
             buffer: 0,
             memory: 0,
             ready: 0,
+            command_pool: 0,
+            command: 0,
+            fence: 0,
+            source: 0,
             bytes,
             allocation: 0,
         };
         frame.create_buffer()?;
-        frame.allocate_memory()?;
+        frame.allocate_memory(device)?;
         frame.create_semaphore()?;
+        frame.create_submission()?;
         Ok(frame)
     }
 
@@ -78,15 +199,15 @@ impl<'a> Export<'a> {
             ..unsafe { zeroed() }
         };
         check(
-            unsafe { vkCreateBuffer(self.device.raw, &info, null(), &mut self.buffer) },
+            unsafe { vkCreateBuffer(self.device, &info, null(), &mut self.buffer) },
             "create shared Program buffer",
         )?;
         Ok(())
     }
 
-    fn allocate_memory(&mut self) -> Result<(), String> {
+    fn allocate_memory(&mut self, device: &Device) -> Result<(), String> {
         let mut requirements = unsafe { zeroed() };
-        unsafe { vkGetBufferMemoryRequirements(self.device.raw, self.buffer, &mut requirements) };
+        unsafe { vkGetBufferMemoryRequirements(self.device, self.buffer, &mut requirements) };
         self.allocation = requirements.size;
         let dedicated = MemoryDedicatedAllocateInfo {
             s_type: 1_000_127_001,
@@ -99,11 +220,9 @@ impl<'a> Export<'a> {
             next: from_ref(&dedicated).cast(),
             handles: OPAQUE_FD,
         };
-        self.memory = self
-            .device
-            .allocate_chained(requirements, 1, from_ref(&export).cast())?;
+        self.memory = device.allocate_chained(requirements, 1, from_ref(&export).cast())?;
         check(
-            unsafe { vkBindBufferMemory(self.device.raw, self.buffer, self.memory, 0) },
+            unsafe { vkBindBufferMemory(self.device, self.buffer, self.memory, 0) },
             "bind shared Program buffer",
         )?;
         Ok(())
@@ -121,15 +240,53 @@ impl<'a> Export<'a> {
             flags: 0,
         };
         check(
-            unsafe { vkCreateSemaphore(self.device.raw, &info, null(), &mut self.ready) },
+            unsafe { vkCreateSemaphore(self.device, &info, null(), &mut self.ready) },
             "create shared Program semaphore",
         )?;
         Ok(())
     }
 
-    fn copy(&self, batch: &Batch, source: &Buffer) -> Result<(), String> {
-        batch.begin_commands()?;
-        let command = batch.command();
+    fn create_submission(&mut self) -> Result<(), String> {
+        let pool = CommandPoolCreateInfo {
+            s_type: 39,
+            queue_family_index: self.family,
+            ..unsafe { zeroed() }
+        };
+        check(
+            unsafe { vkCreateCommandPool(self.device, &pool, null(), &mut self.command_pool) },
+            "create shared Program command pool",
+        )?;
+        let allocation = CommandBufferAllocateInfo {
+            s_type: 40,
+            command_pool: self.command_pool,
+            command_buffer_count: 1,
+            ..unsafe { zeroed() }
+        };
+        check(
+            unsafe { vkAllocateCommandBuffers(self.device, &allocation, &mut self.command) },
+            "allocate shared Program command buffer",
+        )?;
+        let info = FenceCreateInfo {
+            s_type: 8,
+            p_next: null(),
+            flags: 0,
+        };
+        check(
+            unsafe { vkCreateFence(self.device, &info, null(), &mut self.fence) },
+            "create shared Program fence",
+        )
+    }
+
+    fn copy(&mut self, source: &Buffer) -> Result<(), String> {
+        let begin = CommandBufferBeginInfo {
+            s_type: 42,
+            flags: 1,
+            ..unsafe { zeroed() }
+        };
+        check(
+            unsafe { vkBeginCommandBuffer(self.command, &begin) },
+            "begin shared Program copy",
+        )?;
         let visibility = MemoryBarrier {
             s_type: 46,
             p_next: null(),
@@ -146,7 +303,7 @@ impl<'a> Export<'a> {
             next: null(),
             source_access: 0x1000,
             target_access: 0,
-            source_family: self.device.adapter.family,
+            source_family: self.family,
             target_family: u32::MAX - 1,
             buffer: self.buffer,
             offset: 0,
@@ -154,7 +311,7 @@ impl<'a> Export<'a> {
         };
         unsafe {
             vkCmdPipelineBarrier(
-                command,
+                self.command,
                 0x800,
                 0x1000,
                 0,
@@ -165,9 +322,9 @@ impl<'a> Export<'a> {
                 0,
                 null(),
             );
-            vkCmdCopyBuffer(command, source.raw, self.buffer, 1, &copy);
+            vkCmdCopyBuffer(self.command, source.raw, self.buffer, 1, &copy);
             vkCmdPipelineBarrier(
-                command,
+                self.command,
                 0x1000,
                 0x2000,
                 0,
@@ -180,29 +337,32 @@ impl<'a> Export<'a> {
             );
         }
         check(
-            unsafe { vkEndCommandBuffer(command) },
+            unsafe { vkEndCommandBuffer(self.command) },
             "record shared Program copy",
         )?;
-        self.submit_copy(command)
-    }
-
-    fn submit_copy(&self, command: Handle) -> Result<(), String> {
         let submit = SubmitInfo {
             s_type: 4,
             command_buffer_count: 1,
-            p_command_buffers: &command,
+            p_command_buffers: &self.command,
             signal_semaphore_count: 1,
             p_signal_semaphores: &self.ready,
             ..unsafe { zeroed() }
         };
+        let _queue = self._lifetime.try_queue_lock()?;
         check(
-            unsafe { vkQueueSubmit(self.device.queue, 1, &submit, 0) },
+            unsafe { vkQueueSubmit(self.queue, 1, &submit, self.fence) },
             "submit shared Program copy",
         )?;
-        check(
-            unsafe { vkQueueWaitIdle(self.device.queue) },
-            "finish shared Program copy",
-        )
+        Ok(())
+    }
+
+    fn completed(&self) -> Result<bool, String> {
+        match unsafe { vkWaitForFences(self.device, 1, &self.fence, 1, 0) } {
+            0 => Ok(true),
+            2 => Ok(false),
+            -4 => Ok(true),
+            result => check(result, "check shared Program fence").map(|_| false),
+        }
     }
 
     pub fn memory_fd(&self) -> Result<OwnedFd, String> {
@@ -214,7 +374,7 @@ impl<'a> Export<'a> {
     }
 
     fn fd(&self, name: &std::ffi::CStr, s_type: u32, object: Handle) -> Result<OwnedFd, String> {
-        let address = unsafe { vkGetDeviceProcAddr(self.device.raw, name.as_ptr().cast()) };
+        let address = unsafe { vkGetDeviceProcAddr(self.device, name.as_ptr().cast()) };
         if address.is_null() {
             return Err("renderer.unavailable: Vulkan Program FD export is unavailable".into());
         }
@@ -227,7 +387,7 @@ impl<'a> Export<'a> {
         };
         let mut fd = -1;
         check(
-            unsafe { export(self.device.raw, &info, &mut fd) },
+            unsafe { export(self.device, &info, &mut fd) },
             "export Program FD",
         )?;
         if fd < 0 {
@@ -237,12 +397,24 @@ impl<'a> Export<'a> {
     }
 }
 
-impl Drop for Export<'_> {
+impl Drop for Export {
     fn drop(&mut self) {
         unsafe {
-            vkDestroySemaphore(self.device.raw, self.ready, null());
-            vkDestroyBuffer(self.device.raw, self.buffer, null());
-            vkFreeMemory(self.device.raw, self.memory, null());
+            if self.fence != 0 {
+                vkDestroyFence(self.device, self.fence, null());
+            }
+            if self.command_pool != 0 {
+                vkDestroyCommandPool(self.device, self.command_pool, null());
+            }
+            if self.ready != 0 {
+                vkDestroySemaphore(self.device, self.ready, null());
+            }
+            if self.buffer != 0 {
+                vkDestroyBuffer(self.device, self.buffer, null());
+            }
+            if self.memory != 0 {
+                vkFreeMemory(self.device, self.memory, null());
+            }
         }
     }
 }

@@ -39,7 +39,10 @@ pub(crate) fn report(
     origin: &dyn super::Origin,
     location: &str,
 ) -> crate::color::still::StillReport {
-    crate::color::still::inspect(&origin.still_head(location).unwrap_or_default())
+    match origin.still_head(location) {
+        Ok(head) => crate::color::still::inspect(&head),
+        Err(_) => crate::color::still::inspect(&[]),
+    }
 }
 
 #[cfg(target_os = "android")]
@@ -50,10 +53,13 @@ pub(crate) fn decode(
 ) -> Result<crate::compositor::Frame, String> {
     use crate::color::still::{interpret, oriented};
     let interpretation = interpret(report);
+    let space = interpretation
+        .space
+        .ok_or_else(|| "Still colour profile metadata is incomplete".to_owned())?;
     let pixels = origin.still_rgba_f16(
         &source.location,
         (source.width, source.height),
-        interpretation.space,
+        space,
         interpretation.base_layer,
     )?;
     trace::cpu_copy(
@@ -85,7 +91,7 @@ pub(crate) fn decode(
     let (samples, width, height) =
         oriented(&samples, source.width, source.height, report.orientation)
             .ok_or_else(|| "Invalid still image orientation".to_owned())?;
-    frame_from_rgba_f16(width, height, &samples, interpretation.space)
+    frame_from_rgba_f16(width, height, &samples, space)
 }
 
 #[cfg(any(target_os = "android", test))]
@@ -168,7 +174,7 @@ mod tests {
             1,
             1,
             &[[0x3c00, 0x0000, 0x0000, 0x3c00]],
-            interpretation.space,
+            interpretation.space.expect("known still space"),
         )
         .expect("valid Display P3 F16 pixel");
         assert_eq!(

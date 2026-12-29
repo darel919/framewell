@@ -1,6 +1,6 @@
 use super::identity;
 use super::report::FileReport;
-use super::signal::{Class, Signal, classify};
+use super::signal::{Class, MATRIX_BT709, Signal, classify};
 use crate::model::ColourTags;
 use serde::{Deserialize, Serialize};
 
@@ -57,6 +57,9 @@ pub fn record(
     }
     if classify(signal) != Class::Sdr {
         return Err(format!("The proxy is not tagged as SDR: {signal:?}"));
+    }
+    if signal.matrix != Some(MATRIX_BT709) {
+        return Err("The proxy does not have verified BT.709 matrix evidence".into());
     }
     if !video.bitstream_complete || video.bit_depth() != Some(8) {
         return Err("The proxy does not have verified 8-bit video evidence".into());

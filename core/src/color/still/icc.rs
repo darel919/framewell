@@ -1,6 +1,7 @@
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum IccKind {
     Missing,
+    Unscanned,
     Srgb,
     DisplayP3,
     Unsupported(&'static str),

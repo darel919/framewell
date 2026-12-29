@@ -1,7 +1,7 @@
 use super::identity;
 use super::manifest::{Manifest, VERSION};
 use super::report::FileReport;
-use super::signal::{Class, classify};
+use super::signal::{Class, MATRIX_BT709, classify};
 use crate::model::ColourTags;
 use serde::{Deserialize, Serialize};
 
@@ -55,7 +55,11 @@ fn judge_report(query: &Query, report: &FileReport) -> Verdict {
         return regenerate(Cause::Contradictory);
     }
     match classify(video.signal()) {
-        Class::Sdr if !video.bitstream_complete || video.bit_depth() != Some(8) => {
+        Class::Sdr
+            if !video.bitstream_complete
+                || video.bit_depth() != Some(8)
+                || video.colour_matrix != Some(MATRIX_BT709) =>
+        {
             regenerate(Cause::Unverified)
         }
         Class::Sdr => judge_sdr(query, report),
@@ -94,7 +98,7 @@ fn mismatch(query: &Query, report: &FileReport, manifest: &Manifest, baked: &str
         Some(Cause::SourceChanged)
     } else if !matches!(
         manifest.baked.as_str(),
-        identity::SDR_PASS | identity::HDR_TO_SDR
+        identity::SDR_PASS | identity::PQ_TO_SDR | identity::HLG_TO_SDR
     ) {
         Some(Cause::BakedUnknown)
     } else if baked != identity::UNKNOWN && manifest.baked != baked {
@@ -138,13 +142,12 @@ const fn regenerate(cause: Cause) -> Verdict {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::media::proxy::manifest;
     use crate::media::proxy::report::FileReport;
     use crate::model::{ColourStandard, ColourTags, ColourTransfer};
     use serde_json::json;
 
     #[test]
-    fn a_current_sdr_proxy_without_a_matrix_tag_remains_verified() {
+    fn a_current_sdr_proxy_without_a_matrix_tag_is_unverified() {
         let report: FileReport = serde_json::from_value(json!({
             "durationUs": 10_000_000,
             "width": 1280,
@@ -170,15 +173,18 @@ mod tests {
             standard: ColourStandard::Bt2020,
             transfer: ColourTransfer::Pq,
         });
-        let recorded = manifest::record(&report, 4096, "source-fingerprint", source)
-            .expect("verified SDR proxy records without a matrix tag");
         let verdict = judge(&Query {
             probe: Some(Box::new(report)),
             file_bytes: 4096,
             fingerprint: "source-fingerprint".into(),
             source,
-            manifest: Some(serde_json::to_string(&recorded).expect("manifest serializes")),
+            manifest: None,
         });
-        assert_eq!(verdict, Verdict::Reuse);
+        assert_eq!(
+            verdict,
+            Verdict::Regenerate {
+                cause: Cause::Unverified
+            }
+        );
     }
 }

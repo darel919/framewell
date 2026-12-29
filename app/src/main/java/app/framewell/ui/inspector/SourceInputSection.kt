@@ -169,6 +169,7 @@ private fun stillFormatLabel(format: StillFormat): Int = when (format) {
 @StringRes
 private fun stillProfileLabel(profile: StillProfile): Int = when (profile) {
     StillProfile.missing -> R.string.source_still_profile_missing
+    StillProfile.unscanned -> R.string.source_still_profile_unscanned
     StillProfile.srgb -> R.string.source_still_profile_srgb
     StillProfile.displayP3 -> R.string.source_still_profile_display_p3
     StillProfile.unsupported -> R.string.source_still_profile_unsupported

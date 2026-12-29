@@ -9,7 +9,7 @@ use crate::compositor::Domain;
 use crate::compositor::Frame;
 #[cfg(target_os = "android")]
 use crate::model::ColourTransfer;
-use crate::model::{Project, Us};
+use crate::model::{Project, Sequence, Us};
 use crate::render::output::active_sequence;
 
 pub fn preview_needs(project: &Project, time_us: Us) -> Result<Vec<SourceNeed>, String> {
@@ -27,6 +27,15 @@ pub fn preview_needs_with_proxies(
         preview_size(active_sequence(project)?),
         use_proxies,
     )
+}
+
+pub(crate) fn hdr_tail_offset(
+    requested: bool,
+    pixel_count: usize,
+    output_size: usize,
+    written: usize,
+) -> Option<usize> {
+    (requested && output_size > pixel_count && written == output_size).then_some(pixel_count)
 }
 
 #[cfg(target_os = "android")]
@@ -104,9 +113,10 @@ pub(crate) fn mastered_frame(
     origin: &dyn crate::render::sources::Origin,
     text: &super::decoded::TextRaster<'_>,
     use_proxies: bool,
+    output_height: Option<usize>,
     transfer: Option<crate::model::ColourTransfer>,
 ) -> Result<MasteredFrame, String> {
-    let size = preview_size(active_sequence(project)?);
+    let size = mastered_size(active_sequence(project)?, output_height)?;
     let needs = needs_with_proxies(project, time_us, size, use_proxies)?;
     let source = managed_source(needs, sources, origin, text, use_proxies)?;
     let (composite, domain, degraded) =
@@ -117,6 +127,29 @@ pub(crate) fn mastered_frame(
         transfer: transfer.filter(|_| !(degraded.matte || degraded.grade)),
         degraded,
     })
+}
+
+fn mastered_size(
+    sequence: &Sequence,
+    output_height: Option<usize>,
+) -> Result<(usize, usize), String> {
+    let Some(height) = output_height else {
+        return Ok(preview_size(sequence));
+    };
+    if height == 0 {
+        return Err("softwarePreview.invalidOutputHeight".into());
+    }
+    let size = crate::export::geometry::scaled_to_height(
+        crate::export::geometry::Size {
+            width: i64::from(sequence.width),
+            height: i64::from(sequence.height),
+        },
+        Some(i64::try_from(height).map_err(|error| error.to_string())?),
+    );
+    Ok((
+        usize::try_from(size.width).map_err(|error| error.to_string())?,
+        usize::try_from(size.height).map_err(|error| error.to_string())?,
+    ))
 }
 
 #[cfg(target_os = "android")]
@@ -171,6 +204,27 @@ mod tests {
     use crate::render::fault::{Intent, Session};
     use crate::render::software::{render_delivery_observed, render_preview_at};
     use serde_json::json;
+
+    #[test]
+    fn hdr_tail_offset_requires_a_complete_requested_tail() {
+        assert_eq!(hdr_tail_offset(true, 4, 13, 13), Some(4));
+        assert_eq!(hdr_tail_offset(true, 4, 13, 4), None);
+        assert_eq!(hdr_tail_offset(true, 4, 13, 12), None);
+        assert_eq!(hdr_tail_offset(false, 4, 4, 4), None);
+    }
+
+    #[test]
+    fn external_program_size_uses_the_display_limit_instead_of_local_preview_size() {
+        let sequence = crate::model::Sequence {
+            width: 1920,
+            height: 1080,
+            ..crate::model::Sequence::default()
+        };
+
+        assert_eq!(mastered_size(&sequence, Some(900)), Ok((1600, 900)));
+        assert_eq!(mastered_size(&sequence, Some(1440)), Ok((1920, 1080)));
+        assert_eq!(mastered_size(&sequence, None), Ok((960, 540)));
+    }
 
     #[test]
     fn managed_sdr_dissolve_uses_the_same_linear_mix_for_sdr_and_pq_delivery() {

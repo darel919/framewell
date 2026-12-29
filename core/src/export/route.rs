@@ -309,6 +309,9 @@ fn configure_route(
                     .iter()
                     .any(|encoder| encoder.profiles.contains(&target.android_profile)) =>
         {
+            if crate::render::hdr_display::has_hdr_contributor_within(&request.project, window) {
+                return route.hold(RouteProblem::Media3ColourApproximation, request.range);
+            }
             route.compatibility = Some(reason.code());
         }
         Err(problem) => return route.hold(problem, request.range),
@@ -332,6 +335,9 @@ fn composing_renderer(
     }
     if target.depth > 8 {
         return (Renderer::Software, Some(SOFTWARE_HDR_DELIVERY));
+    }
+    if target.output_transform.is_some() {
+        return (Renderer::Software, None);
     }
     (requested, None)
 }

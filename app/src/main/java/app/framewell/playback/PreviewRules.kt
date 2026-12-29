@@ -7,7 +7,9 @@ import app.framewell.model.Renderer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.long
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
@@ -95,6 +97,112 @@ internal fun rendererFailureOffersSwitch(failed: Renderer): Boolean = CoreJson.f
         put("renderer", CoreJson.format.encodeToJsonElement(Renderer.serializer(), failed))
     },
 ).offersSwitch
+
+@Serializable
+internal enum class ProgramFrameSource {
+    @SerialName("none") None,
+    @SerialName("local") Local,
+    @SerialName("external") External,
+}
+
+@Serializable
+internal data class ProgramPolicySnapshot(
+    val active: Boolean,
+    val reason: String? = null,
+    val frameSource: ProgramFrameSource,
+    val feedGeneration: Long,
+) {
+    val externalSoftware: Boolean get() = active && frameSource == ProgramFrameSource.External
+}
+
+@Serializable
+internal data class ProgramPolicyPlan(
+    val snapshot: ProgramPolicySnapshot,
+    val clearFrame: Boolean,
+    val renderAtUs: Long? = null,
+)
+
+internal fun openProgramPolicy(): Long = askCore("playback", "programPolicyOpen") {}.jsonPrimitive.long
+
+internal fun closeProgramPolicy(handle: Long) {
+    askCore("playback", "programPolicyClose") { put("handle", handle) }
+}
+
+internal fun programPolicySnapshot(handle: Long): ProgramPolicySnapshot = CoreJson.format.decodeFromJsonElement(
+    ProgramPolicySnapshot.serializer(),
+    askCore("playback", "programPolicySnapshot") { put("handle", handle) },
+)
+
+internal fun updateProgramPolicy(
+    handle: Long,
+    identity: JsonElement,
+    enabled: Boolean,
+    supported: Boolean,
+    reason: String?,
+    renderer: Renderer,
+    rendererReason: String?,
+    disableEffects: Boolean,
+    timeUs: Long,
+): ProgramPolicyPlan = CoreJson.format.decodeFromJsonElement(
+    ProgramPolicyPlan.serializer(),
+    askCore("playback", "programPolicyUpdate") {
+        put("handle", handle)
+        put("identity", identity)
+        put("enabled", enabled)
+        put("supported", supported)
+        put("reason", reason)
+        put("renderer", CoreJson.format.encodeToJsonElement(Renderer.serializer(), renderer))
+        put("rendererReason", rendererReason)
+        put("disableEffects", disableEffects)
+        put("timeUs", timeUs)
+    },
+)
+
+internal fun playProgramPolicy(handle: Long): Boolean = askCore("playback", "programPolicyPlay") {
+    put("handle", handle)
+}.jsonPrimitive.boolean
+
+internal fun pauseProgramPolicy(handle: Long): Boolean = askCore("playback", "programPolicyPause") {
+    put("handle", handle)
+}.jsonPrimitive.boolean
+
+internal fun seekProgramPolicy(
+    handle: Long,
+    identity: JsonElement,
+    timeUs: Long,
+    resume: Boolean,
+): ProgramPolicyPlan = CoreJson.format.decodeFromJsonElement(
+    ProgramPolicyPlan.serializer(),
+    askCore("playback", "programPolicySeek") {
+        put("handle", handle)
+        put("identity", identity)
+        put("timeUs", timeUs)
+        put("resume", resume)
+    },
+)
+
+internal fun failProgramPolicy(handle: Long): ProgramPolicySnapshot =
+    CoreJson.format.decodeFromJsonElement(
+        ProgramPolicySnapshot.serializer(),
+        askCore("playback", "programPolicyFailure") { put("handle", handle) },
+    )
+
+internal fun clearProgramPolicy(handle: Long): ProgramPolicySnapshot = CoreJson.format.decodeFromJsonElement(
+    ProgramPolicySnapshot.serializer(),
+    askCore("playback", "programPolicyClear") { put("handle", handle) },
+)
+
+internal fun invalidateProgramFeed(handle: Long): ProgramPolicySnapshot =
+    CoreJson.format.decodeFromJsonElement(
+        ProgramPolicySnapshot.serializer(),
+        askCore("playback", "programPolicyInvalidateFeed") { put("handle", handle) },
+    )
+
+internal fun advanceProgramFrameGeneration(handle: Long, source: ProgramFrameSource): Long =
+    askCore("playback", "programPolicyAdvanceGeneration") {
+        put("handle", handle)
+        put("source", CoreJson.format.encodeToJsonElement(ProgramFrameSource.serializer(), source))
+    }.jsonPrimitive.long
 
 @Serializable
 internal data class ReferenceSpan(val startUs: Long, val endUs: Long)

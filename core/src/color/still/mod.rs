@@ -41,7 +41,7 @@ pub struct StillReport {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Interpretation {
-    pub space: StillSpace,
+    pub space: Option<StillSpace>,
     pub base_layer: bool,
     pub notes: Vec<&'static str>,
 }
@@ -83,7 +83,11 @@ fn report(head: &[u8], mut item_bytes: impl FnMut(ItemWindow) -> Option<Vec<u8>>
     }
     StillReport {
         format: scan.format,
-        icc: scan.icc.unwrap_or(IccKind::Missing),
+        icc: if scan.icc_unscanned || head.is_empty() {
+            IccKind::Unscanned
+        } else {
+            scan.icc.unwrap_or(IccKind::Missing)
+        },
         signal: scan.signal,
         orientation: scan.orientation,
         gain_map: scan.gain_map,
@@ -143,6 +147,7 @@ impl From<&StillReport> for StillEvidence {
     fn from(report: &StillReport) -> Self {
         let (profile, profile_detail) = match report.icc {
             IccKind::Missing => (StillProfile::Missing, None),
+            IccKind::Unscanned => (StillProfile::Unscanned, None),
             IccKind::Srgb => (StillProfile::Srgb, None),
             IccKind::DisplayP3 => (StillProfile::DisplayP3, None),
             IccKind::Unsupported(reason) => (StillProfile::Unsupported, Some(reason.to_owned())),
@@ -175,13 +180,17 @@ pub fn interpret(report: &StillReport) -> Interpretation {
     let mut notes = Vec::new();
     let signal_space = report.signal.and_then(signal_space);
     let unsupported_signal = report.signal.is_some() && signal_space.is_none();
-    let space = signal_space.unwrap_or(match report.icc {
-        IccKind::DisplayP3 => StillSpace::DisplayP3,
-        IccKind::Srgb | IccKind::Missing | IccKind::Unsupported(_) => StillSpace::Srgb,
+    let space = signal_space.or_else(|| match report.icc {
+        IccKind::DisplayP3 => Some(StillSpace::DisplayP3),
+        IccKind::Unscanned => None,
+        IccKind::Srgb | IccKind::Missing | IccKind::Unsupported(_) => Some(StillSpace::Srgb),
     });
     if report.signal.is_none() {
         match report.icc {
             IccKind::Missing => notes.push("The still has no colour profile. It is read as sRGB."),
+            IccKind::Unscanned => {
+                notes.push("The still colour profile metadata is incomplete. Its colour space is unavailable.");
+            }
             IccKind::Unsupported(reason) => {
                 notes.push(reason);
                 notes.push("The still is read as its sRGB base layer.");

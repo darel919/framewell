@@ -143,6 +143,70 @@ fn sdr_to_hdr_resume_checkpoint_versions_the_graphics_mapping() {
 }
 
 #[test]
+fn delivery_with_a_master_transform_uses_software_and_the_selected_encoder() {
+    let request: Request = serde_json::from_value(serde_json::json!({
+        "project": {
+            "renderer": "software",
+            "sequences": [{
+                "id": "sequence-main",
+                "colourPolicy": {"intent": "rec709"},
+                "tracks": []
+            }]
+        },
+        "software": true,
+        "preset": {
+            "id": "hdr",
+            "videoMime": "video/hevc",
+            "videoBitrate": 12000000,
+            "frameRate": {"num": 30, "den": 1},
+            "hdr": true,
+            "shortEdge": 1080
+        },
+        "audioOnly": false,
+        "hdrOverride": "pq",
+        "encoders": [{"name": "main10", "formats": [54], "profiles": [2]}]
+    }))
+    .expect("request");
+
+    let route = super::choose(request).expect("route decision");
+
+    assert!(!route.unavailable, "{:?}", route.problem);
+    assert_eq!(route.renderer, Renderer::Software);
+    assert_eq!(
+        route.video.as_ref().map(|video| video.renderer),
+        Some(Renderer::Software)
+    );
+    assert!(
+        route
+            .target
+            .is_some_and(|target| target.output_transform.is_some())
+    );
+    assert!(route.problem.is_none());
+}
+
+#[test]
+fn an_sdr_target_with_a_hdr_master_transform_forces_software() {
+    let preset: super::super::identity::Preset = serde_json::from_value(serde_json::json!({
+        "id": "sdr",
+        "videoMime": "video/hevc",
+        "videoBitrate": 12000000,
+        "frameRate": {"num": 30, "den": 1},
+        "hdr": false,
+        "shortEdge": 1080,
+        "delivery": null
+    }))
+    .expect("SDR preset");
+    let target =
+        DeliveryTarget::resolve_master_override(&preset, ColourTransfer::Hlg, ColourTransfer::Sdr)
+            .expect("cross-master SDR target");
+
+    assert_eq!(
+        composing_renderer(Renderer::OpenGlEs, &Content::default(), &target),
+        (Renderer::Software, None)
+    );
+}
+
+#[test]
 fn render_checkpoint_versions_compositing_before_native_or_media3_selection() {
     for software in [true, false] {
         let request: Request = serde_json::from_value(serde_json::json!({

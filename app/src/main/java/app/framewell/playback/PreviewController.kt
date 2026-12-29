@@ -21,9 +21,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 class PreviewController(context: Context, private val onFailure: (Throwable) -> Unit) {
@@ -42,16 +45,33 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
     private var engine: PreviewEngine = compositionEngine(layered = false)
     private val playerState = MutableStateFlow(engine.player)
     private val softwareState = MutableStateFlow(false)
+    private val activeRendererState = MutableStateFlow(Renderer.auto)
     private val softwareFallbackState = MutableStateFlow<String?>(null)
     private val failureState = MutableStateFlow<RendererFailure?>(null)
-    private val softwarePlayback = SoftwarePlayback(appContext, scope, ::failSoftware)
+    private val programPolicyHandle = openProgramPolicy()
+    private val programPolicyState = MutableStateFlow(programPolicySnapshot(programPolicyHandle))
+    private val externalSoftwareActiveState = MutableStateFlow(false)
+    private val externalProgramReasonState = MutableStateFlow<String?>(null)
+    private val programOutputHeightState = MutableStateFlow<Int?>(null)
+    private val softwarePlayback = SoftwarePlayback(
+        appContext,
+        scope,
+        programPolicyHandle,
+        ProgramFrameSource.Local,
+        ::failSoftware,
+    )
+    private val externalSoftwarePlayback = SoftwarePlayback(
+        appContext,
+        scope,
+        programPolicyHandle,
+        ProgramFrameSource.External,
+        ::failExternalSoftware,
+    )
     private val audio = NativeAudio(appContext, scope, playingState, ::clockStopped) { failComposition(it, true) }
     private val clock = PreviewClock(audio) { engine }
     private var mediaSound = false
     private var activeRenderer = Renderer.auto
     private var externalProgram = false
-    private var externalSoftwareFailed = false
-    private val externalSoftwareState = MutableStateFlow(false)
     private var rendererOverride: Renderer? = null
     internal val openGl = OpenGlPlayback(appContext, scope, metrics) { failComposition(it, playingState.value) }
     private val monitor = PlaybackMonitor(
@@ -67,11 +87,34 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
     val simplified: StateFlow<Boolean> = fallbackState.asStateFlow()
     internal val layerUnavailableSpans: StateFlow<List<LayerUnavailableSpan>> = layerUnavailableState.asStateFlow()
     val frameTiming: StateFlow<FrameTiming> = metrics.frameTiming
-    val externalSoftwareActive: StateFlow<Boolean> = externalSoftwareState.asStateFlow()
+    val externalSoftwareActive: StateFlow<Boolean> = externalSoftwareActiveState.asStateFlow()
+    val externalProgramReason: StateFlow<String?> = externalProgramReasonState.asStateFlow()
+    val programOutputHeight: StateFlow<Int?> = programOutputHeightState.asStateFlow()
+    internal val programSoftwareFrame: StateFlow<ProgramSoftwareFeed> = combine(
+        programPolicyState,
+        softwarePlayback.frame,
+        softwarePlayback.renderGeneration,
+        externalSoftwarePlayback.frame,
+        externalSoftwarePlayback.renderGeneration,
+    ) { policy, localFrame, localGeneration, externalFrame, externalGeneration ->
+        val frame = when (policy.frameSource) {
+            ProgramFrameSource.Local -> localFrame?.takeIf { it.generation == localGeneration }
+            ProgramFrameSource.External -> externalFrame?.takeIf { it.generation == externalGeneration }
+            ProgramFrameSource.None -> null
+        }
+        ProgramSoftwareFeed(policy.feedGeneration, frame)
+    }.stateIn(scope, SharingStarted.Eagerly, ProgramSoftwareFeed(0L, null))
     val softwareActive: StateFlow<Boolean> = softwareState.asStateFlow()
+    val rendererRoute: StateFlow<Renderer> = activeRendererState.asStateFlow()
     val softwareFallback: StateFlow<String?> = softwareFallbackState.asStateFlow()
     val softwareFrame: StateFlow<SoftwareFrame?> = softwarePlayback.frame
-    internal fun requestSoftwareHdr(request: Int) = softwarePlayback.requestHdr(request)
+    internal fun requestSoftwareHdr(request: Int) {
+        if (programPolicyState.value.frameSource == ProgramFrameSource.External) {
+            externalSoftwarePlayback.requestHdr(request)
+        } else {
+            softwarePlayback.requestHdr(request)
+        }
+    }
     internal fun attachSoftwareSurface(surface: Surface, width: Int, height: Int) =
         softwarePlayback.attachSurface(surface, width, height)
     internal fun detachSoftwareSurface(surface: Surface) = softwarePlayback.detachSurface(surface)
@@ -97,32 +140,65 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
 
     private fun apply(next: PreviewContent): Boolean {
         val previous = content
+        val contentChanged = previous?.project != next.project || previous.options != next.options
         content = next
         if (previous?.project?.renderer != next.project.renderer) rendererOverride = null
         if (unloaded) return true
-        return applyAt(next, previous?.project, currentPositionUs(), playingState.value)
+        val applied = applyAt(next, previous?.project, currentPositionUs(), playingState.value)
+        if (contentChanged) invalidateProgramFeed()
+        return applied
     }
 
     private fun applyAt(next: PreviewContent, previousProject: Project?, positionUs: Long, resume: Boolean): Boolean {
-        val choice = effectiveRenderer(rendererOverride ?: next.project.renderer, next.nativeVideo, next.project)
+        val output = outputContent(next)
+        val choice = effectiveRenderer(rendererOverride ?: output.project.renderer, output.nativeVideo, output.project)
+        updateExternalProgram(output, positionUs, resume, choice, startFollowing = false)
         activeRenderer = choice.renderer
+        activeRendererState.value = choice.renderer
         softwareFallbackState.value = choice.fallback
         choice.reason?.let { reason ->
             failRenderer(choice.renderer, appContext.getString(rendererReason(reason)), null, resume)
             return false
         }
-        val external = choice.renderer != Renderer.software && useExternalSoftware(next)
-        externalSoftwareState.value = external
-        if (external || choice.renderer == Renderer.software) return showSoftware(next, positionUs, resume)
+        if (choice.renderer == Renderer.software) return applySoftwareAt(output, positionUs, resume)
+        return applyCompositionAt(output, previousProject, positionUs, resume)
+    }
+
+    private fun applySoftwareAt(
+        next: PreviewContent,
+        positionUs: Long,
+        resume: Boolean,
+    ): Boolean {
+        val changed = showSoftware(next, positionUs, resume)
+        if (resume && failureState.value == null) {
+            playExternalProgram(next)
+        }
+        return changed
+    }
+
+    private fun applyCompositionAt(
+        next: PreviewContent,
+        previousProject: Project?,
+        positionUs: Long,
+        resume: Boolean,
+    ): Boolean {
         leaveSoftware()
         val key = next.loadIdentity()
-        if (!fallbackState.value && loaded == key) return false
+        if (!fallbackState.value && loaded == key) {
+            if (resume && failureState.value == null) {
+                playExternalProgram(next)
+            }
+            return false
+        }
         loaded = key
         if (next.nativeVideo) {
             if (!openGl.active.value) replaceEngine(compositionEngine(layered = false))
             fallbackState.value = false
             val reopened = openGl.load(next.project, next.options, positionUs)
             loadSound(next, positionUs, resume)
+            if (resume && failureState.value == null) {
+                playExternalProgram(next)
+            }
             return reopened
         }
         audio.clear()
@@ -130,6 +206,9 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
         openGl.clear()
         selectEngine(next.project, previousProject, CompositionPreviewEngine.needsLayering(next.project))
         reload(positionUs, resume, next.options)
+        if (resume && failureState.value == null) {
+            playExternalProgram(next)
+        }
         return true
     }
 
@@ -161,26 +240,36 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
         })
     }
 
-    internal fun setExternalProgram(active: Boolean) {
-        if (externalProgram == active) return
+    internal fun setExternalProgram(active: Boolean, outputHeight: Int?) {
+        val height = outputHeight?.takeIf { active && it > 0 }
+        if (externalProgram == active && programOutputHeightState.value == height) return
         externalProgram = active
-        if (!active) externalSoftwareFailed = false
-        val next = content ?: return
-        if (unloaded || failureState.value != null || (!externalSoftwareState.value && softwareState.value)) return
-        if (externalSoftwareState.value == useExternalSoftware(next)) return
+        programOutputHeightState.value = height
+        val next = content
+        if (next == null || unloaded) {
+            applyProgramPolicy(clearProgramPolicy(programPolicyHandle))
+            externalSoftwarePlayback.clear()
+            invalidateProgramFeed()
+            return
+        }
         applyAt(next, next.project, currentPositionUs(), playingState.value)
+        invalidateProgramFeed()
     }
-
-    private fun useExternalSoftware(next: PreviewContent): Boolean =
-        externalProgram && !externalSoftwareFailed && !next.options.disableEffects && next.externalSoftware
 
     fun setPreviewFrameRate(fps: Float) = metrics.setPreviewFrameRate(fps)
 
     fun seekTo(timeUs: Long) {
-        if (!unloaded) {
-            if (softwareState.value) seekSoftware(timeUs) else if (content != null) clock.seek(timeUs)
-        }
         positionState.value = timeUs
+        if (!unloaded) {
+            val next = content
+            if (softwareState.value) {
+                seekSoftware(timeUs, playingState.value)
+            } else if (next != null) {
+                clock.seek(timeUs)
+                seekExternalProgram(next, timeUs, playingState.value)
+            }
+        }
+        invalidateProgramFeed()
     }
 
     fun setVolume(volume: Float) = audio.setVolume(volume)
@@ -189,15 +278,19 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
         if (unloaded) return
         if (softwareState.value) return playSoftware()
         if (audio.active) {
-            audio.play()
+            if (audio.play()) content?.let(::playExternalProgram)
             return
         }
         if (isAtEnd(player.currentPosition, player.duration.takeIf { it != C.TIME_UNSET })) seekTo(0L)
         player.play()
+        content?.let(::playExternalProgram)
     }
 
     fun pause() {
-        if (softwareState.value) pauseSoftware() else clock.stop()
+        if (softwareState.value) pauseSoftware() else {
+            clock.stop()
+            pauseExternalProgram(clock.positionUs())
+        }
     }
 
     fun dismissRendererFailure() {
@@ -227,6 +320,8 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
         engine.release()
         openGl.release()
         softwarePlayback.release()
+        externalSoftwarePlayback.release()
+        closeProgramPolicy(programPolicyHandle)
         scope.cancel()
     }
 
@@ -240,8 +335,11 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
         audio.clear()
         mediaSound = false
         softwarePlayback.stop()
+        applyProgramPolicy(clearProgramPolicy(programPolicyHandle))
+        externalSoftwarePlayback.clear()
         openGl.clear()
         softwarePlayback.releaseDecoders()
+        externalSoftwarePlayback.releaseDecoders()
         fallbackState.value = false
         replaceEngine(compositionEngine(layered = false))
     }
@@ -265,13 +363,16 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
         playingState.value = false
         failureState.value = null
         rendererOverride = null
-        externalSoftwareState.value = false
-        externalSoftwareFailed = false
+        applyProgramPolicy(clearProgramPolicy(programPolicyHandle))
+        externalSoftwarePlayback.clear()
+        externalProgram = false
+        programOutputHeightState.value = null
         unloaded = false
     }
 
     fun releaseDecoders() {
         softwarePlayback.releaseDecoders()
+        externalSoftwarePlayback.releaseDecoders()
         openGl.releaseDecoders()
     }
 
@@ -317,14 +418,13 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
     }
 
     private fun failSoftware(cause: Throwable) {
-        val next = content
-        if (externalSoftwareState.value && next != null) {
-            Log.w(TAG, "External Program software preview failed; restoring editor preview", cause)
-            externalSoftwareFailed = true
-            applyAt(next, next.project, currentPositionUs(), playingState.value)
-            return
-        }
         failRenderer(Renderer.software, internalFailureText(), cause, playingState.value)
+    }
+
+    private fun failExternalSoftware(cause: Throwable) {
+        applyProgramPolicy(failProgramPolicy(programPolicyHandle))
+        externalSoftwarePlayback.clear()
+        Log.w(TAG, "External Program software preview failed", cause)
     }
 
     private fun failRenderer(renderer: Renderer, what: String, cause: Throwable?, resume: Boolean) {
@@ -337,12 +437,16 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
     }
 
     private fun pausePlayback() {
-        if (softwareState.value) pauseSoftware() else clock.stop()
+        if (softwareState.value) pauseSoftware() else {
+            clock.stop()
+            pauseExternalProgram(clock.positionUs())
+        }
         positionState.value = currentPositionUs()
     }
 
     private fun clockStopped() {
         if (softwareState.value) softwarePlayback.stop()
+        pauseExternalProgram(clock.positionUs())
         positionState.value = currentPositionUs()
     }
 
@@ -351,7 +455,7 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
         val identity = next.loadIdentity()
         if (loaded == identity) return false
         loaded = identity
-        softwarePlayback.show(next.project, timeUs, next.options.useProxies)
+        softwarePlayback.show(next.project, timeUs, next.options.useProxies, programOutputHeightState.value)
         loadSound(next, timeUs, false)
         positionState.value = timeUs
         if (resume) playSoftware()
@@ -378,10 +482,10 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
         loaded = null
     }
 
-    private fun playSoftware() {
+    private fun playSoftware(resetAtEnd: Boolean = true) {
         val current = content ?: return
         val start = positionState.value
-        val from = if (start >= current.project.durationUs) 0L else start
+        val from = if (resetAtEnd && start >= current.project.durationUs) 0L else start
         clock.seek(from)
         if (audio.active) {
             if (!audio.play()) return
@@ -389,12 +493,14 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
             player.play()
             playingState.value = true
         }
+        playExternalProgram(current)
         softwarePlayback.play(
             current.project,
             current.options.useProxies,
             clock::positionUs,
             clock::ended,
             ::stoppedAtEnd,
+            programOutputHeightState.value,
         )
     }
 
@@ -407,19 +513,116 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
     private fun pauseSoftware() {
         clock.stop()
         softwarePlayback.stop()
+        pauseExternalProgram(clock.positionUs())
         playingState.value = false
         positionState.value = softwarePlayback.positionUs()
     }
 
-    private fun seekSoftware(timeUs: Long) {
+    private fun seekSoftware(timeUs: Long, resume: Boolean) {
         val current = content ?: return
-        if (playingState.value) pauseSoftware()
+        if (resume) {
+            clock.stop()
+            softwarePlayback.stop()
+            playingState.value = false
+        }
         clock.seek(timeUs)
-        softwarePlayback.show(current.project, timeUs, current.options.useProxies)
+        positionState.value = timeUs
+        softwarePlayback.show(current.project, timeUs, current.options.useProxies, programOutputHeightState.value)
+        seekExternalProgram(current, timeUs, resume = false)
+        if (resume) playSoftware(resetAtEnd = false)
     }
 
     private fun currentPositionUs(): Long =
         if (softwareState.value) softwarePlayback.positionUs() else clock.positionUs()
+
+    private fun invalidateProgramFeed() {
+        applyProgramPolicy(invalidateProgramFeed(programPolicyHandle))
+    }
+
+    private fun updateExternalProgram(
+        next: PreviewContent,
+        timeUs: Long,
+        resume: Boolean,
+        choice: EffectiveRenderer,
+        startFollowing: Boolean = true,
+    ) {
+        val decision =
+            if (externalProgram && (next.options.disableEffects || choice.reason != null)) {
+                next.externalSoftwareDecision
+            } else {
+                null
+            }
+        val plan = updateProgramPolicy(
+            programPolicyHandle,
+            next.externalProgramIdentity,
+            externalProgram,
+            decision?.supported ?: (choice.reason == null),
+            decision?.reason,
+            choice.renderer,
+            choice.reason,
+            next.options.disableEffects,
+            timeUs,
+        )
+        applyProgramPolicy(plan.snapshot)
+        if (plan.clearFrame) externalSoftwarePlayback.clear()
+        plan.renderAtUs?.let { renderExternalProgramAt(next, it) }
+        if (resume && startFollowing) playExternalProgram(next)
+        else if (!resume) pauseExternalProgram(timeUs)
+    }
+
+    private fun outputContent(next: PreviewContent): PreviewContent {
+        val height = programOutputHeightState.value ?: return next
+        if (next.options.heightLimit == height) return next
+        return PreviewContent(next.project, next.options.copy(heightLimit = height))
+    }
+
+    private fun playExternalProgram(next: PreviewContent) {
+        val policy = programPolicyState.value
+        if (!policy.active || policy.frameSource != ProgramFrameSource.External) return
+        if (!playProgramPolicy(programPolicyHandle)) return
+        val output = outputContent(next)
+        externalSoftwarePlayback.play(
+            output.project,
+            output.options.useProxies,
+            clock::positionUs,
+            clock::ended,
+            onEnd = {
+                pauseProgramPolicy(programPolicyHandle)
+                renderExternalProgramAt(output, output.project.durationUs)
+            },
+            outputHeight = programOutputHeightState.value,
+        )
+    }
+
+    private fun pauseExternalProgram(timeUs: Long) {
+        if (!pauseProgramPolicy(programPolicyHandle)) return
+        externalSoftwarePlayback.stop()
+        content?.let { renderExternalProgramAt(it, timeUs) }
+    }
+
+    private fun seekExternalProgram(next: PreviewContent, timeUs: Long, resume: Boolean) {
+        val plan = seekProgramPolicy(programPolicyHandle, next.externalProgramIdentity, timeUs, resume)
+        applyProgramPolicy(plan.snapshot)
+        externalSoftwarePlayback.stop()
+        if (resume) playExternalProgram(next)
+        else plan.renderAtUs?.let { renderExternalProgramAt(next, it) }
+    }
+
+    private fun renderExternalProgramAt(next: PreviewContent, timeUs: Long) {
+        val output = outputContent(next)
+        externalSoftwarePlayback.show(
+            output.project,
+            timeUs,
+            output.options.useProxies,
+            programOutputHeightState.value,
+        )
+    }
+
+    private fun applyProgramPolicy(snapshot: ProgramPolicySnapshot) {
+        programPolicyState.value = snapshot
+        externalSoftwareActiveState.value = snapshot.externalSoftware
+        externalProgramReasonState.value = snapshot.reason
+    }
 
     private fun internalFailureText(): String = appContext.getString(R.string.renderer_failed_internal)
 
@@ -437,3 +640,5 @@ class PreviewController(context: Context, private val onFailure: (Throwable) -> 
 }
 
 data class RendererFailure(val renderer: Renderer, val what: String, val resume: Boolean, val offersSwitch: Boolean)
+
+internal data class ProgramSoftwareFeed(val generation: Long, val frame: SoftwareFrame?)

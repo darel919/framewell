@@ -1,11 +1,13 @@
 use super::measurement::{Measurement, Sampling, measure_iter_with_sampling};
 #[cfg(target_os = "android")]
 use super::plan::Prepared;
-use super::plan::{SourceNeed, prepare, timeline};
+use super::plan::{ScopePlanOptions, prepare_with_options, timeline};
 #[cfg(not(target_os = "android"))]
 use super::replay::composite;
 use super::replay::{Titles, source_frame};
 use super::route::{Analysis, Route, Timeline};
+#[cfg(any(target_os = "android", test))]
+use super::signal::Depth;
 use super::signal::Signal;
 use super::tap::Tap;
 #[cfg(any(target_os = "android", test))]
@@ -17,6 +19,7 @@ use crate::compositor::Frame;
 #[cfg(target_os = "android")]
 use crate::model::Renderer as SelectedRenderer;
 use crate::model::{Project, Us};
+use crate::render::software::plan::SourceNeed;
 use crate::render::sources::{Origin, Sources};
 
 pub fn capture(
@@ -28,7 +31,29 @@ pub fn capture(
     origin: &dyn Origin,
     titles: &dyn Titles,
 ) -> Result<Measurement, String> {
-    let prepared = prepare(project, tap, clip_id, time_us)?;
+    capture_with_options(
+        project,
+        tap,
+        clip_id,
+        time_us,
+        ScopePlanOptions::default(),
+        sources,
+        origin,
+        titles,
+    )
+}
+
+pub fn capture_with_options(
+    project: &Project,
+    tap: Tap,
+    clip_id: Option<&str>,
+    time_us: Us,
+    options: ScopePlanOptions,
+    sources: &mut Sources,
+    origin: &dyn Origin,
+    titles: &dyn Titles,
+) -> Result<Measurement, String> {
+    let prepared = prepare_with_options(project, tap, clip_id, time_us, options)?;
     let analysis = replayable(tap, prepared.route)?;
     if tap == Tap::Source {
         let need = prepared
@@ -165,12 +190,16 @@ fn capture_composite(
             Sampling::CpuReplay,
         );
     }
+    let renderer = prepared_renderer(prepared);
+    if prepared.tap == Tap::Program && renderer == SelectedRenderer::Vulkan {
+        return measure_vulkan_program(prepared, analysis, sources, origin, titles);
+    }
     let mut plan = frame_plan(
         &prepared.project,
         prepared.time_us,
         prepared.size,
-        false,
-        true,
+        prepared.options.use_proxies,
+        prepared.options.effects,
     )?;
     plan.rasterize_text(|style, size, scale| titles.title(style, size, scale))?;
     let needs: Vec<_> = plan.sources().cloned().collect();
@@ -178,8 +207,6 @@ fn capture_composite(
     if frames.len() != needs.len() {
         return Err("the scope render plan and decoded sources differ".to_owned());
     }
-    let renderer =
-        crate::render::renderer::for_project(prepared.project.renderer, &prepared.project).renderer;
     if matches!(
         renderer,
         SelectedRenderer::Vulkan | SelectedRenderer::Software
@@ -232,6 +259,179 @@ fn capture_composite(
             titles,
             Sampling::SoftwareFallback,
         ),
+    }
+}
+
+#[cfg(target_os = "android")]
+fn measure_vulkan_program(
+    prepared: &Prepared<'_>,
+    analysis: Analysis,
+    sources: &mut Sources,
+    origin: &dyn Origin,
+    titles: &dyn Titles,
+) -> Result<Measurement, String> {
+    let plan = vulkan_program_plan(prepared, titles)?;
+    let hdr = vulkan_hdr_transfer(analysis.signal);
+    let words = render_vulkan_program(prepared, &plan, sources, origin, hdr)?;
+    let pixels = words
+        .iter()
+        .copied()
+        .map(|word| vulkan_rgb(word, analysis.depth));
+    measure_iter_with_sampling(
+        prepared.size.0,
+        prepared.size.1,
+        analysis.signal,
+        analysis.depth,
+        Sampling::VulkanReadback,
+        pixels,
+    )
+    .ok_or_else(|| {
+        vulkan_unavailable("the Vulkan Program readback dimensions are invalid".to_owned())
+    })
+}
+
+#[cfg(target_os = "android")]
+fn vulkan_program_plan<'a>(
+    prepared: &'a Prepared<'_>,
+    titles: &dyn Titles,
+) -> Result<crate::render::gles::FramePlan<'a>, String> {
+    let mut plan = crate::render::gles::frame_plan(
+        &prepared.project,
+        prepared.time_us,
+        prepared.size,
+        prepared.options.use_proxies,
+        prepared.options.effects,
+    )
+    .map_err(vulkan_unavailable)?;
+    plan.rasterize_text(|style, size, scale| titles.title(style, size, scale))
+        .map_err(vulkan_unavailable)?;
+    Ok(plan)
+}
+
+#[cfg(target_os = "android")]
+fn render_vulkan_program(
+    prepared: &Prepared<'_>,
+    plan: &crate::render::gles::FramePlan<'_>,
+    sources: &mut Sources,
+    origin: &dyn Origin,
+    hdr: Option<crate::monitor::HdrTransfer>,
+) -> Result<Vec<u32>, String> {
+    let decode =
+        prepared.options.zero_copy && prepared_renderer(prepared) == SelectedRenderer::Vulkan;
+    let mut renderer = crate::render::vulkan::Renderer::open_preview(prepared.size, decode)
+        .map_err(vulkan_unavailable)?;
+    let mut session = crate::render::fault::Session::new(crate::render::fault::Intent::Diagnostic);
+    let direct_need = decode
+        .then(|| plan.surface_decode_need())
+        .flatten()
+        .filter(|_| renderer.can_import_decoder());
+    let direct = direct_need
+        .map(|need| render_vulkan_surface(&mut renderer, plan, need, origin, &mut session, hdr));
+    let fault = match direct {
+        Some(Ok(fault)) => fault,
+        Some(Err(reason)) if reason.starts_with("renderer.busy:") => {
+            return Err(vulkan_unavailable(reason));
+        }
+        Some(Err(_)) => {
+            drop(renderer);
+            renderer = crate::render::vulkan::Renderer::open_preview(prepared.size, false)
+                .map_err(vulkan_unavailable)?;
+            session = crate::render::fault::Session::new(crate::render::fault::Intent::Diagnostic);
+            render_vulkan_copy(&mut renderer, plan, sources, origin, &mut session, hdr)?
+        }
+        None => render_vulkan_copy(&mut renderer, plan, sources, origin, &mut session, hdr)?,
+    };
+    if fault {
+        return Err(vulkan_unavailable(
+            "the Vulkan Program render substituted a required stage".to_owned(),
+        ));
+    }
+    let words = renderer
+        .scope_output_words(hdr)
+        .map_err(vulkan_unavailable)?;
+    Ok(words)
+}
+
+#[cfg(target_os = "android")]
+fn prepared_renderer(prepared: &Prepared<'_>) -> SelectedRenderer {
+    if prepared.options.exact_preview {
+        if let Some(renderer) = prepared.options.renderer {
+            return renderer;
+        }
+    }
+    crate::render::renderer::for_project(prepared.project.renderer, &prepared.project).renderer
+}
+
+#[cfg(target_os = "android")]
+fn render_vulkan_surface(
+    renderer: &mut crate::render::vulkan::Renderer,
+    plan: &crate::render::gles::FramePlan<'_>,
+    need: &SourceNeed,
+    origin: &dyn Origin,
+    session: &mut crate::render::fault::Session,
+    hdr: Option<crate::monitor::HdrTransfer>,
+) -> Result<bool, String> {
+    let track = need
+        .video_track_index
+        .ok_or_else(|| format!("{} has no selected source video track", need.media_id))?;
+    let mut decoder = crate::media::ndk::surface_video::Decoder::open(
+        origin.open(&need.location)?,
+        track as usize,
+        need.source_us,
+        need.hdr,
+    )?;
+    let picture = decoder.picture(need.source_us)?;
+    renderer.draw_surface(plan, picture, session, hdr)
+}
+
+#[cfg(target_os = "android")]
+fn render_vulkan_copy(
+    renderer: &mut crate::render::vulkan::Renderer,
+    plan: &crate::render::gles::FramePlan<'_>,
+    sources: &mut Sources,
+    origin: &dyn Origin,
+    session: &mut crate::render::fault::Session,
+    hdr: Option<crate::monitor::HdrTransfer>,
+) -> Result<bool, String> {
+    let needs: Vec<_> = plan.sources().cloned().collect();
+    let frames = sources.frames(origin, &needs)?;
+    if frames.len() != needs.len() {
+        return Err("the Vulkan Program plan and decoded sources differ".to_owned());
+    }
+    renderer.draw_preview(
+        plan,
+        crate::render::gles::android::composition::Pictures::Decoded(&frames),
+        session,
+        hdr,
+    )
+}
+
+#[cfg(target_os = "android")]
+fn vulkan_hdr_transfer(signal: Signal) -> Option<crate::monitor::HdrTransfer> {
+    match signal {
+        Signal::Sdr => None,
+        Signal::Hlg => Some(crate::monitor::HdrTransfer::Hlg),
+        Signal::Pq => Some(crate::monitor::HdrTransfer::Pq),
+    }
+}
+
+#[cfg(target_os = "android")]
+fn vulkan_unavailable(reason: String) -> String {
+    format!("scope.unavailable:vulkanProgramReadback: {reason}")
+}
+
+#[cfg(any(target_os = "android", test))]
+fn vulkan_rgb(word: u32, depth: Depth) -> [f32; 3] {
+    match depth {
+        Depth::Eight => {
+            let [red, green, blue, _] = word.to_le_bytes();
+            [red, green, blue].map(|code| f32::from(code) / 255.0)
+        }
+        Depth::Ten => [
+            (word & 0x3ff) as f32 / 1023.0,
+            ((word >> 10) & 0x3ff) as f32 / 1023.0,
+            ((word >> 20) & 0x3ff) as f32 / 1023.0,
+        ],
     }
 }
 
@@ -304,6 +504,20 @@ fn measure_renderer_replay(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn vulkan_scope_samples_preserve_channel_order_and_depth() {
+        use super::{Depth, vulkan_rgb};
+
+        assert_eq!(
+            vulkan_rgb(0xff80_4001, Depth::Eight),
+            [1.0 / 255.0, 64.0 / 255.0, 128.0 / 255.0],
+        );
+        assert_eq!(
+            vulkan_rgb(0xeff8_0001, Depth::Ten),
+            [1.0 / 1023.0, 512.0 / 1023.0, 767.0 / 1023.0],
+        );
+    }
+
     use super::*;
     use crate::model::{
         Clip, ColourIntent, ColourStandard, ColourTags, ColourTransfer, Media, MediaKind, Project,
@@ -324,7 +538,7 @@ mod tests {
     }
 
     #[test]
-    fn vulkan_scope_dispatch_replays_and_measures_a_known_pq_frame() {
+    fn vulkan_clip_scope_replay_measures_a_known_pq_frame() {
         let project = Project {
             renderer: Renderer::Vulkan,
             active_sequence_id: "main".into(),
@@ -368,14 +582,14 @@ mod tests {
             signal: Signal::Pq,
             depth: super::super::signal::Depth::Ten,
         };
-        let prepared = super::super::plan::prepare(&project, Tap::Program, None, 0)
+        let prepared = super::super::plan::prepare(&project, Tap::Clip, Some("pq-clip"), 0)
             .expect("Vulkan program scope prepares");
         assert_eq!(prepared.route, Route::Analyze(analysis));
         let code = 0.580_689;
         let measured = measure_renderer_replay(
             Renderer::Vulkan,
             prepared.project.as_ref(),
-            Tap::Program,
+            Tap::Clip,
             prepared.time_us,
             prepared.size,
             analysis,

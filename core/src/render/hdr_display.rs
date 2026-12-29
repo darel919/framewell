@@ -76,6 +76,7 @@ pub enum Reason {
     DisplayUnreported,
     DisplayNotHdr,
     WindowNotHdr,
+    SurfaceUnconfirmed,
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize)]
@@ -222,6 +223,9 @@ fn managed_view(
         {
             hdr_master(master, display)
         }
+        SequenceMaster::Pq | SequenceMaster::Hlg if software => {
+            simulated(Reason::SoftwareRenderer, false)
+        }
         SequenceMaster::Pq | SequenceMaster::Hlg => simulated(Reason::SdrOutput, false),
         _ => decide(master, false, false, hdr_clips),
     }
@@ -256,7 +260,7 @@ fn hdr_master(master: SequenceMaster, display: &DisplayFacts) -> Decision {
         return simulated(Reason::WindowNotHdr, true);
     }
     if !display.surface_hdr {
-        return simulated(Reason::SdrOutput, true);
+        return simulated(Reason::SurfaceUnconfirmed, true);
     }
     (Transform::HdrPreview, None, true)
 }

@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="viewer_status_headline">%1$s · %2$s</string>
+    <string name="viewer_status_grade_headline">%1$s · %2$s · %3$s</string>
     <string name="viewer_status_master_sdr">Master SDR</string>
     <string name="viewer_status_master_pq">Master PQ</string>
     <string name="viewer_status_master_hlg">Master HLG</string>
@@ -17,10 +18,11 @@
     <string name="viewer_status_reason_display_not_hdr">Layar ini tidak melaporkan HDR untuk master ini. Menampilkan simulasi SDR. Periksa nilai sinyal di skop Program, atau ganti layar.</string>
     <string name="viewer_status_reason_window">Keluaran HDR tidak aktif pada jendela ini. Menampilkan simulasi SDR. Periksa nilai sinyal di skop Program.</string>
     <string name="viewer_status_proxy_detail">Pratinjau proksi. Periksa bingkai akhir pada berkas asli.</string>
-    <string name="viewer_status_source_detail">Berkas sumber sebagaimana perangkat ini mendekodekannya. Tanpa grade. Program mengikuti master sekuens.</string>
+    <string name="viewer_status_source_detail">Berkas sumber sebagaimana perangkat ini mendekodekannya. Tanpa grade. Kemampuan dekoder untuk sumber ini tidak dilaporkan. Program mengikuti master sekuens.</string>
     <string name="viewer_status_transform_approximate">Perkiraan pratinjau</string>
     <string name="viewer_status_approximate_detail">Media3 menggunakan pemrosesan warna perangkat. Gambar dapat berbeda dari hasil ekspor.</string>
-    <string name="viewer_status_reason_sdr_output">Permukaan pratinjau menampilkan SDR. Master sekuens tetap HDR. Periksa nilai sinyal di skop Program.</string>
+    <string name="viewer_status_reason_sdr_output">Rute pratinjau ini belum memastikan keluaran HDR. Menampilkan simulasi SDR. Master sekuens tetap HDR. Periksa nilai sinyal di skop Program.</string>
+    <string name="viewer_status_reason_surface_unconfirmed">Permukaan pratinjau belum mengonfirmasi keluaran HDR. Menampilkan simulasi SDR. Master sekuens tetap HDR. Periksa nilai sinyal di skop Program.</string>
     <string name="viewer_status_lut_eight_bit_detail">LUT tampilan disimpan dengan 8 bit di perangkat ini, sehingga presisi penilaian warna berkurang.</string>
     <string name="viewer_status_decoder_hardware_ten_bit">Dekoder melaporkan dekode perangkat keras 10-bit untuk sumber HDR.</string>
     <string name="viewer_status_decoder_no_hardware_ten_bit">Dekoder tidak melaporkan dekode perangkat keras 10-bit untuk sumber HDR. Pemutaran mungkin memakai dekode perangkat lunak.</string>

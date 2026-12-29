@@ -56,7 +56,6 @@ fun ViewerPanel(
     val guides by preview.guides.collectAsStateWithLifecycle()
     val software by preview.softwareActive.collectAsStateWithLifecycle()
     val softwareFallback by preview.softwareFallback.collectAsStateWithLifecycle()
-    val externalSoftware by preview.externalSoftwareActive.collectAsStateWithLifecycle()
     val native by preview.openGl.active.collectAsStateWithLifecycle()
     val failure by preview.rendererFailure.collectAsStateWithLifecycle()
     val display by preview.display.collectAsStateWithLifecycle()
@@ -160,7 +159,6 @@ fun ViewerPanel(
             if (routeActive) ReferenceRouteNotice(Modifier.align(Alignment.TopCenter).padding(8.dp))
             if (software && !showComparison) {
                 SoftwareNotice(
-                    externalSoftware,
                     softwareFallback,
                     preview::useProjectRenderer,
                     Modifier.align(Alignment.BottomStart).padding(8.dp),
@@ -189,7 +187,7 @@ fun ViewerPanel(
 }
 
 @Composable
-private fun SoftwareNotice(external: Boolean, fallback: String?, onSwitchBack: () -> Unit, modifier: Modifier) {
+private fun SoftwareNotice(fallback: String?, onSwitchBack: () -> Unit, modifier: Modifier) {
     Surface(
         modifier = modifier.semantics { liveRegion = LiveRegionMode.Polite },
         shape = RoundedCornerShape(6.dp),
@@ -197,18 +195,12 @@ private fun SoftwareNotice(external: Boolean, fallback: String?, onSwitchBack: (
     ) {
         Column {
             Text(
-                text = stringResource(
-                    when {
-                        external -> R.string.program_monitor_software_preview
-                        fallback != null -> rendererReason(fallback)
-                        else -> R.string.renderer_software_notice
-                    },
-                ),
+                text = stringResource(fallback?.let(::rendererReason) ?: R.string.renderer_software_notice),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
             )
-            if (!external) TextButton(onClick = onSwitchBack) { Text(stringResource(R.string.renderer_use_project)) }
+            TextButton(onClick = onSwitchBack) { Text(stringResource(R.string.renderer_use_project)) }
         }
     }
 }

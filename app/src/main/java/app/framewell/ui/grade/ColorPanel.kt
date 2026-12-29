@@ -37,6 +37,7 @@ fun ColorPanel(editor: EditorViewModel, preview: PreviewViewModel, modifier: Mod
     val software by preview.softwareActive.collectAsStateWithLifecycle()
     val softwareFrame by preview.softwareFrame.collectAsStateWithLifecycle()
     val unavailableClips by GradeUnavailable.unavailableClipIds.collectAsStateWithLifecycle()
+    val scopeRenderSettings by preview.scopeRenderSettings.collectAsStateWithLifecycle()
     val softwareDegraded = software && softwareFrame?.takeIf { it.project == state.view }?.let {
         it.gradeUnavailable || it.matteUnavailable
     } == true
@@ -61,6 +62,7 @@ fun ColorPanel(editor: EditorViewModel, preview: PreviewViewModel, modifier: Mod
                 playing = playing,
                 proxyRevision = state.proxyRevision,
                 previewDegraded = previewDegraded,
+                renderSettings = scopeRenderSettings,
             )
         }
     }
@@ -76,6 +78,7 @@ private fun GradeEditor(
     playing: Boolean,
     proxyRevision: String,
     previewDegraded: Boolean,
+    renderSettings: app.framewell.ui.viewer.ScopeRenderSettings?,
 ) {
     val edit: ((ColorGrade) -> ColorGrade) -> Unit = { change ->
         editor.editClip(clip.id) { it.copy(color = change(it.color)) }
@@ -90,12 +93,13 @@ private fun GradeEditor(
     LutSection(clip = clip, directory = directory, editor = editor)
     GradeMaskSection(clip = clip, editor = editor)
     ScopesSection(
-        project = project,
+        project = renderSettings?.project ?: project,
         clipId = clip.id,
         playheadUs = playheadUs,
         playing = playing,
         proxyRevision = proxyRevision,
         previewDegraded = previewDegraded,
+        renderSettings = renderSettings,
     )
     TextButton(onClick = { edit { ColorGrade() } }) {
         Text(stringResource(R.string.grade_reset_all))

@@ -204,8 +204,10 @@ impl Upload {
                 renderer.share_program(|frame| api.copy(frame, texture, size))
             })
         })();
-        if result.is_err() {
-            self.copy_only = true;
+        if let Err(reason) = &result {
+            if !reason.starts_with("renderer.busy:") {
+                self.copy_only = true;
+            }
         }
         result
     }

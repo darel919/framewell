@@ -1,6 +1,6 @@
 use super::axis::{Placed, markers};
 use super::gate::judge;
-use super::plan::{Prepared, prepare};
+use super::plan::{Prepared, ScopePlanOptions, prepare_with_options, route_identity};
 use super::route::{Analysis, Route, Warning, guard_degraded_preview, warnings};
 use super::signal::Signal;
 use super::tap::Tap;
@@ -24,19 +24,23 @@ pub struct RouteRequest {
     response_identity: Option<String>,
     #[serde(default)]
     preview_degraded: bool,
+    #[serde(default)]
+    plan: ScopePlanOptions,
 }
 
 pub fn route(request: RouteRequest) -> Result<Value, String> {
     let tap =
         Tap::parse(&request.tap).ok_or_else(|| format!("unknown scope tap {}", request.tap))?;
     let cadence = parse_cadence(request.cadence.as_deref())?;
-    let mut prepared = prepare(
+    let mut prepared = prepare_with_options(
         &request.project,
         tap,
         request.clip_id.as_deref(),
         request.time_us,
+        request.plan,
     )?;
     prepared.route = guard_degraded_preview(prepared.route, tap, request.preview_degraded);
+    prepared.identity.route = route_identity(prepared.route);
     prepared.evidence.cadence = Some(cadence);
     let mut value = route_json(&prepared);
     if let Some(response) = request.response_identity.as_deref() {

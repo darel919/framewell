@@ -1,5 +1,5 @@
 use super::track::display_rotation;
-use super::{colour_matrix, inspect, probe};
+use super::{inspect, probe};
 use crate::export::bitstream::Signal;
 use std::fs::File;
 use std::io::{Seek, SeekFrom, Write};
@@ -59,9 +59,13 @@ fn nclx() -> Vec<u8> {
 }
 
 fn track(id: u32, colour: &[u8], chunk: u32) -> Vec<u8> {
+    track_with_config(id, colour, chunk, &avcc())
+}
+
+fn track_with_config(id: u32, colour: &[u8], chunk: u32, configuration: &[u8]) -> Vec<u8> {
     let mut entry = vec![0; 78];
     entry.extend_from_slice(colour);
-    entry.extend(boxed(b"avcC", &avcc()));
+    entry.extend(boxed(b"avcC", configuration));
     let stsd = boxed(b"stsd", &[words(&[0, 1]), boxed(b"avc1", &entry)].concat());
     let stsz = boxed(b"stsz", &words(&[0, 0, 1, SAMPLE.len() as u32]));
     let stsc = boxed(b"stsc", &words(&[0, 1, 1, 1, 1]));
@@ -179,20 +183,99 @@ fn probe_reads_the_declared_track_at_a_window_offset_in_a_large_file() {
     assert_eq!(pq.headers[0].chroma_siting.as_deref(), Some("left"));
 }
 
-fn write_fragmented(path: &Path) -> std::io::Result<()> {
+fn write_fragmented(
+    path: &Path,
+    first_sample: &[u8],
+    first_size: u32,
+    second_sample: &[u8],
+    second_size: u32,
+) -> std::io::Result<()> {
     let ftyp = boxed(b"ftyp", &cat(&[b"isom", &[0u8; 4], b"isom"]));
-    let moov = boxed(b"moov", &track(1, &boxed(b"colr", &nclx()), 0));
-    let moof = boxed(b"moof", &[]);
-    std::fs::write(path, [ftyp, moov, moof].concat())
+    let empty_configuration = [1, 66, 0, 30, 0xFF, 0xE0];
+    let icc = boxed(b"colr", &cat(&[b"prof", &[0u8; 4]]));
+    let nclx = boxed(b"colr", &nclx());
+    let defaults = boxed(
+        b"mvex",
+        &[trex(1, first_size), trex(2, second_size)].concat(),
+    );
+    let moov = boxed(
+        b"moov",
+        &[
+            track_with_config(1, &icc, 0, &empty_configuration),
+            track_with_config(2, &nclx, 0, &empty_configuration),
+            defaults,
+        ]
+        .concat(),
+    );
+    let placeholder = boxed(b"moof", &[explicit_traf(1, 0), default_traf(2, 0)].concat());
+    let moof_start = ftyp.len() + moov.len();
+    let first_offset = (moof_start + placeholder.len() + 8) as u64;
+    let second_offset =
+        i32::try_from(placeholder.len() + 8 + first_sample.len()).expect("fragment offset fits");
+    let moof = boxed(
+        b"moof",
+        &[
+            explicit_traf(1, first_offset),
+            default_traf(2, second_offset),
+        ]
+        .concat(),
+    );
+    let mdat = boxed(b"mdat", &cat(&[first_sample, second_sample]));
+    let mut bytes = vec![0xEE; JUNK];
+    bytes.extend([ftyp, moov, moof, mdat].concat());
+    std::fs::write(path, bytes)
 }
 
+fn trex(track_id: u32, sample_size: u32) -> Vec<u8> {
+    boxed(b"trex", &words(&[0, track_id, 1, 0, sample_size, 0]))
+}
+
+fn explicit_traf(track_id: u32, base_data_offset: u64) -> Vec<u8> {
+    let mut header = vec![0, 0, 0, 1];
+    header.extend(track_id.to_be_bytes());
+    header.extend(base_data_offset.to_be_bytes());
+    boxed(
+        b"traf",
+        &[boxed(b"tfhd", &header), boxed(b"trun", &words(&[0, 1]))].concat(),
+    )
+}
+
+fn default_traf(track_id: u32, data_offset: i32) -> Vec<u8> {
+    let mut header = vec![0, 0x02, 0, 0];
+    header.extend(track_id.to_be_bytes());
+    let mut run = vec![0, 0, 0, 1];
+    run.extend(1u32.to_be_bytes());
+    run.extend(data_offset.to_be_bytes());
+    boxed(
+        b"traf",
+        &[boxed(b"tfhd", &header), boxed(b"trun", &run)].concat(),
+    )
+}
+
+fn sps_sample() -> Vec<u8> {
+    let parameter_set = sps();
+    let mut sample = (parameter_set.len() as u32).to_be_bytes().to_vec();
+    sample.extend(parameter_set);
+    sample
+}
+
+mod fragments;
+
 #[test]
-fn probe_of_a_fragmented_file_reads_the_moov_colour_description() {
+fn fragmented_probe_reads_sample_headers_from_the_selected_track() {
     let fixture = fixture("fragmented");
-    write_fragmented(&fixture.0).expect("write synthetic fragmented movie");
-    assert_eq!(colour_matrix(&fixture.0, 0, None, "video/avc"), Some(9));
-    let description =
-        probe(&fixture.0, 0, None, None, "video/avc").expect("moov sample description");
+    let unselected_sample = [0, 0, 0, 32, 0x67];
+    let selected_sample = sps_sample();
+    write_fragmented(
+        &fixture.0,
+        &unselected_sample,
+        unselected_sample.len() as u32,
+        &selected_sample,
+        selected_sample.len() as u32,
+    )
+    .expect("write synthetic fragmented movie");
+    let description = probe(&fixture.0, JUNK as u64, None, Some(2), "video/avc")
+        .expect("selected track sample evidence");
     let colour = Signal {
         primaries: Some(9),
         transfer: Some(16),
@@ -203,6 +286,35 @@ fn probe_of_a_fragmented_file_reads_the_moov_colour_description() {
     assert!(!description.icc);
     assert_eq!(description.headers.len(), 1);
     assert_eq!(description.headers[0].signal, colour);
+}
+
+#[test]
+fn fragmented_probe_refuses_out_of_bounds_and_malformed_samples() {
+    let out_of_bounds = sps_sample();
+    let unselected_sample = [0, 0, 0, 32, 0x67];
+    for (name, selected_sample, selected_size) in [
+        (
+            "fragmented-bounds",
+            out_of_bounds.as_slice(),
+            out_of_bounds.len() as u32 + 1,
+        ),
+        (
+            "fragmented-malformed",
+            unselected_sample.as_slice(),
+            unselected_sample.len() as u32,
+        ),
+    ] {
+        let fixture = fixture(name);
+        write_fragmented(
+            &fixture.0,
+            &unselected_sample,
+            unselected_sample.len() as u32,
+            selected_sample,
+            selected_size,
+        )
+        .expect("write malformed fragmented movie");
+        assert!(probe(&fixture.0, JUNK as u64, None, Some(2), "video/avc",).is_none());
+    }
 }
 
 #[test]

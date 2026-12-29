@@ -23,12 +23,15 @@ import kotlinx.coroutines.withContext
 internal class SoftwarePlayback(
     context: Context,
     private val scope: CoroutineScope,
+    private val policyHandle: Long,
+    private val frameSource: ProgramFrameSource,
     private val onFailure: (Throwable) -> Unit,
 ) {
     private val files = PreviewFiles(context)
     private val sources = NativeCore.openSources()
     private val renderLock = Mutex()
     private val frameState = MutableStateFlow<SoftwareFrame?>(null)
+    private val renderGenerationState = MutableStateFlow(0L)
     private val surfaceOutput = SoftwareSurfaceOutput { error ->
         scope.launch { onFailure(error) }
     }
@@ -36,20 +39,24 @@ internal class SoftwarePlayback(
     private var job: Job? = null
     private var requestedUs = 0L
     private var useProxies = false
+    private var outputHeight: Int? = null
     private var following = false
     @Volatile private var hdrState = HdrState(0, 0L)
 
     val frame: StateFlow<SoftwareFrame?> = frameState.asStateFlow()
+    val renderGeneration: StateFlow<Long> = renderGenerationState.asStateFlow()
 
     fun positionUs(): Long = requestedUs
 
-    fun show(next: Project, timeUs: Long, proxies: Boolean) {
+    fun show(next: Project, timeUs: Long, proxies: Boolean, outputHeight: Int? = null) {
         stop()
+        val generation = advanceGeneration()
         project = next
         requestedUs = timeUs
         useProxies = proxies
+        this.outputHeight = outputHeight
         val hdr = hdrState
-        job = scope.launch { draw(next, timeUs, proxies, hdr) }
+        job = scope.launch { draw(next, timeUs, proxies, hdr, generation, outputHeight) }
     }
 
     fun play(
@@ -58,13 +65,16 @@ internal class SoftwarePlayback(
         clock: () -> Long,
         ended: () -> Boolean,
         onEnd: () -> Unit,
+        outputHeight: Int? = null,
     ) {
         stop()
+        val generation = advanceGeneration()
         project = next
         requestedUs = clock()
         useProxies = proxies
+        this.outputHeight = outputHeight
         following = true
-        job = scope.launch { follow(clock, ended, onEnd, proxies) }
+        job = scope.launch { follow(clock, ended, onEnd, proxies, generation, outputHeight) }
     }
 
     fun requestHdr(request: Int) {
@@ -75,7 +85,8 @@ internal class SoftwarePlayback(
         if (following) return
         val current = project ?: return
         job?.cancel()
-        job = scope.launch { draw(current, requestedUs, useProxies, next) }
+        val generation = advanceGeneration()
+        job = scope.launch { draw(current, requestedUs, useProxies, next, generation, outputHeight) }
     }
 
     fun stop() {
@@ -86,9 +97,11 @@ internal class SoftwarePlayback(
 
     fun clear() {
         stop()
+        advanceGeneration()
         project = null
         requestedUs = 0L
         useProxies = false
+        outputHeight = null
         publish(null)
     }
 
@@ -122,6 +135,8 @@ internal class SoftwarePlayback(
         ended: () -> Boolean,
         onEnd: () -> Unit,
         proxies: Boolean,
+        generation: Long,
+        outputHeight: Int?,
     ) {
         var drawnUs: Long? = null
         var drawnHdrRevision = Long.MIN_VALUE
@@ -138,7 +153,7 @@ internal class SoftwarePlayback(
             requestedUs = timeUs
             val hdr = hdrState
             if ((timeUs != drawnUs || hdr.revision != drawnHdrRevision) &&
-                !draw(current, timeUs, proxies, hdr)
+                !draw(current, timeUs, proxies, hdr, generation, outputHeight)
             ) return
             if (timeUs != drawnUs || hdr.revision != drawnHdrRevision) {
                 drawnUs = timeUs
@@ -148,31 +163,51 @@ internal class SoftwarePlayback(
         }
     }
 
-    private suspend fun draw(next: Project, timeUs: Long, proxies: Boolean, hdr: HdrState): Boolean {
+    private suspend fun draw(
+        next: Project,
+        timeUs: Long,
+        proxies: Boolean,
+        hdr: HdrState,
+        generation: Long,
+        outputHeight: Int?,
+    ): Boolean {
         val ownership = AtomicReference<SoftwareFrame?>()
         val rendered = try {
             withContext(Dispatchers.Default) {
-                renderLock.withLock { render(next, timeUs, proxies, hdr).also(ownership::set) }
+                renderLock.withLock {
+                    render(next, timeUs, proxies, hdr, generation, outputHeight).also(ownership::set)
+                }
             }
         } catch (cancelled: CancellationException) {
             ownership.getAndSet(null)?.releasePublished()
             throw cancelled
         } catch (error: Exception) {
             ownership.getAndSet(null)?.releasePublished()
-            onFailure(error)
+            if (generation == renderGenerationState.value) onFailure(error)
             return false
         }
         ownership.set(null)
+        if (generation != renderGenerationState.value) {
+            rendered.releasePublished()
+            return false
+        }
         publish(rendered)
         return true
     }
 
-    private suspend fun render(next: Project, timeUs: Long, proxies: Boolean, hdr: HdrState): SoftwareFrame {
+    private suspend fun render(
+        next: Project,
+        timeUs: Long,
+        proxies: Boolean,
+        hdr: HdrState,
+        generation: Long,
+        outputHeight: Int?,
+    ): SoftwareFrame {
         val projectJson = CoreJson.format.encodeToJsonElement(Project.serializer(), next)
         val metadata = NativeCore.softwareFrame(
-            projectJson.toString(), timeUs, proxies, sources, files, hdr.request,
+            projectJson.toString(), timeUs, proxies, outputHeight ?: 0, sources, files, hdr.request,
         )
-        return softwareFrame(metadata, timeUs, next)
+        return softwareFrame(metadata, timeUs, next, generation)
     }
 
     private fun publish(frame: SoftwareFrame?) {
@@ -191,7 +226,12 @@ internal class SoftwarePlayback(
         const val FRAME_METADATA_VALUES = 6
     }
 
-    private fun softwareFrame(metadata: LongArray, timeUs: Long, project: Project): SoftwareFrame {
+    private fun softwareFrame(
+        metadata: LongArray,
+        timeUs: Long,
+        project: Project,
+        generation: Long,
+    ): SoftwareFrame {
         if (metadata.isEmpty()) {
             throw IllegalStateException("Software preview returned invalid frame metadata")
         }
@@ -210,7 +250,7 @@ internal class SoftwarePlayback(
                 throw IllegalStateException("Software preview returned invalid frame dimensions")
             }
             return SoftwareFrame(
-                handle, width, height, timeUs, project, missingMatte, gradeUnavailable, tail,
+                handle, width, height, timeUs, generation, project, missingMatte, gradeUnavailable, tail,
             )
         } catch (error: Exception) {
             NativeCore.releaseSoftwareFrame(handle)
@@ -223,6 +263,12 @@ internal class SoftwarePlayback(
         1L -> true
         else -> throw IllegalStateException("Software preview returned invalid status metadata")
     }
+
+    private fun advanceGeneration(): Long {
+        val next = advanceProgramFrameGeneration(policyHandle, frameSource)
+        renderGenerationState.value = next
+        return next
+    }
 }
 
 private data class HdrState(val request: Int, val revision: Long)
@@ -232,6 +278,7 @@ class SoftwareFrame internal constructor(
     internal val width: Int,
     internal val height: Int,
     val timeUs: Long,
+    internal val generation: Long = 0L,
     internal val project: Project? = null,
     internal val matteUnavailable: Boolean = false,
     internal val gradeUnavailable: Boolean = false,

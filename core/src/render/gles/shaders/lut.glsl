@@ -15,23 +15,43 @@ vec3 corner(ivec3 p) {
     return texelFetch(asset, p, 0).rgb;
 }
 #if defined(LOOK) || defined(CONVERSION)
+vec3 encodeSrgb(vec3 c) {
+    vec3 nonlinear = srgbScale * pow(max(c, vec3(0.0)), vec3(1.0 / srgbPower)) - srgbOffset;
+    return mix(nonlinear, c * srgbSlope, lessThanEqual(c, vec3(0.0031308)));
+}
 vec3 declaredSignal(vec3 c) {
-    if (lutSpace == 0 || SOURCE_CODE > 2) return c;
     vec3 nits;
     if (SOURCE_CODE == 1) {
         nits = pqNitsExtended(c);
     } else if (SOURCE_CODE == 2) {
         nits = hlgNitsExtended(c);
+    } else if (SOURCE_CODE == 3) {
+        nits = c * workingWhite;
+    } else if (SOURCE_CODE == 4) {
+        nits = to2020 * (p3To709 * decodeSrgb(c) * lookWhite);
+    } else if (SOURCE_CODE == 5) {
+        nits = to2020 * (decodeSrgb(c) * lookWhite);
     } else {
         nits = to2020 * (decode709(c) * lookWhite);
     }
+    if (lutSpace == 0) return encode709(to709 * nits / lookWhite);
     return lutSpace == 1 ? pqCodeExtended(nits) : hlgCodeExtended(nits);
 }
 vec3 sourceCode(vec3 v) {
-    if (lutSpace == 0 || SOURCE_CODE > 2) return v;
+    if (lutSpace == 0) {
+        vec3 nits = to2020 * (decode709(v) * lookWhite);
+        if (SOURCE_CODE == 1) return pqCodeExtended(nits);
+        if (SOURCE_CODE == 2) return hlgCodeExtended(nits);
+        if (SOURCE_CODE == 3) return nits / workingWhite;
+        if (SOURCE_CODE == 5) return encodeSrgb(decode709(v));
+        return v;
+    }
     vec3 nits = lutSpace == 1 ? pqNitsExtended(v) : hlgNitsExtended(v);
     if (SOURCE_CODE == 1) return pqCodeExtended(nits);
     if (SOURCE_CODE == 2) return hlgCodeExtended(nits);
+    if (SOURCE_CODE == 3) return nits / workingWhite;
+    if (SOURCE_CODE == 4) return v;
+    if (SOURCE_CODE == 5) return encodeSrgb(to709 * nits / lookWhite);
     return encode709(to709 * nits / lookWhite);
 }
 #else

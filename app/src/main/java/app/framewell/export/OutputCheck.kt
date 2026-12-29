@@ -418,6 +418,7 @@ internal object OutputCheck {
         "rendererUnavailable" -> R.string.export_route_renderer_unavailable
         "reverseNeedsNative" -> R.string.export_route_reverse_native
         "noEncoderForProfile" -> R.string.export_route_no_encoder
+        "media3ColourApproximation" -> R.string.export_route_media3_colour_approximation
         "referenceToneNeedsNative" -> R.string.export_route_reference_tone
         "reverseRenderFailed" -> R.string.export_route_reverse_failed
         else -> R.string.export_route_unavailable

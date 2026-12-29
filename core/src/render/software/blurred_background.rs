@@ -64,7 +64,7 @@ fn compose_group(
     let foreground_layer = layer_for(foreground_source, &foreground_clip, lut, output.time_us);
     let (foreground, foreground_applied) = draw_layer(&group, foreground_layer, output, warnings);
     group = apply_group_opacity(foreground, clip, output.time_us);
-    applied.extend(foreground_applied);
+    let mut applied = foreground_applied;
     if clip.transition_in.is_some() || clip.transition_out.is_some() {
         applied.push(TRANSITION);
     }

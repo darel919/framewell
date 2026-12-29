@@ -23,7 +23,9 @@ pub(super) fn update_media(project: &mut Project, mut media: Media) -> Result<()
     ) != (media.size_bytes, media.modified_ms, &media.edge_hash);
     let original_changed = fingerprint_changed || previous.uri != media.uri;
     let evidence_changed = previous.colour_evidence != media.colour_evidence;
-    let source_changed = original_changed || evidence_changed;
+    let selected_track_changed =
+        previous.selected_video_track_index != media.selected_video_track_index;
+    let source_changed = original_changed || evidence_changed || selected_track_changed;
     media.input_override = previous.input_override.clone();
     media.accepted_input = if original_changed {
         None

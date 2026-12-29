@@ -3,8 +3,7 @@ use super::route::{Reason, Route, Subject, Target, Timeline, decide};
 use super::signal::{Depth, Signal};
 use super::tap::Tap;
 use crate::color::hdr::Hdr;
-use crate::export::timing::time_us as frame_time_us;
-use crate::model::{Clip, ClipKind, Project, Rate, Sequence, Us, picture_held_fields};
+use crate::model::{Clip, ClipKind, Project, Renderer, Sequence, Us, picture_held_fields};
 use crate::playback::held_spans::held_at;
 use crate::reference::timeline::source::{clip_signal, clip_source_choice};
 use crate::render::cache_identity::{CacheStage, Derivation, derived_key};
@@ -13,8 +12,11 @@ use crate::render::frame_evidence::{
 };
 use crate::render::hdr_display::{SequenceMaster, sequence_master};
 use crate::render::output::active_sequence;
+use crate::render::software::plan::needs_with_proxies;
 use crate::render::software::plan::{SourceNeed, needs, preview_size};
+use serde::Deserialize;
 use std::borrow::Cow;
+use std::hash::{DefaultHasher, Hash, Hasher};
 
 pub struct Prepared<'a> {
     pub tap: Tap,
@@ -26,6 +28,52 @@ pub struct Prepared<'a> {
     pub evidence: FrameEvidence,
     pub range: Option<bool>,
     pub size: (usize, usize),
+    pub options: ScopePlanOptions,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct ScopePlanOptions {
+    pub exact_preview: bool,
+    pub height_limit: Option<i64>,
+    pub use_proxies: bool,
+    pub effects: bool,
+    pub native_preview: bool,
+    pub zero_copy: bool,
+    pub renderer: Option<Renderer>,
+    pub proxy_revision: String,
+}
+
+impl Default for ScopePlanOptions {
+    fn default() -> Self {
+        Self {
+            exact_preview: false,
+            height_limit: None,
+            use_proxies: false,
+            effects: true,
+            native_preview: true,
+            zero_copy: false,
+            renderer: None,
+            proxy_revision: String::new(),
+        }
+    }
+}
+
+impl ScopePlanOptions {
+    pub fn identity(&self) -> String {
+        format!(
+            "{}:{}:{}:{}:{}:{}:{:?}:{}",
+            self.exact_preview,
+            self.height_limit
+                .map_or_else(|| "full".to_owned(), |height| height.to_string()),
+            self.use_proxies,
+            self.effects,
+            self.native_preview,
+            self.zero_copy,
+            self.renderer,
+            self.proxy_revision,
+        )
+    }
 }
 
 const MAX_SCOPE_PIXELS: usize = 1_048_576;
@@ -36,14 +84,27 @@ pub fn prepare<'a>(
     clip_id: Option<&str>,
     time_us: Us,
 ) -> Result<Prepared<'a>, String> {
+    prepare_with_options(project, tap, clip_id, time_us, ScopePlanOptions::default())
+}
+
+pub fn prepare_with_options<'a>(
+    project: &'a Project,
+    tap: Tap,
+    clip_id: Option<&str>,
+    time_us: Us,
+    options: ScopePlanOptions,
+) -> Result<Prepared<'a>, String> {
     let sequence = active_sequence(project)?;
-    let time_us = delivered_time(sequence, time_us);
     let scoped = match clip_id {
         Some(id) if tap.is_clip_scoped() => Cow::Owned(isolate(project, id)),
         _ => Cow::Borrowed(project),
     };
-    let size = scope_size(project)?;
-    let needs = needs(&scoped, time_us, size)?;
+    let size = requested_size(project, &options)?;
+    let needs = if options.exact_preview {
+        needs_with_proxies(&scoped, time_us, size, options.use_proxies)?
+    } else {
+        needs(&scoped, time_us, size)?
+    };
     let target = match tap {
         Tap::Simulation => Target::Simulation(timeline(project)),
         Tap::Program => Target::Program(timeline(project)),
@@ -59,18 +120,45 @@ pub fn prepare<'a>(
         "{lut_digest}|{}",
         frame_evidence::proxy_contents(&scoped, &needs)
     );
-    let range = source_range(&scoped, clip_id, &needs, tap);
-    let route = if held_blocks(project, tap, clip_id, time_us) {
+    let range = source_range(&scoped, clip_id, &needs, tap, options.use_proxies);
+    let mut route = if held_blocks(project, tap, clip_id, time_us) {
         Route::Unavailable(Reason::HeldValue)
     } else {
         decide(target)
     };
+    if tap != Tap::Source
+        && size
+            .0
+            .checked_mul(size.1)
+            .is_none_or(|count| count > MAX_SCOPE_PIXELS)
+    {
+        route = Route::Unavailable(Reason::NoAccurateTap);
+    }
+    if tap != Tap::Source && options.exact_preview {
+        let matches_preview = match options.renderer {
+            Some(Renderer::Software) => !options.native_preview,
+            Some(actual) => {
+                options.native_preview
+                    && crate::render::renderer::for_project(project.renderer, project).renderer
+                        == actual
+            }
+            None => false,
+        };
+        if !matches_preview {
+            route = Route::Unavailable(Reason::NoAccurateTap);
+        }
+    }
     let (signal, precision) = match &route {
         Route::Analyze(analysis) => (Some(analysis.signal), Some(analysis.depth)),
         Route::Unavailable(_) => (None, None),
     };
     let precision_name = format!("{precision:?}");
     let derived = sequence_key(sequence, tap, time_us, &precision_name, &contents)?;
+    let context = options.identity();
+    let mut hasher = DefaultHasher::new();
+    plan_hash.hash(&mut hasher);
+    context.hash(&mut hasher);
+    let plan_hash = hasher.finish();
     let mut evidence = FrameEvidence::describe(
         &scoped,
         FrameFacts {
@@ -98,38 +186,62 @@ pub fn prepare<'a>(
             clip_id: clip_id.filter(|_| tap.is_clip_scoped()).map(str::to_owned),
             plan_hash,
             derived,
+            context,
+            route: route_identity(route),
         },
         evidence,
         project: scoped,
         needs,
         range,
         size,
+        options,
     })
 }
 
-fn delivered_time(sequence: &Sequence, time_us: Us) -> Us {
-    let rate = Rate::of(sequence);
-    frame_time_us(rate, rate.frames(time_us))
+fn requested_size(project: &Project, options: &ScopePlanOptions) -> Result<(usize, usize), String> {
+    if !options.exact_preview {
+        return scope_size(project);
+    }
+    if options.height_limit.is_some_and(|height| height <= 0) {
+        return Err("the preview height limit is invalid".to_owned());
+    }
+    let sequence = active_sequence(project)?;
+    let requested =
+        if options.renderer == Some(Renderer::Software) && options.height_limit.is_none() {
+            preview_size(sequence)
+        } else {
+            let size = crate::export::geometry::scaled_to_height(
+                crate::export::geometry::Size {
+                    width: i64::from(sequence.width),
+                    height: i64::from(sequence.height),
+                },
+                options.height_limit,
+            );
+            (
+                usize::try_from(size.width).map_err(|error| error.to_string())?,
+                usize::try_from(size.height).map_err(|error| error.to_string())?,
+            )
+        };
+    bounded_size(requested)
 }
 
-pub fn scope_size(project: &Project) -> Result<(usize, usize), String> {
-    let sequence = active_sequence(project)?;
-    let (mut width, mut height) = preview_size(sequence);
-    let Some(pixels) = width.checked_mul(height) else {
-        return Err("scope preview dimensions overflow".to_owned());
-    };
+fn bounded_size((mut width, mut height): (usize, usize)) -> Result<(usize, usize), String> {
+    let pixels = width
+        .checked_mul(height)
+        .filter(|count| *count > 0)
+        .ok_or_else(|| "the preview dimensions are invalid".to_owned())?;
     if pixels > MAX_SCOPE_PIXELS {
         let scale = (MAX_SCOPE_PIXELS as f64 / pixels as f64).sqrt();
         width = ((width as f64 * scale).floor() as usize).max(1);
         height = ((height as f64 * scale).floor() as usize).max(1);
-        if width
+        while width
             .checked_mul(height)
             .is_none_or(|count| count > MAX_SCOPE_PIXELS)
         {
             if width >= height && width > 1 {
-                width = (MAX_SCOPE_PIXELS / height.max(1)).max(1);
+                width -= 1;
             } else if height > 1 {
-                height = (MAX_SCOPE_PIXELS / width.max(1)).max(1);
+                height -= 1;
             } else {
                 return Err("scope preview exceeds its sampling limit".to_owned());
             }
@@ -138,11 +250,29 @@ pub fn scope_size(project: &Project) -> Result<(usize, usize), String> {
     Ok((width, height))
 }
 
+pub fn route_identity(route: Route) -> String {
+    match route {
+        Route::Analyze(analysis) => {
+            format!(
+                "analyze:{}:{}",
+                analysis.signal.name(),
+                analysis.depth.bits()
+            )
+        }
+        Route::Unavailable(reason) => format!("unavailable:{}", reason.name()),
+    }
+}
+
+pub fn scope_size(project: &Project) -> Result<(usize, usize), String> {
+    bounded_size(preview_size(active_sequence(project)?))
+}
+
 fn source_range(
     project: &Project,
     clip_id: Option<&str>,
     needs: &[SourceNeed],
     tap: Tap,
+    use_proxies: bool,
 ) -> Option<bool> {
     if tap != Tap::Source {
         return None;
@@ -150,7 +280,7 @@ fn source_range(
     let media_id = &needs.first()?.media_id;
     let media = project.media.iter().find(|media| &media.id == media_id)?;
     let clip = find_clip(project, clip_id?)?;
-    (!clip_source_choice(media, clip, false).is_proxy())
+    (!clip_source_choice(media, clip, use_proxies).is_proxy())
         .then(|| clip_signal(media, clip).full_range)
         .flatten()
 }

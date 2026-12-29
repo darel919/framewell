@@ -3,7 +3,8 @@ use serde::Deserialize;
 
 pub const CODEC: &str = "video/avc";
 pub const SDR_PASS: &str = "sdr-pass/1";
-pub const HDR_TO_SDR: &str = "hdr-to-sdr/1";
+pub const PQ_TO_SDR: &str = "pq-to-sdr/1";
+pub const HLG_TO_SDR: &str = "hlg-to-sdr/1";
 pub const UNKNOWN: &str = "unknown";
 
 #[derive(Debug, Deserialize)]
@@ -21,8 +22,12 @@ pub fn baked_for(source: Option<ColourTags>) -> &'static str {
         }) => SDR_PASS,
         Some(ColourTags {
             standard: ColourStandard::Bt2020,
-            transfer: ColourTransfer::Pq | ColourTransfer::Hlg,
-        }) => HDR_TO_SDR,
+            transfer: ColourTransfer::Pq,
+        }) => PQ_TO_SDR,
+        Some(ColourTags {
+            standard: ColourStandard::Bt2020,
+            transfer: ColourTransfer::Hlg,
+        }) => HLG_TO_SDR,
         _ => UNKNOWN,
     }
 }

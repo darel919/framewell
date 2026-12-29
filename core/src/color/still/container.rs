@@ -6,6 +6,7 @@ use crate::model::ColourSignal;
 pub struct Scan {
     pub format: Format,
     pub icc: Option<IccKind>,
+    pub icc_unscanned: bool,
     pub signal: Option<ColourSignal>,
     pub orientation: u16,
     pub gain_map: bool,
@@ -47,11 +48,29 @@ const MAX_PROFILE_BYTES: usize = 4 * 1024 * 1024;
 pub fn scan(head: &[u8]) -> Scan {
     if head.starts_with(&JPEG_SOI) {
         scan_jpeg(head)
+    } else if truncated_signature(head, &JPEG_SOI) {
+        Scan {
+            format: Format::Jpeg,
+            orientation: 1,
+            icc_unscanned: true,
+            ..Scan::default()
+        }
     } else if head.starts_with(&PNG_SIGNATURE) {
         scan_png(head)
+    } else if truncated_signature(head, &PNG_SIGNATURE) {
+        Scan {
+            format: Format::Png,
+            orientation: 1,
+            icc_unscanned: true,
+            ..Scan::default()
+        }
     } else {
         super::heif::scan(head).unwrap_or_default()
     }
+}
+
+fn truncated_signature(head: &[u8], signature: &[u8]) -> bool {
+    !head.is_empty() && head.len() < signature.len() && signature.starts_with(head)
 }
 
 fn scan_jpeg(head: &[u8]) -> Scan {
@@ -62,7 +81,18 @@ fn scan_jpeg(head: &[u8]) -> Scan {
     };
     let mut icc_parts: Vec<(u8, &[u8])> = Vec::new();
     let mut at = 2;
-    while let Some(segment) = jpeg_segment(head, at) {
+    let mut metadata_complete = false;
+    loop {
+        if head.get(at..at + 2) == Some([0xFF, EOI].as_slice()) {
+            metadata_complete = true;
+            break;
+        }
+        let Some(segment) = jpeg_segment(head, at) else {
+            break;
+        };
+        if segment.next > head.len() {
+            break;
+        }
         match segment.marker {
             APP1 => read_app1(&mut scan, segment.payload),
             APP2 => {
@@ -70,11 +100,15 @@ fn scan_jpeg(head: &[u8]) -> Scan {
                     icc_parts.push(part);
                 }
             }
-            SOS | EOI => break,
+            SOS => {
+                metadata_complete = true;
+                break;
+            }
             _ => {}
         }
         at = segment.next;
     }
+    scan.icc_unscanned = !metadata_complete;
     if !icc_parts.is_empty() {
         icc_parts.sort_by_key(|(sequence, _)| *sequence);
         let profile: Vec<u8> = icc_parts
@@ -183,17 +217,36 @@ fn scan_png(head: &[u8]) -> Scan {
     };
     let mut colour_type = None;
     let mut at = PNG_SIGNATURE.len();
-    while let Some((kind, data, next)) = png_chunk(head, at) {
+    let mut ihdr_seen = false;
+    let mut metadata_complete = false;
+    loop {
+        let Some(kind) = head.get(at + 4..at + 8) else {
+            break;
+        };
+        if kind == b"IDAT" {
+            metadata_complete = ihdr_seen;
+            break;
+        }
+        let Some((kind, data, next)) = png_chunk(head, at) else {
+            break;
+        };
         match kind {
-            b"IHDR" => colour_type = data.get(9).copied(),
+            b"IHDR" => {
+                ihdr_seen = true;
+                colour_type = data.get(9).copied();
+            }
             b"tRNS" => scan.alpha |= matches!(colour_type, Some(0 | 2 | 3)),
             b"sRGB" => scan.icc = Some(IccKind::Srgb),
             b"iCCP" => scan.icc = Some(png_profile(data)),
-            b"IDAT" | b"IEND" => break,
+            b"IEND" => {
+                metadata_complete = true;
+                break;
+            }
             _ => {}
         }
         at = next;
     }
+    scan.icc_unscanned = !metadata_complete;
     scan.alpha |= matches!(colour_type, Some(4 | 6));
     scan
 }

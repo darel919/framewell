@@ -159,6 +159,8 @@ fn earlier_seek_or_revision_has_a_different_identity() {
         clip_id: None,
         plan_hash: 9,
         derived: None,
+        context: "default".into(),
+        route: "analyze:sdr:8".into(),
     };
     let seeked = Identity {
         time_us: 2_000,

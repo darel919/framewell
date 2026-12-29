@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 
 const STANDARD_BT709: i32 = 1;
 const STANDARD_BT2020: i32 = 6;
+pub const MATRIX_BT709: i32 = 1;
 const RANGE_LIMITED: i32 = 2;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

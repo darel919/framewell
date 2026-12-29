@@ -32,3 +32,14 @@ fun rendererReason(reason: String): Int = when (reason) {
     "softwareRequired" -> R.string.renderer_software_required
     else -> R.string.renderer_probe_failed
 }
+
+@StringRes
+fun externalProgramReason(reason: String): Int = when (reason) {
+    "missingSequence" -> R.string.program_monitor_reason_missing_sequence
+    "missingMedia" -> R.string.program_monitor_reason_missing_media
+    "unsupportedMedia" -> R.string.program_monitor_reason_unsupported_media
+    "missingText" -> R.string.program_monitor_reason_missing_text
+    "renderFailed" -> R.string.program_monitor_reason_render_failed
+    "softwareHdrTailUnavailable" -> R.string.program_monitor_reason_hdr_tail_unavailable
+    else -> rendererReason(reason)
+}

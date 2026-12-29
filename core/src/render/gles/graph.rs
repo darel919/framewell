@@ -5,12 +5,14 @@ use crate::render::mastering::preview_domain;
 use crate::render::output::active_sequence;
 use crate::render::software::cover::{Cover, covers_at, text_at};
 use crate::render::software::plan::{SourceNeed, blended_need};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PreviewRequest {
     pub project: Box<Project>,
+    #[serde(default)]
+    pub force_full_effects: bool,
 }
 
 impl PreviewRequest {
@@ -28,30 +30,61 @@ impl PreviewRequest {
     pub fn supports_external_software(&self) -> bool {
         let project = &self.project;
         let renderer = crate::render::renderer::for_project(project.renderer, project).renderer;
-        (!self.supported() || renderer == Renderer::Vulkan)
+        (self.force_full_effects || !self.supported() || renderer == Renderer::Vulkan)
             && supports_software_composition(project)
+    }
+
+    pub fn external_software_decision(&self) -> ExternalSoftwareDecision {
+        let supported = self.supports_external_software();
+        let reason = if supported {
+            None
+        } else {
+            software_composition_reason(&self.project)
+        };
+        ExternalSoftwareDecision { supported, reason }
     }
 }
 
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExternalSoftwareDecision {
+    pub supported: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<&'static str>,
+}
+
 fn supports_software_composition(project: &Project) -> bool {
+    software_composition_reason(project).is_none()
+}
+
+fn software_composition_reason(project: &Project) -> Option<&'static str> {
     let Ok(sequence) = active_sequence(project) else {
-        return false;
+        return Some("missingSequence");
     };
-    track_list(project, TrackList::VisibleVideo)
+    for clip in track_list(project, TrackList::VisibleVideo)
         .into_iter()
         .filter_map(|index| sequence.tracks.get(index))
         .flat_map(|track| &track.clips)
         .filter(|clip| clip.enabled)
-        .all(|clip| supported_clip(project, clip))
-}
-
-fn supported_clip(project: &Project, clip: &Clip) -> bool {
-    match clip.kind {
-        ClipKind::Media => media_of(project, clip)
-            .is_some_and(|media| matches!(media.kind, MediaKind::Image | MediaKind::Video)),
-        ClipKind::Generator | ClipKind::Adjustment => true,
-        ClipKind::Title | ClipKind::Caption => clip.text.is_some(),
+    {
+        let reason = match clip.kind {
+            ClipKind::Media => match media_of(project, clip) {
+                None => Some("missingMedia"),
+                Some(media) if !matches!(media.kind, MediaKind::Image | MediaKind::Video) => {
+                    Some("unsupportedMedia")
+                }
+                Some(_) => None,
+            },
+            ClipKind::Title | ClipKind::Caption if clip.text.is_none() => Some("missingText"),
+            ClipKind::Generator | ClipKind::Adjustment | ClipKind::Title | ClipKind::Caption => {
+                None
+            }
+        };
+        if reason.is_some() {
+            return reason;
+        }
     }
+    None
 }
 
 pub enum Input {
@@ -74,6 +107,26 @@ pub struct FramePlan<'a> {
 }
 
 impl FramePlan<'_> {
+    pub fn surface_decode_need(&self) -> Option<&SourceNeed> {
+        let [layer] = self.layers.as_slice() else {
+            return None;
+        };
+        match &layer.input {
+            Input::Picture(need)
+                if need.signal == Default::default()
+                    && crate::render::surface_policy::use_surface(
+                        true,
+                        need.still,
+                        need.reversed,
+                        need.blend.is_some(),
+                    ) =>
+            {
+                Some(need)
+            }
+            _ => None,
+        }
+    }
+
     pub fn rasterize_text(
         &mut self,
         mut render: impl FnMut(&TextStyle, (usize, usize), f32) -> Result<Vec<i32>, String>,
@@ -188,9 +241,46 @@ mod tests {
         });
         let request = PreviewRequest {
             project: Box::new(project),
+            force_full_effects: false,
         };
 
         assert!(!request.supported());
         assert!(request.supports_external_software());
+        assert!(request.external_software_decision().supported);
+        assert_eq!(request.external_software_decision().reason, None);
+    }
+
+    #[test]
+    fn an_unsupported_source_has_a_specific_external_program_reason() {
+        let mut project = Project::default();
+        project.sequences[0].tracks.push(Track {
+            id: "video".into(),
+            kind: TrackKind::Video,
+            clips: vec![Clip {
+                id: "missing-source".into(),
+                ..Clip::default()
+            }],
+            ..Track::default()
+        });
+        let request = PreviewRequest {
+            project: Box::new(project),
+            force_full_effects: false,
+        };
+
+        let decision = request.external_software_decision();
+        assert!(!decision.supported);
+        assert_eq!(decision.reason, Some("missingMedia"));
+    }
+
+    #[test]
+    fn an_external_program_can_force_the_full_software_graph() {
+        let request = PreviewRequest {
+            project: Box::new(Project::default()),
+            force_full_effects: true,
+        };
+
+        let decision = request.external_software_decision();
+        assert!(decision.supported);
+        assert_eq!(decision.reason, None);
     }
 }

@@ -2,6 +2,7 @@ mod boxes;
 pub(super) mod config;
 #[cfg(any(target_os = "android", test))]
 pub(crate) mod content_light;
+mod fragments;
 #[cfg(test)]
 mod light_tests;
 mod samples;
@@ -13,6 +14,7 @@ pub(super) mod window;
 use super::bitstream::{Header, Signal};
 use super::light::ContentLight;
 use boxes::walk;
+use fragments::Fragment;
 use serde::{Deserialize, Serialize};
 use std::ops::Range;
 use std::path::Path;
@@ -20,6 +22,8 @@ use track::{TrackEntry, read_tracks, video_track};
 use window::Window;
 
 const PROBE_SAMPLES: u32 = 4;
+const MAX_TOP_LEVEL_BOXES: usize = 65_536;
+const MAX_RETAINED_RANGES: usize = 16_384;
 
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -47,7 +51,7 @@ pub struct SampleDescription {
 #[derive(Default)]
 struct Layout {
     file_type: bool,
-    fragmented: bool,
+    fragments: Vec<Fragment>,
     media_data: Vec<Range<u64>>,
     movie: Option<Range<u64>>,
 }
@@ -55,7 +59,8 @@ struct Layout {
 pub fn inspect(path: &Path) -> Option<Inspection> {
     let mut window = Window::open(path, 0, None)?;
     let layout = layout(&mut window)?;
-    let mut videos = read_tracks(&mut window, layout.movie?)?
+    let movie = layout.movie?;
+    let mut videos = read_tracks(&mut window, movie.clone())?
         .into_iter()
         .filter(|track| track.video);
     let video = videos.next()?;
@@ -63,8 +68,19 @@ pub fn inspect(path: &Path) -> Option<Inspection> {
         return None;
     }
     let rotation = video.display_rotation;
-    let mut inspection =
-        video_track(&mut window, video.media_info?)?.inspect(&mut window, &layout.media_data)?;
+    let parsed_video = video_track(&mut window, video.media_info?)?;
+    let mut inspection = if layout.fragments.is_empty() {
+        parsed_video.inspect(&mut window, &layout.media_data)?
+    } else {
+        let defaults = fragments::read_defaults(&mut window, movie)?;
+        parsed_video.inspect_fragments(
+            &mut window,
+            &layout.fragments,
+            &layout.media_data,
+            video.id?,
+            &defaults,
+        )?
+    };
     for track in &mut inspection.tracks {
         track.display_rotation = rotation;
     }
@@ -80,14 +96,24 @@ pub fn probe(
 ) -> Option<SampleDescription> {
     let mut window = Window::open(path, start, length)?;
     let layout = layout(&mut window)?;
-    let tracks = read_tracks(&mut window, layout.movie?)?;
+    let movie = layout.movie?;
+    let tracks = read_tracks(&mut window, movie.clone())?;
     let selected = select_track(tracks, track_id)?;
     let rotation = selected.display_rotation;
     let video = video_track(&mut window, selected.media_info?)?;
-    let sample = if layout.fragmented {
-        video.description(mime)
-    } else {
+    let sample = if layout.fragments.is_empty() {
         video.probe(&mut window, &layout.media_data, mime, PROBE_SAMPLES)
+    } else {
+        let defaults = fragments::read_defaults(&mut window, movie)?;
+        video.probe_fragments(
+            &mut window,
+            &layout.fragments,
+            &layout.media_data,
+            selected.id?,
+            &defaults,
+            mime,
+            PROBE_SAMPLES,
+        )
     }?;
     Some(SampleDescription {
         display_rotation: rotation,
@@ -127,12 +153,30 @@ fn select_track(tracks: Vec<TrackEntry>, track_id: Option<u32>) -> Option<TrackE
 
 fn layout(window: &mut Window) -> Option<Layout> {
     let mut layout = Layout::default();
+    let mut scanned = 0;
     let length = window.length();
     walk(window, 0..length, |_, atom| {
+        if scanned == MAX_TOP_LEVEL_BOXES {
+            return None;
+        }
+        scanned += 1;
         match &atom.kind {
             b"ftyp" => layout.file_type = true,
-            b"mdat" => layout.media_data.push(atom.payload),
-            b"moof" => layout.fragmented = true,
+            b"mdat" => {
+                if layout.media_data.len() == MAX_RETAINED_RANGES {
+                    return None;
+                }
+                layout.media_data.push(atom.payload);
+            }
+            b"moof" => {
+                if layout.fragments.len() == MAX_RETAINED_RANGES {
+                    return None;
+                }
+                layout.fragments.push(Fragment {
+                    start: atom.start,
+                    payload: atom.payload,
+                });
+            }
             b"moov" if layout.movie.is_some() => return None,
             b"moov" => layout.movie = Some(atom.payload),
             _ => {}

@@ -91,12 +91,7 @@ impl Api {
         })
     }
 
-    pub fn copy(
-        &self,
-        frame: &Export<'_>,
-        texture: u32,
-        size: (usize, usize),
-    ) -> Result<(), String> {
+    pub fn copy(&self, frame: &Export, texture: u32, size: (usize, usize)) -> Result<(), String> {
         let memory_fd = frame.memory_fd()?;
         let semaphore_fd = frame.semaphore_fd()?;
         let mut objects = Objects {

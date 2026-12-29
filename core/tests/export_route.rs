@@ -1,5 +1,6 @@
 use framewell_core::export::call;
 use serde_json::{Value, json};
+use std::sync::OnceLock;
 
 fn request(hdr: bool, clips: Value, mut media: Value) -> Value {
     if let Some(sources) = media.as_array_mut() {
@@ -36,6 +37,140 @@ fn request(hdr: bool, clips: Value, mut media: Value) -> Value {
 fn with_policy(mut request: Value, policy: Value) -> Value {
     request["project"]["sequences"][0]["colourPolicy"] = policy;
     request
+}
+
+fn passing_open_gl_probe() {
+    static PROBE: OnceLock<()> = OnceLock::new();
+    PROBE.get_or_init(|| {
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("system time after Unix epoch")
+            .as_nanos();
+        let path = std::env::temp_dir().join(format!(
+            "framewell-export-route-probe-{}-{nonce}.json",
+            std::process::id()
+        ));
+        let path = path.to_string_lossy().into_owned();
+        let build = json!({
+            "versionCode": 1,
+            "fingerprint": format!("media3-route-host-{nonce}")
+        });
+        let advance = |reply: Value| {
+            framewell_core::render::call(json!({
+                "op": "advanceProbe",
+                "path": path.clone(),
+                "build": build.clone(),
+                "reply": reply
+            }))
+            .expect("advance the host renderer probe")
+        };
+        assert_eq!(advance(Value::Null), json!("identify"));
+        assert_eq!(advance(json!({"gpu": [1, 2, 3, 4]})), json!("vulkan"));
+        assert_eq!(advance(json!({})), json!("openGlEs"));
+        assert_eq!(advance(json!({})), Value::Null);
+        std::fs::remove_file(path).expect("remove host renderer probe record");
+    });
+}
+
+#[test]
+fn media3_compatibility_holds_for_hdr_input_and_transform_routes_need_a_native_encoder() {
+    passing_open_gl_probe();
+    let cases = [
+        (
+            json!({"intent": "rec709"}),
+            json!([{"mediaId": "hlg"}]),
+            Value::Null,
+            "hdr contributor",
+            "media3ColourApproximation",
+            "colourTransform",
+            "media3Approximate",
+        ),
+        (
+            json!({"intent": "pq"}),
+            json!([{"mediaId": "sdr"}]),
+            json!("hdrMasterToRec709V2"),
+            "managed output transform without a native encoder format",
+            "noEncoderForProfile",
+            "encoder",
+            "unsupported",
+        ),
+    ];
+    for (policy, clips, output_transform, reason, problem, field, observed) in cases {
+        let mut request = with_policy(request(false, clips, hlg_and_sdr()), policy);
+        request["project"]["renderer"] = json!("openGlEs");
+        request["encoders"] = json!([{"name": "profile-only", "formats": [], "profiles": [1]}]);
+        let route = call(request).unwrap();
+        assert_eq!(route["problemCode"], problem, "{reason}: {route}");
+        assert_eq!(
+            route["target"]["outputTransform"], output_transform,
+            "{reason}: {route}"
+        );
+        assert_eq!(route["problem"]["field"], field, "{reason}: {route}");
+        assert_eq!(
+            route["problem"]["observed"]["value"], observed,
+            "{reason}: {route}"
+        );
+    }
+}
+
+#[test]
+fn an_sdr_media3_compatibility_route_reports_its_actual_compositor() {
+    passing_open_gl_probe();
+    let mut request = with_policy(
+        request(false, json!([{"mediaId": "sdr"}]), hlg_and_sdr()),
+        json!({"intent": "rec709"}),
+    );
+    request["project"]["renderer"] = json!("openGlEs");
+    request["encoders"] = json!([{"name": "profile-only", "formats": [], "profiles": [1]}]);
+    let route = call(request).unwrap();
+    assert_eq!(route["compatibility"], "noEncoderForProfile", "{route}");
+    assert_eq!(route["video"], Value::Null);
+    assert_eq!(route["renderDecision"]["requestedBackend"], "openGlEs");
+    assert_eq!(route["renderDecision"]["backend"], "media3");
+    assert_eq!(
+        route["renderDecision"]["stages"][0]["owner"],
+        "media3 transformer"
+    );
+    assert_eq!(
+        route["renderDecision"]["stages"][1]["owner"],
+        "media3 transformer"
+    );
+    assert_eq!(
+        route["renderDecision"]["precision"]["intermediate"],
+        "media3-managed, format unverified"
+    );
+}
+
+#[test]
+fn a_held_software_route_is_not_reported_as_media3_compatibility() {
+    passing_open_gl_probe();
+    let media = json!([{
+        "id": "sdr",
+        "kind": "video",
+        "colour": {"standard": "BT709", "transfer": "SDR"},
+        "videoTracks": [
+            {"index": 1, "mime": "video/hevc", "width": 64, "height": 64},
+            {"index": 4, "mime": "video/avc", "width": 64, "height": 64}
+        ],
+        "selectedVideoTrackIndex": 4,
+        "colourEvidence": {"codec": [{"signal": {
+            "primaries": 1, "transfer": 1, "matrix": 1, "fullRange": false
+        }}]}
+    }]);
+    let mut request = with_policy(
+        request(false, json!([{"mediaId": "sdr"}]), media),
+        json!({"intent": "rec709"}),
+    );
+    request["project"]["renderer"] = json!("openGlEs");
+    request["encoders"] = json!([{"name": "profile-only", "formats": [], "profiles": [1]}]);
+    let route = call(request).unwrap();
+    assert_eq!(route["problemCode"], "noEncoderForProfile", "{route}");
+    assert_eq!(route["compatibility"], "softwareSelectedVideoTrack");
+    assert_eq!(route["unavailable"], true);
+    assert_eq!(route["renderDecision"]["backend"], "unavailable");
+    assert_eq!(route["renderDecision"]["stages"][0]["owner"], "not run");
+    assert_eq!(route["renderDecision"]["stages"][1]["owner"], "not run");
+    assert!(route["renderDecision"]["precision"].is_null());
 }
 
 fn hlg_and_sdr() -> Value {
@@ -150,40 +285,35 @@ fn an_unresolved_sequence_blocks_the_export_start() {
 }
 
 #[test]
-fn an_hdr_delivery_from_an_sdr_sequence_uses_a_named_output_transform() {
+fn an_hdr_delivery_from_an_sdr_sequence_executes_its_output_transform() {
     let mut request = with_policy(
         request(true, json!([{"mediaId": "sdr"}]), hlg_and_sdr()),
         json!({"intent": "rec709"}),
     );
     request["hdrOverride"] = json!("pq");
     let route = call(request).unwrap();
-    assert_eq!(route["target"]["transfer"], 16);
-    assert_eq!(
-        route["target"]["outputTransform"],
-        "sdrMasterToDiffuseWhite203"
+    assert_transform_route(
+        &route,
+        16,
+        "sdrMasterToDiffuseWhite203",
+        "sdrToDiffuseWhite203",
     );
 }
 
 #[test]
-fn an_sdr_delivery_from_an_hdr_sequence_uses_a_named_output_transform() {
-    let route = call(with_policy(
+fn an_sdr_delivery_from_an_hdr_sequence_forces_software_and_executes_its_transform() {
+    passing_open_gl_probe();
+    let mut request = with_policy(
         request(false, json!([{"mediaId": "hlg"}]), hlg_and_sdr()),
         json!({"intent": "hlg"}),
-    ))
-    .unwrap();
-    assert_eq!(route["target"]["transfer"], 1);
-    assert_eq!(route["target"]["outputTransform"], "hdrMasterToRec709V2");
-    assert!(
-        route["renderDecision"]["stages"]
-            .as_array()
-            .is_some_and(|stages| stages
-                .iter()
-                .any(|stage| { stage["name"] == "hdrToSdrRec709V2" }))
     );
+    request["project"]["renderer"] = json!("openGlEs");
+    let route = call(request).unwrap();
+    assert_transform_route(&route, 1, "hdrMasterToRec709V2", "hdrToSdrRec709V2");
 }
 
 #[test]
-fn managed_hdr_delivery_overrides_name_the_cross_transfer_mapping() {
+fn managed_hdr_delivery_overrides_execute_cross_transfer_mappings() {
     for (master, target, transfer, transform, stage) in [
         ("pq", "hlg", 18, "pqMasterToHlgV1", "pqMasterToHlgV1"),
         ("hlg", "pq", 16, "hlgMasterToPqV1", "hlgMasterToPqV1"),
@@ -194,15 +324,40 @@ fn managed_hdr_delivery_overrides_name_the_cross_transfer_mapping() {
         );
         request["hdrOverride"] = json!(target);
         let route = call(request).unwrap();
-        assert_eq!(route["unavailable"], false);
-        assert_eq!(route["target"]["transfer"], transfer);
-        assert_eq!(route["target"]["outputTransform"], transform);
-        assert!(
-            route["renderDecision"]["stages"]
-                .as_array()
-                .is_some_and(|stages| stages.iter().any(|entry| entry["name"] == stage))
-        );
+        assert_transform_route(&route, transfer, transform, stage);
     }
+}
+
+fn assert_transform_route(route: &Value, transfer: u64, transform: &str, stage: &str) {
+    assert_eq!(route["unavailable"], false, "{route}");
+    assert!(route["problem"].is_null(), "{route}");
+    assert_eq!(route["target"]["transfer"], transfer, "{route}");
+    assert_eq!(route["target"]["outputTransform"], transform, "{route}");
+    assert_eq!(route["renderer"], "software", "{route}");
+    assert_eq!(route["video"]["renderer"], "software", "{route}");
+    assert_eq!(route["renderDecision"]["backend"], "software", "{route}");
+    assert_eq!(
+        route["renderDecision"]["precision"]["intermediate"],
+        "float32"
+    );
+    assert_eq!(
+        route["renderDecision"]["precision"]["encodedBits"],
+        route["target"]["depth"]
+    );
+    let stages = route["renderDecision"]["stages"]
+        .as_array()
+        .expect("render stages");
+    let transform_position = stages
+        .iter()
+        .position(|item| item["name"] == stage)
+        .expect("selected transform stage");
+    let encode_position = stages
+        .iter()
+        .position(|item| item["name"] == "encode")
+        .expect("encoder stage");
+    assert!(transform_position < encode_position, "{stages:?}");
+    assert_eq!(stages[transform_position]["owner"], "core color mastering");
+    assert_eq!(stages[encode_position]["owner"], "ndk encoder");
 }
 
 #[test]

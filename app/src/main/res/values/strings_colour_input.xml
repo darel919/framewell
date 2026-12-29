@@ -59,6 +59,7 @@
     <string name="source_still_format_heif">Format: HEIF</string>
     <string name="source_still_format_other">Format: unrecognized</string>
     <string name="source_still_profile_missing">Colour profile: not embedded</string>
+    <string name="source_still_profile_unscanned">Colour profile: inspection incomplete</string>
     <string name="source_still_profile_srgb">Colour profile: sRGB</string>
     <string name="source_still_profile_display_p3">Colour profile: Display P3</string>
     <string name="source_still_profile_unsupported">Colour profile: unsupported</string>

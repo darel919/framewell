@@ -29,6 +29,7 @@ pub enum Sampling {
     CpuReplay,
     SourceDecode,
     SoftwareFallback,
+    VulkanReadback,
 }
 
 impl Sampling {
@@ -38,6 +39,7 @@ impl Sampling {
             Self::CpuReplay => 1,
             Self::SourceDecode => 2,
             Self::SoftwareFallback => 3,
+            Self::VulkanReadback => 4,
         }
     }
 }

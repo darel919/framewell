@@ -107,7 +107,11 @@ fn the_gles_route_requests_the_hdr_window_before_its_surface_is_drawn() {
     );
     assert_eq!(
         (undrawn.transform, undrawn.reason, undrawn.wants_hdr_window),
-        (Transform::SdrSimulation, Some(Reason::SdrOutput), true)
+        (
+            Transform::SdrSimulation,
+            Some(Reason::SurfaceUnconfirmed),
+            true
+        )
     );
 }
 
@@ -175,7 +179,11 @@ fn vulkan_can_present_hdr_and_software_keeps_the_sdr_simulation() {
             software.reason,
             software.wants_hdr_window
         ),
-        (Transform::SdrSimulation, Some(Reason::SdrOutput), false)
+        (
+            Transform::SdrSimulation,
+            Some(Reason::SoftwareRenderer),
+            false
+        )
     );
 }
 
@@ -201,7 +209,7 @@ fn viewer_status_tracks_display_changes_and_a_software_fallback() {
     let surface_not_hdr = viewer_status(&request, Renderer::OpenGlEs);
     assert_eq!(
         (surface_not_hdr.transform, surface_not_hdr.reason),
-        (Transform::SdrSimulation, Some(Reason::SdrOutput))
+        (Transform::SdrSimulation, Some(Reason::SurfaceUnconfirmed))
     );
     request.display.surface_hdr = true;
     let hdr_surface = viewer_status(&request, Renderer::OpenGlEs);
@@ -212,7 +220,7 @@ fn viewer_status_tracks_display_changes_and_a_software_fallback() {
     let software_fallback = viewer_status(&request, Renderer::Software);
     assert_eq!(
         (software_fallback.transform, software_fallback.reason),
-        (Transform::SdrSimulation, Some(Reason::SdrOutput))
+        (Transform::SdrSimulation, Some(Reason::SoftwareRenderer))
     );
 }
 
@@ -240,7 +248,7 @@ fn native_sdr_output_simulates_the_master_even_on_an_hdr_display() {
         (
             SequenceMaster::Pq,
             Transform::SdrSimulation,
-            Some(Reason::SdrOutput),
+            Some(Reason::SurfaceUnconfirmed),
             true
         )
     );

@@ -31,10 +31,12 @@
     <string name="grade_scope_gamut_rec709">Rec.709</string>
     <string name="grade_scope_gamut_bt2020">BT.2020</string>
     <string name="grade_scope_measured">Diukur %1$d dari %2$d piksel · %3$d tidak valid</string>
+    <string name="grade_scope_grid">Grid sampel analisis · %1$d × %2$d piksel</string>
     <string name="grade_scope_sampling_gles">Readback rencana render GLES · resolusi pratinjau</string>
     <string name="grade_scope_sampling_cpu">Replay rencana render CPU · resolusi pratinjau</string>
     <string name="grade_scope_sampling_source">Piksel sumber terdekode</string>
     <string name="grade_scope_sampling_fallback">Cadangan perangkat lunak: readback pemindai GPU tidak tersedia · resolusi pratinjau</string>
+    <string name="grade_scope_sampling_vulkan">Readback buffer Program Vulkan · sinyal asli 8/10-bit · resolusi pratinjau</string>
     <string name="grade_scope_excursions">Di bawah 0: luma %1$d, RGB %3$d · di atas 1: luma %2$d, RGB %4$d</string>
     <string name="grade_scope_marker_legal_black">Hitam legal %1$d</string>
     <string name="grade_scope_marker_legal_white">Putih legal %1$d</string>
@@ -61,6 +63,7 @@
     <string name="grade_scope_reason_missing_media">Berkas media untuk klip ini hilang.</string>
     <string name="grade_scope_reason_held_value">Pengaturan tersimpan pada klip ini tidak didukung versi ini, sehingga skop yang akurat tidak dapat digambar.</string>
     <string name="grade_scope_reason_preview_degraded">Skop tidak tersedia saat pratinjau menampilkan efek pengganti.</string>
+    <string name="grade_scope_reason_vulkan_program_readback">Frame Program Vulkan tidak dapat dirender atau diambil sampelnya di perangkat ini. Tampilkan Sumber untuk memeriksa input terdekode.</string>
     <string name="grade_scope_reason_no_picture">Tidak ada gambar di playhead.</string>
     <string name="grade_scope_parade">Parade RGB</string>
     <string name="grade_scope_failed">Skop tidak dapat dihitung di perangkat ini.</string>

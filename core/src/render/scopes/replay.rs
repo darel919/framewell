@@ -2,7 +2,6 @@ use crate::compositor::Frame;
 use crate::model::{Clip, ColourSignal, Media, Project, TextStyle, Us};
 use crate::render::fault::{Intent, Session};
 use crate::render::output::active_sequence;
-#[cfg(not(target_os = "android"))]
 use crate::render::software::frame_from_argb;
 use crate::render::software::plan::{SourceNeed, preview_size};
 use crate::render::software::render_delivery_observed;

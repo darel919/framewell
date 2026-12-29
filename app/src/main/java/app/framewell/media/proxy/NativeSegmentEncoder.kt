@@ -1,7 +1,6 @@
 package app.framewell.media.proxy
 
 import android.content.Context
-import android.media.MediaCodecInfo
 import app.framewell.engine.CoreJson
 import app.framewell.export.EncoderCatalog
 import app.framewell.playback.PreviewFiles
@@ -17,6 +16,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArrayBuilder
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
@@ -25,10 +25,35 @@ import kotlinx.serialization.json.putJsonArray
 internal data class NativeReply(val status: String, val reason: String? = null)
 
 internal class NativeSegmentEncoder(private val context: Context, private val targetHeight: Int) {
+    private data class Candidate(
+        val name: String,
+        val formats: List<Int>,
+        val bitrateLower: Int,
+        val bitrateUpper: Int,
+    )
+
+    private val candidates: List<Candidate> by lazy(LazyThreadSafetyMode.NONE) {
+        EncoderCatalog.hardwareEncodersFor(H264_MIME).mapNotNull { encoder ->
+            try {
+                val capabilities = encoder.getCapabilitiesForType(H264_MIME)
+                val range = capabilities.videoCapabilities?.bitrateRange
+                range?.let {
+                    Candidate(encoder.name, capabilities.colorFormats.toList(), it.lower, it.upper)
+                }
+            } catch (_: RuntimeException) {
+                null
+            }
+        }
+    }
+
     @Volatile
     private var host: ProxyHost? = null
 
     fun progressPercent(): Int = host?.percent ?: 0
+
+    fun codecConfiguration(): String = buildJsonArray {
+        candidates.forEach { addEncoder(it) }
+    }.toString()
 
     suspend fun encode(job: ProxyJob, segment: Segment, output: File): NativeReply = coroutineScope {
         val callHost = ProxyHost().also { host = it }
@@ -63,20 +88,18 @@ internal class NativeSegmentEncoder(private val context: Context, private val ta
             put("targetHeight", targetHeight)
             put("frameRate", job.frameRate)
             putJsonArray("encoders") {
-                EncoderCatalog.hardwareEncodersFor(H264_MIME).forEach { addEncoder(it) }
+                candidates.forEach { addEncoder(it) }
             }
             put("output", output.path)
         }.toString()
 
-    private fun JsonArrayBuilder.addEncoder(encoder: MediaCodecInfo) {
-        val capabilities = encoder.getCapabilitiesForType(H264_MIME)
-        val range = capabilities.videoCapabilities?.bitrateRange ?: return
+    private fun JsonArrayBuilder.addEncoder(encoder: Candidate) {
         addJsonObject {
             put("name", encoder.name)
-            putJsonArray("formats") { capabilities.colorFormats.forEach { add(it) } }
+            putJsonArray("formats") { encoder.formats.forEach { add(it) } }
             putJsonArray("bitrateRange") {
-                add(range.lower)
-                add(range.upper)
+                add(encoder.bitrateLower)
+                add(encoder.bitrateUpper)
             }
         }
     }

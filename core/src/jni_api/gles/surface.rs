@@ -168,7 +168,13 @@ impl Surface {
             let transfer = renderer
                 .as_deref()
                 .and_then(vulkan::Renderer::presentation_hdr);
-            let result = hardware.draw(renderer, plan, origin, session, transfer)?;
+            let result = match hardware.draw(renderer, plan, origin, session, transfer) {
+                Ok(result) => result,
+                Err(reason) if reason.starts_with("renderer.busy:") => {
+                    return Ok((false, None, 0));
+                }
+                Err(reason) => return Err(reason),
+            };
             *copy_warning |= hardware.take_copy_warning();
             if let Some(fault) = result {
                 sources.release();
@@ -216,7 +222,13 @@ impl Surface {
             } => {
                 let active = renderer.as_deref_mut().ok_or("preview.closed")?;
                 let transfer = active.presentation_hdr();
-                let fault = active.draw_preview(plan, pixels, session, transfer)?;
+                let fault = match active.draw_preview(plan, pixels, session, transfer) {
+                    Ok(fault) => fault,
+                    Err(reason) if reason.starts_with("renderer.busy:") => {
+                        return Ok((false, None, 0));
+                    }
+                    Err(reason) => return Err(reason),
+                };
                 present(
                     active,
                     plan,
@@ -273,7 +285,8 @@ fn publish_program(
     let size = (plan.output.width, plan.output.height);
     if upload.gpu_available() {
         match upload.publish_vulkan(active, size, plan.output.domain) {
-            Ok(token) => return Ok(Some(token.unwrap_or(0))),
+            Ok(token) => return Ok(token),
+            Err(reason) if reason.starts_with("renderer.busy:") => return Ok(None),
             Err(reason) => {
                 trace::present_fallback(&reason);
                 *copy_warning = true;
@@ -300,15 +313,33 @@ fn present_window(
     if active.presenting() {
         match active.present(window) {
             Ok(()) => return Ok(monotonic_us()),
+            Err(reason)
+                if reason.starts_with("renderer.busy:")
+                    && reason != "renderer.busy: Vulkan window geometry changed" =>
+            {
+                return Ok(0);
+            }
             Err(reason) => {
-                active.stop_presentation();
+                if let Err(retirement) = active.stop_presentation() {
+                    if active.presenting() {
+                        if !retirement.starts_with("renderer.busy:") {
+                            trace::present_fallback(&retirement);
+                        }
+                        return Ok(0);
+                    }
+                    trace::present_fallback(&retirement);
+                }
                 trace::present_fallback(&reason);
                 *copy_warning = true;
                 window.resize(size)?;
             }
         }
     }
-    let (output, _) = active.surface_output(None);
+    let (output, _) = match active.surface_output(None) {
+        Ok(output) => output,
+        Err(reason) if reason.starts_with("renderer.busy:") => return Ok(0),
+        Err(reason) => return Err(reason),
+    };
     trace::cpu_copy(
         "gpu-present",
         "vulkan-window-rgba8",

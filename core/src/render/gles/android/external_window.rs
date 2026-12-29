@@ -216,12 +216,12 @@ fn fill_rgba(rgba: &mut Vec<u8>, pixels: &[i32]) -> Result<(), String> {
     rgba.resize(byte_count, 0);
     for (value, bytes) in pixels.iter().zip(rgba.chunks_exact_mut(4)) {
         let pixel = *value as u32;
-        let alpha = (pixel >> 24) & 0xff;
-        let premultiply = |shift| (((pixel >> shift) & 0xff) * alpha + 127) / 255;
+        let alpha = (pixel >> 24) & 0xff_u32;
+        let premultiply = |shift: u32| (((pixel >> shift) & 0xff_u32) * alpha + 127_u32) / 255_u32;
         bytes.copy_from_slice(&[
-            premultiply(16) as u8,
-            premultiply(8) as u8,
-            premultiply(0) as u8,
+            premultiply(16_u32) as u8,
+            premultiply(8_u32) as u8,
+            premultiply(0_u32) as u8,
             255,
         ]);
     }

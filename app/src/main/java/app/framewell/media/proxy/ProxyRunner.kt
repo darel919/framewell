@@ -20,48 +20,61 @@ internal class ProxyRunner(
     suspend fun drain() {
         while (true) {
             val job = queue.head() ?: return
-            runJob(job)
+            if (!runJob(job)) return
         }
     }
 
-    private suspend fun runJob(job: ProxyJob) {
+    private suspend fun runJob(job: ProxyJob): Boolean {
         try {
             withContext(Dispatchers.IO) { layout.commitFor(job.mediaId).recover() }
             val segments = encoder.encodeSegments(job)
             val candidate = layout.candidateFile(job.mediaId)
-            withContext(Dispatchers.IO) {
+            val manifest = withContext(Dispatchers.IO) {
                 concatSegments(segments, candidate)
-                verifier.publish(job, candidate)
+                verifier.prepare(job, candidate, segments)
             }
-            finish(job, layout.outputFile(job.mediaId))
+            val published = queue.publishIfCurrent(job) {
+                verifier.publish(job.mediaId, candidate, manifest)
+            }
+            if (published) {
+                finish(job.mediaId, layout.outputFile(job.mediaId))
+            } else {
+                cacheLimit.enforce()
+            }
+            return true
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
-            fail(job, error)
+            return fail(job, error)
         }
     }
 
-    private suspend fun finish(job: ProxyJob, output: File) {
-        if (!queue.removeIfCurrent(job)) {
-            cacheLimit.enforce()
-            return
-        }
-        withContext(Dispatchers.IO) { layout.clear(job.mediaId) }
-        completions.emit(job.mediaId to output.path)
+    private suspend fun finish(mediaId: String, output: File) {
+        withContext(Dispatchers.IO) { layout.clear(mediaId) }
+        completions.emit(mediaId to output.path)
         cacheLimit.enforce()
     }
 
-    private suspend fun fail(job: ProxyJob, error: Exception) {
+    private suspend fun fail(job: ProxyJob, error: Exception): Boolean {
         val attempts = job.attempts + 1
         if (attempts < MAX_ATTEMPTS) {
             if (queue.replaceIfCurrent(job, job.copy(attempts = attempts))) {
                 delay(RETRY_DELAY_MS * attempts)
             }
-            return
+            return true
         }
-        if (!queue.removeIfCurrent(job)) return
+        try {
+            withContext(Dispatchers.IO) { layout.commitFor(job.mediaId).recover() }
+        } catch (recovery: CancellationException) {
+            throw recovery
+        } catch (recovery: Exception) {
+            notifier.failed(job.name, "Proxy recovery failed: ${recovery.message}")
+            return false
+        }
+        if (!queue.removeIfCurrent(job)) return true
         withContext(Dispatchers.IO) { layout.clear(job.mediaId) }
         notifier.failed(job.name, error.message)
+        return true
     }
 
     private companion object {

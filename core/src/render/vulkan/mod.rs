@@ -28,6 +28,11 @@ use batch::Batch;
 use device::{Adapter, Device};
 use memory::Buffer;
 use pipelines::{Pipelines, Values};
+use std::cell::RefCell;
+use std::mem::ManuallyDrop;
+use std::ops::{Deref, DerefMut};
+use std::thread;
+use std::time::{Duration, Instant};
 use timer::Timer;
 use upload::Pixels;
 pub use window::Window;
@@ -78,6 +83,11 @@ pub fn hdr_window_supported() -> bool {
 }
 
 pub struct Renderer {
+    state: ManuallyDrop<RendererState>,
+}
+
+pub struct RendererState {
+    shared_submissions: shared::Submissions,
     batch: Batch,
     pipelines: Pipelines,
     targets: Vec<Buffer>,
@@ -93,6 +103,91 @@ pub struct Renderer {
     surface_program: Option<surface::Program>,
     presentation: Option<presentation::Presentation>,
     device: Device,
+}
+
+thread_local! {
+    static RETIRED_RENDERERS: RefCell<Vec<ManuallyDrop<RendererState>>> = const { RefCell::new(Vec::new()) };
+}
+
+impl RendererState {
+    fn retire_presentations(&mut self) -> Result<(), String> {
+        let Some(presentation) = self.presentation.take() else {
+            return Ok(());
+        };
+        match presentation::Presentation::retire(presentation) {
+            Ok(()) => Ok(()),
+            Err((reason, Some(presentation))) => {
+                self.presentation = Some(presentation);
+                Err(reason)
+            }
+            Err((_, None)) => Ok(()),
+        }
+    }
+
+    fn ready_to_drop(&mut self) -> bool {
+        let batch_ready = match self.batch.poll_completion() {
+            Ok(ready) => ready,
+            Err(_) => !self.batch.completion_pending(),
+        };
+        batch_ready && self.shared_submissions.ready().unwrap_or(false)
+    }
+}
+
+impl Deref for Renderer {
+    type Target = RendererState;
+
+    fn deref(&self) -> &Self::Target {
+        &self.state
+    }
+}
+
+impl DerefMut for Renderer {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.state
+    }
+}
+
+impl Drop for Renderer {
+    fn drop(&mut self) {
+        let deadline = Instant::now() + Duration::from_millis(20);
+        loop {
+            if self.state.ready_to_drop() && self.state.retire_presentations().is_ok() {
+                unsafe { ManuallyDrop::drop(&mut self.state) };
+                return;
+            }
+            if Instant::now() >= deadline {
+                break;
+            }
+            thread::sleep(Duration::from_millis(1));
+        }
+        let mut state = ManuallyDrop::new(unsafe { ManuallyDrop::take(&mut self.state) });
+        let retained = RETIRED_RENDERERS
+            .try_with(|retired| {
+                let Ok(mut retired) = retired.try_borrow_mut() else {
+                    return false;
+                };
+                retired.push(ManuallyDrop::new(unsafe { ManuallyDrop::take(&mut state) }));
+                true
+            })
+            .unwrap_or(false);
+        if !retained {
+            std::mem::forget(state);
+        }
+    }
+}
+
+fn reap_retired_renderers() {
+    RETIRED_RENDERERS.with_borrow_mut(|retired| {
+        let mut index = 0;
+        while index < retired.len() {
+            if retired[index].ready_to_drop() && retired[index].retire_presentations().is_ok() {
+                let mut state = retired.swap_remove(index);
+                unsafe { ManuallyDrop::drop(&mut state) };
+            } else {
+                index += 1;
+            }
+        }
+    });
 }
 
 impl Renderer {
@@ -113,36 +208,47 @@ impl Renderer {
         self.batch
             .begin(&self.device, 1, &readback, &self.timing, 1)?;
         self.batch.read_back(&self.device, &source, &readback)?;
-        self.batch.submit(self.device.queue)?;
+        if let Err(error) = self.batch.submit_and_wait(&self.device, 5_000_000_000) {
+            if self.batch.completion_pending() {
+                self.batch.retain_until_complete(readback);
+            }
+            return Err(error);
+        }
         Ok(readback.words().iter().map(|&word| word as i32).collect())
     }
 
     fn create(device: Device, size: (usize, usize), strict: bool) -> Result<Self, String> {
+        reap_retired_renderers();
         let pipelines = Pipelines::create(device.raw)?;
         let (output, hdr_output, targets) = frame_buffers(&device, size)?;
         let batch = Batch::new(&device)?;
         let timing = Timer::new(&device);
         Ok(Self {
-            batch,
-            pipelines,
-            targets,
-            output,
-            hdr_output,
-            program_readback: None,
-            program_index: None,
-            assets: Assets::default(),
-            size,
-            strict,
-            timing,
-            surface_sample: None,
-            surface_program: None,
-            presentation: None,
-            device,
+            state: ManuallyDrop::new(RendererState {
+                shared_submissions: shared::Submissions::new(),
+                batch,
+                pipelines,
+                targets,
+                output,
+                hdr_output,
+                program_readback: None,
+                program_index: None,
+                assets: Assets::default(),
+                size,
+                strict,
+                timing,
+                surface_sample: None,
+                surface_program: None,
+                presentation: None,
+                device,
+            }),
         })
     }
 
     pub fn resize(&mut self, size: (usize, usize)) -> Result<(), String> {
+        self.batch.ensure_complete()?;
         let (output, hdr_output, targets) = frame_buffers(&self.device, size)?;
+        self.shared_submissions.retire_targets(&mut self.targets)?;
         self.output = output;
         self.hdr_output = hdr_output;
         self.targets = targets;
@@ -153,6 +259,7 @@ impl Renderer {
     }
 
     pub fn preload(&mut self, lut: &crate::render::Lut3d) -> Result<(), String> {
+        self.batch.ensure_complete()?;
         upload::check_lut(&self.device, lut)?;
         self.assets.preload(lut)
     }
@@ -164,6 +271,7 @@ impl Renderer {
         session: &mut Session,
     ) -> Result<(&[u32], bool), String> {
         let faulted = self.dispatch(plan, Some(pixels), session, None)?;
+        self.batch.complete(5_000_000_000)?;
         Ok((self.output.words(), faulted))
     }
 
@@ -174,6 +282,7 @@ impl Renderer {
         session: &mut Session,
         hdr: Option<HdrTransfer>,
     ) -> Result<bool, String> {
+        reap_retired_renderers();
         self.program_index = None;
         if self.size != (plan.output.width, plan.output.height) {
             return Err("renderer.busy: Vulkan frame dimensions changed".into());
@@ -222,10 +331,15 @@ impl Renderer {
         self.timing.end(self.batch.command());
         if let Some(sample) = &self.surface_sample {
             sample.ownership(self.batch.command(), self.device.adapter.family, false);
-            self.batch.submit_surface(self.device.queue)?;
+            self.batch.submit_surface(&self.device)?;
         } else {
-            self.batch.submit(self.device.queue)?;
+            if self.strict {
+                self.batch.submit_and_wait(&self.device, 5_000_000_000)?;
+            } else {
+                self.batch.submit(&self.device)?;
+            }
         }
+        self.shared_submissions.reap()?;
         self.program_index = Some(index);
         if let Some(sample) = self.timing.collect() {
             gpu_timing::publish(sample);

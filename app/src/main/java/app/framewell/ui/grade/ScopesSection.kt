@@ -28,8 +28,6 @@ import app.framewell.model.Project
 import app.framewell.render.scopes.ScopeSignal
 import app.framewell.ui.controls.ChoiceChips
 
-private const val NO_ACCURATE_TAP = "noAccurateTap"
-
 @Composable
 fun ScopesSection(
     project: Project,
@@ -38,6 +36,7 @@ fun ScopesSection(
     playing: Boolean,
     proxyRevision: String,
     previewDegraded: Boolean,
+    renderSettings: app.framewell.ui.viewer.ScopeRenderSettings?,
 ) {
     val context = LocalContext.current
     val analysis = remember(context) { ScopeAnalysis(context.applicationContext) }
@@ -52,6 +51,7 @@ fun ScopesSection(
         playing = playing,
         proxyRevision = proxyRevision,
         previewDegraded = previewDegraded,
+        renderSettings = renderSettings,
     )
     val snapshot by rememberScopeSnapshot(request, analysis)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -147,7 +147,7 @@ private fun ReadyBody(ready: ScopeOutcome.Ready, view: WaveformView, onViewSelec
 @Composable
 private fun UnavailableBody(route: ScopeRoute, tap: ScopeTap, onShowSource: () -> Unit) {
     Text(stringResource(reasonRes(route.reason)), style = MaterialTheme.typography.bodySmall)
-    if (tap != ScopeTap.Source && route.reason != NO_ACCURATE_TAP) {
+    if (tap != ScopeTap.Source) {
         TextButton(onClick = onShowSource, modifier = Modifier.heightIn(min = 48.dp)) {
             Text(stringResource(R.string.grade_scope_show_source))
         }

@@ -59,6 +59,7 @@
     <string name="source_still_format_heif">Format: HEIF</string>
     <string name="source_still_format_other">Format: tidak dikenali</string>
     <string name="source_still_profile_missing">Profil warna: tidak disematkan</string>
+    <string name="source_still_profile_unscanned">Profil warna: pemeriksaan belum lengkap</string>
     <string name="source_still_profile_srgb">Profil warna: sRGB</string>
     <string name="source_still_profile_display_p3">Profil warna: Display P3</string>
     <string name="source_still_profile_unsupported">Profil warna: tidak didukung</string>

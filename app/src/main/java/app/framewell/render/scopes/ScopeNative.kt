@@ -12,6 +12,13 @@ internal object ScopeNative {
         timeUs: Long,
         tap: String,
         clipId: String,
+        heightLimit: Int,
+        useProxies: Boolean,
+        effects: Boolean,
+        nativePreview: Boolean,
+        zeroCopy: Boolean,
+        renderer: String,
+        proxyRevision: String,
         sources: Long,
         files: PreviewFiles,
     ): IntArray

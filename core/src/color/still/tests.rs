@@ -131,7 +131,7 @@ fn a_jpeg_reports_split_p3_profile_orientation_and_no_gain_map() {
     assert_eq!(report.orientation, 6);
     assert!(!report.gain_map && !report.dynamic_metadata && !report.alpha);
     let interpretation = interpret(&report);
-    assert_eq!(interpretation.space, StillSpace::DisplayP3);
+    assert_eq!(interpretation.space, Some(StillSpace::DisplayP3));
     assert!(!interpretation.base_layer);
 }
 
@@ -141,7 +141,7 @@ fn an_ultra_hdr_gain_map_is_a_stated_base_layer_and_never_an_hdr_claim() {
     let head = jpeg(&[segment(0xE1, &xmp), icc_segments(&profile(SRGB))]);
     let interpretation = interpret(&inspect(&head));
     assert!(interpretation.base_layer);
-    assert_eq!(interpretation.space, StillSpace::Srgb);
+    assert_eq!(interpretation.space, Some(StillSpace::Srgb));
     assert!(
         interpretation
             .notes
@@ -206,11 +206,62 @@ fn a_compressed_png_display_p3_profile_is_inflated_and_recognised() {
 }
 
 #[test]
-fn truncated_or_foreign_bytes_never_panic_and_report_no_profile() {
-    let cases: [&[u8]; 4] = [&[0xFF, 0xD8, 0xFF], &[0x89, b'P', b'N'], b"GIF89a", &[]];
-    for head in cases {
-        assert_eq!(inspect(head).icc, IccKind::Missing);
+fn absent_profiles_are_reported_only_after_the_metadata_boundary() {
+    let jpeg_without_profile = jpeg(&[]);
+    let png_without_profile = png(&[(b"IHDR", ihdr(2)), (b"IDAT", vec![]), (b"IEND", vec![])]);
+    let png_with_a_large_idat = png(&[(b"IHDR", ihdr(2)), (b"IDAT", vec![0; HEAD_BYTES as usize])]);
+    assert_eq!(inspect(&jpeg_without_profile).icc, IccKind::Missing);
+    assert_eq!(inspect(&png_without_profile).icc, IccKind::Missing);
+    assert_eq!(inspect(&png_with_a_large_idat).icc, IccKind::Missing);
+}
+
+#[test]
+fn truncated_png_and_jpeg_metadata_are_unscanned_not_profile_absent() {
+    let mut png_head = PNG_SIGNATURE_BYTES.to_vec();
+    png_head.extend(64u32.to_be_bytes());
+    png_head.extend(b"iCCP");
+    png_head.extend([0; 8]);
+    let jpeg_head = [0xFF, 0xD8, 0xFF, 0xE1, 0x00, 0x40, 0x45];
+
+    for head in [&png_head[..], &jpeg_head[..]] {
+        let report = inspect(head);
+        assert_eq!(report.icc, IccKind::Unscanned);
+        assert_eq!(interpret(&report).space, None);
+        let evidence = StillEvidence::from(&report);
+        assert_eq!(evidence.profile, StillProfile::Unscanned);
+        assert_eq!(
+            evidence.hdr_limitation(),
+            Some("its colour profile metadata is incomplete")
+        );
     }
+}
+
+#[test]
+fn profiles_beyond_the_256_kibibyte_window_remain_unscanned() {
+    let jpeg_padding = vec![0; 60_000];
+    let mut jpeg_parts: Vec<Vec<u8>> = (0..5).map(|_| segment(0xE1, &jpeg_padding)).collect();
+    jpeg_parts.push(icc_segments(&profile(P3)));
+    let jpeg_head = jpeg(&jpeg_parts);
+
+    let png_padding = vec![0; HEAD_BYTES as usize];
+    let png_head = png(&[
+        (b"IHDR", ihdr(2)),
+        (b"tEXt", png_padding),
+        (b"iCCP", b"P3\0\0x".to_vec()),
+        (b"IDAT", vec![]),
+    ]);
+
+    assert_eq!(inspect(&jpeg_head).icc, IccKind::Unscanned);
+    assert_eq!(inspect(&png_head).icc, IccKind::Unscanned);
+}
+
+#[test]
+fn truncated_or_foreign_bytes_never_panic() {
+    let cases: [&[u8]; 4] = [&[0xFF, 0xD8, 0xFF], &[0x89, b'P', b'N'], b"GIF89a", &[]];
+    assert_eq!(inspect(cases[0]).icc, IccKind::Unscanned);
+    assert_eq!(inspect(cases[1]).icc, IccKind::Unscanned);
+    assert_eq!(inspect(cases[2]).icc, IccKind::Missing);
+    assert_eq!(inspect(cases[3]).icc, IccKind::Unscanned);
 }
 
 fn bmff(kind: &[u8; 4], payload: &[u8]) -> Vec<u8> {
@@ -266,11 +317,11 @@ fn a_heif_primary_item_colr_box_is_read_as_nclx_or_icc() {
             full_range: Some(true),
         })
     );
-    assert_eq!(interpret(&nclx).space, StillSpace::DisplayP3);
+    assert_eq!(interpret(&nclx).space, Some(StillSpace::DisplayP3));
     assert!(!interpret(&nclx).base_layer);
     let icc = inspect(&heif_file(&[icc_colr(&profile(P3))], &[(1, vec![1])]));
     assert_eq!(icc.icc, IccKind::DisplayP3);
-    assert_eq!(interpret(&icc).space, StillSpace::DisplayP3);
+    assert_eq!(interpret(&icc).space, Some(StillSpace::DisplayP3));
     assert!(!interpret(&icc).base_layer);
 }
 

@@ -45,6 +45,8 @@ fn clearing_a_checkpoint_keeps_the_finished_proxy_and_its_manifest() {
         layout::NAMES.manifest,
         layout::NAMES.identity,
         layout::NAMES.candidate,
+        "segment-0000.mp4.route",
+        "manifest.json.previous",
         "proxy.mp4.previous",
         "proxy.mp4.publishing",
     ]
@@ -52,7 +54,12 @@ fn clearing_a_checkpoint_keeps_the_finished_proxy_and_its_manifest() {
     .to_vec();
     assert_eq!(
         layout::stale_names(names),
-        ["segment-0000.mp4", "identity.key", "proxy.candidate.mp4"]
+        [
+            "segment-0000.mp4",
+            "segment-0000.mp4.route",
+            "identity.key",
+            "proxy.candidate.mp4"
+        ]
     );
 }
 
@@ -206,6 +213,7 @@ fn probe_json(transfer: Option<i64>, standard: Option<i64>, range: Option<i64>) 
             "colourStandard": standard,
             "colourTransfer": transfer,
             "colourRange": range,
+            "colourMatrix": BT709,
             "colourConflict": false,
             "bitstreamComplete": true,
             "rotation": 0,
@@ -635,6 +643,48 @@ fn a_segment_that_does_not_start_within_one_frame_of_its_join_is_reported() {
 }
 
 #[test]
+fn segment_parity_rejects_incomplete_depth_and_matrix_evidence() {
+    let mut incomplete = sdr_probe();
+    incomplete["video"]["bitstreamComplete"] = json!(false);
+    let mut unknown_depth = sdr_probe();
+    unknown_depth["video"]["profile"] = Value::Null;
+    let mut unknown_matrix = sdr_probe();
+    unknown_matrix["video"]["colourMatrix"] = Value::Null;
+    let mut contradictory = sdr_probe();
+    contradictory["video"]["colourConflict"] = json!(true);
+    let fields: Vec<(usize, &str)> = mismatches(vec![
+        segment(0, "native", sdr_probe()),
+        segment(1, "media3", incomplete),
+        segment(2, "media3", unknown_depth),
+        segment(3, "media3", unknown_matrix),
+        segment(4, "native", contradictory),
+    ])
+    .iter()
+    .map(|issue| (issue.index, issue.field))
+    .collect();
+    assert_eq!(
+        fields,
+        [
+            (1, "bitstream"),
+            (2, "bitDepth"),
+            (3, "matrix"),
+            (4, "signalConflict")
+        ]
+    );
+}
+
+#[test]
+fn a_proxy_without_bt709_matrix_evidence_cannot_be_recorded() {
+    let result = manifest::record(
+        &report_with_matrix(None),
+        FILE_BYTES,
+        FINGERPRINT,
+        sdr_source(),
+    );
+    assert!(result.is_err());
+}
+
+#[test]
 fn a_proxy_whose_bitstream_contradicts_its_tags_is_regenerated_as_contradictory() {
     let mut probe = sdr_probe();
     probe["video"]["colourConflict"] = json!(true);
@@ -670,8 +720,16 @@ fn a_joined_proxy_is_recorded_only_when_it_is_sdr_and_as_long_as_planned() {
         expected_duration_us: Some(10_100_000),
     })
     .expect("a planned SDR proxy records");
-    assert_eq!(built.baked, identity::HDR_TO_SDR);
+    assert_eq!(built.baked, identity::PQ_TO_SDR);
     assert_eq!(built.bit_depth, Some(8));
+    let hlg = manifest::record(
+        &sdr_file(),
+        FILE_BYTES,
+        FINGERPRINT,
+        colour("BT2020", "HLG"),
+    )
+    .expect("a tagged HLG source records its baked transform");
+    assert_eq!(hlg.baked, identity::HLG_TO_SDR);
 
     let too_short = manifest::build(&manifest::Query {
         probe: Some(Box::new(sdr_file())),
@@ -699,6 +757,10 @@ fn cache_identity_follows_the_source_and_its_baked_transform() {
     assert_eq!(key, identity::key(FINGERPRINT, sdr_source()));
     assert_ne!(key, identity::key("edge-2", sdr_source()));
     assert_ne!(key, identity::key(FINGERPRINT, hdr_source()));
+    assert_ne!(
+        identity::key(FINGERPRINT, hdr_source()),
+        identity::key(FINGERPRINT, colour("BT2020", "HLG")),
+    );
 }
 
 #[test]

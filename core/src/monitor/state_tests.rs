@@ -155,15 +155,17 @@ fn discovery_rejects_invalid_and_non_presentation_displays_in_rust() {
     assert_eq!(opening.status, Status::Opening);
     assert_eq!(opening.display.map(|display| display.id), Some(10));
 
-    let mirror = monitor.apply(Event::Discover {
+    let mut external = tv(9);
+    external.presentation = false;
+    let unavailable = monitor.apply(Event::Discover {
         host: 7,
         active: true,
         displays: vec![],
-        reported_displays: vec![tv(9)],
+        reported_displays: vec![external],
         connection_changed: None,
     });
-    assert_eq!(mirror.status, Status::MirrorOnly);
-    assert_eq!(mirror.display, None);
+    assert_eq!(unavailable.status, Status::NoPresentation);
+    assert_eq!(unavailable.display, None);
 }
 
 #[test]

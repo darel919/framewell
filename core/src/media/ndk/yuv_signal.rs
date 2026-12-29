@@ -1,3 +1,5 @@
+use crate::interpretation::normalize_ycbcr_codes;
+
 #[derive(Clone, Copy)]
 pub struct Matrix {
     pub red: f32,
@@ -49,9 +51,10 @@ impl Matrix {
     }
 
     pub fn rgb(self, y: f32, u: f32, v: f32) -> [f32; 4] {
-        let l = (y - self.black) / self.white;
-        let r = l + (v - self.center) * 2.0 * (1.0 - self.red) / self.chroma;
-        let b = l + (u - self.center) * 2.0 * (1.0 - self.blue) / self.chroma;
+        let [l, cb, cr] =
+            normalize_ycbcr_codes([y, u, v], self.black, self.white, self.center, self.chroma);
+        let r = l + cr * 2.0 * (1.0 - self.red);
+        let b = l + cb * 2.0 * (1.0 - self.blue);
         let g = (l - self.red * r - self.blue * b) / (1.0 - self.red - self.blue);
         [r, g, b, 1.0]
     }
@@ -380,6 +383,22 @@ mod tests {
         let [r, _, _, _] = matrix.rgb(65.0, 512.0, 512.0);
         assert!((r - 1.0 / 876.0).abs() < 1e-7);
         assert!(matrix.rgb(1023.0, 512.0, 512.0)[0] > 1.0);
+    }
+
+    #[test]
+    fn native_decoder_matrix_uses_shared_full_and_limited_range_levels() {
+        for (range, ten_bit, black, white, center, step) in [
+            (1, false, 0.0, 255.0, 128.0, 1.0),
+            (2, false, 16.0, 235.0, 128.0, 1.0),
+            (1, true, 0.0, 1023.0, 512.0, 1.0),
+            (2, true, 64.0, 940.0, 512.0, 1.0),
+        ] {
+            let matrix = Matrix::new(Some(1), Some(range), ten_bit);
+            assert_eq!(matrix.rgb(black, center, center), [0.0, 0.0, 0.0, 1.0]);
+            assert_eq!(matrix.rgb(white, center, center), [1.0, 1.0, 1.0, 1.0]);
+            assert!(matrix.rgb(black - step, center, center)[0] < 0.0);
+            assert!(matrix.rgb(white + step, center, center)[0] > 1.0);
+        }
     }
 }
 

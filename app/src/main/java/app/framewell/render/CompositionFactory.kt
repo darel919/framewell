@@ -20,9 +20,10 @@ import app.framewell.render.timeline.TailSequenceBuilder
 import app.framewell.render.timeline.TrackSegmenter
 import app.framewell.render.timeline.TrackSelection
 import app.framewell.render.timeline.VideoSequenceBuilder
-import app.framewell.render.visual.VisualEffectsFactory
+import app.framewell.render.visual.GradeUnavailable
 import app.framewell.render.visual.Media3Ledger
 import app.framewell.render.visual.RenderIntent
+import app.framewell.render.visual.VisualEffectsFactory
 
 class CompositionFactory(context: Context) {
     private val appContext = context.applicationContext
@@ -31,6 +32,11 @@ class CompositionFactory(context: Context) {
 
     fun build(project: Project, options: RenderOptions, previewTail: Boolean = false): Composition {
         val context = RenderContext.of(project, options, gapFiles)
+        val gradeSession = if (options.intent == RenderIntent.interactive) {
+            GradeUnavailable.beginMedia3Session()
+        } else {
+            null
+        }
         if (options.includeVideo && options.intent == RenderIntent.export) Media3Ledger.plan(context)
         val videoTracks = if (options.includeVideo) TrackSelection.pictureTracks(project) else emptyList()
         val textTracks = if (options.includeVideo) TrackSelection.textTracks(project) else emptyList()
@@ -45,6 +51,7 @@ class CompositionFactory(context: Context) {
             videoTracks + textTracks,
             opaque = !composited,
             intent = options.intent,
+            gradeSession = gradeSession,
         )
         val sequences = clock + sequencesFor(context, videoTracks, audioTracks, visuals, tails, previewTail)
         val builder = Composition.Builder(sequences.ifEmpty { listOf(blankSequence(context, black = false)) })

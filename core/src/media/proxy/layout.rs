@@ -28,6 +28,7 @@ pub fn stale_names(names: Vec<String>) -> Vec<String> {
     let kept = [
         NAMES.output,
         NAMES.manifest,
+        "manifest.json.previous",
         "proxy.mp4.previous",
         "proxy.mp4.publishing",
     ];

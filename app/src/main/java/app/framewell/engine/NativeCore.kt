@@ -32,7 +32,7 @@ object NativeCore {
     external fun closeOpenGl()
     external fun gradeUnavailable(): String
     external fun softwareFrame(
-        projectJson: String, timeUs: Long, useProxies: Boolean,
+        projectJson: String, timeUs: Long, useProxies: Boolean, outputHeight: Int,
         sources: Long, origin: PreviewFiles, hdr: Int,
     ): LongArray
     external fun retainSoftwareFrame(frame: Long): Long

@@ -1,4 +1,4 @@
-use super::super::device::{Device, check};
+use super::super::device::Device;
 use super::super::ffi::*;
 use super::super::{Batch, Buffer};
 use super::ffi::Extent;
@@ -26,12 +26,13 @@ struct Step {
 }
 
 pub fn copy(
-    batch: &Batch,
+    batch: &mut Batch,
     device: &Device,
     source: &Buffer,
     image: Handle,
     extent: Extent,
     acquired: Handle,
+    timeout_ns: u64,
 ) -> Result<(), String> {
     batch.begin_commands()?;
     let cmd = batch.command();
@@ -80,24 +81,7 @@ pub fn copy(
             reads: 0,
         },
     );
-    check(unsafe { vkEndCommandBuffer(cmd) }, "record presentation")?;
-    let submit = SubmitInfo {
-        s_type: 4,
-        wait_semaphore_count: 1,
-        p_wait_semaphores: &acquired,
-        p_wait_dst_stage_mask: &TRANSFER_STAGE,
-        command_buffer_count: 1,
-        p_command_buffers: &cmd,
-        ..unsafe { zeroed() }
-    };
-    check(
-        unsafe { vkQueueSubmit(device.queue, 1, &submit, 0) },
-        "submit presentation",
-    )?;
-    check(
-        unsafe { vkQueueWaitIdle(device.queue) },
-        "wait for presentation copy",
-    )
+    batch.submit_waiting(device, acquired, TRANSFER_STAGE, timeout_ns)
 }
 
 fn copy_image(cmd: Handle, source: Handle, image: Handle, extent: Extent) {

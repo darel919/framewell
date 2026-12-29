@@ -119,12 +119,23 @@ private fun MonitorSwitch(@StringRes label: Int, checked: Boolean, enabled: Bool
 @Composable
 private fun MonitorReadout(controller: ProgramMonitor, state: MonitorState) {
     Text(stringResource(statusLabel(state.status)))
+    val externalReason by controller.externalProgramReason.collectAsStateWithLifecycle()
+    externalReason?.let { reason ->
+        Text(stringResource(externalProgramReason(reason)), style = MaterialTheme.typography.bodySmall)
+    }
+    val localReason by controller.localUnavailableReason.collectAsStateWithLifecycle()
+    localReason?.let { reason ->
+        Text(stringResource(externalProgramReason(reason)), style = MaterialTheme.typography.bodySmall)
+    }
     val display = state.display ?: return
     Text(display.name)
     val output = state.size
     if (output != null && output.size == 2) {
         val refresh = NumberFormat.getNumberInstance().format(display.refreshMillihz / 1_000.0)
         Text(stringResource(R.string.program_monitor_surface, output[0], output[1], refresh))
+    }
+    state.outputSize?.takeIf { it.size == 2 }?.let { renderSize ->
+        Text(stringResource(R.string.program_monitor_render_size, renderSize[0], renderSize[1]))
     }
     if (state.status == "active" && !state.pattern) {
         Text(stringResource(signalLabel(state.path)))
@@ -241,7 +252,7 @@ private fun statusLabel(status: String): Int = when (status) {
     "failed" -> R.string.program_monitor_failed
     "unsupported" -> R.string.program_monitor_unsupported
     "suspended" -> R.string.program_monitor_suspended
-    "mirrorOnly" -> R.string.program_monitor_mirror_only
+    "noPresentation" -> R.string.program_monitor_no_presentation
     "noDisplay" -> R.string.program_monitor_no_display
     else -> R.string.program_monitor_unavailable
 }

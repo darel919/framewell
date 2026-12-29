@@ -24,6 +24,7 @@ class ProxyCommitTest {
         assertEquals("new video", output.readText())
         assertEquals("new manifest", manifest.readText())
         assertFalse(candidate.exists())
+        assertFalse(File(folder.root, "manifest.json.previous").exists())
     }
 
     @Test
@@ -44,10 +45,28 @@ class ProxyCommitTest {
     }
 
     @Test
+    fun aFailedTransactionMarkerRestoresThePreviousVideoAndManifestPair() {
+        val output = File(folder.root, "proxy.mp4").apply { writeText("old video") }
+        val manifest = File(folder.root, "manifest.json").apply { writeText("old manifest") }
+        val transaction = File(folder.root, "proxy.mp4.publishing").apply { mkdir() }
+        val candidate = File(folder.root, "proxy.candidate.mp4").apply { writeText("new video") }
+
+        val failure = runCatching { ProxyCommit(output, manifest).publish(candidate, "new manifest") }.exceptionOrNull()
+
+        assertTrue(failure is IOException)
+        assertEquals("old video", output.readText())
+        assertEquals("old manifest", manifest.readText())
+        assertFalse(File(folder.root, "proxy.mp4.previous").exists())
+        assertFalse(File(folder.root, "manifest.json.previous").exists())
+        assertFalse(transaction.exists())
+    }
+
+    @Test
     fun recoveryRestoresThePreviousPairWhenTheNewManifestWasNotPublished() {
         val output = File(folder.root, "proxy.mp4")
-        val manifest = File(folder.root, "manifest.json").apply { writeText("old manifest") }
+        val manifest = File(folder.root, "manifest.json")
         File(folder.root, "proxy.mp4.previous").writeText("old video")
+        File(folder.root, "manifest.json.previous").writeText("old manifest")
         output.writeText("new video")
         File(folder.root, "proxy.mp4.publishing").writeText("new manifest")
 
@@ -56,20 +75,39 @@ class ProxyCommitTest {
         assertEquals("old video", output.readText())
         assertEquals("old manifest", manifest.readText())
         assertFalse(File(folder.root, "proxy.mp4.previous").exists())
+        assertFalse(File(folder.root, "manifest.json.previous").exists())
         assertFalse(File(folder.root, "proxy.mp4.publishing").exists())
     }
 
     @Test
-    fun recoveryRestoresThePreviousProxyIfTheProcessStopsBeforeTheMarkerIsWritten() {
-        val output = File(folder.root, "proxy.mp4")
-        val manifest = File(folder.root, "manifest.json").apply { writeText("old manifest") }
+    fun recoveryCanRepeatAfterRestoringOnlyThePreviousVideo() {
+        val output = File(folder.root, "proxy.mp4").apply { writeText("old video") }
+        val manifest = File(folder.root, "manifest.json")
         File(folder.root, "proxy.mp4.previous").writeText("old video")
+        File(folder.root, "manifest.json.previous").writeText("old manifest")
+        File(folder.root, "proxy.mp4.publishing").writeText("new manifest")
 
         ProxyCommit(output, manifest).recover()
 
         assertEquals("old video", output.readText())
         assertEquals("old manifest", manifest.readText())
         assertFalse(File(folder.root, "proxy.mp4.previous").exists())
+        assertFalse(File(folder.root, "manifest.json.previous").exists())
+    }
+
+    @Test
+    fun recoveryRestoresThePreviousProxyIfTheProcessStopsBeforeTheMarkerIsWritten() {
+        val output = File(folder.root, "proxy.mp4")
+        val manifest = File(folder.root, "manifest.json")
+        File(folder.root, "proxy.mp4.previous").writeText("old video")
+        File(folder.root, "manifest.json.previous").writeText("old manifest")
+
+        ProxyCommit(output, manifest).recover()
+
+        assertEquals("old video", output.readText())
+        assertEquals("old manifest", manifest.readText())
+        assertFalse(File(folder.root, "proxy.mp4.previous").exists())
+        assertFalse(File(folder.root, "manifest.json.previous").exists())
     }
 
     @Test
@@ -77,6 +115,7 @@ class ProxyCommitTest {
         val output = File(folder.root, "proxy.mp4").apply { writeText("new video") }
         val manifest = File(folder.root, "manifest.json").apply { writeText("new manifest") }
         File(folder.root, "proxy.mp4.previous").writeText("old video")
+        File(folder.root, "manifest.json.previous").writeText("old manifest")
         File(folder.root, "proxy.mp4.publishing").writeText("new manifest")
 
         ProxyCommit(output, manifest).recover()
@@ -84,6 +123,7 @@ class ProxyCommitTest {
         assertEquals("new video", output.readText())
         assertEquals("new manifest", manifest.readText())
         assertFalse(File(folder.root, "proxy.mp4.previous").exists())
+        assertFalse(File(folder.root, "manifest.json.previous").exists())
         assertFalse(File(folder.root, "proxy.mp4.publishing").exists())
     }
 }

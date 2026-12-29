@@ -19,6 +19,7 @@ struct Buffer {
 #[link(name = "android")]
 unsafe extern "C" {
     fn ANativeWindow_fromSurface(env: *mut JNIEnv, surface: jobject) -> *mut c_void;
+    fn ANativeWindow_acquire(window: *mut c_void);
     fn ANativeWindow_release(window: *mut c_void);
     fn ANativeWindow_setBuffersGeometry(
         window: *mut c_void,
@@ -52,6 +53,15 @@ impl Window {
 
     pub(super) fn raw(&self) -> *mut c_void {
         self.0
+    }
+
+    pub(super) fn retain(&self) -> usize {
+        unsafe { ANativeWindow_acquire(self.0) };
+        self.0 as usize
+    }
+
+    pub(super) fn release_retained(window: usize) {
+        unsafe { ANativeWindow_release(window as *mut c_void) };
     }
 
     pub fn resize(&self, size: (usize, usize)) -> Result<(), String> {

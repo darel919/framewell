@@ -16,6 +16,7 @@ import app.framewell.device.response.cache.CacheRelease
 import app.framewell.device.response.cache.ReleaseEvent
 import app.framewell.editor.EditorViewModel
 import app.framewell.model.Project
+import app.framewell.model.Renderer
 import app.framewell.playback.PreviewController
 import app.framewell.playback.ReferenceSpan
 import app.framewell.playback.loadReferenceSpans
@@ -53,6 +54,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     private val benchmark = DeviceBenchmark(application)
     private val previewPreferences = PreviewPreferences(application)
     private val mutableSettings = MutableStateFlow(PreviewSettings(previewFrameRate = previewPreferences.previewFrameRate))
+    private val mutableScopeOptions = MutableStateFlow<ScopeOptions?>(null)
     private val guidePreferences = GuidePreferences(application)
     private val mutableGuides = MutableStateFlow(guidePreferences.settings)
     private val deviceProfile = MutableStateFlow<DeviceProfile?>(null)
@@ -72,6 +74,8 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     val simplified: StateFlow<Boolean> = controller.simplified
     internal val layerUnavailableSpans = controller.layerUnavailableSpans
     internal val externalSoftwareActive = controller.externalSoftwareActive
+    internal val externalProgramReason = controller.externalProgramReason
+    internal val programSoftwareFrame = controller.programSoftwareFrame
     val softwareActive: StateFlow<Boolean> = controller.softwareActive
     val softwareFallback: StateFlow<String?> = controller.softwareFallback
     val softwareFrame: StateFlow<SoftwareFrame?> = controller.softwareFrame
@@ -89,6 +93,30 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     internal val heldSpans: StateFlow<List<HeldSpan>> = mutableHeldSpans.asStateFlow()
     private var bypassed: Pair<Project, Project>? = null
     val settings: StateFlow<PreviewSettings> = mutableSettings.asStateFlow()
+    internal val scopeRenderSettings: StateFlow<ScopeRenderSettings?> = combine(
+        combine(mutableScopeOptions, controller.programOutputHeight) { options, outputHeight ->
+            options to outputHeight
+        },
+        controller.openGl.active,
+        controller.openGl.zeroCopyActive,
+        combine(
+            controller.rendererRoute,
+            controller.rendererFailure,
+            controller.externalSoftwareActive,
+        ) { renderer, failure, externalSoftware -> Triple(renderer, failure, externalSoftware) },
+    ) { (options, outputHeight), nativePreview, zeroCopy, (renderer, failure, externalSoftware) ->
+        options?.let {
+            ScopeRenderSettings(
+                heightLimit = outputHeight ?: it.heightLimit,
+                useProxies = it.useProxies,
+                effects = if (outputHeight == null && !externalSoftware) it.effects else true,
+                project = it.project,
+                nativePreview = nativePreview && failure == null && !externalSoftware,
+                zeroCopy = zeroCopy,
+                renderer = if (externalSoftware) Renderer.software else renderer,
+            )
+        }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
     val guides: StateFlow<GuideSettings> = mutableGuides.asStateFlow()
     private val mutableDisplay = MutableStateFlow(DisplayFacts())
     val display: StateFlow<DisplayFacts> = combine(mutableDisplay, openGl.surfaceHdr) { facts, presented ->
@@ -195,7 +223,8 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
 
     fun play() = controller.play()
 
-    internal fun setExternalProgram(active: Boolean) = controller.setExternalProgram(active)
+    internal fun setExternalProgram(active: Boolean, outputHeight: Int?) =
+        controller.setExternalProgram(active, outputHeight)
 
     fun useProjectRenderer() = controller.useProjectRenderer()
 
@@ -264,6 +293,12 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private fun apply(composition: Composition) {
+        mutableScopeOptions.value = ScopeOptions(
+            heightLimit = composition.options.heightLimit,
+            useProxies = composition.options.useProxies,
+            effects = !composition.options.disableEffects,
+            project = composition.project,
+        )
         if (!editorOpen()) return
         if (comparisonProject != composition.project.id) {
             comparisonProject = composition.project.id
@@ -276,4 +311,21 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private data class Composition(val project: Project, val options: RenderOptions)
+
+    private data class ScopeOptions(
+        val heightLimit: Int?,
+        val useProxies: Boolean,
+        val effects: Boolean,
+        val project: Project,
+    )
 }
+
+internal data class ScopeRenderSettings(
+    val project: Project,
+    val heightLimit: Int?,
+    val useProxies: Boolean,
+    val effects: Boolean,
+    val nativePreview: Boolean,
+    val zeroCopy: Boolean,
+    val renderer: app.framewell.model.Renderer,
+)

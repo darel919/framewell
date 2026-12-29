@@ -59,7 +59,7 @@ pub struct RenderDecision {
     sequence_id: String,
     range: Option<ExportRange>,
     requested_backend: Renderer,
-    backend: Renderer,
+    backend: &'static str,
     encoder: Option<EncoderInput>,
     stages: Vec<Stage>,
     precision: Option<Precision>,
@@ -120,10 +120,14 @@ impl RenderDecision {
             sequence_id: facts.sequence_id,
             range: facts.range,
             requested_backend: route.requested,
-            backend: route.renderer,
+            backend: backend_name(route),
             encoder: route.video.as_ref().map(EncoderInput::of),
             stages: stages(route),
-            precision: target.map(|target| Precision::of(route.renderer, target)),
+            precision: if route.unavailable {
+                None
+            } else {
+                target.map(|target| Precision::of(route, target))
+            },
             capability: Capability {
                 encoder_candidates: facts.encoders,
                 android_profile: target.map(|target| target.android_profile),
@@ -139,6 +143,25 @@ impl RenderDecision {
     }
 }
 
+fn backend_name(route: &Route) -> &'static str {
+    if route.unavailable {
+        return "unavailable";
+    }
+    if media3_compatibility(route) {
+        return "media3";
+    }
+    match route.renderer {
+        Renderer::Auto => "auto",
+        Renderer::Vulkan => "vulkan",
+        Renderer::OpenGlEs => "openGlEs",
+        Renderer::Software => "software",
+    }
+}
+
+fn media3_compatibility(route: &Route) -> bool {
+    !route.unavailable && route.video.is_none() && route.compatibility.is_some()
+}
+
 impl EncoderInput {
     fn of(video: &Video) -> Self {
         Self {
@@ -151,73 +174,85 @@ impl EncoderInput {
 }
 
 impl Precision {
-    fn of(renderer: Renderer, target: &DeliveryTarget) -> Self {
+    fn of(route: &Route, target: &DeliveryTarget) -> Self {
         Self {
             encoded_bits: target.depth,
-            intermediate: match renderer {
-                Renderer::Software => "float32",
-                Renderer::OpenGlEs | Renderer::Vulkan => "8-bit surface",
-                Renderer::Auto => "unresolved",
+            intermediate: if media3_compatibility(route) {
+                "media3-managed, format unverified"
+            } else {
+                match route.renderer {
+                    Renderer::Software => "float32",
+                    Renderer::OpenGlEs | Renderer::Vulkan => "8-bit surface",
+                    Renderer::Auto => "unresolved",
+                }
             },
         }
     }
 }
 
 fn stages(route: &Route) -> Vec<Stage> {
-    let mut stages = vec![
-        Stage {
-            name: "composition",
-            owner: composition_owner(route.renderer),
-        },
-        Stage {
-            name: "encode",
-            owner: if route.video.is_some() {
-                "ndk encoder"
-            } else {
-                "media3 transformer"
+    if route.unavailable {
+        return vec![
+            Stage {
+                name: "composition",
+                owner: "not run",
             },
-        },
-    ];
+            Stage {
+                name: "encode",
+                owner: "not run",
+            },
+        ];
+    }
+    let mut stages = vec![Stage {
+        name: "composition",
+        owner: composition_owner(route),
+    }];
     if let Some(target) = &route.target {
-        match target.output_transform {
-            Some(crate::export::delivery::OutputTransform::SdrMasterToDiffuseWhite203) => {
-                stages.push(Stage {
-                    name: "sdrToDiffuseWhite203",
-                    owner: "core export delivery",
-                });
-            }
-            Some(crate::export::delivery::OutputTransform::HdrMasterToRec709V2) => {
-                stages.push(Stage {
-                    name: "hdrToSdrRec709V2",
-                    owner: "core render mastering",
-                });
-            }
-            Some(crate::export::delivery::OutputTransform::PqMasterToHlgV1) => {
-                stages.push(Stage {
-                    name: "pqMasterToHlgV1",
-                    owner: "core render mastering",
-                });
-            }
-            Some(crate::export::delivery::OutputTransform::HlgMasterToPqV1) => {
-                stages.push(Stage {
-                    name: "hlgMasterToPqV1",
-                    owner: "core render mastering",
-                });
-            }
-            None => {}
-        }
         if target.colour_transfer() != ColourTransfer::Sdr {
             stages.push(Stage {
                 name: "hdrGraphicsWhite",
                 owner: "core render mastering",
             });
         }
+        if let Some(stage) = output_transform_stage(target.output_transform) {
+            stages.push(stage);
+        }
     }
+    stages.push(Stage {
+        name: "encode",
+        owner: if route.video.is_some() {
+            "ndk encoder"
+        } else if media3_compatibility(route) {
+            "media3 transformer"
+        } else {
+            "not applicable"
+        },
+    });
     stages
 }
 
-fn composition_owner(renderer: Renderer) -> &'static str {
-    match renderer {
+fn output_transform_stage(
+    transform: Option<crate::export::delivery::OutputTransform>,
+) -> Option<Stage> {
+    let name = match transform? {
+        crate::export::delivery::OutputTransform::SdrMasterToDiffuseWhite203 => {
+            "sdrToDiffuseWhite203"
+        }
+        crate::export::delivery::OutputTransform::HdrMasterToRec709V2 => "hdrToSdrRec709V2",
+        crate::export::delivery::OutputTransform::PqMasterToHlgV1 => "pqMasterToHlgV1",
+        crate::export::delivery::OutputTransform::HlgMasterToPqV1 => "hlgMasterToPqV1",
+    };
+    Some(Stage {
+        name,
+        owner: "core color mastering",
+    })
+}
+
+fn composition_owner(route: &Route) -> &'static str {
+    if media3_compatibility(route) {
+        return "media3 transformer";
+    }
+    match route.renderer {
         Renderer::Auto => "unresolved renderer",
         Renderer::Vulkan => "vulkan compositor",
         Renderer::OpenGlEs => "gles compositor",

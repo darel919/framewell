@@ -56,7 +56,7 @@ The CPU grade is `core/src/render/grade.rs`. Native shader source is assembled b
 
 The Media3 shader source is not compiled by any check in this tree. Its GLSL has been moved verbatim and its names checked by substring tests. Device compilation is still required.
 
-Grade comparisons must preserve the declared input domain. The CPU and native Rec.709 grade use encoded Rec.709 creative values and the versioned Rec.709 weights. Media3 on HDR timelines retains its existing working-space domain and BT.2020 saturation weights. That difference affects managed HDR appearance and remains a versioning/parity item; this reference change does not silently rewrite saved grades. The independent analytic tests cover CPU values and shader source ownership, not execution on a GPU driver.
+Grade comparisons must preserve the declared input domain. The CPU and native Rec.709 grade use encoded Rec.709 creative values and the versioned Rec.709 weights. On Media3 HDR timelines, `toWorking` converts its linear BT.2020 image sample to PQ or HLG signal code before the grade; the shared Rec.709 V1 coefficients operate on those transfer-encoded values. The input-domain difference affects managed HDR appearance. The independent analytic tests cover CPU values and shader source ownership, not execution on a GPU driver.
 
 ## Verification limits
 

@@ -46,14 +46,16 @@ internal data class ParityMismatch(
 )
 
 internal class ProxyVerifier(private val layout: ProxyLayout) {
-    private val verdicts = ConcurrentHashMap<String, ProxyVerdict>()
+    private data class CachedVerdict(val key: String, val verdict: ProxyVerdict)
+
+    private val verdicts = ConcurrentHashMap<String, CachedVerdict>()
 
     suspend fun verdict(mediaId: String, fingerprint: String, source: JsonElement?): ProxyVerdict? =
         withContext(Dispatchers.IO) { reconcile(mediaId, fingerprint, source) }
 
-    fun identity(job: ProxyJob): String = CoreJson.string(
+    fun identity(job: ProxyJob, targetHeight: Int, codecConfiguration: String): String = CoreJson.string(
         askCore("media", "proxyIdentity") {
-            put("fingerprint", job.sourceFingerprint)
+            put("fingerprint", checkpointFingerprint(job, targetHeight, codecConfiguration))
             put("source", job.sourceColour ?: JsonNull)
         },
     )
@@ -68,35 +70,70 @@ internal class ProxyVerifier(private val layout: ProxyLayout) {
         JsonNull
     }
 
-    fun publish(job: ProxyJob, candidate: File) {
-        val manifest = build(candidate, probe(candidate), job.sourceFingerprint, job.sourceColour, job.durationUs)
-        layout.commitFor(job.mediaId).publish(candidate, manifest.toString())
+    fun prepare(job: ProxyJob, candidate: File, segments: List<SegmentFile>): String {
+        val first = segments.firstOrNull() ?: throw IOException("The proxy has no verified segments")
+        val candidateProbe = probe(candidate)
+        val readings = buildJsonArray {
+            add(segmentReading(0, first.lengthUs, CHECKPOINT_ROUTE, probe(first.file)))
+            add(segmentReading(segments.size, job.durationUs, JOINED_ROUTE, candidateProbe))
+        }
+        val mismatches = mismatches(readings)
+        if (mismatches.isNotEmpty()) {
+            val fields = mismatches.joinToString { "${it.index} ${it.field}" }
+            throw IOException("Joined proxy differs from its segments: $fields")
+        }
+        return build(candidate, candidateProbe, job.sourceFingerprint, job.sourceColour, job.durationUs).toString()
+    }
+
+    fun publish(mediaId: String, candidate: File, manifest: String) {
+        layout.commitFor(mediaId).publish(candidate, manifest)
     }
 
     fun parity(job: ProxyJob, segments: List<Segment>, routes: Map<Int, Route>): List<ParityMismatch> {
         val readings = buildJsonArray {
             segments.forEach { segment ->
+                val file = layout.segmentFile(job.mediaId, segment.index)
                 add(
-                    buildJsonObject {
-                        put("index", segment.index)
-                        put("lengthUs", segment.lengthUs)
-                        put("route", routes[segment.index]?.wire ?: UNKNOWN_ROUTE)
-                        put("probe", probe(layout.segmentFile(job.mediaId, segment.index)))
-                    },
+                    segmentReading(
+                        segment.index,
+                        segment.lengthUs,
+                        routes[segment.index]?.wire ?: UNKNOWN_ROUTE,
+                        probe(file),
+                    ),
                 )
             }
         }
-        return CoreJson.format.decodeFromJsonElement(
-            ListSerializer(ParityMismatch.serializer()),
-            askCore("media", "proxyParity") { put("segments", readings) },
-        )
+        return mismatches(readings)
     }
 
+    private fun segmentReading(
+        index: Int,
+        lengthUs: Long,
+        route: String,
+        report: JsonElement,
+    ) = buildJsonObject {
+        put("index", index)
+        put("lengthUs", lengthUs)
+        put("route", route)
+        put("probe", report)
+    }
+
+    private fun mismatches(readings: JsonElement): List<ParityMismatch> = CoreJson.format.decodeFromJsonElement(
+        ListSerializer(ParityMismatch.serializer()),
+        askCore("media", "proxyParity") { put("segments", readings) },
+    )
+
     private fun reconcile(mediaId: String, fingerprint: String, source: JsonElement?): ProxyVerdict? {
-        val file = layout.outputFile(mediaId).takeIf { it.isFile } ?: return null
+        val file = layout.outputFile(mediaId).takeIf { it.isFile } ?: run {
+            verdicts.remove(mediaId)
+            return null
+        }
         val manifest = readManifest(mediaId)
         val key = listOf(file.path, file.length(), file.lastModified(), fingerprint, source, manifest).joinToString("|")
-        return verdicts.getOrPut(key) { judgeFile(mediaId, file, manifest, fingerprint, source) }
+        verdicts[mediaId]?.takeIf { it.key == key }?.let { return it.verdict }
+        val verdict = judgeFile(mediaId, file, manifest, fingerprint, source)
+        verdicts[mediaId] = CachedVerdict(key, verdict)
+        return verdict
     }
 
     private fun judgeFile(
@@ -151,29 +188,60 @@ internal class ProxyVerifier(private val layout: ProxyLayout) {
 
     private companion object {
         const val UNKNOWN_ROUTE = "unknown"
+        const val CHECKPOINT_ROUTE = "checkpoint"
+        const val JOINED_ROUTE = "joined"
     }
 }
+
+internal fun checkpointFingerprint(
+    job: ProxyJob,
+    targetHeight: Int,
+    codecConfiguration: String,
+): String = buildJsonObject {
+    put("revision", "proxy-checkpoint/1")
+    put("sourceFingerprint", job.sourceFingerprint)
+    put("sourceUri", job.sourceUri)
+    put("durationUs", job.durationUs)
+    put("sourceHeight", job.sourceHeight)
+    put("selectedVideoTrackIndex", job.selectedVideoTrackIndex)
+    put("firstVideoTrackIndex", job.firstVideoTrackIndex)
+    put("frameRateBits", job.frameRate?.toBits()?.toString(16))
+    put("targetHeight", targetHeight)
+    put("codecConfiguration", codecConfiguration)
+}.toString()
 
 internal class ProxyCommit(private val output: File, private val manifest: File) {
     private val staged = manifest.tempSibling()
     private val previous = File("${output.path}$PREVIOUS_SUFFIX")
+    private val previousManifest = File("${manifest.path}$PREVIOUS_SUFFIX")
     private val transaction = File("${output.path}$TRANSACTION_SUFFIX")
 
     fun publish(candidate: File, manifestJson: String) {
         try {
             staged.writeText(manifestJson)
-            val replacing = output.isFile
-            if (replacing) Files.move(output.toPath(), previous.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            val hadOutput = output.isFile
+            val hadManifest = manifest.isFile
+            var outputMoved = false
+            var manifestMoved = false
             try {
+                if (hadOutput) {
+                    moveToPrevious(output, previous)
+                    outputMoved = true
+                }
+                if (hadManifest) {
+                    moveToPrevious(manifest, previousManifest)
+                    manifestMoved = true
+                }
                 transaction.writeText(manifestJson)
                 output.publishFrom(candidate)
                 manifest.publishFrom(staged)
             } catch (error: IOException) {
-                rollBack(replacing, error)
+                rollBack(hadOutput, hadManifest, outputMoved, manifestMoved, error)
                 throw error
             }
             Files.deleteIfExists(transaction.toPath())
             previous.delete()
+            previousManifest.delete()
         } finally {
             staged.delete()
         }
@@ -181,36 +249,81 @@ internal class ProxyCommit(private val output: File, private val manifest: File)
 
     fun recover() {
         val expectedManifest = transaction.takeIf { it.isFile }?.readText()
-        val committed = expectedManifest != null && output.isFile && manifest.isFile &&
-            manifest.readText() == expectedManifest
-        if (expectedManifest != null && !committed) {
-            Files.deleteIfExists(output.toPath())
-            if (previous.isFile) restorePrevious()
-        } else if (expectedManifest == null && !output.isFile && previous.isFile) {
-            restorePrevious()
+        val completePair = output.isFile && manifest.isFile
+        val committed = expectedManifest != null && completePair && manifest.readText() == expectedManifest
+        if (committed || (expectedManifest == null && completePair)) {
+            Files.deleteIfExists(transaction.toPath())
+            Files.deleteIfExists(previous.toPath())
+            Files.deleteIfExists(previousManifest.toPath())
+        } else if (expectedManifest != null) {
+            removeFile(output)
+            removeFile(manifest)
+            restoreFiles()
+        } else {
+            restoreUnmarkedFiles()
         }
         Files.deleteIfExists(staged.toPath())
         Files.deleteIfExists(transaction.toPath())
         Files.deleteIfExists(previous.toPath())
+        Files.deleteIfExists(previousManifest.toPath())
     }
 
-    private fun rollBack(replacing: Boolean, failure: IOException) {
+    private fun rollBack(
+        hadOutput: Boolean,
+        hadManifest: Boolean,
+        outputMoved: Boolean,
+        manifestMoved: Boolean,
+        failure: IOException,
+    ) {
         try {
-            Files.deleteIfExists(output.toPath())
-            if (replacing) restorePrevious()
+            if (outputMoved || !hadOutput) removeFile(output)
+            if (manifestMoved || !hadManifest) removeFile(manifest)
+            restoreFiles()
             Files.deleteIfExists(transaction.toPath())
+            Files.deleteIfExists(previous.toPath())
+            Files.deleteIfExists(previousManifest.toPath())
         } catch (rollback: IOException) {
             failure.addSuppressed(rollback)
         }
     }
 
-    private fun restorePrevious() {
-        Files.move(
-            previous.toPath(),
-            output.toPath(),
-            StandardCopyOption.REPLACE_EXISTING,
-            StandardCopyOption.ATOMIC_MOVE,
-        )
+    private fun moveToPrevious(source: File, backup: File) {
+        Files.move(source.toPath(), backup.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+    }
+
+    private fun removeFile(file: File) {
+        if (file.isFile) Files.deleteIfExists(file.toPath())
+    }
+
+    private fun restoreUnmarkedFiles() {
+        if (previous.isFile) {
+            removeFile(output)
+            restoreFromBackup(previous, output)
+        }
+        if (previousManifest.isFile) {
+            removeFile(manifest)
+            restoreFromBackup(previousManifest, manifest)
+        }
+    }
+
+    private fun restoreFiles() {
+        if (previous.isFile) restoreFromBackup(previous, output)
+        if (previousManifest.isFile) restoreFromBackup(previousManifest, manifest)
+    }
+
+    private fun restoreFromBackup(backup: File, destination: File) {
+        val temporary = destination.tempSibling()
+        try {
+            Files.copy(backup.toPath(), temporary.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            Files.move(
+                temporary.toPath(),
+                destination.toPath(),
+                StandardCopyOption.REPLACE_EXISTING,
+                StandardCopyOption.ATOMIC_MOVE,
+            )
+        } finally {
+            Files.deleteIfExists(temporary.toPath())
+        }
     }
 
     private companion object {

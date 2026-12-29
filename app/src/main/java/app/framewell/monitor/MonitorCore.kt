@@ -125,6 +125,7 @@ internal data class MonitorState(
     val firstSubmissionTrials: MonitorTrialSummary?,
     val size: List<Int>?,
     val viewport: MonitorViewport?,
+    val outputSize: List<Int>? = null,
     val dropped: Long?,
     val ptsUs: Long?,
     val show: Boolean,
