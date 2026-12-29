@@ -152,6 +152,7 @@ fn explicit_gl_keeps_layer_order_and_source_times_until_the_end_boundary() {
 
     let mut request = PreviewRequest {
         project: Box::new(layered_project()),
+        force_full_effects: false,
     };
     assert!(!request.supported());
     request.project.renderer = Renderer::OpenGlEs;
