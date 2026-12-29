@@ -8,9 +8,16 @@ fn basis(text: &str) -> Basis {
 #[test]
 fn only_a_source_frame_is_analysed_and_own_output_is_refused() {
     let frames = vec![vec![0x0080_8080_u32; 64]];
-    assert!(analyze_from(basis(r#"{"origin":"source"}"#), &frames).is_ok());
-    assert!(analyze_from(basis(r#"{"origin":"graded"}"#), &frames).is_err());
-    assert!(analyze_from(basis(r#"{"origin":"program"}"#), &frames).is_err());
+    let qualified = |origin| {
+        serde_json::from_value(serde_json::json!({
+            "origin": origin,
+            "signal": {"primaries": 1, "transfer": 1, "matrix": 1},
+        }))
+        .expect("qualified Rec.709 basis parses")
+    };
+    assert!(analyze_from(qualified("source"), &frames).is_ok());
+    assert!(analyze_from(qualified("graded"), &frames).is_err());
+    assert!(analyze_from(qualified("program"), &frames).is_err());
 }
 
 #[test]
