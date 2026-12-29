@@ -115,6 +115,41 @@ pub fn clip_colour(media: &Media, clip: &Clip) -> Option<ColourTags> {
     Some(ColourTags { standard, transfer })
 }
 
+pub fn decoder_signal(media: &Media, clip: &Clip) -> ColourSignal {
+    if media.kind == crate::model::MediaKind::Video && has_manual_input(media, clip) {
+        clip_signal(media, clip)
+    } else {
+        ColourSignal::default()
+    }
+}
+
+pub fn has_manual_input(media: &Media, clip: &Clip) -> bool {
+    [
+        &clip.input_override,
+        &media.input_override,
+        &media.accepted_input,
+    ]
+    .into_iter()
+    .flatten()
+    .any(|input| input.signal != ColourSignal::default())
+}
+
+pub fn needs_native_interpretation(project: &crate::model::Project) -> bool {
+    use super::selection::{TrackList, media_of, track_list};
+    let Ok(sequence) = crate::render::output::active_sequence(project) else {
+        return false;
+    };
+    track_list(project, TrackList::VisibleVideo)
+        .into_iter()
+        .flat_map(|index| &sequence.tracks[index].clips)
+        .filter(|clip| clip.enabled)
+        .any(|clip| {
+            media_of(project, clip).is_some_and(|media| {
+                media.kind == crate::model::MediaKind::Video && has_manual_input(media, clip)
+            })
+        })
+}
+
 #[cfg(test)]
 mod tests {
     use super::clip_colour;
@@ -185,39 +220,4 @@ mod tests {
             ..ColourObservation::default()
         }
     }
-}
-
-pub fn decoder_signal(media: &Media, clip: &Clip) -> ColourSignal {
-    if media.kind == crate::model::MediaKind::Video && has_manual_input(media, clip) {
-        clip_signal(media, clip)
-    } else {
-        ColourSignal::default()
-    }
-}
-
-pub fn has_manual_input(media: &Media, clip: &Clip) -> bool {
-    [
-        &clip.input_override,
-        &media.input_override,
-        &media.accepted_input,
-    ]
-    .into_iter()
-    .flatten()
-    .any(|input| input.signal != ColourSignal::default())
-}
-
-pub fn needs_native_interpretation(project: &crate::model::Project) -> bool {
-    use super::selection::{TrackList, media_of, track_list};
-    let Ok(sequence) = crate::render::output::active_sequence(project) else {
-        return false;
-    };
-    track_list(project, TrackList::VisibleVideo)
-        .into_iter()
-        .flat_map(|index| &sequence.tracks[index].clips)
-        .filter(|clip| clip.enabled)
-        .any(|clip| {
-            media_of(project, clip).is_some_and(|media| {
-                media.kind == crate::model::MediaKind::Video && has_manual_input(media, clip)
-            })
-        })
 }

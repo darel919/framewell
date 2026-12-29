@@ -121,14 +121,12 @@ fn hdr_sources_are_refused_for_auto_colour_until_qualified() {
         transfer: Some(16),
         matrix: Some(9),
         full_range: Some(false),
-        ..ColourSignal::default()
     };
     let sdr = ColourSignal {
         primaries: Some(1),
         transfer: Some(1),
         matrix: Some(1),
         full_range: Some(false),
-        ..ColourSignal::default()
     };
     assert_eq!(
         serde_json::to_value(analysis_support(Some(hdr))).expect("serializes"),
