@@ -264,7 +264,7 @@ parse_frame_at_pts() {
 decode_requested_frame() {
   local pix_fmt="${STREAM[pix_fmt]:-}" raw_output=0
   local -a command=(ffmpeg -hide_banner -loglevel info -copyts -ss "$TIME" -i "$FILE" \
-    -map 0:v:0 -vf showinfo -frames:v 1 -fps_mode passthrough)
+    -map 0:v:0 -vf trim=end_frame=1,showinfo -frames:v 1 -fps_mode passthrough)
   if ((${#SAMPLES[@]} > 0)) && bytes_per_sample "$pix_fmt" >/dev/null 2>&1; then
     raw_output=1
   fi
