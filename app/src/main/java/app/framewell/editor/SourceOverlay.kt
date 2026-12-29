@@ -1,5 +1,6 @@
 package app.framewell.editor
 
+import app.framewell.engine.CoreException
 import app.framewell.engine.CoreJson
 import app.framewell.engine.askCore
 import app.framewell.media.Relinker
@@ -7,7 +8,6 @@ import app.framewell.media.SourceMonitor
 import app.framewell.media.proxy.ProxyLayout
 import app.framewell.media.proxy.ProxyVerdict
 import app.framewell.media.proxy.ProxyVerifier
-import app.framewell.media.proxy.proxyFileRevision
 import app.framewell.media.source.EdgeHasher
 import app.framewell.media.source.mediaFingerprint
 import app.framewell.media.source.readSourceInfo
@@ -72,8 +72,12 @@ class SourceOverlay(context: Context) {
 
     internal suspend fun proxyRevision(proxies: Map<String, String>): String = withContext(Dispatchers.IO) {
         proxies.entries.sortedBy { it.key }.joinToString(";") { (mediaId, path) ->
-            val file = File(path)
-            "$mediaId|$path|${proxyFileRevision(file)}"
+            val revision = try {
+                CoreJson.string(askCore("media", "proxyFileRevision") { put("path", path) })
+            } catch (_: CoreException) {
+                "unavailable"
+            }
+            "$mediaId|$path|$revision"
         }
     }
 
