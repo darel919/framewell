@@ -180,7 +180,7 @@ pub fn interpret(report: &StillReport) -> Interpretation {
     let mut notes = Vec::new();
     let signal_space = report.signal.and_then(signal_space);
     let unsupported_signal = report.signal.is_some() && signal_space.is_none();
-    let space = signal_space.or_else(|| match report.icc {
+    let space = signal_space.or(match report.icc {
         IccKind::DisplayP3 => Some(StillSpace::DisplayP3),
         IccKind::Unscanned => None,
         IccKind::Srgb | IccKind::Missing | IccKind::Unsupported(_) => Some(StillSpace::Srgb),

@@ -131,7 +131,7 @@ fn recover(renderer: &mut Option<Box<Renderer>>, plan: &FramePlan) -> Result<(),
     Ok(())
 }
 
-fn eligible(plan: &FramePlan<'_>) -> Option<&SourceNeed> {
+fn eligible<'a>(plan: &'a FramePlan<'_>) -> Option<&'a SourceNeed> {
     plan.surface_decode_need()
 }
 

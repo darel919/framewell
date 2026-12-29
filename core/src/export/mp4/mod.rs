@@ -107,12 +107,14 @@ pub fn probe(
         let defaults = fragments::read_defaults(&mut window, movie)?;
         video.probe_fragments(
             &mut window,
-            &layout.fragments,
-            &layout.media_data,
-            selected.id?,
-            &defaults,
+            fragments::FragmentScan {
+                fragments: &layout.fragments,
+                media_data: &layout.media_data,
+                track_id: selected.id?,
+                defaults: &defaults,
+                limit: Some(PROBE_SAMPLES),
+            },
             mime,
-            PROBE_SAMPLES,
         )
     }?;
     Some(SampleDescription {

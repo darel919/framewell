@@ -9,7 +9,9 @@ use crate::compositor::Domain;
 use crate::compositor::Frame;
 #[cfg(target_os = "android")]
 use crate::model::ColourTransfer;
-use crate::model::{Project, Sequence, Us};
+#[cfg(any(target_os = "android", test))]
+use crate::model::Sequence;
+use crate::model::{Project, Us};
 use crate::render::output::active_sequence;
 
 pub fn preview_needs(project: &Project, time_us: Us) -> Result<Vec<SourceNeed>, String> {
@@ -29,6 +31,7 @@ pub fn preview_needs_with_proxies(
     )
 }
 
+#[cfg(any(target_os = "android", test))]
 pub(crate) fn hdr_tail_offset(
     requested: bool,
     pixel_count: usize,
@@ -129,6 +132,7 @@ pub(crate) fn mastered_frame(
     })
 }
 
+#[cfg(any(target_os = "android", test))]
 fn mastered_size(
     sequence: &Sequence,
     output_height: Option<usize>,

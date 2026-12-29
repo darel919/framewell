@@ -10,10 +10,10 @@ use super::route::{Analysis, Route, Timeline};
 use super::signal::Depth;
 use super::signal::Signal;
 use super::tap::Tap;
-#[cfg(any(target_os = "android", test))]
+#[cfg(target_os = "android")]
 use crate::color::master::encode_composite;
 use crate::color::master::simulate_target;
-#[cfg(any(target_os = "android", test))]
+#[cfg(target_os = "android")]
 use crate::compositor::Domain;
 use crate::compositor::Frame;
 #[cfg(target_os = "android")]
@@ -22,6 +22,17 @@ use crate::model::{Project, Us};
 #[cfg(any(target_os = "android", test))]
 use crate::render::software::plan::SourceNeed;
 use crate::render::sources::{Origin, Sources};
+
+pub struct CaptureRequest<'a> {
+    pub project: &'a Project,
+    pub tap: Tap,
+    pub clip_id: Option<&'a str>,
+    pub time_us: Us,
+    pub options: ScopePlanOptions,
+    pub sources: &'a mut Sources,
+    pub origin: &'a dyn Origin,
+    pub titles: &'a dyn Titles,
+}
 
 pub fn capture(
     project: &Project,
@@ -32,28 +43,29 @@ pub fn capture(
     origin: &dyn Origin,
     titles: &dyn Titles,
 ) -> Result<Measurement, String> {
-    capture_with_options(
+    capture_with_options(CaptureRequest {
         project,
         tap,
         clip_id,
         time_us,
-        ScopePlanOptions::default(),
+        options: ScopePlanOptions::default(),
         sources,
         origin,
         titles,
-    )
+    })
 }
 
-pub fn capture_with_options(
-    project: &Project,
-    tap: Tap,
-    clip_id: Option<&str>,
-    time_us: Us,
-    options: ScopePlanOptions,
-    sources: &mut Sources,
-    origin: &dyn Origin,
-    titles: &dyn Titles,
-) -> Result<Measurement, String> {
+pub fn capture_with_options(request: CaptureRequest<'_>) -> Result<Measurement, String> {
+    let CaptureRequest {
+        project,
+        tap,
+        clip_id,
+        time_us,
+        options,
+        sources,
+        origin,
+        titles,
+    } = request;
     let prepared = prepare_with_options(project, tap, clip_id, time_us, options)?;
     let analysis = replayable(tap, prepared.route)?;
     if tap == Tap::Source {
@@ -133,7 +145,7 @@ fn measure_codes(
     .ok_or_else(|| "the scope frame has no pixels".to_owned())
 }
 
-#[cfg(any(target_os = "android", test))]
+#[cfg(target_os = "android")]
 fn measure_linear(
     size: (usize, usize),
     project: &Project,
@@ -180,14 +192,16 @@ fn capture_composite(
     {
         let frames = sources.frames(origin, &prepared.needs)?;
         return measure_replay(
-            &prepared.project,
-            prepared.tap,
-            prepared.time_us,
-            prepared.size,
-            analysis,
-            &prepared.needs,
-            frames,
-            titles,
+            ReplayMeasurement {
+                project: &prepared.project,
+                tap: prepared.tap,
+                time_us: prepared.time_us,
+                size: prepared.size,
+                analysis,
+                needs: &prepared.needs,
+                frames,
+                titles,
+            },
             Sampling::CpuReplay,
         );
     }
@@ -214,14 +228,16 @@ fn capture_composite(
     ) {
         return measure_renderer_replay(
             renderer,
-            &prepared.project,
-            prepared.tap,
-            prepared.time_us,
-            prepared.size,
-            analysis,
-            &needs,
-            frames,
-            titles,
+            ReplayMeasurement {
+                project: &prepared.project,
+                tap: prepared.tap,
+                time_us: prepared.time_us,
+                size: prepared.size,
+                analysis,
+                needs: &needs,
+                frames,
+                titles,
+            },
         );
     }
     let rendered = if renderer == SelectedRenderer::OpenGlEs {
@@ -250,14 +266,16 @@ fn capture_composite(
             Err("scope unavailable: the preview substituted a required stage".to_owned())
         }
         Err(_) => measure_replay(
-            &prepared.project,
-            prepared.tap,
-            prepared.time_us,
-            prepared.size,
-            analysis,
-            &needs,
-            frames,
-            titles,
+            ReplayMeasurement {
+                project: &prepared.project,
+                tap: prepared.tap,
+                time_us: prepared.time_us,
+                size: prepared.size,
+                analysis,
+                needs: &needs,
+                frames,
+                titles,
+            },
             Sampling::SoftwareFallback,
         ),
     }
@@ -437,17 +455,32 @@ fn vulkan_rgb(word: u32, depth: Depth) -> [f32; 3] {
 }
 
 #[cfg(any(target_os = "android", test))]
-fn measure_replay(
-    project: &Project,
+struct ReplayMeasurement<'a> {
+    project: &'a Project,
     tap: Tap,
     time_us: Us,
     size: (usize, usize),
     analysis: Analysis,
-    needs: &[SourceNeed],
+    needs: &'a [SourceNeed],
     frames: Vec<Frame>,
-    titles: &dyn Titles,
+    titles: &'a dyn Titles,
+}
+
+#[cfg(any(target_os = "android", test))]
+fn measure_replay(
+    replay: ReplayMeasurement<'_>,
     sampling: Sampling,
 ) -> Result<Measurement, String> {
+    let ReplayMeasurement {
+        project,
+        tap,
+        time_us,
+        size,
+        analysis,
+        needs,
+        frames,
+        titles,
+    } = replay;
     let frame = super::replay::composite_frames(
         project,
         time_us,
@@ -475,14 +508,7 @@ fn measure_replay(
 #[cfg(any(target_os = "android", test))]
 fn measure_renderer_replay(
     renderer: crate::model::Renderer,
-    project: &Project,
-    tap: Tap,
-    time_us: Us,
-    size: (usize, usize),
-    analysis: Analysis,
-    needs: &[SourceNeed],
-    frames: Vec<Frame>,
-    titles: &dyn Titles,
+    replay: ReplayMeasurement<'_>,
 ) -> Result<Measurement, String> {
     if !matches!(
         renderer,
@@ -490,17 +516,7 @@ fn measure_renderer_replay(
     ) {
         return Err("The renderer does not use CPU scope replay".into());
     }
-    measure_replay(
-        project,
-        tap,
-        time_us,
-        size,
-        analysis,
-        needs,
-        frames,
-        titles,
-        Sampling::CpuReplay,
-    )
+    measure_replay(replay, Sampling::CpuReplay)
 }
 
 #[cfg(test)]
@@ -589,14 +605,16 @@ mod tests {
         let code = 0.580_689;
         let measured = measure_renderer_replay(
             Renderer::Vulkan,
-            prepared.project.as_ref(),
-            Tap::Clip,
-            prepared.time_us,
-            prepared.size,
-            analysis,
-            &prepared.needs,
-            vec![Frame::from_fn(1, 1, |_, _| [code, code, code, 1.0])],
-            &EmptyTitles,
+            ReplayMeasurement {
+                project: prepared.project.as_ref(),
+                tap: Tap::Clip,
+                time_us: prepared.time_us,
+                size: prepared.size,
+                analysis,
+                needs: &prepared.needs,
+                frames: vec![Frame::from_fn(1, 1, |_, _| [code, code, code, 1.0])],
+                titles: &EmptyTitles,
+            },
         )
         .expect("Vulkan scope replay completes");
         assert_eq!(measured.signal, Signal::Pq);

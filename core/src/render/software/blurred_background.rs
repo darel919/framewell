@@ -56,7 +56,7 @@ fn compose_group(
     let empty = transparent((output.width, output.height));
     let mut group = composite_sampled_onto(
         &empty,
-        &background,
+        background,
         BlendMode::Normal,
         output.blend_white() as f32,
     );

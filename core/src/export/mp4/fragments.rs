@@ -30,6 +30,14 @@ pub(super) struct TrackDefaults {
     sample_size: Option<u32>,
 }
 
+pub(super) struct FragmentScan<'a> {
+    pub(super) fragments: &'a [Fragment],
+    pub(super) media_data: &'a [Range<u64>],
+    pub(super) track_id: u32,
+    pub(super) defaults: &'a BTreeMap<u32, TrackDefaults>,
+    pub(super) limit: Option<u32>,
+}
+
 struct TrackHeader {
     track_id: u32,
     base_data_offset: Option<u64>,
@@ -94,20 +102,27 @@ fn track_defaults(window: &mut Window, atom: Atom) -> Option<(u32, TrackDefaults
 
 pub(super) fn inspect(
     window: &mut Window,
-    fragments: &[Fragment],
-    media_data: &[Range<u64>],
-    track_id: u32,
-    defaults: &BTreeMap<u32, TrackDefaults>,
-    limit: Option<u32>,
+    scan: FragmentScan<'_>,
     mut validate_description: impl FnMut(usize) -> Option<()>,
     mut visit: impl FnMut(usize, &[u8]) -> Option<()>,
 ) -> Option<u32> {
-    if track_id == 0 || limit == Some(0) {
+    if scan.track_id == 0 || scan.limit == Some(0) {
         return None;
     }
-    let mut inspected = 0;
-    for fragment in fragments {
-        if limit.is_some_and(|limit| inspected >= limit) {
+    let mut inspection = InspectionState {
+        media_data: scan.media_data,
+        selected_track: scan.track_id,
+        defaults: scan.defaults,
+        limit: scan.limit,
+        inspected: 0,
+        validate_description,
+        visit,
+    };
+    for fragment in scan.fragments {
+        if inspection
+            .limit
+            .is_some_and(|limit| inspection.inspected >= limit)
+        {
             break;
         }
         let mut first_traf = true;
@@ -125,39 +140,50 @@ pub(super) fn inspect(
             let result = inspect_track_fragment(
                 window,
                 atom.payload,
-                fragment.start,
-                implicit_base,
-                media_data,
-                track_id,
-                defaults,
-                limit,
-                &mut inspected,
-                &mut validate_description,
-                &mut visit,
+                TrackFragmentContext {
+                    moof_start: fragment.start,
+                    implicit_base,
+                    inspection: &mut inspection,
+                },
             )?;
             previous_traf_data_end = result.data_end;
             Some(())
         })?;
-        if limit.is_some_and(|limit| inspected >= limit) {
+        if inspection
+            .limit
+            .is_some_and(|limit| inspection.inspected >= limit)
+        {
             break;
         }
     }
-    Some(inspected)
+    Some(inspection.inspected)
 }
 
-fn inspect_track_fragment(
-    window: &mut Window,
-    traf: Range<u64>,
+struct InspectionState<'a, ValidateDescription, Visit> {
+    media_data: &'a [Range<u64>],
+    selected_track: u32,
+    defaults: &'a BTreeMap<u32, TrackDefaults>,
+    limit: Option<u32>,
+    inspected: u32,
+    validate_description: ValidateDescription,
+    visit: Visit,
+}
+
+struct TrackFragmentContext<'inspection, 'data, ValidateDescription, Visit> {
     moof_start: u64,
     implicit_base: Option<u64>,
-    media_data: &[Range<u64>],
-    selected_track: u32,
-    defaults: &BTreeMap<u32, TrackDefaults>,
-    limit: Option<u32>,
-    inspected: &mut u32,
-    validate_description: &mut impl FnMut(usize) -> Option<()>,
-    visit: &mut impl FnMut(usize, &[u8]) -> Option<()>,
-) -> Option<FragmentTrack> {
+    inspection: &'inspection mut InspectionState<'data, ValidateDescription, Visit>,
+}
+
+fn inspect_track_fragment<'inspection, 'data, ValidateDescription, Visit>(
+    window: &mut Window,
+    traf: Range<u64>,
+    context: TrackFragmentContext<'inspection, 'data, ValidateDescription, Visit>,
+) -> Option<FragmentTrack>
+where
+    ValidateDescription: FnMut(usize) -> Option<()>,
+    Visit: FnMut(usize, &[u8]) -> Option<()>,
+{
     let mut header = None;
     let mut saw_run = false;
     let mut selected = false;
@@ -171,22 +197,22 @@ fn inspect_track_fragment(
                     return None;
                 }
                 let parsed = track_header(window, atom.payload.clone())?;
-                selected = parsed.track_id == selected_track;
+                selected = parsed.track_id == context.inspection.selected_track;
                 base = parsed
                     .base_data_offset
-                    .or_else(|| parsed.default_base_is_moof.then_some(moof_start))
-                    .or(implicit_base);
+                    .or_else(|| parsed.default_base_is_moof.then_some(context.moof_start))
+                    .or(context.implicit_base);
                 header = Some(parsed);
             }
             b"trun" => {
                 saw_run = true;
                 let header = header.as_ref()?;
-                let track_defaults = defaults.get(&header.track_id).copied();
+                let track_defaults = context.inspection.defaults.get(&header.track_id).copied();
                 let sample_description_index = if selected {
                     let index = header
                         .sample_description_index
                         .or_else(|| track_defaults.map(|value| value.sample_description_index))?;
-                    validate_description(index.checked_sub(1)? as usize)?;
+                    (context.inspection.validate_description)(index.checked_sub(1)? as usize)?;
                     Some(index)
                 } else {
                     None
@@ -197,16 +223,18 @@ fn inspect_track_fragment(
                 let run_end = inspect_run(
                     window,
                     atom.payload.clone(),
-                    media_data,
-                    base?,
-                    previous_run_end,
-                    sample_description_index,
-                    sample_size,
-                    selected,
-                    header.duration_is_empty,
-                    limit,
-                    inspected,
-                    visit,
+                    RunContext {
+                        media_data: context.inspection.media_data,
+                        base: base?,
+                        previous_run_end,
+                        sample_description_index,
+                        default_sample_size: sample_size,
+                        selected,
+                        duration_is_empty: header.duration_is_empty,
+                        limit: context.inspection.limit,
+                        inspected: &mut context.inspection.inspected,
+                        visit: &mut context.inspection.visit,
+                    },
                 )?;
                 previous_run_end = Some(run_end);
                 data_end = Some(run_end);
@@ -278,10 +306,8 @@ fn track_header(window: &mut Window, payload: Range<u64>) -> Option<TrackHeader>
     })
 }
 
-fn inspect_run(
-    window: &mut Window,
-    payload: Range<u64>,
-    media_data: &[Range<u64>],
+struct RunContext<'a, Visit> {
+    media_data: &'a [Range<u64>],
     base: u64,
     previous_run_end: Option<u64>,
     sample_description_index: Option<u32>,
@@ -289,9 +315,18 @@ fn inspect_run(
     selected: bool,
     duration_is_empty: bool,
     limit: Option<u32>,
-    inspected: &mut u32,
-    visit: &mut impl FnMut(usize, &[u8]) -> Option<()>,
-) -> Option<u64> {
+    inspected: &'a mut u32,
+    visit: &'a mut Visit,
+}
+
+fn inspect_run<Visit>(
+    window: &mut Window,
+    payload: Range<u64>,
+    context: RunContext<'_, Visit>,
+) -> Option<u64>
+where
+    Visit: FnMut(usize, &[u8]) -> Option<()>,
+{
     let data = read(window, payload)?;
     let version = *data.first()?;
     if version > 1 {
@@ -311,14 +346,14 @@ fn inspect_run(
     }
     let mut fields = tail(&data, 4)?;
     let count = take_u32(&mut fields)?;
-    if count > MAX_RUN_SAMPLES || duration_is_empty && count > 0 {
+    if count > MAX_RUN_SAMPLES || context.duration_is_empty && count > 0 {
         return None;
     }
     let start = if flags & TRUN_DATA_OFFSET != 0 {
         let offset = i64::from(take_i32(&mut fields)?);
-        base.checked_add_signed(offset)?
+        context.base.checked_add_signed(offset)?
     } else {
-        previous_run_end.unwrap_or(base)
+        context.previous_run_end.unwrap_or(context.base)
     };
     if flags & TRUN_FIRST_SAMPLE_FLAGS != 0 {
         take_u32(&mut fields)?;
@@ -331,7 +366,7 @@ fn inspect_run(
         let sample_size = if flags & TRUN_SAMPLE_SIZE != 0 {
             take_u32(&mut fields)?
         } else {
-            default_sample_size?
+            context.default_sample_size?
         };
         if flags & TRUN_SAMPLE_FLAGS != 0 {
             take_u32(&mut fields)?;
@@ -339,24 +374,25 @@ fn inspect_run(
         if flags & TRUN_SAMPLE_COMPOSITION_OFFSET != 0 {
             take_u32(&mut fields)?;
         }
-        if selected && limit.map_or(true, |limit| *inspected < limit) {
+        if context.selected && context.limit.is_none_or(|limit| *context.inspected < limit) {
             let size = usize::try_from(sample_size).ok()?;
             let end = read_sample(
                 window,
-                media_data,
+                context.media_data,
                 offset,
                 size,
-                visit,
-                sample_description_index?,
+                &mut *context.visit,
+                context.sample_description_index?,
             )?;
-            *inspected = (*inspected).checked_add(1)?;
+            *context.inspected = (*context.inspected).checked_add(1)?;
             offset = end;
         } else {
             offset = offset.checked_add(u64::from(sample_size))?;
         }
     }
     if count > 0
-        && !media_data
+        && !context
+            .media_data
             .iter()
             .any(|range| start >= range.start && offset <= range.end)
     {

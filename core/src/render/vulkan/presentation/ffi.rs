@@ -108,6 +108,7 @@ pub struct SemaphoreInfo {
 
 #[link(name = "vulkan")]
 unsafe extern "C" {
+    pub fn vkQueueWaitIdle(queue: Handle) -> i32;
     pub fn vkCreateAndroidSurfaceKHR(
         instance: Handle,
         info: *const AndroidSurfaceInfo,

@@ -1,6 +1,6 @@
 use super::boxes::{Atom, be32, read, tail, walk};
 use super::config::{self, Colr};
-use super::fragments::{self, Fragment, TrackDefaults};
+use super::fragments::{self, Fragment, FragmentScan, TrackDefaults};
 use super::samples::Tables;
 use super::window::Window;
 use super::{Inspection, SampleDescription};
@@ -229,11 +229,13 @@ impl VideoTrack {
         let description_count = descriptions.len();
         let fragment_samples = fragments::inspect(
             window,
-            fragments,
-            media_data,
-            track_id,
-            defaults,
-            None,
+            FragmentScan {
+                fragments,
+                media_data,
+                track_id,
+                defaults,
+                limit: None,
+            },
             |index| (index < description_count).then_some(()),
             |index, sample| {
                 let entry = descriptions.get_mut(index)?;
@@ -291,12 +293,8 @@ impl VideoTrack {
     pub fn probe_fragments(
         self,
         window: &mut Window,
-        fragments: &[Fragment],
-        media_data: &[Range<u64>],
-        track_id: u32,
-        defaults: &BTreeMap<u32, TrackDefaults>,
+        scan: FragmentScan<'_>,
         mime: &str,
-        limit: u32,
     ) -> Option<SampleDescription> {
         let mut descriptions = self.descriptions;
         let mut used = vec![false; descriptions.len()];
@@ -306,11 +304,7 @@ impl VideoTrack {
             .collect();
         let samples = fragments::inspect(
             window,
-            fragments,
-            media_data,
-            track_id,
-            defaults,
-            Some(limit),
+            scan,
             |index| {
                 supported
                     .get(index)

@@ -202,15 +202,17 @@ impl Renderer {
     }
 
     pub fn round_trip(&mut self, pixels: &[i32]) -> Result<Vec<i32>, String> {
-        let source = Pixels::source(self.size, pixels)?;
-        let bytes = self.size.0 as u64 * self.size.1 as u64 * 4;
-        let mut readback = Buffer::new(&self.device, bytes, 2, true)?;
-        self.batch
-            .begin(&self.device, 1, &readback, &self.timing, 1)?;
-        self.batch.read_back(&self.device, &source, &readback)?;
-        if let Err(error) = self.batch.submit_and_wait(&self.device, 5_000_000_000) {
-            if self.batch.completion_pending() {
-                self.batch.retain_until_complete(readback);
+        let state = self.state_mut();
+        let source = Pixels::source(state.size, pixels)?;
+        let bytes = state.size.0 as u64 * state.size.1 as u64 * 4;
+        let mut readback = Buffer::new(&state.device, bytes, 2, true)?;
+        state
+            .batch
+            .begin(&state.device, 1, &readback, &state.timing, 1)?;
+        state.batch.read_back(&state.device, &source, &readback)?;
+        if let Err(error) = state.batch.submit_and_wait(&state.device, 5_000_000_000) {
+            if state.batch.completion_pending() {
+                state.batch.retain_until_complete(readback);
             }
             return Err(error);
         }
@@ -245,16 +247,23 @@ impl Renderer {
         })
     }
 
+    fn state_mut(&mut self) -> &mut RendererState {
+        &mut self.state
+    }
+
     pub fn resize(&mut self, size: (usize, usize)) -> Result<(), String> {
-        self.batch.ensure_complete()?;
-        let (output, hdr_output, targets) = frame_buffers(&self.device, size)?;
-        self.shared_submissions.retire_targets(&mut self.targets)?;
-        self.output = output;
-        self.hdr_output = hdr_output;
-        self.targets = targets;
-        self.size = size;
-        self.program_readback = None;
-        self.program_index = None;
+        let state = self.state_mut();
+        state.batch.ensure_complete()?;
+        let (output, hdr_output, targets) = frame_buffers(&state.device, size)?;
+        state
+            .shared_submissions
+            .retire_targets(&mut state.targets)?;
+        state.output = output;
+        state.hdr_output = hdr_output;
+        state.targets = targets;
+        state.size = size;
+        state.program_readback = None;
+        state.program_index = None;
         Ok(())
     }
 
@@ -283,65 +292,70 @@ impl Renderer {
         hdr: Option<HdrTransfer>,
     ) -> Result<bool, String> {
         reap_retired_renderers();
-        self.program_index = None;
-        if self.size != (plan.output.width, plan.output.height) {
-            return Err("renderer.busy: Vulkan frame dimensions changed".into());
+        {
+            let state = self.state_mut();
+            state.program_index = None;
+            if state.size != (plan.output.width, plan.output.height) {
+                return Err("renderer.busy: Vulkan frame dimensions changed".into());
+            }
+            if matches!(plan.output.domain, Domain::Mastered(_)) && state.targets.len() == 4 {
+                let bytes = state.targets[0].info().range_;
+                state
+                    .targets
+                    .push(Buffer::new(&state.device, bytes, 35, false)?);
+            }
+            let count = 1 + plan.layers.len() * ALL.len() + usize::from(hdr.is_some());
+            let sampled = state
+                .surface_program
+                .as_ref()
+                .map_or(1, |program| program.descriptors);
+            state.batch.begin(
+                &state.device,
+                count as u32,
+                &state.targets[0],
+                &state.timing,
+                sampled,
+            )?;
         }
-        if matches!(plan.output.domain, Domain::Mastered(_)) && self.targets.len() == 4 {
-            let bytes = self.targets[0].info().range_;
-            self.targets
-                .push(Buffer::new(&self.device, bytes, 35, false)?);
-        }
-        let count = 1 + plan.layers.len() * ALL.len() + usize::from(hdr.is_some());
-        let sampled = self
-            .surface_program
-            .as_ref()
-            .map_or(1, |program| program.descriptors);
-        self.batch.begin(
-            &self.device,
-            count as u32,
-            &self.targets[0],
-            &self.timing,
-            sampled,
-        )?;
         let (index, faulted) = self.compose_input(plan, pixels, session)?;
-        let source = &self.targets[index];
-        let values = Values::new(Shader::Present, self.size);
+        let state = self.state_mut();
+        let source = &state.targets[index];
+        let values = Values::new(Shader::Present, state.size);
         colour::present(&values, plan.output.domain, session.intent());
-        self.batch.dispatch(
-            &self.pipelines,
+        state.batch.dispatch(
+            &state.pipelines,
             Shader::Present,
-            self.size,
-            [source, source, &self.output],
+            state.size,
+            [source, source, &state.output],
             values,
             None,
         )?;
         if let Some(transfer) = hdr {
-            let values = Values::new(Shader::PresentHdr, self.size);
+            let values = Values::new(Shader::PresentHdr, state.size);
             values.integer(c"hdrTransfer", transfer as i32);
-            self.batch.dispatch(
-                &self.pipelines,
+            state.batch.dispatch(
+                &state.pipelines,
                 Shader::PresentHdr,
-                self.size,
-                [source, source, &self.hdr_output],
+                state.size,
+                [source, source, &state.hdr_output],
                 values,
                 None,
             )?;
         }
-        self.timing.end(self.batch.command());
-        if let Some(sample) = &self.surface_sample {
-            sample.ownership(self.batch.command(), self.device.adapter.family, false);
-            self.batch.submit_surface(&self.device)?;
+        state.timing.end(state.batch.command());
+        if let Some(sample) = &state.surface_sample {
+            sample.ownership(state.batch.command(), state.device.adapter.family, false);
+            state.batch.submit_surface(&state.device)?;
         } else {
-            if self.strict {
-                self.batch.submit_and_wait(&self.device, 5_000_000_000)?;
+            if state.strict {
+                state.batch.submit_and_wait(&state.device, 5_000_000_000)?;
             } else {
-                self.batch.submit(&self.device)?;
+                state.batch.submit(&state.device)?;
             }
         }
-        self.shared_submissions.reap()?;
-        self.program_index = Some(index);
-        if let Some(sample) = self.timing.collect() {
+        state.shared_submissions.reap()?;
+        state.program_index = Some(index);
+        if let Some(sample) = state.timing.collect() {
             gpu_timing::publish(sample);
         }
         Ok(faulted)
@@ -414,26 +428,27 @@ impl Backend for Renderer {
         source: Option<&Pixels>,
         stack: &Stack,
     ) -> Result<usize, String> {
-        let sample = self
+        let state = self.state_mut();
+        let sample = state
             .surface_sample
             .as_ref()
             .filter(|_| !params.adjustment && matches!(shader, Shader::Fit | Shader::Geometry));
-        let values = Values::for_input(shader, self.size, sample.is_some());
-        params.set(&values, shader, &mut self.assets)?;
-        let next = (0..self.targets.len())
+        let values = Values::for_input(shader, state.size, sample.is_some());
+        params.set(&values, shader, &mut state.assets)?;
+        let next = (0..state.targets.len())
             .find(|i| !stack.protected().contains(i))
             .ok_or("renderer.unavailable: No free Vulkan target")?;
-        let buffers = [stack.current, stack.reference(shader), next].map(|i| &self.targets[i]);
+        let buffers = [stack.current, stack.reference(shader), next].map(|i| &state.targets[i]);
         if let Some(sample) = sample {
-            let program = self
+            let program = state
                 .surface_program
                 .as_ref()
                 .ok_or("renderer.missing: Missing decoder sampler pipeline")?;
             sample.uniforms(&values);
-            self.batch.dispatch(
+            state.batch.dispatch(
                 &program.pipelines,
                 shader,
-                self.size,
+                state.size,
                 buffers,
                 values,
                 Some(sample.image.view),
@@ -441,16 +456,17 @@ impl Backend for Renderer {
             return Ok(next);
         }
         let asset = match shader {
-            Shader::Curve => self.assets.curve.as_ref(),
-            Shader::Look | Shader::Conversion => self.assets.cube(),
-            Shader::Grain => self.assets.grain.as_ref(),
+            Shader::Curve => state.assets.curve.as_ref(),
+            Shader::Look | Shader::Conversion => state.assets.cube(),
+            Shader::Grain => state.assets.grain.as_ref(),
             _ => source,
         };
         let view = asset
-            .map(|p| self.batch.upload(&self.device, p))
+            .map(|p| state.batch.upload(&state.device, p))
             .transpose()?;
-        self.batch
-            .dispatch(&self.pipelines, shader, self.size, buffers, values, view)?;
+        state
+            .batch
+            .dispatch(&state.pipelines, shader, state.size, buffers, values, view)?;
         Ok(next)
     }
 }

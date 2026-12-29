@@ -4,7 +4,7 @@ use super::boundary::{guarded, new_ints, read_string};
 use super::origin::FileOrigin;
 use super::sources::SOURCES;
 use crate::model::{Project, Renderer, TextStyle};
-use crate::render::scopes::capture::capture_with_options;
+use crate::render::scopes::capture::{CaptureRequest, capture_with_options};
 use crate::render::scopes::layout::flatten;
 use crate::render::scopes::plan::ScopePlanOptions;
 use crate::render::scopes::replay::Titles;
@@ -64,16 +64,16 @@ pub extern "system" fn Java_app_framewell_render_scopes_ScopeNative_analyzeTap(
         };
         let measured = SOURCES.with(sources, |held| {
             let files = FileOrigin::new(&mut *env, origin);
-            capture_with_options(
-                &project,
+            capture_with_options(CaptureRequest {
+                project: &project,
                 tap,
-                clip_id.as_deref(),
+                clip_id: clip_id.as_deref(),
                 time_us,
                 options,
-                held,
-                &files,
-                &files,
-            )
+                sources: held,
+                origin: &files,
+                titles: &files,
+            })
         })??;
         new_ints(env, &flatten(&measured))
     })

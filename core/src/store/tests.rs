@@ -35,9 +35,9 @@ fn reject_without_rewriting(project: Value) -> StoreError {
     let bytes = envelope_bytes(project);
     fs::write(&path, &bytes).expect("persist test project");
 
-    let error = ProjectStore::open(&directory.0)
-        .err()
-        .expect("malformed project is rejected");
+    let Err(error) = ProjectStore::open(&directory.0) else {
+        panic!("malformed project should be rejected");
+    };
     assert_eq!(fs::read(path).expect("read preserved project"), bytes);
     error
 }

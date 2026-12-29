@@ -219,10 +219,7 @@ fn scan_png(head: &[u8]) -> Scan {
     let mut at = PNG_SIGNATURE.len();
     let mut ihdr_seen = false;
     let mut metadata_complete = false;
-    loop {
-        let Some(kind) = head.get(at + 4..at + 8) else {
-            break;
-        };
+    while let Some(kind) = head.get(at + 4..at + 8) {
         if kind == b"IDAT" {
             metadata_complete = ihdr_seen;
             break;

@@ -8,14 +8,14 @@ static POLICIES: Registry<ProgramPolicy> = Registry::new();
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Request {
-    ProgramPolicyOpen,
-    ProgramPolicyClose {
-        handle: i64,
-    },
-    ProgramPolicySnapshot {
-        handle: i64,
-    },
-    ProgramPolicyUpdate {
+    #[serde(rename = "programPolicyOpen")]
+    Open,
+    #[serde(rename = "programPolicyClose")]
+    Close { handle: i64 },
+    #[serde(rename = "programPolicySnapshot")]
+    Snapshot { handle: i64 },
+    #[serde(rename = "programPolicyUpdate")]
+    Update {
         handle: i64,
         identity: Value,
         enabled: bool,
@@ -26,31 +26,36 @@ pub enum Request {
         disable_effects: bool,
         time_us: i64,
     },
-    ProgramPolicyPlay {
-        handle: i64,
-    },
-    ProgramPolicyPause {
-        handle: i64,
-    },
-    ProgramPolicySeek {
+    #[serde(rename = "programPolicyPlay")]
+    Play { handle: i64 },
+    #[serde(rename = "programPolicyPause")]
+    Pause { handle: i64 },
+    #[serde(rename = "programPolicySeek")]
+    Seek {
         handle: i64,
         identity: Value,
         time_us: i64,
         resume: bool,
     },
-    ProgramPolicyFailure {
-        handle: i64,
-    },
-    ProgramPolicyClear {
-        handle: i64,
-    },
-    ProgramPolicyInvalidateFeed {
-        handle: i64,
-    },
-    ProgramPolicyAdvanceGeneration {
-        handle: i64,
-        source: FrameSource,
-    },
+    #[serde(rename = "programPolicyFailure")]
+    Failure { handle: i64 },
+    #[serde(rename = "programPolicyClear")]
+    Clear { handle: i64 },
+    #[serde(rename = "programPolicyInvalidateFeed")]
+    InvalidateFeed { handle: i64 },
+    #[serde(rename = "programPolicyAdvanceGeneration")]
+    AdvanceGeneration { handle: i64, source: FrameSource },
+}
+
+struct ProgramPolicyUpdate {
+    identity: Value,
+    enabled: bool,
+    supported: bool,
+    reason: Option<String>,
+    renderer: Renderer,
+    renderer_reason: Option<String>,
+    disable_effects: bool,
+    time_us: i64,
 }
 
 #[derive(Clone, Copy, Deserialize, Serialize, PartialEq, Eq)]
@@ -110,17 +115,13 @@ impl Default for ProgramPolicy {
 
 pub fn call(request: Request) -> Result<Value, String> {
     match request {
-        Request::ProgramPolicyOpen => {
-            Ok(serde_json::json!(POLICIES.insert(ProgramPolicy::default())))
-        }
-        Request::ProgramPolicyClose { handle } => {
+        Request::Open => Ok(serde_json::json!(POLICIES.insert(ProgramPolicy::default()))),
+        Request::Close { handle } => {
             POLICIES.remove(handle);
             Ok(Value::Null)
         }
-        Request::ProgramPolicySnapshot { handle } => {
-            with_policy(handle, |policy| policy.snapshot_value())
-        }
-        Request::ProgramPolicyUpdate {
+        Request::Snapshot { handle } => with_policy(handle, |policy| policy.snapshot_value()),
+        Request::Update {
             handle,
             identity,
             enabled,
@@ -131,7 +132,7 @@ pub fn call(request: Request) -> Result<Value, String> {
             disable_effects,
             time_us,
         } => with_policy(handle, |policy| {
-            policy.update(
+            policy.update(ProgramPolicyUpdate {
                 identity,
                 enabled,
                 supported,
@@ -140,26 +141,24 @@ pub fn call(request: Request) -> Result<Value, String> {
                 renderer_reason,
                 disable_effects,
                 time_us,
-            )
+            })
         }),
-        Request::ProgramPolicyPlay { handle } => {
+        Request::Play { handle } => {
             with_policy(handle, |policy| Ok(serde_json::json!(policy.play())))
         }
-        Request::ProgramPolicyPause { handle } => {
+        Request::Pause { handle } => {
             with_policy(handle, |policy| Ok(serde_json::json!(policy.pause())))
         }
-        Request::ProgramPolicySeek {
+        Request::Seek {
             handle,
             identity,
             time_us,
             resume,
         } => with_policy(handle, |policy| policy.seek(identity, time_us, resume)),
-        Request::ProgramPolicyFailure { handle } => with_policy(handle, ProgramPolicy::fail),
-        Request::ProgramPolicyClear { handle } => with_policy(handle, ProgramPolicy::clear),
-        Request::ProgramPolicyInvalidateFeed { handle } => {
-            with_policy(handle, ProgramPolicy::invalidate_feed)
-        }
-        Request::ProgramPolicyAdvanceGeneration { handle, source } => {
+        Request::Failure { handle } => with_policy(handle, ProgramPolicy::fail),
+        Request::Clear { handle } => with_policy(handle, ProgramPolicy::clear),
+        Request::InvalidateFeed { handle } => with_policy(handle, ProgramPolicy::invalidate_feed),
+        Request::AdvanceGeneration { handle, source } => {
             with_policy(handle, |policy| policy.advance_generation(source))
         }
     }
@@ -182,17 +181,17 @@ impl ProgramPolicy {
         }
     }
 
-    fn update(
-        &mut self,
-        identity: Value,
-        enabled: bool,
-        supported: bool,
-        reason: Option<String>,
-        renderer: Renderer,
-        renderer_reason: Option<String>,
-        disable_effects: bool,
-        time_us: i64,
-    ) -> Result<Value, String> {
+    fn update(&mut self, update: ProgramPolicyUpdate) -> Result<Value, String> {
+        let ProgramPolicyUpdate {
+            identity,
+            enabled,
+            supported,
+            reason,
+            renderer,
+            renderer_reason,
+            disable_effects,
+            time_us,
+        } = update;
         if self.identity.as_ref() != Some(&identity) {
             self.identity = Some(identity.clone());
             self.failed_identity = None;
@@ -357,16 +356,16 @@ mod tests {
 
     fn external(policy: &mut ProgramPolicy, revision: u64, time_us: i64) -> Value {
         policy
-            .update(
-                identity(revision),
-                true,
-                true,
-                None,
-                Renderer::Vulkan,
-                None,
-                true,
+            .update(ProgramPolicyUpdate {
+                identity: identity(revision),
+                enabled: true,
+                supported: true,
+                reason: None,
+                renderer: Renderer::Vulkan,
+                renderer_reason: None,
+                disable_effects: true,
                 time_us,
-            )
+            })
             .expect("external Program policy update")
     }
 
@@ -375,16 +374,16 @@ mod tests {
         for renderer in [Renderer::Vulkan, Renderer::OpenGlEs, Renderer::Software] {
             let mut policy = ProgramPolicy::default();
             let result = policy
-                .update(
-                    identity(1),
-                    true,
-                    true,
-                    None,
+                .update(ProgramPolicyUpdate {
+                    identity: identity(1),
+                    enabled: true,
+                    supported: true,
+                    reason: None,
                     renderer,
-                    None,
-                    false,
-                    900_000,
-                )
+                    renderer_reason: None,
+                    disable_effects: false,
+                    time_us: 900_000,
+                })
                 .expect("native Program policy update");
 
             assert_eq!(result["snapshot"]["frameSource"], "local");
@@ -424,5 +423,47 @@ mod tests {
         let changed = external(&mut policy, 2, 500_000);
         assert_eq!(changed["snapshot"]["reason"], Value::Null);
         assert_eq!(changed["snapshot"]["frameSource"], "external");
+    }
+
+    #[test]
+    fn request_wire_names_remain_program_policy_operations() {
+        let requests = [
+            serde_json::json!({"op": "programPolicyOpen"}),
+            serde_json::json!({"op": "programPolicyClose", "handle": 1}),
+            serde_json::json!({"op": "programPolicySnapshot", "handle": 1}),
+            serde_json::json!({
+                "op": "programPolicyUpdate",
+                "handle": 1,
+                "identity": {},
+                "enabled": true,
+                "supported": true,
+                "reason": null,
+                "renderer": "vulkan",
+                "rendererReason": null,
+                "disableEffects": true,
+                "timeUs": 0
+            }),
+            serde_json::json!({"op": "programPolicyPlay", "handle": 1}),
+            serde_json::json!({"op": "programPolicyPause", "handle": 1}),
+            serde_json::json!({
+                "op": "programPolicySeek",
+                "handle": 1,
+                "identity": {},
+                "timeUs": 0,
+                "resume": false
+            }),
+            serde_json::json!({"op": "programPolicyFailure", "handle": 1}),
+            serde_json::json!({"op": "programPolicyClear", "handle": 1}),
+            serde_json::json!({"op": "programPolicyInvalidateFeed", "handle": 1}),
+            serde_json::json!({
+                "op": "programPolicyAdvanceGeneration",
+                "handle": 1,
+                "source": "local"
+            }),
+        ];
+
+        for request in requests {
+            serde_json::from_value::<Request>(request).expect("program policy wire op parses");
+        }
     }
 }

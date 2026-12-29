@@ -108,18 +108,24 @@ impl Renderer {
     }
 
     pub fn present(&mut self, window: &Window) -> Result<(), String> {
-        let source = if self.presentation_hdr().is_some() {
-            &self.hdr_output
+        let state = self.state_mut();
+        let hdr = state
+            .presentation
+            .as_ref()
+            .is_some_and(|presentation| presentation.hdr().is_some());
+        let source = if hdr {
+            &state.hdr_output
         } else {
-            &self.output
+            &state.output
         };
-        self.presentation
+        state
+            .presentation
             .as_mut()
             .ok_or("renderer.unavailable: Vulkan window presentation is unavailable")?
             .present(
                 window,
-                &mut self.batch,
-                &self.device,
+                &mut state.batch,
+                &state.device,
                 source,
                 Delivery::Display,
             )
@@ -134,14 +140,16 @@ impl Renderer {
         session: &mut Session,
     ) -> Result<(), String> {
         self.dispatch(plan, Some(pixels), session, None)?;
-        self.presentation
+        let state = self.state_mut();
+        state
+            .presentation
             .as_mut()
             .ok_or("renderer.unavailable: Vulkan export surface is unavailable")?
             .present(
                 window,
-                &mut self.batch,
-                &self.device,
-                &self.output,
+                &mut state.batch,
+                &state.device,
+                &state.output,
                 Delivery::Encoder {
                     time_us,
                     data_space: BT709_LIMITED,
@@ -186,47 +194,57 @@ impl Renderer {
         let _flight = HARDWARE_FLIGHT
             .try_lock()
             .map_err(|_| "renderer.busy: Another hardware decoder frame is in flight")?;
-        if !self.can_import_decoder() {
-            return Err("renderer.unavailable: Vulkan decoder-buffer import is unavailable".into());
+        {
+            let state = self.state_mut();
+            if !state.device.surface_decode || HARDWARE_DISABLED.load(Ordering::Acquire) {
+                return Err(
+                    "renderer.unavailable: Vulkan decoder-buffer import is unavailable".into(),
+                );
+            }
+            state.surface_sample = Some(Sample::import(
+                &state.device,
+                picture,
+                &mut state.surface_program,
+            )?);
         }
-        self.surface_sample = Some(Sample::import(
-            &self.device,
-            picture,
-            &mut self.surface_program,
-        )?);
         let result = self.dispatch(plan, None, session, hdr);
-        if self.batch.pending() || self.batch.decoder_device_lost {
+        let state = self.state_mut();
+        if state.batch.pending() || state.batch.decoder_device_lost {
             HARDWARE_DISABLED.store(true, Ordering::Release);
         }
-        if !self.batch.pending() {
-            self.surface_sample = None;
+        if !state.batch.pending() {
+            state.surface_sample = None;
         }
         result
     }
 
     pub(crate) fn program_words(&mut self) -> Result<&[u32], String> {
-        if !self.shared_submissions.ready()? {
+        let state = self.state_mut();
+        if !state.shared_submissions.ready()? {
             return Err("renderer.busy: Vulkan Program copy is still in flight".into());
         }
-        let source = self
+        let index = state
             .program_index
-            .and_then(|index| self.targets.get(index))
             .ok_or("renderer.unavailable: No completed Vulkan Program frame")?;
-        if self.program_readback.is_none() {
-            self.program_readback = Some(super::super::Buffer::new(
-                &self.device,
-                (self.size.0 * self.size.1 * 16) as u64,
+        let source = state
+            .targets
+            .get(index)
+            .ok_or("renderer.unavailable: No completed Vulkan Program frame")?;
+        if state.program_readback.is_none() {
+            state.program_readback = Some(super::super::Buffer::new(
+                &state.device,
+                (state.size.0 * state.size.1 * 16) as u64,
                 2,
                 true,
             )?);
         }
-        let readback = self
+        let readback = state
             .program_readback
             .as_mut()
             .ok_or("renderer.missing: Missing Program copy buffer")?;
-        self.batch.begin_commands()?;
-        self.batch.copy_program(source, readback);
-        self.batch.submit_and_wait(&self.device, 5_000_000_000)?;
+        state.batch.begin_commands()?;
+        state.batch.copy_program(source, readback);
+        state.batch.submit_and_wait(&state.device, 5_000_000_000)?;
         Ok(readback.words())
     }
 
@@ -234,8 +252,15 @@ impl Renderer {
         &mut self,
         hdr: Option<HdrTransfer>,
     ) -> Result<(&[u32], Option<&[u32]>), String> {
-        self.batch.ensure_complete()?;
-        Ok((self.output.words(), hdr.map(|_| &*self.hdr_output.words())))
+        let state = self.state_mut();
+        state.batch.ensure_complete()?;
+        let output = state.output.words();
+        let hdr_output = if hdr.is_some() {
+            Some(state.hdr_output.words())
+        } else {
+            None
+        };
+        Ok((output, hdr_output))
     }
 
     pub(crate) fn scope_output_words(
