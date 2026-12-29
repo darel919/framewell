@@ -56,7 +56,7 @@ fn passing_open_gl_probe() {
             "fingerprint": format!("media3-route-host-{nonce}")
         });
         let advance = |reply: Value| {
-            framewell_core::render::call(json!({
+            framewell_core::render::requests::call(json!({
                 "op": "advanceProbe",
                 "path": path.clone(),
                 "build": build.clone(),
