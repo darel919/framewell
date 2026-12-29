@@ -64,6 +64,34 @@ fn a_pq_patch_at_1000_nits_survives_a_pq_master_unchanged() {
 }
 
 #[test]
+fn a_pq_patch_above_the_target_peak_survives_a_pq_master_unchanged() {
+    let nits = 2_000.0;
+    let composite = to_composite(
+        Contributor::Pq,
+        Master::Pq,
+        [pq_oetf(nits) as f32; 3],
+        PreMapping::default(),
+    );
+    let out = encode_composite(Master::Pq, ColourTransfer::Pq, composite);
+    assert!(
+        out.iter()
+            .all(|value| (f64::from(*value) - pq_oetf(nits)).abs() < 1e-5)
+    );
+}
+
+#[test]
+fn an_hlg_patch_at_peak_survives_an_hlg_master_unchanged() {
+    let composite = to_composite(
+        Contributor::Hlg,
+        Master::Hlg,
+        [1.0; 3],
+        PreMapping::default(),
+    );
+    let out = encode_composite(Master::Hlg, ColourTransfer::Hlg, composite);
+    assert!(out.iter().all(|value| (value - 1.0).abs() < 1e-5));
+}
+
+#[test]
 fn pq_diffuse_white_maps_toward_sdr_white_and_stays_neutral() {
     let code = pq_oetf(203.0) as f32;
     let composite = to_composite(

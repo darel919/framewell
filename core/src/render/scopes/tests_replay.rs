@@ -271,7 +271,7 @@ fn route_decides_in_rust_that_an_earlier_response_is_late() {
 
 #[test]
 fn a_preview_route_change_makes_an_earlier_scope_response_late() {
-    let scene = project(base_clip(), title_clip(WHITE));
+    let scene = sdr_master(project(base_clip(), title_clip(WHITE)));
     let project_json = serde_json::to_value(&scene).expect("project json");
     let ready = route(
         serde_json::from_value(json!({

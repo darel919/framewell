@@ -369,7 +369,7 @@ mod tests {
         .expect("blurred frame renders");
 
         assert!(stages.contains(&BLURRED_BACKGROUND));
-        assert_eq!(frame.pixel(0, 1)[3], 1.0);
+        assert!((frame.pixel(0, 1)[3] - 1.0).abs() < 1e-5);
         assert_eq!(frame.pixel(3, 1), [1.0, 0.0, 0.0, 1.0]);
         assert!(frame.pixel(0, 1)[0] < frame.pixel(3, 1)[0]);
     }

@@ -256,7 +256,7 @@ impl Renderer {
         state.batch.ensure_complete()?;
         let output = state.output.words();
         let hdr_output = if hdr.is_some() {
-            Some(state.hdr_output.words())
+            Some(&*state.hdr_output.words())
         } else {
             None
         };

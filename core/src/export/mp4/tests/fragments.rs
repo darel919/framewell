@@ -133,7 +133,7 @@ fn write_fragmented_case(
     let movie_extends = boxed(b"mvex", &defaults.concat());
     let moov = boxed(b"moov", &[tracks.concat(), movie_extends].concat());
     let moof_start = (ftyp.len() + moov.len()) as u64;
-    let placeholder = make_fragment(moof_start, 0);
+    let placeholder = make_fragment(moof_start, moof_start);
     let media_start = moof_start + placeholder.len() as u64 + 8;
     let moof = make_fragment(moof_start, media_start);
     if moof.len() != placeholder.len() {

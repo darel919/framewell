@@ -16,7 +16,6 @@ use crate::render::software::plan::needs_with_proxies;
 use crate::render::software::plan::{SourceNeed, needs, preview_size};
 use serde::Deserialize;
 use std::borrow::Cow;
-use std::hash::{DefaultHasher, Hash, Hasher};
 
 pub struct Prepared<'a> {
     pub tap: Tap,
@@ -155,10 +154,6 @@ pub fn prepare_with_options<'a>(
     let precision_name = format!("{precision:?}");
     let derived = sequence_key(sequence, tap, time_us, &precision_name, &contents)?;
     let context = options.identity();
-    let mut hasher = DefaultHasher::new();
-    plan_hash.hash(&mut hasher);
-    context.hash(&mut hasher);
-    let plan_hash = hasher.finish();
     let mut evidence = FrameEvidence::describe(
         &scoped,
         FrameFacts {

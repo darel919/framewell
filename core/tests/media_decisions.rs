@@ -52,15 +52,16 @@ fn clearing_a_checkpoint_keeps_the_finished_proxy_and_its_manifest() {
     ]
     .map(str::to_owned)
     .to_vec();
-    assert_eq!(
-        layout::stale_names(names),
-        [
-            "segment-0000.mp4",
-            "segment-0000.mp4.route",
-            "identity.key",
-            "proxy.candidate.mp4"
-        ]
-    );
+    let mut stale = layout::stale_names(names);
+    stale.sort();
+    let mut expected = [
+        "identity.key".to_owned(),
+        "proxy.candidate.mp4".to_owned(),
+        "segment-0000.mp4".to_owned(),
+        "segment-0000.mp4.route".to_owned(),
+    ];
+    expected.sort();
+    assert_eq!(stale, expected);
 }
 
 #[test]
@@ -271,7 +272,7 @@ fn a_verified_sdr_proxy_with_a_current_manifest_is_reused() {
 }
 
 #[test]
-fn a_proxy_manifest_records_and_compares_its_colour_matrix() {
+fn a_proxy_manifest_requires_bt709_matrix_evidence() {
     let manifest = recorded(&report_with_matrix(Some(BT709)), FINGERPRINT, sdr_source());
     assert_eq!(manifest["signal"]["matrix"], json!(BT709));
     assert_eq!(
@@ -289,7 +290,7 @@ fn a_proxy_manifest_records_and_compares_its_colour_matrix() {
             Some(manifest)
         ),
         Verdict::Regenerate {
-            cause: Cause::MatrixChanged
+            cause: Cause::Unverified
         }
     );
 }

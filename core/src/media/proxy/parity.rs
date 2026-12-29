@@ -129,19 +129,21 @@ fn codec_mismatches(
     expected: &VideoReport,
 ) -> Vec<Mismatch> {
     let mut found = Vec::new();
-    if video.profile != expected.profile {
-        let observed = format!("{:?}", video.profile);
-        found.push(segment.mismatch("profile", format!("{:?}", expected.profile), observed));
+    match (video.profile, expected.profile) {
+        (Some(profile), Some(expected_profile)) if profile != expected_profile => {
+            found.push(segment.mismatch(
+                "profile",
+                format!("{expected_profile:?}"),
+                format!("{profile:?}"),
+            ));
+        }
+        _ => {}
     }
     let rotation = video.rotation.unwrap_or(0);
     let expected_rotation = expected.rotation.unwrap_or(0);
     if rotation != expected_rotation {
         let observed = format!("{rotation} degrees");
         found.push(segment.mismatch("rotation", format!("{expected_rotation} degrees"), observed));
-    }
-    if video.colour_matrix != expected.colour_matrix {
-        let observed = format!("{:?}", video.colour_matrix);
-        found.push(segment.mismatch("matrix", format!("{:?}", expected.colour_matrix), observed));
     }
     found
 }

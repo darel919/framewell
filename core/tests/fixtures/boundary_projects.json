@@ -250,6 +250,34 @@
         }
       },
       {
+        "id": "media-image-unscanned",
+        "uri": "",
+        "name": "",
+        "kind": "image",
+        "durationUs": 0,
+        "sizeBytes": 0,
+        "modifiedMs": 0,
+        "edgeHash": "",
+        "width": 0,
+        "height": 0,
+        "frameRate": null,
+        "hasAudio": false,
+        "proxyPath": null,
+        "offline": false,
+        "binId": null,
+        "keywords": [],
+        "stillEvidence": {
+          "format": "jpeg",
+          "profile": "unscanned",
+          "orientation": 1,
+          "gainMap": false,
+          "dynamicMetadata": false,
+          "hdrUnscanned": false,
+          "alpha": false,
+          "inspectionFailed": false
+        }
+      },
+      {
         "id": "media-plain",
         "colourEvidence": {
           "trackIndex": 0,
