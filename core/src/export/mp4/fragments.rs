@@ -103,8 +103,8 @@ fn track_defaults(window: &mut Window, atom: Atom) -> Option<(u32, TrackDefaults
 pub(super) fn inspect(
     window: &mut Window,
     scan: FragmentScan<'_>,
-    mut validate_description: impl FnMut(usize) -> Option<()>,
-    mut visit: impl FnMut(usize, &[u8]) -> Option<()>,
+    validate_description: impl FnMut(usize) -> Option<()>,
+    visit: impl FnMut(usize, &[u8]) -> Option<()>,
 ) -> Option<u32> {
     if scan.track_id == 0 || scan.limit == Some(0) {
         return None;
