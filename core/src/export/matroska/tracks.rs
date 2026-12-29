@@ -46,11 +46,17 @@ pub struct Track {
 }
 
 pub fn parse_tracks(body: &[u8]) -> Option<Vec<Track>> {
-    children(body)?
+    let tracks: Vec<Track> = children(body)?
         .into_iter()
         .filter(|(id, _)| *id == TRACK_ENTRY)
         .map(|(_, entry)| track(entry))
-        .collect()
+        .collect::<Option<_>>()?;
+    let mut numbers: Vec<u64> = tracks.iter().map(|track| track.number).collect();
+    numbers.sort_unstable();
+    if numbers.contains(&0) || numbers.windows(2).any(|pair| pair[0] == pair[1]) {
+        return None;
+    }
+    Some(tracks)
 }
 
 fn track(entry: &[u8]) -> Option<Track> {

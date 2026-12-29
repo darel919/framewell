@@ -40,6 +40,22 @@ pub fn uint(body: &[u8]) -> Option<u64> {
     )
 }
 
+pub fn data_vint(data: &[u8]) -> Option<(u64, usize)> {
+    let first = *data.first()?;
+    let len = vint_len(first)?;
+    let mask = 0xFFu8.checked_shr(len as u32).unwrap_or(0);
+    let value = data
+        .get(..len)?
+        .iter()
+        .enumerate()
+        .fold(0u64, |value, (index, &byte)| {
+            let bits = if index == 0 { byte & mask } else { byte };
+            (value << 8) | u64::from(bits)
+        });
+    let unknown = (1u64 << (7 * len)) - 1;
+    (value != unknown).then_some((value, len))
+}
+
 pub fn float(body: &[u8]) -> Option<f64> {
     match body.len() {
         4 => Some(f64::from(f32::from_be_bytes(body.try_into().ok()?))),

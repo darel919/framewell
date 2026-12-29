@@ -1,4 +1,6 @@
+mod blocks;
 mod ebml;
+mod sample;
 #[cfg(test)]
 mod tests;
 mod tracks;
@@ -17,6 +19,7 @@ const UNSPECIFIED: u16 = 2;
 const MAX_TOP_LEVEL_ELEMENTS: usize = 4_096;
 const MAX_TRACKS_BYTES: u64 = 1024 * 1024;
 const MAX_HEADER_BYTES: u64 = 12;
+const CLUSTER: u32 = 0x1F43_B675;
 
 pub fn probe(
     path: &Path,
@@ -26,8 +29,10 @@ pub fn probe(
     mime: &str,
 ) -> Option<SampleDescription> {
     let mut window = Window::open(path, start, length)?;
-    let tracks = parse_tracks(&tracks_body(&mut window)?)?;
-    describe(select(tracks, track_id, mime)?)
+    let (segment_start, segment_end) = segment_range(&mut window)?;
+    let tracks = parse_tracks(&find_tracks(&mut window, segment_start, segment_end)?)?;
+    let track = select(tracks, track_id, mime)?;
+    describe(&mut window, segment_start..segment_end, track)
 }
 
 fn select(tracks: Vec<Track>, track_id: Option<u32>, mime: &str) -> Option<Track> {
@@ -52,11 +57,23 @@ fn select(tracks: Vec<Track>, track_id: Option<u32>, mime: &str) -> Option<Track
     }
 }
 
-fn describe(track: Track) -> Option<SampleDescription> {
+fn describe(
+    window: &mut Window,
+    segment: std::ops::Range<u64>,
+    track: Track,
+) -> Option<SampleDescription> {
     let (mime, codec) = codec_of(&track.codec_id)?;
     let mut observations = Observations::default();
-    if let Some(codec) = codec {
-        config::parse(codec, &track.codec_private, &mut observations);
+    let length = codec.and_then(|codec| {
+        let mut configured = Observations::default();
+        let length = config::parse(codec, &track.codec_private, &mut configured)?;
+        merge(&mut observations, configured)?;
+        Some(length)
+    });
+    if let Some(codec) = codec
+        && let Some(samples) = blocks::probe(window, segment, track.number, codec, length)
+    {
+        merge(&mut observations, samples)?;
     }
     Some(SampleDescription {
         mime: mime.to_owned(),
@@ -70,6 +87,20 @@ fn describe(track: Track) -> Option<SampleDescription> {
         display_rotation: track.display_rotation,
         content_light: None,
     })
+}
+
+fn merge(target: &mut Observations, source: Observations) -> Option<()> {
+    for header in source.headers {
+        if target.headers.contains(&header) {
+            continue;
+        }
+        if target.headers.len() == 64 {
+            return None;
+        }
+        target.headers.push(header);
+    }
+    target.hdr_metadata |= source.hdr_metadata;
+    Some(())
 }
 
 fn codec_of(codec_id: &str) -> Option<(&'static str, Option<Codec>)> {
@@ -104,13 +135,14 @@ fn code(value: Option<u64>) -> u16 {
     })
 }
 
-fn tracks_body(window: &mut Window) -> Option<Vec<u8>> {
-    let ebml = read_header(window, 0)?;
+fn segment_range(window: &mut Window) -> Option<(u64, u64)> {
+    let file_length = window.length();
+    let ebml = read_header(window, 0, file_length)?;
     if ebml.id != EBML_HEADER {
         return None;
     }
     let segment_at = body_end(0, ebml)?;
-    let segment = read_header(window, segment_at)?;
+    let segment = read_header(window, segment_at, file_length)?;
     if segment.id != SEGMENT {
         return None;
     }
@@ -119,7 +151,7 @@ fn tracks_body(window: &mut Window) -> Option<Vec<u8>> {
         Some(size) => start.checked_add(size)?.min(window.length()),
         None => window.length(),
     };
-    find_tracks(window, start, end)
+    Some((start, end))
 }
 
 fn find_tracks(window: &mut Window, mut at: u64, end: u64) -> Option<Vec<u8>> {
@@ -127,22 +159,29 @@ fn find_tracks(window: &mut Window, mut at: u64, end: u64) -> Option<Vec<u8>> {
         if at >= end {
             return None;
         }
-        let element = read_header(window, at)?;
+        let element = read_header(window, at, end)?;
         let body = at.checked_add(header_len(element))?;
         let size = element.size?;
+        let next = body.checked_add(size)?;
+        if next > end {
+            return None;
+        }
         if element.id == TRACKS {
             if size > MAX_TRACKS_BYTES {
                 return None;
             }
-            return window.read(body..body.checked_add(size)?);
+            return window.read(body..next);
         }
-        at = body.checked_add(size)?;
+        at = next;
     }
     None
 }
 
-fn read_header(window: &mut Window, at: u64) -> Option<Header> {
-    let end = at.checked_add(MAX_HEADER_BYTES)?.min(window.length());
+fn read_header(window: &mut Window, at: u64, limit: u64) -> Option<Header> {
+    let end = at
+        .checked_add(MAX_HEADER_BYTES)?
+        .min(window.length())
+        .min(limit);
     header(&window.read(at..end)?)
 }
 
