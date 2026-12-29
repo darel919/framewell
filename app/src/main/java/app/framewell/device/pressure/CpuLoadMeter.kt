@@ -2,20 +2,27 @@ package app.framewell.device.pressure
 
 import android.os.Process
 import android.os.SystemClock
+import app.framewell.engine.askCore
+import kotlinx.serialization.json.float
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 
 internal class CpuLoadMeter {
-    private val cores = Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
     private var lastCpuMs = Process.getElapsedCpuTime()
     private var lastWallMs = SystemClock.elapsedRealtime()
 
     fun sample(): Float {
         val cpuMs = Process.getElapsedCpuTime()
         val wallMs = SystemClock.elapsedRealtime()
-        val cpuDelta = cpuMs - lastCpuMs
-        val wallDelta = wallMs - lastWallMs
+        val share = askCore("device", "cpuShare") {
+            put("previousCpuMs", lastCpuMs)
+            put("cpuMs", cpuMs)
+            put("previousWallMs", lastWallMs)
+            put("wallMs", wallMs)
+            put("cores", Runtime.getRuntime().availableProcessors())
+        }.jsonPrimitive.float
         lastCpuMs = cpuMs
         lastWallMs = wallMs
-        if (wallDelta <= 0L) return 0f
-        return (cpuDelta.toFloat() / (wallDelta * cores).toFloat()).coerceIn(0f, 1f)
+        return share
     }
 }

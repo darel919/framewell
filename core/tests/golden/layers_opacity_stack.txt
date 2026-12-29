@@ -1,0 +1,5 @@
+framewell-golden layers_opacity_stack 4 4 tolerance 1
+1d63afff 5656b6ff 5c63afff 9656b6ff
+3676b6ff 3d83afff 7676b6ff 7c83afff
+1da3afff 5696b6ff 5ca3afff 9696b6ff
+36b6b6ff 3dc2afff 76b6b6ff 7cc2afff

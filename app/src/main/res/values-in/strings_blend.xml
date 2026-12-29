@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="transition_dissolve_incoming_only">Klip ini memudar masuk di atas akhir klip sebelumnya. Jika klip sebelumnya kehabisan rekaman, bingkai terakhirnya ditahan.</string>
+    <string name="transition_dissolve_outgoing_only">Hanya klip ini yang memudar keluar. Untuk cross dissolve, atur Transisi masuk pada klip berikutnya.</string>
+</resources>

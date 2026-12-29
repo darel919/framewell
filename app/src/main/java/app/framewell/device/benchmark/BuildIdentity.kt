@@ -3,10 +3,13 @@ package app.framewell.device.benchmark
 import android.content.Context
 import android.os.Build
 import app.framewell.device.DeviceProfile
+import app.framewell.device.deviceCall
+import kotlinx.serialization.Serializable
 
+@Serializable
 internal data class BuildIdentity(val versionCode: Long, val fingerprint: String) {
     fun matches(profile: DeviceProfile): Boolean =
-        profile.versionCode == versionCode && profile.fingerprint == fingerprint
+        deviceCall<ProfileMatchRequest, Boolean>("profileMatches", ProfileMatchRequest(this, profile))
 
     companion object {
         fun of(context: Context): BuildIdentity = BuildIdentity(
@@ -15,3 +18,6 @@ internal data class BuildIdentity(val versionCode: Long, val fingerprint: String
         )
     }
 }
+
+@Serializable
+internal class ProfileMatchRequest(val identity: BuildIdentity, val profile: DeviceProfile)

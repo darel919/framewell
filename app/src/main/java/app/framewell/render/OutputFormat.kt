@@ -1,19 +1,53 @@
 package app.framewell.render
 
+import app.framewell.engine.CoreJson
+import app.framewell.engine.askCore
+import app.framewell.export.OutputSize
 import app.framewell.model.Project
+import app.framewell.model.Rate
+import app.framewell.render.timeline.modelJson
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.put
 
-internal data class OutputFormat(val width: Int, val height: Int, val frameRate: Int) {
+@Serializable
+private data class OutputRate(val rate: Rate, val nominal: Int, val overlayScale: Float)
+
+internal data class OutputFormat(
+    val width: Int,
+    val height: Int,
+    val frameRate: Rate,
+    val nominalRate: Int,
+    val overlayScale: Float,
+) {
     companion object {
         fun of(project: Project, options: RenderOptions): OutputFormat {
-            val limit = options.heightLimit
-            val scale = if (limit != null && limit < project.height) limit.toDouble() / project.height else 1.0
+            val size = scaledSize(project, options.heightLimit)
+            val reply = outputRate(project, options, size.height)
+            val rate = CoreJson.format.decodeFromJsonElement(OutputRate.serializer(), reply)
             return OutputFormat(
-                width = evenAtLeastTwo(project.width * scale),
-                height = evenAtLeastTwo(project.height * scale),
-                frameRate = options.exportFrameRate ?: Math.round(project.frameRate).coerceAtLeast(1),
+                width = size.width,
+                height = size.height,
+                frameRate = rate.rate,
+                nominalRate = rate.nominal,
+                overlayScale = rate.overlayScale,
             )
         }
 
-        private fun evenAtLeastTwo(value: Double): Int = (Math.round(value / 2.0) * 2).coerceAtLeast(2L).toInt()
+        private fun scaledSize(project: Project, heightLimit: Int?): OutputSize {
+            val data = askCore("export", "scaledSize") {
+                put("sourceWidth", project.width)
+                put("sourceHeight", project.height)
+                put("heightLimit", heightLimit)
+            }
+            return CoreJson.format.decodeFromJsonElement(OutputSize.serializer(), data)
+        }
+
+        private fun outputRate(project: Project, options: RenderOptions, outputHeight: Int): JsonElement =
+            renderCall("outputRate", project) {
+                put("exportFrameRate", options.exportFrameRate?.let { modelJson(Rate.serializer(), it) } ?: JsonNull)
+                put("outputHeight", outputHeight)
+            }
     }
 }

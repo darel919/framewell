@@ -3,6 +3,7 @@ package app.framewell.export
 import android.content.Context
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.Clock
+import androidx.media3.transformer.AudioEncoderSettings
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.DefaultAssetLoaderFactory
 import androidx.media3.transformer.DefaultDecoderFactory
@@ -10,36 +11,50 @@ import androidx.media3.transformer.DefaultEncoderFactory
 import androidx.media3.transformer.Effects
 import androidx.media3.transformer.Transformer
 import androidx.media3.transformer.VideoEncoderSettings
+import com.google.common.collect.ImmutableList
 
-internal fun buildTransformer(context: Context, preset: ExportPreset): Transformer = Transformer.Builder(context)
-    .setVideoMimeType(preset.videoMime)
-    .setAudioMimeType(MimeTypes.AUDIO_AAC)
-    .setEncoderFactory(encoderFactory(context, preset))
-    .setAssetLoaderFactory(assetLoaderFactory(context))
-    .build()
+private const val DELIVERY_GOP_SECONDS = 1f
+private const val DELIVERY_AUDIO_BITRATE = 128_000
 
-internal fun Composition.withExportSettings(preset: ExportPreset): Composition = Composition.Builder(sequences)
+internal fun buildTransformer(context: Context, preset: ExportPreset, target: DeliveryTarget?): Transformer =
+    Transformer.Builder(context)
+        .setVideoMimeType(target?.mime ?: preset.videoMime)
+        .setAudioMimeType(MimeTypes.AUDIO_AAC)
+        .setPortraitEncodingEnabled(true)
+        .setEncoderFactory(encoderFactory(context, preset, target))
+        .setAssetLoaderFactory(ClockFirstAssets(rationalStills(assetLoaderFactory(context), preset.frameRate)))
+        .build()
+
+internal fun Composition.withExportSettings(target: DeliveryTarget?): Composition = Composition.Builder(sequences)
     .setEffects(Effects(effects.audioProcessors, effects.videoEffects + ExportPreviewEffect))
     .setVideoCompositorSettings(videoCompositorSettings)
     .setTransmuxAudio(transmuxAudio)
-    .setTransmuxVideo(transmuxVideo)
-    .experimentalSetRetainHdrFromUltraHdrImage(retainHdrFromUltraHdrImage)
-    .setHdrMode(hdrModeFor(preset))
+    .setTransmuxVideo(false)
+    .experimentalSetRetainHdrFromUltraHdrImage(false)
+    .setHdrMode(if (target?.hdr == true) Composition.HDR_MODE_KEEP_HDR else Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL)
     .build()
-
-private fun hdrModeFor(preset: ExportPreset): Int =
-    if (preset.hdr) Composition.HDR_MODE_KEEP_HDR else Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL
 
 private fun assetLoaderFactory(context: Context): DefaultAssetLoaderFactory {
     val decoders = PacedDecoderFactory(DefaultDecoderFactory.Builder(context).build())
     return DefaultAssetLoaderFactory(context, decoders, Clock.DEFAULT, null)
 }
 
-private fun encoderFactory(context: Context, preset: ExportPreset): DefaultEncoderFactory {
-    val video = VideoEncoderSettings.Builder().setBitrate(preset.videoBitrate)
-    if (preset.hdr) {
-        val profile = checkNotNull(EncoderCatalog.tenBitProfile(preset.videoMime)) { "No 10-bit profile for ${preset.videoMime}" }
-        video.setEncodingProfileLevel(profile, VideoEncoderSettings.NO_VALUE)
+private fun encoderFactory(context: Context, preset: ExportPreset, target: DeliveryTarget?): DefaultEncoderFactory {
+    val builder = DefaultEncoderFactory.Builder(context)
+        .setEnableFallback(false)
+        .setEnableFormatFallback(false)
+        .setVideoEncoderSelector { mime -> ImmutableList.copyOf(EncoderCatalog.hardwareEncodersFor(mime)) }
+        .setRequestedVideoEncoderSettings(videoSettings(preset, target))
+    if (preset.delivery != null) {
+        val audio = AudioEncoderSettings.Builder().setBitrate(DELIVERY_AUDIO_BITRATE).build()
+        builder.setRequestedAudioEncoderSettings(audio)
     }
-    return DefaultEncoderFactory.Builder(context).setRequestedVideoEncoderSettings(video.build()).build()
+    return builder.build()
+}
+
+private fun videoSettings(preset: ExportPreset, target: DeliveryTarget?): VideoEncoderSettings {
+    val video = VideoEncoderSettings.Builder().setBitrate(preset.videoBitrate)
+    target?.let { video.setEncodingProfileLevel(it.androidProfile, VideoEncoderSettings.NO_VALUE) }
+    if (preset.delivery != null) video.setiFrameIntervalSeconds(DELIVERY_GOP_SECONDS)
+    return video.build()
 }

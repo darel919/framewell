@@ -10,6 +10,7 @@ internal class DuckingGain(
     private val curve: CompletableFuture<FloatArray>,
     private val originUs: Long,
     private val awaitCurve: Boolean,
+    private val windowUs: Long = DuckingWindow.current.windowUs,
 ) {
     fun apply(samples: FloatArray, frameCount: Int, firstFrame: Long, sampleRate: Int) {
         if (!awaitCurve && (!curve.isDone || curve.isCompletedExceptionally)) return
@@ -23,7 +24,7 @@ internal class DuckingGain(
     }
 
     private fun gainAt(gains: FloatArray, timeUs: Long): Float {
-        val position = timeUs.toDouble() / DuckingWindow.US
+        val position = timeUs.toDouble() / windowUs
         val index = floor(position).toInt()
         if (index < 0 || index >= gains.size) return UNITY
         val next = minOf(index + 1, gains.size - 1)

@@ -22,18 +22,21 @@ import app.framewell.R
 import app.framewell.editor.EditorViewModel
 import app.framewell.model.Clip
 import app.framewell.model.ClipKind
+import app.framewell.model.Media
+import app.framewell.model.MediaKind
 import app.framewell.model.TrackKind
+import app.framewell.ui.viewer.PreviewViewModel
 
 @Composable
-fun InspectorPanel(editor: EditorViewModel, modifier: Modifier = Modifier) {
+fun InspectorPanel(editor: EditorViewModel, preview: PreviewViewModel, modifier: Modifier = Modifier) {
     val state by editor.state.collectAsStateWithLifecycle()
     val clip = state.selectedClip
     if (clip == null) {
         EmptyInspector(modifier)
     } else {
-        val hasEmbeddedSound = state.view.trackOfClip(clip.id)?.kind == TrackKind.video &&
-            state.view.mediaById(clip.mediaId)?.hasAudio == true
-        ClipInspector(clip, hasEmbeddedSound, editor, modifier)
+        val media = state.view.mediaById(clip.mediaId)
+        val hasEmbeddedSound = state.view.trackOfClip(clip.id)?.kind == TrackKind.video && media?.hasAudio == true
+        ClipInspector(clip, media, hasEmbeddedSound, editor, preview, modifier)
     }
 }
 
@@ -49,7 +52,14 @@ private fun EmptyInspector(modifier: Modifier) {
 }
 
 @Composable
-private fun ClipInspector(clip: Clip, hasEmbeddedSound: Boolean, editor: EditorViewModel, modifier: Modifier) {
+private fun ClipInspector(
+    clip: Clip,
+    media: Media?,
+    hasEmbeddedSound: Boolean,
+    editor: EditorViewModel,
+    preview: PreviewViewModel,
+    modifier: Modifier,
+) {
     val edit: ClipEdit = { change -> editor.editClip(clip.id, change) }
     val untitled = stringResource(R.string.clip_untitled)
     Column(
@@ -64,8 +74,9 @@ private fun ClipInspector(clip: Clip, hasEmbeddedSound: Boolean, editor: EditorV
         )
         TransformSection(clip, edit)
         when (clip.kind) {
-            ClipKind.media -> MediaClipSections(clip, hasEmbeddedSound, editor, edit)
+            ClipKind.media -> MediaClipSections(clip, media, hasEmbeddedSound, editor, preview, edit)
             ClipKind.adjustment -> Unit
+            ClipKind.generator -> GeneratorSection(clip, edit)
             ClipKind.title, ClipKind.caption -> TitleSection(clip, edit)
         }
         CompositeSection(clip, edit)
@@ -74,8 +85,20 @@ private fun ClipInspector(clip: Clip, hasEmbeddedSound: Boolean, editor: EditorV
 }
 
 @Composable
-private fun MediaClipSections(clip: Clip, hasEmbeddedSound: Boolean, editor: EditorViewModel, edit: ClipEdit) {
-    SpeedSection(clip, editor, edit)
+private fun MediaClipSections(
+    clip: Clip,
+    media: Media?,
+    hasEmbeddedSound: Boolean,
+    editor: EditorViewModel,
+    preview: PreviewViewModel,
+    edit: ClipEdit,
+) {
+    StabiliseSection(clip, media, editor)
+    MattingSection(clip, media, editor)
+    if (media?.kind == MediaKind.video) SourceInputSection(clip, media, editor)
+    if (media?.kind == MediaKind.image) StillInputSection(media)
+    SourceProfileSection(clip, editor)
+    SpeedSection(clip, media, editor, preview, edit)
     AudioSection(clip, hasEmbeddedSound, edit)
     ChromaKeySection(clip, edit)
 }

@@ -9,6 +9,7 @@ import app.framewell.render.audio.ducking.DuckingCurves
 import app.framewell.render.audio.ducking.DuckingGain
 import app.framewell.render.timeline.ClipSegment
 import app.framewell.render.timeline.GapSegment
+import app.framewell.render.timeline.GeneratorSegment
 import app.framewell.render.timeline.MediaItemFactory
 import app.framewell.render.timeline.Segment
 import app.framewell.render.timeline.TitleSegment
@@ -43,7 +44,7 @@ internal class AudioSequenceBuilder(
             } else {
                 builder.addGap(segment.durationUs)
             }
-            is GapSegment, is TitleSegment -> builder.addGap(segment.durationUs)
+            is GapSegment, is TitleSegment, is GeneratorSegment -> builder.addGap(segment.durationUs)
         }
     }
 

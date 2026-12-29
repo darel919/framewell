@@ -2,17 +2,20 @@ use serde::Serialize;
 
 use super::input::PressureInput;
 use super::level::PressureLevel;
-use super::score::{forced_pause, minutes_to_failure, pressure_score};
+use super::score::{cause, forced_cause, minutes_to_failure, pressure_score, weighted_shares};
+use super::signal::{Signal, UnavailableSignal, unavailable_signals};
 
 const HYSTERESIS_POINTS: f32 = 10.0;
 
-#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Pressure {
     pub score: f32,
     pub level: PressureLevel,
     pub minutes_to_failure: Option<f32>,
     pub preview_scale: f32,
+    pub reason: Option<Signal>,
+    pub unavailable: Vec<UnavailableSignal>,
 }
 
 #[derive(Debug, Default)]
@@ -22,8 +25,9 @@ pub struct PressureMonitor {
 
 impl PressureMonitor {
     pub fn update(&mut self, input: PressureInput) -> Pressure {
-        let score = pressure_score(&input);
-        let target = if forced_pause(&input) {
+        let shares = weighted_shares(&input);
+        let score = pressure_score(&shares);
+        let target = if forced_cause(&input).is_some() {
             PressureLevel::Pause
         } else {
             PressureLevel::from_score(score)
@@ -34,6 +38,8 @@ impl PressureMonitor {
             level: self.level,
             minutes_to_failure: minutes_to_failure(&input),
             preview_scale: self.level.preview_scale(),
+            reason: cause(&input, self.level, &shares),
+            unavailable: unavailable_signals(&input),
         }
     }
 }

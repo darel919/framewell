@@ -1,0 +1,8 @@
+[versions]
+junit = "4.13.2"
+litert = "2.5.0"
+
+[libraries]
+junit = { group = "junit", name = "junit", version.ref = "junit" }
+litert = { group = "com.google.ai.edge.litert", name = "litert", version.ref = "litert" }
+litert-gpu = { group = "com.google.ai.edge.litert", name = "litert-gpu", version.ref = "litert" }

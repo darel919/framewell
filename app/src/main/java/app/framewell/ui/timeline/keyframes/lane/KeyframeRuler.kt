@@ -18,11 +18,19 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
+import app.framewell.R
+import app.framewell.ui.time.fractionOfDuration
 import app.framewell.ui.timeline.RULER_HEIGHT
 import app.framewell.ui.timeline.keyframes.KeyframeContext
 import app.framewell.ui.timeline.keyframes.TICK_MIN_SPACING
@@ -42,10 +50,12 @@ internal fun KeyframeRuler(context: KeyframeContext, modifier: Modifier = Modifi
     val labelStyle = MaterialTheme.typography.labelSmall.copy(color = colors.onSurfaceVariant)
     val minSpacingPx = with(LocalDensity.current) { TICK_MIN_SPACING.toPx() }
     val durationUs = context.clip.durationUs
+    val label = stringResource(R.string.a11y_keyframe_ruler)
     Canvas(
         modifier
             .height(RULER_HEIGHT)
             .onSizeChanged { widthPx = it.width.toFloat() }
+            .rulerSemantics(label, context)
             .pointerInput(durationUs, widthPx) {
                 detectTapGestures(onTap = { current.seek(TimeScale(widthPx, durationUs).timeOf(it.x)) })
             }
@@ -63,6 +73,18 @@ internal fun KeyframeRuler(context: KeyframeContext, modifier: Modifier = Modifi
         drawTicks(scale, tickStepUs(scale.pxPerSecond, minSpacingPx), durationUs, measurer, labelStyle, colors.outline)
         if (context.playheadVisible) {
             drawPlayhead(scale.xOf(context.clipTimeUs), colors.tertiary)
+        }
+    }
+}
+
+private fun Modifier.rulerSemantics(label: String, context: KeyframeContext): Modifier {
+    val durationUs = context.clip.durationUs
+    return semantics {
+        contentDescription = label
+        progressBarRangeInfo = ProgressBarRangeInfo(fractionOfDuration(context.clipTimeUs, durationUs), 0f..1f)
+        setProgress { fraction ->
+            context.seek((fraction.coerceIn(0f, 1f) * durationUs).toLong())
+            true
         }
     }
 }

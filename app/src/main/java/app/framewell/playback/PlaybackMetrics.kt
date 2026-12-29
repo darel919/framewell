@@ -1,31 +1,47 @@
 package app.framewell.playback
 
-import androidx.media3.exoplayer.analytics.AnalyticsListener
+import android.os.SystemClock
 import androidx.media3.exoplayer.video.VideoFrameMetadataListener
-import java.util.concurrent.atomic.AtomicInteger
+import app.framewell.preview.FrameTiming
+import app.framewell.preview.measureFrameTiming
+import java.util.concurrent.ConcurrentLinkedQueue
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 internal class PlaybackMetrics {
-    private val framesRendered = AtomicInteger()
-    private val framesDropped = AtomicInteger()
-    private val fps = MutableStateFlow(0f)
-    private val dropping = MutableStateFlow(false)
+    private val renderedAtMs = ConcurrentLinkedQueue<Long>()
+    private val timing = MutableStateFlow(IDLE)
+    private var previewFps = DEFAULT_PREVIEW_FPS
+    private var lastSampledAtMs: Long? = null
 
-    val realtimeFps: StateFlow<Float> = fps.asStateFlow()
-    val droppingFrames: StateFlow<Boolean> = dropping.asStateFlow()
+    val frameTiming: StateFlow<FrameTiming> = timing.asStateFlow()
 
-    val frameListener = VideoFrameMetadataListener { _, _, _, _ -> framesRendered.incrementAndGet() }
+    val frameListener = VideoFrameMetadataListener { _, _, _, _ -> rendered() }
 
-    val analyticsListener: AnalyticsListener = object : AnalyticsListener {
-        override fun onDroppedVideoFrames(eventTime: AnalyticsListener.EventTime, droppedFrames: Int, elapsedMs: Long) {
-            framesDropped.addAndGet(droppedFrames)
-        }
+    fun rendered() {
+        renderedAtMs.add(SystemClock.elapsedRealtime())
+    }
+
+    fun setPreviewFrameRate(fps: Float) {
+        if (fps > 0f) previewFps = fps
     }
 
     fun sample() {
-        fps.value = framesRendered.getAndSet(0).toFloat()
-        dropping.value = framesDropped.getAndSet(0) > 0
+        val batch = generateSequence { renderedAtMs.poll() }.toList()
+        val window = listOfNotNull(lastSampledAtMs) + batch
+        lastSampledAtMs = batch.lastOrNull() ?: lastSampledAtMs
+        timing.value = measureFrameTiming(window, previewFps)
+    }
+
+    fun idle() {
+        renderedAtMs.clear()
+        lastSampledAtMs = null
+        timing.value = IDLE
+    }
+
+    private companion object {
+        const val DEFAULT_PREVIEW_FPS = 30f
+        val IDLE = FrameTiming(realtimeFps = null, droppedFrames = 0)
     }
 }

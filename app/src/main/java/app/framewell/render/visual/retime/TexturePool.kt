@@ -20,7 +20,8 @@ internal class TexturePool {
         if (texture !in idle) idle.addLast(texture)
     }
 
-    fun recycleAll() {
+    fun recycleAll(inFlight: GlTextureInfo?) {
+        if (inFlight != null && owned.remove(inFlight)) inFlight.release()
         idle.clear()
         idle.addAll(owned)
     }

@@ -1,0 +1,5 @@
+framewell-golden blend_overlay 4 4 tolerance 1
+000073ff 77008cff 880073ff ff008cff
+00448cff 336673ff cc448cff ff6673ff
+00bb73ff 77998cff 88bb73ff ff998cff
+00ff8cff 33ff73ff ccff8cff ffff73ff

@@ -19,7 +19,6 @@ internal class CaptureLoop(
     private val meter = LevelMeter()
 
     fun execute(stopRequested: () -> Boolean) {
-        recorder.startRecording()
         while (!stopRequested()) {
             val read = recorder.read(bytes, 0, bytes.size)
             check(read >= 0) { "Microphone read failed with code $read" }

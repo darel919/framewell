@@ -10,7 +10,7 @@ import app.framewell.ui.inspector.editClip
 import app.framewell.ui.viewer.ParamSlider
 import app.framewell.ui.viewer.formatDecimal
 
-private val CLIP_GAIN_RANGE = -60f..12f
+internal val CLIP_GAIN_RANGE = -60f..12f
 private val PAN_RANGE = -1f..1f
 private const val MAX_FADE_MS = 5000f
 private const val US_PER_MS = 1000f

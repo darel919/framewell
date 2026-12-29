@@ -20,8 +20,8 @@ android {
         applicationId = "app.framewell"
         minSdk = 31
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = providers.environmentVariable("FRAMEWELL_VERSION_CODE").orNull?.toInt() ?: 1
+        versionName = providers.environmentVariable("FRAMEWELL_VERSION_NAME").orNull ?: "0.1.0"
         ndk { abiFilters += rustAbis.keys }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -50,8 +50,23 @@ android {
     }
 
     buildFeatures { compose = true }
+    androidResources { noCompress += listOf("om") }
     sourceSets["main"].jniLibs.directories.add("build/rustJniLibs")
+    sourceSets["main"].jniLibs.directories.add("vendor/huawei-npu/jniLibs")
+    sourceSets["main"].jniLibs.directories.add("build/huawei-npu-bridge/jniLibs")
+    sourceSets["main"].jniLibs.directories.add("build/huawei-npu-libcxx/jniLibs")
+    sourceSets["main"].assets.directories.add("vendor/huawei-npu/assets")
+    sourceSets["main"].kotlin.directories.add("build/generated/boundary/kotlin")
 }
+
+val generateBoundary = tasks.register<Exec>("generateBoundary") {
+    val cargo = System.getenv("CARGO") ?: "${System.getProperty("user.home")}/.cargo/bin/cargo"
+    workingDir = rootProject.file("core")
+    commandLine(cargo, "run", "--quiet", "--bin", "generate_boundary", "--", layout.buildDirectory.dir("generated/boundary").get().asFile.absolutePath)
+}
+
+tasks.named("preBuild") { dependsOn(generateBoundary) }
+tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompilationTask<*>>().configureEach { dependsOn(generateBoundary) }
 
 val buildRust = tasks.register("buildRust")
 
@@ -77,6 +92,40 @@ rustAbis.forEach { (abi, target) ->
 
 tasks.named("preBuild") { dependsOn(buildRust) }
 
+val npuDirectory = layout.projectDirectory.dir("vendor/huawei-npu")
+val npuJniLibs = npuDirectory.dir("jniLibs/arm64-v8a")
+val npuBridge = layout.projectDirectory.dir("build/huawei-npu-bridge/jniLibs/arm64-v8a")
+val npuLibcxx = layout.projectDirectory.dir("build/huawei-npu-libcxx/jniLibs/arm64-v8a")
+val npuHost = if (System.getProperty("os.name").startsWith("Mac")) "darwin-x86_64" else "linux-x86_64"
+val npuSdk = Properties().apply { rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use(::load) }
+    .getProperty("sdk.dir") ?: System.getenv("ANDROID_HOME")
+val npuNdk = "$npuSdk/ndk/$ndkRelease/toolchains/llvm/prebuilt/$npuHost"
+val npuPresent = { npuDirectory.file("include/HiAiModelManagerService.h").asFile.exists() }
+
+val buildHuaweiNpuBridge = tasks.register<Exec>("buildHuaweiNpuBridge") {
+    onlyIf { npuPresent() }
+    workingDir = projectDir
+    doFirst { npuBridge.asFile.mkdirs() }
+    commandLine(
+        "$npuNdk/bin/aarch64-linux-android31-clang++",
+        "-std=c++17", "-fPIC", "-shared", "-O2", "-Wall", "-Wextra",
+        "-Wl,-soname,libframewell_npu.so", "-Wl,-z,max-page-size=16384", "-Wl,--no-undefined",
+        "-I", npuDirectory.dir("include").asFile.path,
+        "-L", npuJniLibs.asFile.path,
+        "-o", npuBridge.file("libframewell_npu.so").asFile.path,
+        file("src/main/cpp/huawei_npu/npu_jni.cpp").path,
+        "-lhiai",
+    )
+}
+
+val stageHuaweiNpuLibcxx = tasks.register<Copy>("stageHuaweiNpuLibcxx") {
+    onlyIf { npuPresent() }
+    from("$npuNdk/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so")
+    into(npuLibcxx)
+}
+
+tasks.named("preBuild") { dependsOn(buildHuaweiNpuBridge, stageHuaweiNpuLibcxx) }
+
 dependencies {
     val media3 = "1.11.2"
     implementation(platform("androidx.compose:compose-bom:2026.12.00"))
@@ -96,4 +145,8 @@ dependencies {
     implementation("androidx.media3:media3-muxer:$media3")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
+    implementation(libs.litert)
+    implementation(libs.litert.gpu)
+
+    testImplementation(libs.junit)
 }

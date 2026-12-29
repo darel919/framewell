@@ -70,6 +70,7 @@ private fun WheelControl(label: String, tint: WheelTint, onCommit: (WheelTint) -
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(label, style = MaterialTheme.typography.labelLarge)
         ColorDisc(
+            label = label,
             x = tint.x,
             y = tint.y,
             onMove = { x, y -> onCommit(tint.copy(x = x, y = y)) },
@@ -88,7 +89,7 @@ private fun WheelControl(label: String, tint: WheelTint, onCommit: (WheelTint) -
 }
 
 @Composable
-private fun ColorDisc(x: Float, y: Float, onMove: (Float, Float) -> Unit) {
+private fun ColorDisc(label: String, x: Float, y: Float, onMove: (Float, Float) -> Unit) {
     var draft by remember(x, y) { mutableStateOf(Offset(x, y)) }
     var canvas by remember { mutableStateOf(Size.Zero) }
     val commit by rememberUpdatedState(onMove)
@@ -98,6 +99,7 @@ private fun ColorDisc(x: Float, y: Float, onMove: (Float, Float) -> Unit) {
         modifier = Modifier
             .size(DISC_SIZE)
             .onSizeChanged { canvas = Size(it.width.toFloat(), it.height.toFloat()) }
+            .discSemantics(label, x, y, onMove)
             .pointerInput(Unit) {
                 detectDragGestures(
                     onDragStart = { start -> draft = discPoint(start, canvas) },
@@ -116,12 +118,17 @@ private fun ColorDisc(x: Float, y: Float, onMove: (Float, Float) -> Unit) {
 private fun discPoint(position: Offset, canvas: Size): Offset {
     val radius = min(canvas.width, canvas.height) / 2f
     if (radius <= 0f) return Offset.Zero
-    val raw = Offset(
-        x = (position.x - canvas.width / 2f) / radius,
-        y = -(position.y - canvas.height / 2f) / radius,
+    return clampToDisc(
+        Offset(
+            x = (position.x - canvas.width / 2f) / radius,
+            y = -(position.y - canvas.height / 2f) / radius,
+        ),
     )
-    val length = raw.getDistance()
-    return if (length > 1f) raw / length else raw
+}
+
+internal fun clampToDisc(point: Offset): Offset {
+    val length = point.getDistance()
+    return if (length > 1f) point / length else point
 }
 
 private fun DrawScope.drawDisc(point: Offset, marker: Color, outline: Color) {

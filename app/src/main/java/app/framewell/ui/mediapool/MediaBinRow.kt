@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.DriveFileMove
 import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
@@ -30,6 +31,7 @@ fun MediaBinRow(
     onSelect: (Bin?) -> Unit,
     onNewBin: (Boolean) -> Unit,
     onRenameBin: (Bin) -> Unit,
+    onMoveBin: (Bin) -> Unit,
     onDeleteBin: (Bin) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -46,7 +48,7 @@ fun MediaBinRow(
         bins.forEach { bin ->
             BinChip(bin, selected = selected?.id == bin.id, onSelect = { onSelect(bin) })
         }
-        BinActions(selected, onNewBin, onRenameBin, onDeleteBin)
+        BinActions(selected, onNewBin, onRenameBin, onMoveBin, onDeleteBin)
     }
 }
 
@@ -55,6 +57,7 @@ private fun BinActions(
     selected: Bin?,
     onNewBin: (Boolean) -> Unit,
     onRenameBin: (Bin) -> Unit,
+    onMoveBin: (Bin) -> Unit,
     onDeleteBin: (Bin) -> Unit,
 ) {
     IconActionButton(
@@ -75,6 +78,12 @@ private fun BinActions(
             name = stringResource(R.string.bin_rename_name),
             detail = stringResource(R.string.bin_rename_detail),
             onClick = { onRenameBin(bin) },
+        )
+        IconActionButton(
+            icon = Icons.AutoMirrored.Filled.DriveFileMove,
+            name = stringResource(R.string.bin_move_name),
+            detail = stringResource(R.string.bin_move_detail),
+            onClick = { onMoveBin(bin) },
         )
         IconActionButton(
             icon = Icons.Filled.Delete,

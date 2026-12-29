@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="export_snapshot_missing">Snapshot ekspor hilang atau rusak. Mulai ekspor lagi.</string>
+    <string name="export_snapshot_failed">Proyek tidak dapat disalin untuk ekspor. Periksa penyimpanan lalu coba lagi.</string>
+    <string name="export_failed_detail">Ekspor tidak dapat diselesaikan. Progres dan proyek yang sudah disimpan tetap ada. Periksa sumber, penyimpanan, atau rute ekspor, lalu coba lagi.</string>
+    <string name="export_source_unavailable">File sumber tidak dapat dibaca. Sambungkan kembali lalu lanjutkan. Progres yang tersimpan tetap ada.</string>
+    <string name="export_source_paused">%1$s tidak dapat dibaca. Sambungkan kembali lalu lanjutkan. Progres yang tersimpan tetap ada.</string>
+    <string name="export_start_later">Buka Framewell untuk melanjutkan ekspor.</string>
+    <string name="export_timeout_paused">Android menjeda ekspor di latar belakang. Buka Framewell untuk melanjutkan.</string>
+    <string name="export_pressure_paused">Ekspor dijeda karena perangkat sedang terbebani. Ekspor akan dilanjutkan otomatis.</string>
+    <string name="media3_export_held">Ekspor ditahan: efek yang diperlukan tidak dirender pada klip ini. Coba lagi setelah semua tahap yang diperlukan selesai.</string>
+    <string name="media3_diagnostic_fault">Gangguan efek pratinjau tercatat. Buka diagnostik untuk detailnya.</string>
+    <string name="clip_shader_compile_failed">Efek klip tidak dapat dikompilasi di perangkat ini. Klip ditampilkan tanpa efek tersebut.</string>
+    <string name="clip_conversion_lut_failed">LUT konversi untuk klip ini tidak dapat dimuat. Klip ditampilkan tanpa konversi tersebut.</string>
+</resources>

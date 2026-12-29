@@ -15,5 +15,7 @@ data class DeviceProfile(
     val recordingLatencyUs: Long,
     val maxPreviewHeight: Int,
     val maxVideoTracks: Int,
+    val maxAudioTracks: Int,
     val proxyHeight: Int,
+    val rendererProbeUs: Map<String, Long?> = emptyMap(),
 )

@@ -1,26 +1,24 @@
 package app.framewell.export
 
 import app.framewell.device.Pressure
-import app.framewell.device.PressureLevel
+import app.framewell.device.response.policy.PressureResponse
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 
 internal class PressureGate(
     private val pressure: StateFlow<Pressure>,
-    private val wakeLock: WakeLockGuard,
-    private val progress: ExportProgress,
+    private val pauseReason: String,
+    private val onPause: () -> Unit,
+    private val onResume: () -> Unit,
 ) {
     suspend fun awaitClear(report: (ExportState) -> Unit) {
-        if (pressure.value.level != PressureLevel.Pause) return
-        progress.pauseClock()
-        wakeLock.release()
-        report(ExportState.Paused(PAUSE_REASON))
-        pressure.first { sample -> sample.level != PressureLevel.Pause }
-        progress.resumeClock()
-        wakeLock.hold()
+        if (!holdsCheckpoint(pressure.value)) return
+        onPause()
+        report(ExportState.Paused(pauseReason))
+        pressure.first { sample -> !holdsCheckpoint(sample) }
+        onResume()
     }
 
-    private companion object {
-        const val PAUSE_REASON = "Paused while the device is under pressure. Resumes automatically."
-    }
+    private fun holdsCheckpoint(sample: Pressure): Boolean =
+        sample.level >= PressureResponse.PauseExportAtCheckpoint.engagesAt
 }

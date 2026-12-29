@@ -1,2 +1,3 @@
 -keep class app.framewell.engine.NativeCore { *; }
 -keep class app.framewell.engine.CoreException { *; }
+-keep class app.framewell.ml.npu.HuaweiNpuNative { native <methods>; }

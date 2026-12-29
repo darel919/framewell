@@ -21,6 +21,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.framewell.R
+import app.framewell.device.storage.CleanupPreferences
 import app.framewell.device.CleanupReport
 import app.framewell.device.ProxyCandidate
 import app.framewell.device.StorageHousekeeper

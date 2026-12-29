@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a11y_clip_select">Pilih klip</string>
+    <string name="a11y_color_wheel">Roda warna %1$s</string>
+    <string name="a11y_keyframe_ruler">Penggaris keyframe</string>
+    <string name="a11y_marker_options">Opsi penanda</string>
+    <string name="a11y_marker_seek">Ke penanda</string>
+    <string name="a11y_nudge_down">Geser ke bawah</string>
+    <string name="a11y_nudge_left">Geser ke kiri</string>
+    <string name="a11y_nudge_right">Geser ke kanan</string>
+    <string name="a11y_nudge_up">Geser ke atas</string>
+    <string name="a11y_timeline_ruler">Penggaris timeline</string>
+    <string name="a11y_value_edit">Edit nilai</string>
+    <string name="mix_voiceover_timeout">Proyek belum diperbarui tepat waktu.</string>
+</resources>

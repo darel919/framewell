@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="keyframes_group_motion">Gerakan</string>
+    <string name="keyframes_group_appearance">Tampilan</string>
+    <string name="keyframes_group_crop">Potong</string>
+    <string name="keyframes_playhead">Playhead %1$s</string>
+    <string name="keyframes_animate">Animasikan properti ini</string>
+    <string name="keyframes_stop_animating">Hentikan animasi</string>
+    <string name="keyframes_expand">Tampilkan grafik dan easing</string>
+    <string name="keyframes_collapse">Sembunyikan grafik dan easing</string>
+    <string name="keyframes_remove_at_playhead">Hapus keyframe di playhead</string>
+    <string name="keyframes_previous">Keyframe sebelumnya</string>
+    <string name="keyframes_next">Keyframe berikutnya</string>
+    <string name="keyframes_lane">Keyframe untuk %1$s</string>
+    <string name="keyframes_selected">Keyframe pada %1$s</string>
+    <string name="keyframes_select_hint">Ketuk keyframe untuk mengubah easing-nya atau menghapusnya.</string>
+    <string name="keyframes_select_more_hint">Tekan lama keyframe lain untuk menambahkannya ke pilihan.</string>
+    <string name="keyframes_selected_count">Dipilih: %1$d</string>
+    <string name="keyframes_graph">Grafik nilai untuk %1$s</string>
+    <string name="keyframes_graph_empty">Animasikan properti ini untuk melihat grafik nilainya.</string>
+    <string name="keyframes_ease_in">Melambat di awal</string>
+    <string name="keyframes_ease_out">Melambat di akhir</string>
+    <string name="keyframes_ease_in_out">Melambat di awal dan akhir</string>
+    <string name="keyframes_ease_hold">Tahan</string>
+    <string name="transitions_title">Transisi</string>
+    <string name="transitions_fade_in">Pudar masuk</string>
+    <string name="transitions_fade_out">Pudar keluar</string>
+    <string name="transitions_fade_off">Nonaktif</string>
+    <string name="transitions_fade_seconds">%1$s dtk</string>
+</resources>

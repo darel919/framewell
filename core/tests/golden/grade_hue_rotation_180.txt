@@ -1,0 +1,5 @@
+framewell-golden grade_hue_rotation_180 4 4 tolerance 1
+006c6cff 006c6cff 006c6cff 006c6cff
+006c6cff 006c6cff 006c6cff 006c6cff
+006c6cff 006c6cff 006c6cff 006c6cff
+006c6cff 006c6cff 006c6cff 006c6cff

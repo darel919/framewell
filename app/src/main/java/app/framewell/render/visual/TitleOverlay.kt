@@ -8,8 +8,7 @@ import app.framewell.render.RenderContext
 
 internal object TitleOverlay {
     fun effect(style: TextStyle, context: RenderContext): Effect {
-        val scale = context.output.height.toFloat() / context.project.height.coerceAtLeast(1)
-        val bitmap = TextBitmapRenderer.render(style, context.output, scale)
+        val bitmap = TextBitmapRenderer.render(style, context.output.width, context.output.height, context.output.overlayScale)
         return OverlayEffect(listOf(BitmapOverlay.createStaticBitmapOverlay(bitmap)))
     }
 }

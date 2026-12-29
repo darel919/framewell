@@ -1,0 +1,25 @@
+package app.framewell.render.scopes
+
+import app.framewell.playback.PreviewFiles
+
+internal object ScopeNative {
+    init {
+        System.loadLibrary("framewell_core")
+    }
+
+    external fun analyzeTap(
+        projectJson: String,
+        timeUs: Long,
+        tap: String,
+        clipId: String,
+        heightLimit: Int,
+        useProxies: Boolean,
+        effects: Boolean,
+        nativePreview: Boolean,
+        zeroCopy: Boolean,
+        renderer: String,
+        proxyRevision: String,
+        sources: Long,
+        files: PreviewFiles,
+    ): IntArray
+}

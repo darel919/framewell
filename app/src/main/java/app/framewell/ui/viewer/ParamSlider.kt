@@ -15,6 +15,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import app.framewell.R
 
 @Composable
 fun ParamSlider(
@@ -28,6 +32,7 @@ fun ParamSlider(
     var draft by remember { mutableStateOf<Float?>(null) }
     LaunchedEffect(value) { draft = null }
     val shown = (draft ?: value).coerceIn(range.start, range.endInclusive)
+    val readout = stringResource(R.string.slider_readout, label, format(shown))
     Column(modifier = modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Text(label, style = MaterialTheme.typography.labelLarge)
@@ -38,6 +43,7 @@ fun ParamSlider(
             valueRange = range,
             onValueChange = { draft = it },
             onValueChangeFinished = { draft?.let(onCommit) },
+            modifier = Modifier.semantics { contentDescription = readout },
         )
     }
 }

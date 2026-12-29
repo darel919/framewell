@@ -2,6 +2,10 @@ package app.framewell.device.benchmark
 
 import app.framewell.device.DeviceProfile
 import app.framewell.engine.CoreJson
+import app.framewell.engine.askCore
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
@@ -15,6 +19,11 @@ internal class DeviceProfileStore(private val file: File) {
         } catch (error: SerializationException) {
             null
         }
+    }
+
+    fun recordProbes(profile: DeviceProfile): DeviceProfile {
+        val timings = askCore("render", "probeTimings") {}.jsonObject.mapValues { it.value.jsonPrimitive.longOrNull }
+        return profile.copy(rendererProbeUs = timings)
     }
 
     fun save(profile: DeviceProfile) {

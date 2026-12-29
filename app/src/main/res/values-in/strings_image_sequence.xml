@@ -1,0 +1,35 @@
+<resources>
+    <string name="export_image_title">Urutan gambar PNG</string>
+    <string name="export_image_depth_toggle">PNG 16-bit</string>
+    <string name="export_image_folder">Pilih folder di Pictures</string>
+    <string name="export_image_signal">%1$s · RGB %2$d-bit rentang penuh</string>
+    <string name="export_image_rec709">BT.709 SDR</string>
+    <string name="export_image_pq">BT.2020 PQ</string>
+    <string name="export_image_hlg">BT.2020 HLG</string>
+    <string name="export_image_unavailable">Tidak tersedia</string>
+    <string name="export_image_geometry">%1$d × %2$d · %3$d bingkai pada %4$s fps</string>
+    <string name="export_image_space">Perkiraan ruang penyimpanan: %1$s</string>
+    <string name="export_image_progress">%1$d dari %2$d bingkai terverifikasi</string>
+    <string name="export_image_pause">Jeda setelah bingkai ini</string>
+    <string name="export_image_paused">Ekspor urutan gambar dijeda. Bingkai terverifikasi disimpan. Lanjutkan untuk meneruskan ekspor.</string>
+    <string name="export_image_checkpoint_mismatch">Bingkai yang dirender ulang tidak lagi cocok dengan checkpoint yang tersimpan. Bingkai terverifikasi disimpan. Lanjutkan untuk merender ulang bingkai tersebut.</string>
+    <string name="image_storage_pending_removed">PNG tertunda tidak dapat dihapus.</string>
+    <string name="image_storage_folder_unavailable">Folder Gambar yang dipilih tidak tersedia.</string>
+    <string name="image_storage_primary_unavailable">Penyimpanan bersama utama tidak tersedia.</string>
+    <string name="image_storage_lookup_failed">MediaStore tidak dapat menemukan PNG yang dipersiapkan.</string>
+    <string name="image_storage_duplicate_rows">Beberapa baris tertunda mengklaim PNG yang dipersiapkan.</string>
+    <string name="image_storage_insert_failed">MediaStore tidak membuat PNG tertunda.</string>
+    <string name="image_storage_state_unreported">MediaStore tidak melaporkan status PNG.</string>
+    <string name="image_storage_not_confirmed">MediaStore tidak mengonfirmasi PNG tertunda milik aplikasi.</string>
+    <string name="image_storage_update_failed">MediaStore tidak dapat memperbarui PNG tertunda.</string>
+    <string name="image_storage_invalid_uri">URI PNG MediaStore tidak valid.</string>
+    <string name="image_storage_unknown_op">Operasi penyimpanan ekspor gambar tidak dikenal.</string>
+    <string name="export_image_done">%1$d bingkai PNG telah diekspor dan diverifikasi.</string>
+    <string name="export_image_discard">Buang ekspor</string>
+    <string name="export_image_discard_detail">Progres ekspor dan file sementara akan dihapus. Bingkai PNG yang telah diterbitkan tetap ada di folder yang dipilih.</string>
+    <string name="export_image_keep">Simpan ekspor</string>
+    <string name="export_image_discard_failed">Framewell tidak dapat menghapus ekspor gambar yang dijeda.</string>
+    <string name="export_image_no_preview">Pratinjau langsung tidak tersedia selama ekspor PNG.</string>
+    <string name="export_image_destination_unavailable">Pilih folder yang didukung di dalam Pictures pada penyimpanan bersama utama.</string>
+    <string name="export_image_quote_unavailable">Urutan gambar ini tidak dapat disiapkan. Tentukan target dan rentang sekuens, lalu coba lagi.</string>
+</resources>

@@ -1,0 +1,5 @@
+framewell-golden blend_multiply 4 4 tolerance 1
+000059ff 510066ff 5d0059ff f20066ff
+003766ff 2f4859ff a13766ff 8c4859ff
+009059ff 516e66ff 5e9059ff f26f66ff
+00a666ff 2fd959ff a2a666ff 8cd959ff

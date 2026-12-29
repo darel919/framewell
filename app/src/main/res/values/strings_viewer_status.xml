@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="viewer_status_headline">%1$s · %2$s</string>
+    <string name="viewer_status_grade_headline">%1$s · %2$s · %3$s</string>
+    <string name="viewer_status_master_sdr">SDR master</string>
+    <string name="viewer_status_master_pq">PQ master</string>
+    <string name="viewer_status_master_hlg">HLG master</string>
+    <string name="viewer_status_transform_sdr">SDR preview</string>
+    <string name="viewer_status_transform_hdr">HDR preview</string>
+    <string name="viewer_status_transform_simulation">SDR simulation</string>
+    <string name="viewer_status_transform_source">Source preview</string>
+    <string name="viewer_status_input_unresolved">Input unresolved</string>
+    <string name="viewer_status_grade_unavailable">Grade unavailable</string>
+    <string name="viewer_status_unresolved_detail">Provisional SDR view. Inspect the input and set the sequence master.</string>
+    <string name="viewer_status_grade_detail">A required effect stage failed. Retry or choose a compatible renderer.</string>
+    <string name="viewer_status_hdr_detail">Device-dependent. HDR output on this display is not measured. A display that advertises PQ or HLG may still adjust brightness and tone mapping.</string>
+    <string name="viewer_status_reason_display_unreported">The display did not report HDR support. Showing an SDR simulation. Check signal values on the Program scopes, or switch to a display that reports HDR.</string>
+    <string name="viewer_status_reason_display_not_hdr">This display does not report HDR for this master. Showing an SDR simulation. Check signal values on the Program scopes, or switch display.</string>
+    <string name="viewer_status_reason_window">HDR output is not active on this window. Showing an SDR simulation. Check signal values on the Program scopes.</string>
+    <string name="viewer_status_proxy_detail">Proxy preview. Check final frames on the original.</string>
+    <string name="viewer_status_source_detail">The source file as this device decodes it. Not graded. Decoder capability for this source is not reported. Program follows the sequence master.</string>
+    <string name="viewer_status_transform_approximate">Approximate preview</string>
+    <string name="viewer_status_approximate_detail">Media3 uses device colour processing. The picture can differ from export.</string>
+    <string name="viewer_status_reason_sdr_output">This preview route does not provide confirmed HDR output. Showing an SDR simulation. The sequence master remains HDR. Check signal values on the Program scopes.</string>
+    <string name="viewer_status_reason_surface_unconfirmed">The preview surface did not confirm HDR output. Showing an SDR simulation. The sequence master remains HDR. Check signal values on the Program scopes.</string>
+    <string name="viewer_status_lut_eight_bit_detail">The look LUT is stored at 8 bits on this device, so grading precision is reduced.</string>
+    <string name="viewer_status_decoder_hardware_ten_bit">Decoder reports 10-bit hardware decode for HDR sources.</string>
+    <string name="viewer_status_decoder_no_hardware_ten_bit">Decoder reports no 10-bit hardware decode for an HDR source. Playback may decode in software.</string>
+    <string name="viewer_status_decoder_unavailable">Decoder support unavailable.</string>
+    <string name="viewer_warning_icon">Warning</string>
+</resources>

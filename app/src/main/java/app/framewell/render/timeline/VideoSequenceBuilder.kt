@@ -46,15 +46,13 @@ internal class VideoSequenceBuilder(
         when (segment) {
             is ClipSegment -> builder.addItem(items.videoItem(segment, visuals.effectsFor(track, segment), processors(segment)))
             is TitleSegment -> builder.addItem(items.transparentItem(segment.durationUs, visuals.effectsFor(track, segment)))
+            is GeneratorSegment -> builder.addItem(items.generatorItem(segment, visuals.effectsFor(track, segment)))
             is GapSegment -> addGap(builder, segment)
         }
     }
 
     private fun addGap(builder: EditedMediaItemSequence.Builder, gap: GapSegment) {
-        if (gap.black) {
-            builder.addGap(gap.durationUs)
-        } else {
-            builder.addItem(items.transparentItem(gap.durationUs, emptyList()))
-        }
+        val item = if (gap.black) items.blackItem(gap.durationUs) else items.transparentItem(gap.durationUs, emptyList())
+        builder.addItem(item)
     }
 }

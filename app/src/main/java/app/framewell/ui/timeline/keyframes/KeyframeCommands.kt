@@ -1,10 +1,17 @@
 package app.framewell.ui.timeline.keyframes
 
 import app.framewell.editor.EditorViewModel
+import app.framewell.editor.commandList
 import app.framewell.engine.Command
+import app.framewell.engine.CoreJson
+import app.framewell.engine.askCore
 import app.framewell.model.Clip
 import app.framewell.model.Keyframe
 import app.framewell.render.visual.Animatable
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.put
 
 internal fun EditorViewModel.toggleAnimation(clipId: String, property: Animatable, clipTimeUs: Long) {
     val clip = state.value.view.clipById(clipId) ?: return
@@ -54,9 +61,18 @@ internal fun EditorViewModel.deleteKey(clipId: String, property: Animatable, ind
     apply(Command.UpdateClip(clip.withoutKey(property, index)))
 }
 
-internal fun EditorViewModel.setEase(clipId: String, property: Animatable, index: Int, handles: EaseHandles) {
-    editKeys(clipId, property) { it.withEase(index, handles) }
+internal fun EditorViewModel.applyEase(clipId: String, property: Animatable, indices: Collection<Int>, ease: JsonElement) {
+    val clip = state.value.view.clipById(clipId) ?: return
+    applyAll(easeCommands(clip, property, indices, ease))
 }
+
+private fun easeCommands(clip: Clip, property: Animatable, indices: Collection<Int>, ease: JsonElement): List<Command> =
+    askCore("interaction", "applyEase") {
+        put("clip", CoreJson.format.encodeToJsonElement(Clip.serializer(), clip))
+        put("property", property.key)
+        put("indices", JsonArray(indices.map { JsonPrimitive(it) }))
+        put("ease", ease)
+    }.commandList()
 
 private fun List<Keyframe>.upsertAt(timeUs: Long, toleranceUs: Long, value: Float): List<Keyframe> {
     val index = indexNear(timeUs, toleranceUs) ?: return withKey(newKeyframe(timeUs, value))

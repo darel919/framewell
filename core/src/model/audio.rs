@@ -68,5 +68,35 @@ pub enum AudioEffect {
     Denoise {
         tonal_hz: f32,
         rumble_cutoff_hz: f32,
+        #[serde(default, skip_serializing_if = "is_zero")]
+        broadband: f32,
     },
+    Limiter {
+        ceiling_db: f32,
+        release_ms: f32,
+    },
+    StereoWidth {
+        width: f32,
+    },
+}
+
+fn is_zero(value: &f32) -> bool {
+    *value == 0.0
+}
+
+impl AudioEffect {
+    pub fn id(&self) -> &'static str {
+        match self {
+            Self::Eq { .. } => "eq",
+            Self::Compressor { .. } => "compressor",
+            Self::Reverb { .. } => "reverb",
+            Self::Delay { .. } => "delay",
+            Self::Chorus { .. } => "chorus",
+            Self::Flanger { .. } => "flanger",
+            Self::Distortion { .. } => "distortion",
+            Self::Denoise { .. } => "denoise",
+            Self::Limiter { .. } => "limiter",
+            Self::StereoWidth { .. } => "stereoWidth",
+        }
+    }
 }

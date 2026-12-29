@@ -7,6 +7,7 @@ import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -23,10 +24,14 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.framewell.R
 import app.framewell.editor.EditorViewModel
 import app.framewell.model.Project
+import app.framewell.render.visual.GradeUnavailable
 import app.framewell.ui.theme.FramewellDark
+import app.framewell.ui.viewer.guides.GuideOverlay
 import kotlinx.coroutines.delay
 
 private const val CONTROLS_HIDE_MS = 3_000L
@@ -41,9 +46,10 @@ fun TheatreMode(
     val state by editor.state.collectAsStateWithLifecycle()
     BackHandler(onBack = onExit)
     ImmersiveSystemBars()
+    TheatreBrightness()
     MaterialTheme(colorScheme = FramewellDark) {
         CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
-            TheatreScreen(state.view, preview, onExit, modifier)
+            TheatreScreen(state.view, state.proxyWarnings, preview, onExit, modifier)
         }
     }
 }
@@ -51,13 +57,32 @@ fun TheatreMode(
 @Composable
 private fun TheatreScreen(
     project: Project,
+    warnings: ProxyWarnings,
     preview: PreviewViewModel,
     onExit: () -> Unit,
     modifier: Modifier,
 ) {
-    val player by preview.activePlayer.collectAsStateWithLifecycle()
     val playing by preview.playing.collectAsStateWithLifecycle()
     val playhead by preview.positionUs.collectAsStateWithLifecycle()
+    val guides by preview.guides.collectAsStateWithLifecycle()
+    val software by preview.softwareActive.collectAsStateWithLifecycle()
+    val softwareFrame by preview.softwareFrame.collectAsStateWithLifecycle()
+    val native by preview.openGl.active.collectAsStateWithLifecycle()
+    val display by preview.display.collectAsStateWithLifecycle()
+    val unavailable by preview.unavailableSpans.collectAsStateWithLifecycle()
+    val held by preview.heldSpans.collectAsStateWithLifecycle()
+    val graded by GradeUnavailable.unavailableClipIds.collectAsStateWithLifecycle()
+    val softwareGrade = software && softwareFrame?.takeIf { it.project == project }?.gradeUnavailable == true
+    val status = rememberViewerStatus(
+        project,
+        ViewerInput(
+            software = software,
+            media3 = !software && !native,
+            display = display,
+            proxies = playing,
+            gradeUnavailable = graded.isNotEmpty() || softwareGrade || isEffectsUnavailableAt(unavailable, playhead),
+        ),
+    )
     val scrubSource = remember { MutableInteractionSource() }
     val scrubbing by scrubSource.collectIsDraggedAsState()
     var wakeCount by remember { mutableIntStateOf(0) }
@@ -68,10 +93,18 @@ private fun TheatreScreen(
             .background(MaterialTheme.colorScheme.background)
             .pointerInput(Unit) { observePresses { wakeCount++ } },
     ) {
-        PlayerSurface(
-            player = player,
-            modifier = Modifier.align(Alignment.Center).aspectRatio(pictureAspectRatio(project.width, project.height)),
+        val picture = Modifier.align(Alignment.Center).aspectRatio(pictureAspectRatio(project.width, project.height))
+        PreviewPicture(preview = preview, modifier = picture)
+        if (isHeldAt(held, playhead)) HeldValueCover(picture)
+        GuideOverlay(guides, project.width, project.height)
+        ViewerStatusLine(
+            status,
+            Modifier.align(Alignment.TopStart).padding(16.dp),
+            proxyWarning = proxyWarningAt(warnings.spans, playhead),
         )
+        if (software && softwareFrame?.takeIf { it.project == project }?.matteUnavailable == true) {
+            EffectsUnavailableNotice(Modifier.align(Alignment.BottomEnd).padding(16.dp), R.string.matting_preview_unavailable)
+        }
         if (controlsShown) {
             TheatreControls(
                 timecode = formatTimecode(playhead, project.frameRate),

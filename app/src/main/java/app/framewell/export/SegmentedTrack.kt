@@ -16,6 +16,7 @@ internal class MediaSegment(val file: File, val offsetUs: Long)
 internal class SegmentedTrack(private val segments: List<MediaSegment>, private val mimePrefix: String) {
     private var nextSegment = 0
     private var cursor: SampleCursor? = null
+    private var configuration: List<ByteBuffer?>? = null
 
     fun format(): MediaFormat? {
         val first = segments.firstOrNull() ?: return null
@@ -49,16 +50,18 @@ internal class SegmentedTrack(private val segments: List<MediaSegment>, private 
             extractor.setDataSource(segment.file.path)
             val track = checkNotNull(trackOf(extractor)) { "${segment.file.name} has no $mimePrefix track" }
             extractor.selectTrack(track)
-            return SampleCursor(extractor, track, segment.offsetUs)
+            val next = SampleCursor(extractor, track, segment.offsetUs)
+            val format = (0..2).map { index -> next.format.getByteBuffer("csd-$index") }
+            check(configuration == null || configuration == format) { "Codec configuration changed between segments." }
+            configuration = format
+            return next
         } catch (failure: Exception) {
             extractor.release()
             throw failure
         }
     }
 
-    private fun trackOf(extractor: MediaExtractor): Int? = (0 until extractor.trackCount).firstOrNull { index ->
-        extractor.getTrackFormat(index).getString(MediaFormat.KEY_MIME)?.startsWith(mimePrefix) == true
-    }
+    private fun trackOf(extractor: MediaExtractor): Int? = extractor.trackOfMime(mimePrefix)
 }
 
 internal class SampleCursor(

@@ -1,5 +1,8 @@
 package app.framewell.render
 
+import app.framewell.model.Rate
+import app.framewell.render.visual.RenderIntent
+
 data class RenderOptions(
     val useProxies: Boolean,
     val heightLimit: Int?,
@@ -8,6 +11,7 @@ data class RenderOptions(
     val endUs: Long? = null,
     val includeAudio: Boolean = true,
     val includeVideo: Boolean = true,
-    val exportFrameRate: Int? = null,
+    val exportFrameRate: Rate? = null,
     val awaitDucking: Boolean = true,
+    val intent: RenderIntent = RenderIntent.export,
 )

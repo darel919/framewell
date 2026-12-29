@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="editor_export_detail">Buka layar ekspor</string>
+    <string name="editor_hide_panel">Sembunyikan panel</string>
+    <string name="editor_menu_name">Menu ruang kerja</string>
+    <string name="workspace_effects">Efek</string>
+</resources>

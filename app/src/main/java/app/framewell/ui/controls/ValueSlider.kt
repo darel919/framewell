@@ -14,18 +14,20 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import app.framewell.R
+import app.framewell.model.EffectParameter
 
 @Composable
 fun ValueSlider(
     label: String,
     value: Float,
     range: ClosedFloatingPointRange<Float>,
+    decimals: Int = 2,
     modifier: Modifier = Modifier,
     onCommit: (Float) -> Unit,
 ) {
     var pending by remember(value) { mutableStateOf<Float?>(null) }
     val shown = pending ?: value
-    val readout = stringResource(R.string.slider_readout, label, "%.2f".format(shown))
+    val readout = stringResource(R.string.slider_readout, label, "%.${decimals}f".format(shown))
     Column(modifier) {
         Text(readout, style = MaterialTheme.typography.bodyMedium)
         Slider(
@@ -36,4 +38,21 @@ fun ValueSlider(
             modifier = Modifier.semantics { contentDescription = readout },
         )
     }
+}
+
+@Composable
+internal fun ValueSlider(
+    parameter: EffectParameter,
+    value: Float,
+    modifier: Modifier = Modifier,
+    onCommit: (Float) -> Unit,
+) {
+    ValueSlider(
+        label = stringResource(parameter.labelRes),
+        value = value,
+        range = parameter.range,
+        decimals = parameter.decimals,
+        modifier = modifier,
+        onCommit = onCommit,
+    )
 }

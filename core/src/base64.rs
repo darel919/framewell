@@ -19,3 +19,27 @@ pub fn encode(bytes: &[u8]) -> String {
     }
     text
 }
+
+pub fn decode(text: &str) -> Result<Vec<u8>, String> {
+    let digits = text.trim_end_matches(PADDING);
+    if !text.len().is_multiple_of(4) || text.len() - digits.len() > 2 {
+        return Err("base64 length is not a multiple of four".into());
+    }
+    let mut bytes = Vec::with_capacity(digits.len() * 3 / 4);
+    let mut group = 0_u32;
+    let mut bits = 0_u32;
+    for character in digits.bytes() {
+        let value = ALPHABET
+            .iter()
+            .position(|&symbol| symbol == character)
+            .ok_or("base64 contains a character outside the alphabet")?;
+        group = (group << 6) | value as u32;
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            bytes.push((group >> bits) as u8);
+            group &= (1 << bits) - 1;
+        }
+    }
+    Ok(bytes)
+}

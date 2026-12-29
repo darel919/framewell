@@ -1,5 +1,7 @@
 package app.framewell.render.visual
 
+import app.framewell.device.BackgroundWork
+import android.content.Context
 import android.util.Log
 import android.util.LruCache
 import app.framewell.model.Project
@@ -16,7 +18,7 @@ internal class GradeAssets {
         private const val TAG = "GradeAssets"
         private const val CACHE_BYTES = 32 * 1024 * 1024
         private val luts = object : LruCache<String, CubeLut>(CACHE_BYTES) {
-            override fun sizeOf(key: String, value: CubeLut): Int = value.atlas.capacity()
+            override fun sizeOf(key: String, value: CubeLut): Int = value.byteSize
         }
 
         fun uncached(project: Project): List<String> = project.tracks.asSequence()
@@ -26,8 +28,18 @@ internal class GradeAssets {
             .filter { path -> File(path).let { it.isFile && luts.get(keyOf(it)) == null } }
             .toList()
 
-        suspend fun preload(paths: List<String>) {
-            if (paths.isNotEmpty()) withContext(Dispatchers.IO) { paths.forEach(::load) }
+        suspend fun preload(context: Context, paths: List<String>) {
+            if (paths.isEmpty()) return
+            withContext(Dispatchers.IO) {
+                for (path in paths) {
+                    BackgroundWork.checkpoint(context)
+                    load(path)
+                }
+            }
+        }
+
+        fun trimMemory(retainedPercent: Int) {
+            luts.trimToSize((luts.maxSize().toLong() * retainedPercent / 100).toInt())
         }
 
         private fun load(path: String): CubeLut? {
@@ -47,6 +59,6 @@ internal class GradeAssets {
             null
         }
 
-        private fun keyOf(file: File): String = "${file.path}:${file.lastModified()}"
+        private fun keyOf(file: File): String = "${file.path}:${file.length()}:${file.lastModified()}"
     }
 }

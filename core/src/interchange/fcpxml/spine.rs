@@ -1,3 +1,4 @@
+use super::super::timeline::mean_speed;
 use super::super::xml::escape;
 use super::layout::{Connected, MediaClip, Slot};
 use super::time::seconds;
@@ -71,12 +72,12 @@ fn push_connected_clip(out: &mut String, connected: &Connected<'_>, offset_us: i
 }
 
 fn local_start_us(item: &MediaClip<'_>) -> i64 {
-    (item.clip.source_in_us as f64 / f64::from(item.clip.speed)).round() as i64
+    (item.clip.source_in_us as f64 / f64::from(mean_speed(item.clip))).round() as i64
 }
 
 fn time_map(item: &MediaClip<'_>, duration_us: i64) -> Option<String> {
-    let speed = f64::from(item.clip.speed);
-    if item.clip.speed == 1.0 {
+    let speed = f64::from(mean_speed(item.clip));
+    if mean_speed(item.clip) == 1.0 {
         return None;
     }
     let end_us = local_start_us(item) + duration_us;

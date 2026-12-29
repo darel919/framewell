@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="new_visual_clip_size_title">Klip visual baru</string>
+    <string name="new_visual_clip_size_default_label">Default aplikasi</string>
+    <string name="new_visual_clip_size_fit">Sesuaikan ke bingkai</string>
+    <string name="new_visual_clip_size_fit_detail">Tampilkan seluruh gambar tanpa memotong.</string>
+    <string name="new_visual_clip_size_fill">Isi bingkai</string>
+    <string name="new_visual_clip_size_fill_detail">Isi seluruh bingkai; potong bagian berlebih dari tengah.</string>
+    <string name="new_visual_clip_size_original">Ukuran asli</string>
+    <string name="new_visual_clip_size_original_detail">Gunakan ukuran piksel sumber; pusatkan gambar dan potong bagian berlebih.</string>
+    <string name="new_visual_clip_size_blurred">Ukuran asli dengan latar belakang buram</string>
+    <string name="new_visual_clip_size_blurred_detail">Pusatkan klip pada ukuran asli di atas versi buram yang memenuhi bingkai.</string>
+    <string name="new_visual_clip_size_project_label">Proyek ini</string>
+    <string name="new_visual_clip_size_use_app_default">Gunakan default aplikasi</string>
+    <string name="new_visual_clip_size_use_app_default_detail">Ikuti default aplikasi di atas.</string>
+</resources>

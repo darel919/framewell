@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="import_copy_failed">Framewell couldn\'t copy this file from the drive into the project. Check that the drive is still connected and the device has free space, then import it again.</string>
+    <string name="proxy_cache_over_limit_title">Proxy cache is over its limit</string>
+    <plurals name="proxy_cache_over_limit_detail">
+        <item quantity="one">%1$d proxy file (%2$s) is over the cache limit. Open Storage settings and run Clean up to review it. Nothing is removed without your confirmation.</item>
+        <item quantity="other">%1$d proxy files (%2$s) are over the cache limit. Open Storage settings and run Clean up to review them. Nothing is removed without your confirmation.</item>
+    </plurals>
+</resources>

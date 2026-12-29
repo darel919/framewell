@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="timeline_track_show">Tampilkan trek</string>
+    <string name="timeline_track_hide">Sembunyikan trek</string>
+    <string name="timeline_track_enable">Aktifkan trek</string>
+    <string name="timeline_track_disable">Nonaktifkan trek</string>
+    <string name="timeline_link_selected">Tautkan klip yang dipilih</string>
+    <string name="timeline_unlink_clips">Lepas tautan klip</string>
+    <string name="caption_default_text">Subtitel</string>
+    <string name="caption_edit">Edit subtitel</string>
+    <string name="caption_options">Opsi subtitel</string>
+</resources>

@@ -1,0 +1,5 @@
+framewell-golden lut_intensity_zero 4 4 tolerance 1
+407fbfff 407fbfff 407fbfff 407fbfff
+407fbfff 407fbfff 407fbfff 407fbfff
+407fbfff 407fbfff 407fbfff 407fbfff
+407fbfff 407fbfff 407fbfff 407fbfff

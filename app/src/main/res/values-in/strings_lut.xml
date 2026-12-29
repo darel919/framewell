@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lut_record_missing">Detail LUT tidak tercatat untuk file ini. Impor ulang untuk melihat digest dan ukurannya.</string>
+    <string name="lut_points">Titik tabel: %1$d × %1$d × %1$d</string>
+    <string name="lut_digest">Digest: %1$s</string>
+    <string name="lut_atlas_reduced">Ditampilkan %1$d × %1$d × %1$d karena atlas GPU memiliki batas ukuran tetap. File memiliki %2$d × %2$d × %2$d titik.</string>
+    <string name="lut_atlas_precision_float32">Presisi atlas: float 32-bit pada rute GPU dan perangkat lunak. Pratinjau Media3 memakai format tekstur perangkat.</string>
+    <string name="lut_atlas_precision_unavailable">Presisi atlas: tidak tersedia. Impor ulang LUT untuk mencatatnya.</string>
+    <string name="lut_assumed_domain">File Cube LUT tidak menyatakan ruang warna sinyalnya. File ini ditafsirkan sebagai %1$s. Ubah ruang warna LUT di bawah jika menggunakan ruang lain.</string>
+    <string name="lut_import_domain_title">Pilih sinyal masukan LUT</string>
+    <string name="lut_import_domain_note">File Cube LUT tidak menyatakan ruang warna sinyalnya. Framewell akan memakai pilihan ini dan menyimpannya bersama klip. Anda dapat mengubahnya nanti di inspector.</string>
+    <string name="lut_import_domain_continue">Pilih file</string>
+    <string name="lut_import_domain_cancel">Batal</string>
+    <string name="lut_conversion_note">LUT konversi menggantikan transformasi log bawaan dan selalu diterapkan penuh.</string>
+</resources>

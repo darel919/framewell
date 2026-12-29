@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="source_profile_title">Source profile</string>
+    <string name="source_profile_auto">Auto</string>
+    <string name="source_profile_rec709">Rec.709</string>
+    <string name="source_profile_apple_log2">Apple Log 2</string>
+    <string name="source_profile_hlg">HLG</string>
+    <string name="source_profile_pq">PQ</string>
+    <string name="source_profile_unknown">Unknown</string>
+    <string name="source_profile_note">Auto reads the colour tags of the media. It never assumes Apple Log 2, so choose Apple Log 2 yourself.</string>
+</resources>

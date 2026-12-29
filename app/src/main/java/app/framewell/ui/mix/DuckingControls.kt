@@ -18,6 +18,7 @@ import app.framewell.model.Ducking
 import app.framewell.model.Project
 import app.framewell.model.Track
 import app.framewell.model.TrackKind
+import app.framewell.model.TrackRole
 import app.framewell.ui.viewer.ParamSlider
 import app.framewell.ui.viewer.formatDecimal
 
@@ -33,7 +34,7 @@ fun DuckingControls(track: Track, project: Project, onEdit: ((Track) -> Track) -
     val ducking = track.ducking
     if (ducking == null) {
         TextButton(
-            onClick = { onEdit { it.copy(ducking = Ducking(sourceTrackId = sources.first().id)) } },
+            onClick = { onEdit { it.copy(ducking = Ducking(sourceTrackId = defaultSourceId(sources))) } },
             enabled = sources.isNotEmpty(),
         ) {
             Text(stringResource(R.string.mix_ducking_enable))
@@ -47,6 +48,9 @@ fun DuckingControls(track: Track, project: Project, onEdit: ((Track) -> Track) -
         Text(stringResource(R.string.mix_ducking_remove))
     }
 }
+
+private fun defaultSourceId(sources: List<Track>): String =
+    (sources.firstOrNull { it.role == TrackRole.narration } ?: sources.first()).id
 
 @Composable
 private fun DuckingSliders(ducking: Ducking, onEdit: ((Track) -> Track) -> Unit) {

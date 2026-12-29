@@ -9,7 +9,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-data class Release(val tag: String, val url: String)
+data class Release(val tag: String, val url: String, val apkUrl: String? = null)
 
 object UpdateChecker {
     suspend fun latest(): Release? = withContext(Dispatchers.IO) {
@@ -29,21 +29,29 @@ object UpdateChecker {
         connection.setRequestProperty("X-GitHub-Api-Version", API_VERSION)
         connection.setRequestProperty("User-Agent", USER_AGENT)
         return when (val code = connection.responseCode) {
-            HttpURLConnection.HTTP_OK -> parse(connection.inputStream.bufferedReader().use { it.readText() })
+            HttpURLConnection.HTTP_OK -> parseRelease(connection.inputStream.bufferedReader().use { it.readText() })
             HttpURLConnection.HTTP_NOT_FOUND -> null
             else -> throw IOException("Release check failed with HTTP $code")
         }
     }
 
-    private fun parse(body: String): Release {
+    internal fun parseRelease(body: String): Release {
         val latest = CoreJson.format.decodeFromString(LatestRelease.serializer(), body)
-        return Release(tag = latest.tagName, url = latest.htmlUrl)
+        val apk = latest.assets.firstOrNull { it.name.endsWith(".apk") }
+        return Release(tag = latest.tagName, url = latest.htmlUrl, apkUrl = apk?.downloadUrl)
     }
 
     @Serializable
     private data class LatestRelease(
         @SerialName("tag_name") val tagName: String,
         @SerialName("html_url") val htmlUrl: String,
+        val assets: List<Asset> = emptyList(),
+    )
+
+    @Serializable
+    private data class Asset(
+        val name: String,
+        @SerialName("browser_download_url") val downloadUrl: String,
     )
 
     private const val LATEST_RELEASE_URL = "https://api.github.com/repos/darel919/framewell/releases/latest"

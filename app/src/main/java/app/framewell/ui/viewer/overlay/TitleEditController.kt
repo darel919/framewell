@@ -2,6 +2,7 @@ package app.framewell.ui.viewer.overlay
 
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -11,6 +12,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import app.framewell.editor.EditorViewModel
 import app.framewell.model.TextStyle
+import app.framewell.ui.controls.MIN_TOUCH_TARGET
 import app.framewell.ui.inspector.editClip
 
 internal class TitleEditController(private val editor: EditorViewModel) {
@@ -70,8 +72,9 @@ internal class TitleEditController(private val editor: EditorViewModel) {
 
 internal class PendingTitle(val clipId: String, val style: TextStyle)
 
-internal fun Modifier.titleGestures(controller: TitleEditController, target: State<TitleTarget>): Modifier =
-    pointerInput(controller) {
+internal fun Modifier.titleGestures(controller: TitleEditController, target: State<TitleTarget>): Modifier = this
+    .heightIn(min = MIN_TOUCH_TARGET)
+    .pointerInput(controller) {
         detectTapGestures(
             onPress = { at -> controller.press(at) },
             onTap = { at -> if (target.value.grabAt(at) != null) controller.select(target.value.clipId) },

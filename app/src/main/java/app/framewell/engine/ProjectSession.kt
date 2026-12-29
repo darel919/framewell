@@ -24,23 +24,46 @@ data class SessionState(
 
 enum class Interchange { edl, otio, fcpxml }
 
+class ProjectReadOnlyException : IllegalStateException("The project is read-only")
+
 class ProjectSession private constructor(private var handle: Long) : Closeable {
     private val executor = Executors.newSingleThreadExecutor { Thread(it, "framewell-project") }
     private val dispatcher = executor.asCoroutineDispatcher()
     private val mutableState = MutableStateFlow(SessionState())
     val state: StateFlow<SessionState> = mutableState.asStateFlow()
 
-    suspend fun apply(command: Command) = request("command") {
-        put("command", CoreJson.format.encodeToJsonElement(Command.serializer(), command))
+    suspend fun apply(sequenceId: String, command: Command) = write("command") {
+        put("command", CommandWire.timeline(sequenceId, command))
     }
 
-    suspend fun undo() = request("undo")
+    suspend fun applyProject(command: ProjectCommand) = write("command") {
+        put("command", CommandWire.project(command))
+    }
 
-    suspend fun redo() = request("redo")
+    suspend fun undo(sequenceId: String) = write("undo") { put("sequenceId", JsonPrimitive(sequenceId)) }
 
-    suspend fun export(format: Interchange): String = withContext(dispatcher) {
-        val data = CoreJson.unwrap(NativeCore.dispatch(handle, message("export") { put("format", JsonPrimitive(format.name)) }))
+    suspend fun redo(sequenceId: String) = write("redo") { put("sequenceId", JsonPrimitive(sequenceId)) }
+
+    fun requireWritable() {
+        if (state.value.readOnly) throw ProjectReadOnlyException()
+    }
+
+    suspend fun export(format: Interchange, sequenceId: String): String = withContext(dispatcher) {
+        val data = CoreJson.unwrap(
+            NativeCore.dispatch(
+                handle,
+                message("export") {
+                    put("format", JsonPrimitive(format.name))
+                    put("sequenceId", JsonPrimitive(sequenceId))
+                },
+            ),
+        )
         CoreJson.string(data)
+    }
+
+    private suspend fun write(type: String, body: MutableMap<String, kotlinx.serialization.json.JsonElement>.() -> Unit = {}) {
+        requireWritable()
+        request(type, body)
     }
 
     private suspend fun request(type: String, body: MutableMap<String, kotlinx.serialization.json.JsonElement>.() -> Unit = {}) {

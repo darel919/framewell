@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="library_import_archive">Impor arsip</string>
+    <string name="library_more_name">Opsi pustaka</string>
+    <string name="library_more_detail">Impor arsip atau kelola proyek</string>
+    <string name="project_more_name">Opsi proyek</string>
+    <string name="project_more_detail">Buka opsi proyek</string>
+    <string name="project_export_archive">Ekspor arsip</string>
+    <string name="archive_export_title">Mengekspor arsip</string>
+    <string name="archive_import_title">Mengimpor arsip</string>
+    <string name="archive_export_failed">Proyek tidak dapat diekspor</string>
+    <string name="archive_import_failed">Arsip tidak dapat diimpor</string>
+    <string name="archive_exported">Arsip diekspor.</string>
+    <string name="archive_imported">Arsip diimpor. Proyek ada di pustaka Anda.</string>
+    <string name="archive_fail_not_archive">File ini bukan arsip proyek Framewell.</string>
+    <string name="archive_fail_invalid_manifest">Manifes arsip rusak atau tidak lengkap.</string>
+    <string name="archive_fail_newer_version">Arsip ini dibuat oleh versi Framewell yang lebih baru. Perbarui Framewell, lalu impor lagi.</string>
+    <string name="archive_fail_unsafe_entry">Arsip berisi file yang tidak dapat dibuka Framewell. Arsip mungkin rusak, atau dibuat oleh versi Framewell yang lebih baru.</string>
+    <string name="archive_fail_unlisted_entry">Arsip berisi file yang tidak tercantum di manifesnya.</string>
+    <string name="archive_fail_missing_entry">Arsip tidak memuat file yang dibutuhkan proyek.</string>
+    <string name="archive_fail_hash_mismatch">Sebuah file di dalam arsip tidak cocok dengan checksum-nya. Arsip mungkin rusak.</string>
+    <string name="archive_fail_too_many_entries">Arsip memiliki lebih banyak file daripada yang diizinkan Framewell.</string>
+    <string name="archive_fail_entry_too_large">Sebuah file di dalam arsip lebih besar daripada yang diizinkan Framewell.</string>
+    <string name="archive_fail_archive_too_large">Arsip lebih besar daripada yang diizinkan Framewell.</string>
+    <string name="archive_fail_no_space">Ruang penyimpanan kosong tidak cukup untuk mengimpor arsip ini. Kosongkan ruang, lalu coba lagi.</string>
+    <string name="archive_fail_unreadable">Framewell tidak dapat membaca arsip ini. Pastikan file masih tersedia.</string>
+    <string name="archive_fail_source_unreadable">Framewell tidak dapat membaca %1$s. Pastikan file masih ada di perangkat ini, lalu ekspor lagi.</string>
+    <string name="archive_fail_missing_project">File proyek tidak ada.</string>
+    <string name="archive_fail_project_read_only">Proyek ini disimpan oleh versi Framewell yang lebih baru dan tidak dapat diimpor. Perbarui Framewell terlebih dahulu.</string>
+    <string name="archive_fail_destination">Arsip tidak dapat ditulis ke lokasi ini. Pilih lokasi lain.</string>
+</resources>

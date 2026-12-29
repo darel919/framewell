@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="recovery_title">Pemulihan</string>
+    <string name="recovery_detail">Pulihkan kondisi tersimpan sebelumnya dari proyek ini. Kondisi saat ini dicadangkan lebih dulu sebelum ada yang berubah.</string>
+    <string name="recovery_loading">Memuat cadangan…</string>
+    <string name="recovery_empty">Belum ada cadangan yang valid.</string>
+    <string name="recovery_restoring">Memulihkan…</string>
+    <string name="recovery_restore_action">Pulihkan</string>
+    <string name="recovery_restore_named">Pulihkan cadangan dari %1$s</string>
+    <string name="recovery_restore_title">Pulihkan cadangan ini?</string>
+    <string name="recovery_restore_detail">Proyek akan diganti dengan cadangan dari %1$s. Kondisi saat ini disimpan dulu sebagai cadangan baru.</string>
+    <string name="recovery_restore_confirm">Pulihkan</string>
+    <string name="recovery_restored">Cadangan dipulihkan.</string>
+    <string name="recovery_list_failed">Cadangan tidak dapat dimuat</string>
+    <string name="recovery_restore_failed">Cadangan tidak dapat dipulihkan</string>
+</resources>

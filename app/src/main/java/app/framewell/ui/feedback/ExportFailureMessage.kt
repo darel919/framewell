@@ -14,11 +14,16 @@ fun exportFailureMessage(context: Context, state: ExportState): UserMessage.Bloc
         title = context.getString(R.string.export_blocked_title),
         detail = blockedDetail(context, state.missing),
     )
+    is ExportState.Paused -> if (state.imageSequence && state.held) {
+        UserMessage.Blocker(context.getString(R.string.export_paused_title), state.reason)
+    } else {
+        null
+    }
     else -> null
 }
 
 private fun blockedDetail(context: Context, missing: List<String>): String {
     val summary = context.resources.getQuantityString(R.plurals.export_missing_files, missing.size, missing.size)
-    val hint = context.getString(R.string.export_blocked_hint)
+    val hint = context.getString(R.string.export_blocked_resume_hint)
     return listOf(summary, hint, missing.joinToString("\n")).joinToString("\n\n")
 }

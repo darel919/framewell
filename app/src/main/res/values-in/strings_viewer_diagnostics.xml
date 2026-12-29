@@ -1,0 +1,16 @@
+<resources>
+    <string name="viewer_diagnostics_title">Diagnostik</string>
+    <string name="viewer_diagnostic_off">Nonaktifkan diagnostik</string>
+    <string name="viewer_diagnostic_clipping">Peringatan kliping</string>
+    <string name="viewer_diagnostic_gamut">Peringatan gamut</string>
+    <string name="viewer_diagnostic_false_color">Warna semu</string>
+    <string name="viewer_diagnostic_zebras">Pola zebra</string>
+    <string name="viewer_diagnostic_pause">Jeda pemutaran untuk melihat diagnostik.</string>
+    <string name="viewer_diagnostic_updating">Memperbarui bingkai diagnostik…</string>
+    <string name="viewer_diagnostic_unavailable">Diagnostik tidak tersedia untuk bingkai atau pengaturan pratinjau ini.</string>
+    <string name="viewer_diagnostic_sample">Render perangkat lunak · gambar tampilan SDR 8 bit</string>
+    <string name="viewer_diagnostic_clipping_legend">Sian: sinyal masukan di luar rentang · Kuning: sorotan terpetakan · Merah: kliping keluaran</string>
+    <string name="viewer_diagnostic_gamut_legend">Magenta: di luar gamut target</string>
+    <string name="viewer_diagnostic_false_color_legend" formatted="false">Ungu &lt;5% · Biru 5–25% · Hijau 25–70% · Kuning 70–95% · Merah ≥95%. Luma SDR atau luminans HDR relatif terhadap 1.000 nit.</string>
+    <string name="viewer_diagnostic_zebras_legend" formatted="false">Garis pada luma SDR 95% atau HDR 950 nit ke atas.</string>
+</resources>

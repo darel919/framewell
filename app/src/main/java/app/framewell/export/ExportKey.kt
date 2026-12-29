@@ -1,13 +1,19 @@
 package app.framewell.export
 
 import app.framewell.engine.CoreJson
-import app.framewell.model.Project
-import java.security.MessageDigest
+import app.framewell.model.Rate
+import kotlinx.serialization.json.JsonObjectBuilder
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
 
-internal fun exportKey(project: Project, preset: ExportPreset, audioOnly: Boolean): String {
-    val settings = "${preset.id}|${preset.videoBitrate}|$audioOnly"
-    val canonical = CoreJson.format.encodeToString(Project.serializer(), project) + "|$settings"
-    return MessageDigest.getInstance("SHA-256")
-        .digest(canonical.toByteArray(Charsets.UTF_8))
-        .joinToString("") { byte -> "%02x".format(byte) }
+internal fun JsonObjectBuilder.putPreset(preset: ExportPreset) {
+    putJsonObject("preset") {
+        put("id", preset.id)
+        put("videoMime", preset.videoMime)
+        put("videoBitrate", preset.videoBitrate)
+        put("frameRate", CoreJson.format.encodeToJsonElement(Rate.serializer(), preset.frameRate))
+        put("hdr", preset.hdr)
+        put("shortEdge", preset.shortEdge)
+        put("delivery", preset.delivery)
+    }
 }

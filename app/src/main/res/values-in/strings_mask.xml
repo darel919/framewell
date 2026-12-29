@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mask_title">Mask grading</string>
+    <string name="mask_enable">Batasi grading dengan mask</string>
+    <string name="mask_shape_rectangle">Persegi panjang</string>
+    <string name="mask_shape_ellipse">Elips</string>
+    <string name="mask_center_x">Pusat X</string>
+    <string name="mask_center_y">Pusat Y</string>
+    <string name="mask_width">Lebar</string>
+    <string name="mask_height">Tinggi</string>
+    <string name="mask_rotation">Rotasi (°)</string>
+    <string name="mask_feather">Pelembutan tepi</string>
+    <string name="mask_invert">Balikkan mask</string>
+    <string name="mask_reset">Atur ulang mask</string>
+</resources>

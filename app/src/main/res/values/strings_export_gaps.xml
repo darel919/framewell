@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="export_blocked_resume_hint">Relink the missing media in the media pool. The export resumes on its own.</string>
+</resources>

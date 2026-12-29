@@ -6,6 +6,8 @@ import app.framewell.model.AudioEffect
 import kotlinx.serialization.builtins.ListSerializer
 
 internal class NativeAudioChain private constructor(private var handle: Long) : AutoCloseable {
+    val latencyFrames: Int get() = NativeCore.audioChainLatency(handle)
+
     fun process(samples: FloatArray, sampleCount: Int) {
         NativeCore.processAudio(handle, samples, sampleCount)
     }

@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="export_blocked_resume_hint">Tautkan ulang media yang hilang di kumpulan media. Ekspor akan berlanjut sendiri.</string>
+</resources>

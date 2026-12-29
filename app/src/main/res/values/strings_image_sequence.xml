@@ -1,0 +1,35 @@
+<resources>
+    <string name="export_image_title">PNG image sequence</string>
+    <string name="export_image_depth_toggle">16-bit PNG</string>
+    <string name="export_image_folder">Choose a Pictures folder</string>
+    <string name="export_image_signal">%1$s · %2$d-bit full-range RGB</string>
+    <string name="export_image_rec709">BT.709 SDR</string>
+    <string name="export_image_pq">BT.2020 PQ</string>
+    <string name="export_image_hlg">BT.2020 HLG</string>
+    <string name="export_image_unavailable">Unavailable</string>
+    <string name="export_image_geometry">%1$d × %2$d · %3$d frames at %4$s fps</string>
+    <string name="export_image_space">Estimated storage required: %1$s</string>
+    <string name="export_image_progress">%1$d of %2$d frames verified</string>
+    <string name="export_image_pause">Pause after current frame</string>
+    <string name="export_image_paused">Image sequence paused. Verified frames are kept. Resume to continue.</string>
+    <string name="export_image_checkpoint_mismatch">A rerendered frame no longer matches its saved checkpoint. Verified frames are kept. Resume to render it again.</string>
+    <string name="image_storage_pending_removed">The pending PNG could not be removed.</string>
+    <string name="image_storage_folder_unavailable">The selected Pictures folder is unavailable.</string>
+    <string name="image_storage_primary_unavailable">Primary shared storage is unavailable.</string>
+    <string name="image_storage_lookup_failed">MediaStore cannot locate the staged PNG.</string>
+    <string name="image_storage_duplicate_rows">Multiple pending rows claim the staged PNG.</string>
+    <string name="image_storage_insert_failed">MediaStore did not create a pending PNG.</string>
+    <string name="image_storage_state_unreported">MediaStore did not report the PNG state.</string>
+    <string name="image_storage_not_confirmed">MediaStore did not confirm the owned pending PNG.</string>
+    <string name="image_storage_update_failed">MediaStore could not update the pending PNG.</string>
+    <string name="image_storage_invalid_uri">Invalid MediaStore PNG URI.</string>
+    <string name="image_storage_unknown_op">Unknown image export storage operation.</string>
+    <string name="export_image_done">%1$d PNG frames exported and verified.</string>
+    <string name="export_image_discard">Discard export</string>
+    <string name="export_image_discard_detail">Export progress and temporary files will be removed. Published PNG frames stay in the selected folder.</string>
+    <string name="export_image_keep">Keep export</string>
+    <string name="export_image_discard_failed">Framewell could not clear the paused image export.</string>
+    <string name="export_image_no_preview">Live preview is unavailable during PNG export.</string>
+    <string name="export_image_destination_unavailable">Choose a supported folder inside Pictures on primary shared storage.</string>
+    <string name="export_image_quote_unavailable">This image sequence cannot be prepared. Resolve the sequence target and range, then retry.</string>
+</resources>

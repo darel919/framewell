@@ -27,7 +27,7 @@ fun OfflineBanner(state: EditorState, modifier: Modifier = Modifier) {
     }
     if (count == 0) return
     Surface(
-        modifier = modifier.padding(12.dp).semantics { liveRegion = LiveRegionMode.Polite },
+        modifier = modifier.semantics { liveRegion = LiveRegionMode.Polite },
         shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.errorContainer,
         contentColor = MaterialTheme.colorScheme.onErrorContainer,

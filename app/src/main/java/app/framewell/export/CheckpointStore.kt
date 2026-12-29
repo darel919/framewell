@@ -1,54 +1,75 @@
 package app.framewell.export
 
 import app.framewell.engine.CoreJson
+import app.framewell.engine.askCore
 import app.framewell.media.writeAtomically
-import kotlinx.serialization.SerializationException
-import kotlinx.serialization.Serializable
+import java.io.File
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObjectBuilder
+import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
 
-@Serializable
-internal data class ExportManifest(
-    val key: String,
-    val chunkBytes: Map<Int, Long> = emptyMap(),
-    val audioBytes: Long? = null,
-)
+internal class CheckpointStore(private val workspace: ExportWorkspace, private val sources: String = "") {
+    private var manifest: String = openManifest()
 
-internal class CheckpointStore(private val workspace: ExportWorkspace) {
-    private var manifest: ExportManifest = load()
+    fun hasChunk(index: Int): Boolean = workspace.chunkEvidence(index).isFile && isRecorded(index, workspace.chunk(index))
 
-    fun hasChunk(index: Int): Boolean {
-        val recorded = manifest.chunkBytes[index] ?: return false
-        return workspace.chunk(index).length() == recorded
-    }
-
-    fun hasAudio(): Boolean {
-        val recorded = manifest.audioBytes ?: return false
-        return workspace.audio.length() == recorded
-    }
+    fun hasAudio(): Boolean = isRecorded(null, workspace.audio)
 
     fun recordChunk(index: Int) {
-        val bytes = workspace.chunk(index).length()
-        manifest = manifest.copy(chunkBytes = manifest.chunkBytes + (index to bytes))
-        save()
+        writeRecord(index, workspace.chunk(index))
     }
 
     fun recordAudio() {
-        manifest = manifest.copy(audioBytes = workspace.audio.length())
-        save()
+        writeRecord(null, workspace.audio)
     }
 
-    private fun load(): ExportManifest {
-        val fresh = ExportManifest(workspace.key)
-        if (!workspace.manifest.isFile) return fresh
-        return try {
-            val stored = CoreJson.format.decodeFromString(ExportManifest.serializer(), workspace.manifest.readText())
-            if (stored.key == workspace.key) stored else fresh
-        } catch (corrupt: SerializationException) {
-            fresh
+    fun ledger(): JsonElement = askCore("export", "checkpointLedger") {
+        put("manifest", manifest)
+    }
+
+    fun saveLedger(ledger: JsonElement) {
+        manifest = askCore("export", "checkpointSetLedger") {
+            put("manifest", manifest)
+            put("ledger", ledger)
+        }.let(CoreJson::string)
+        workspace.manifest.writeAtomically { temp -> temp.writeText(manifest) }
+    }
+
+    private fun openManifest(): String = askCore("export", "checkpointOpen") {
+        put("stored", storedManifest())
+        put("key", workspace.key)
+        put("sources", sources)
+    }.let(CoreJson::string)
+
+    private fun storedManifest(): String? = if (workspace.manifest.isFile) workspace.manifest.readText() else null
+
+    private fun isRecorded(chunk: Int?, file: File): Boolean = askCore("export", "checkpointHas") {
+        put("manifest", manifest)
+        put("chunk", chunk)
+        putFile(file)
+    }.jsonPrimitive.boolean
+
+    private fun writeRecord(chunk: Int?, file: File) {
+        manifest = askCore("export", "checkpointRecord") {
+            put("manifest", manifest)
+            put("chunk", chunk)
+            putFile(file)
+        }.let(CoreJson::string)
+        workspace.manifest.writeAtomically { temp -> temp.writeText(manifest) }
+    }
+
+    private fun JsonObjectBuilder.putFile(file: File) {
+        if (!file.isFile) {
+            put("file", JsonNull)
+            return
         }
-    }
-
-    private fun save() {
-        val json = CoreJson.format.encodeToString(ExportManifest.serializer(), manifest)
-        workspace.manifest.writeAtomically { temp -> temp.writeText(json) }
+        putJsonObject("file") {
+            put("bytes", file.length())
+            put("sha256", sha256Of(file))
+        }
     }
 }

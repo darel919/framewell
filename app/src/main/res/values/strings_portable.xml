@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="library_import_archive">Import archive</string>
+    <string name="library_more_name">Library options</string>
+    <string name="library_more_detail">Import an archive or manage projects</string>
+    <string name="project_more_name">Project options</string>
+    <string name="project_more_detail">Open project options</string>
+    <string name="project_export_archive">Export archive</string>
+    <string name="archive_export_title">Exporting archive</string>
+    <string name="archive_import_title">Importing archive</string>
+    <string name="archive_export_failed">Couldn\'t export the project</string>
+    <string name="archive_import_failed">Couldn\'t import the archive</string>
+    <string name="archive_exported">Archive exported.</string>
+    <string name="archive_imported">Archive imported. The project is in your library.</string>
+    <string name="archive_fail_not_archive">This file isn\'t a Framewell project archive.</string>
+    <string name="archive_fail_invalid_manifest">The archive\'s manifest is damaged or incomplete.</string>
+    <string name="archive_fail_newer_version">This archive was made by a newer version of Framewell. Update Framewell, then import it again.</string>
+    <string name="archive_fail_unsafe_entry">The archive contains a file Framewell won\'t open. It may be damaged, or made by a newer version of Framewell.</string>
+    <string name="archive_fail_unlisted_entry">The archive contains a file that its manifest doesn\'t list.</string>
+    <string name="archive_fail_missing_entry">The archive is missing a file the project needs.</string>
+    <string name="archive_fail_hash_mismatch">A file in the archive doesn\'t match its checksum. The archive may be damaged.</string>
+    <string name="archive_fail_too_many_entries">The archive has more files than Framewell allows.</string>
+    <string name="archive_fail_entry_too_large">A file in the archive is larger than Framewell allows.</string>
+    <string name="archive_fail_archive_too_large">The archive is larger than Framewell allows.</string>
+    <string name="archive_fail_no_space">There isn\'t enough free storage to import this archive. Free up space, then try again.</string>
+    <string name="archive_fail_unreadable">Framewell can\'t read this archive. Check that the file is still available.</string>
+    <string name="archive_fail_source_unreadable">Framewell can\'t read %1$s. Check that it is still on this device, then export again.</string>
+    <string name="archive_fail_missing_project">The project file is missing.</string>
+    <string name="archive_fail_project_read_only">This project was saved by a newer version of Framewell and can\'t be imported. Update Framewell first.</string>
+    <string name="archive_fail_destination">The archive can\'t be written to this location. Choose another location.</string>
+</resources>

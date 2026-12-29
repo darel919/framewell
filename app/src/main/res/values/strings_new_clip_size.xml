@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="new_visual_clip_size_title">New visual clips</string>
+    <string name="new_visual_clip_size_default_label">App default</string>
+    <string name="new_visual_clip_size_fit">Fit to frame</string>
+    <string name="new_visual_clip_size_fit_detail">Show the whole picture without cropping.</string>
+    <string name="new_visual_clip_size_fill">Fill frame</string>
+    <string name="new_visual_clip_size_fill_detail">Fill the frame edge to edge; crop overflow at the center.</string>
+    <string name="new_visual_clip_size_original">Original size</string>
+    <string name="new_visual_clip_size_original_detail">Use source pixel size; center the picture and crop overflow.</string>
+    <string name="new_visual_clip_size_blurred">Original size with blurred background</string>
+    <string name="new_visual_clip_size_blurred_detail">Center the clip at original size over a blurred, frame-filling version.</string>
+    <string name="new_visual_clip_size_project_label">This project</string>
+    <string name="new_visual_clip_size_use_app_default">Use app default</string>
+    <string name="new_visual_clip_size_use_app_default_detail">Follow the app default above.</string>
+</resources>
