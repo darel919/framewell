@@ -9,6 +9,10 @@ SAMPLES=()
 SAMPLE_RESULTS=()
 FILE=""
 TIME=0
+FRAME_PTS=""
+FRAME_PTS_TIME=""
+FRAME_TIME_BASE=""
+FRAME_MATCH_COUNT=0
 TOLERANCE=0
 FAILURES=0
 WORK=""
@@ -37,7 +41,7 @@ usage: check-export-decode.sh FILE [options]
   --route NAME              actual export route reported by Framewell
   --backend NAME            actual rendering backend, if separately known
   --surface-format NAME     encoder input surface format, if known
-  --time SECONDS            frame to decode (default 0)
+  --time SECONDS            first decoded frame at or after this time (default 0)
   --expect-primaries NAME   ffprobe color_primaries, for example bt709 or bt2020
   --expect-transfer NAME    ffprobe color_transfer, for example bt709, smpte2084 or arib-std-b67
   --expect-matrix NAME      ffprobe color_space, for example bt709 or bt2020nc
@@ -152,11 +156,11 @@ check_frame_agreement() {
   for key in color_primaries color_transfer color_space color_range; do
     frame_value="${FRAME[$key]:-}"
     if [[ -z "$frame_value" ]]; then
-      note "UNAVAILABLE frame $key at ${TIME}s"
+      note "UNAVAILABLE frame $key at PTS $FRAME_PTS (${FRAME_PTS_TIME}s)"
     elif [[ "$frame_value" == "${STREAM[$key]:-}" ]]; then
-      pass "frame $key=$frame_value agrees with stream"
+      pass "frame $key=$frame_value at PTS $FRAME_PTS agrees with stream"
     else
-      fail "frame $key=$frame_value disagrees with stream ${STREAM[$key]:-nothing}"
+      fail "frame $key=$frame_value at PTS $FRAME_PTS disagrees with stream ${STREAM[$key]:-nothing}"
     fi
   done
 }
@@ -215,19 +219,135 @@ check_samples() {
     return 0
   fi
   raw="$WORK/frame.raw"
-  if ! ffmpeg -v error -ss "$TIME" -i "$FILE" -frames:v 1 -f rawvideo -pix_fmt "$pix_fmt" -y "$raw"; then
-    fail "ffmpeg could not decode the frame at ${TIME}s"
-    return 0
-  fi
   local chroma_size=$((((width + 1) / 2) * ((height + 1) / 2) * bytes * 2))
   local expected_size=$((width * height * bytes + chroma_size))
   if [[ "$(stat -c %s "$raw")" != "$expected_size" ]]; then
-    fail "decoded frame is not ${width}x${height} $pix_fmt"
+    fail "decoded frame at PTS $FRAME_PTS is not ${width}x${height} $pix_fmt"
     return 0
   fi
   for spec in "${SAMPLES[@]}"; do
     check_sample "$spec" "$raw" "$width" "$height" "$bytes"
   done
+}
+
+parse_frame_at_pts() {
+  local text="$1" target_pts="$2" line key value in_frame=0
+  local -A candidate=()
+  FRAME=()
+  FRAME_MATCH_COUNT=0
+  while IFS= read -r line; do
+    if [[ "$line" == "[FRAME]" ]]; then
+      in_frame=1
+      candidate=()
+    elif [[ "$line" == "[/FRAME]" ]]; then
+      if ((in_frame)) && [[ "${candidate[pts]:-}" == "$target_pts" ]]; then
+        FRAME_MATCH_COUNT=$((FRAME_MATCH_COUNT + 1))
+        if ((FRAME_MATCH_COUNT == 1)); then
+          for key in pts pts_time color_primaries color_transfer color_space color_range; do
+            FRAME[$key]="${candidate[$key]:-}"
+          done
+        fi
+      fi
+      in_frame=0
+    elif ((in_frame)) && [[ "$line" == *=* ]]; then
+      key="${line%%=*}"
+      value="${line#*=}"
+      case "$value" in
+        N/A | unknown) value="" ;;
+      esac
+      candidate[$key]="$value"
+    fi
+  done <<<"$text"
+  ((FRAME_MATCH_COUNT == 1))
+}
+
+decode_requested_frame() {
+  local pix_fmt="${STREAM[pix_fmt]:-}" raw_output=0
+  local -a command=(ffmpeg -hide_banner -loglevel info -copyts -ss "$TIME" -i "$FILE" \
+    -map 0:v:0 -vf showinfo -frames:v 1 -fps_mode passthrough)
+  if ((${#SAMPLES[@]} > 0)) && bytes_per_sample "$pix_fmt" >/dev/null 2>&1; then
+    raw_output=1
+  fi
+  if ((raw_output)); then
+    command+=(-pix_fmt "$pix_fmt" -f rawvideo -y "$WORK/frame.raw")
+  else
+    command+=(-f null -)
+  fi
+  if ! "${command[@]}" >/dev/null 2>"$WORK/ffmpeg.log"; then
+    fail "ffmpeg could not decode a frame at or after ${TIME}s"
+    return 1
+  fi
+  return 0
+}
+
+read_frame_timing() {
+  local -a timing=()
+  mapfile -t timing < <(sed -n \
+    's/.*showinfo.* n: *[0-9][0-9]* pts: *\(-\{0,1\}[0-9][0-9]*\) pts_time: *\(-\{0,1\}[0-9][0-9.]*\).*/\1 \2/p' \
+    "$WORK/ffmpeg.log")
+  if ((${#timing[@]} != 1)); then
+    fail "ffmpeg did not report exactly one selected frame PTS at or after ${TIME}s"
+    return 1
+  fi
+  read -r FRAME_PTS FRAME_PTS_TIME <<<"${timing[0]}"
+  FRAME_TIME_BASE="$(sed -n \
+    's/.*showinfo.*config in time_base: \([0-9][0-9]*\/[0-9][0-9]*\).*/\1/p' \
+    "$WORK/ffmpeg.log" | sed -n '1p')"
+  if [[ -z "$FRAME_TIME_BASE" ]]; then
+    fail "ffmpeg did not report the selected frame time base"
+    return 1
+  fi
+  return 0
+}
+
+validate_frame_timing() {
+  if [[ -z "${STREAM[time_base]:-}" ]]; then
+    fail "ffprobe did not report the video stream time base"
+    return 1
+  fi
+  if [[ "$FRAME_TIME_BASE" != "${STREAM[time_base]}" ]]; then
+    fail "ffmpeg frame time base $FRAME_TIME_BASE disagrees with ffprobe stream time base ${STREAM[time_base]}"
+    return 1
+  fi
+  if awk -v requested="$TIME" -v selected="$FRAME_PTS_TIME" 'BEGIN { exit !(selected < requested) }'; then
+    fail "ffmpeg selected frame PTS $FRAME_PTS at ${FRAME_PTS_TIME}s before requested ${TIME}s"
+    return 1
+  fi
+  return 0
+}
+
+select_frame() {
+  decode_requested_frame || return 1
+  read_frame_timing || return 1
+  validate_frame_timing || return 1
+  pass "selected frame for requested ${TIME}s: PTS $FRAME_PTS at ${FRAME_PTS_TIME}s (time base $FRAME_TIME_BASE)"
+  return 0
+}
+
+probe_selected_frame() {
+  local end_time frame_text match=0
+  end_time="$(awk -v selected="$FRAME_PTS_TIME" 'BEGIN { printf "%.9f", selected + 1.0 }')"
+  frame_text="$(ffprobe -v error -select_streams v:0 \
+    -read_intervals "${FRAME_PTS_TIME}%${end_time}" -show_frames \
+    -show_entries frame=pts,pts_time,color_primaries,color_transfer,color_space,color_range \
+    -of default=noprint_wrappers=0 "$FILE")" || die "ffprobe could not read the selected frame at PTS $FRAME_PTS"
+  if ! parse_frame_at_pts "$frame_text" "$FRAME_PTS"; then
+    match=1
+  fi
+  FRAME[requested_time_seconds]="$TIME"
+  FRAME[pts]="$FRAME_PTS"
+  FRAME[pts_time]="${FRAME[pts_time]:-$FRAME_PTS_TIME}"
+  FRAME[time_base]="$FRAME_TIME_BASE"
+  if ((match)); then
+    if ((FRAME_MATCH_COUNT == 0)); then
+      fail "ffprobe did not report the FFmpeg-selected frame PTS $FRAME_PTS at ${FRAME_PTS_TIME}s"
+    else
+      fail "ffprobe reported $FRAME_MATCH_COUNT frames with the FFmpeg-selected PTS $FRAME_PTS; frame identity is ambiguous"
+    fi
+    return 1
+  fi
+  pass "ffprobe metadata PTS ${FRAME[pts]} matches the FFmpeg-decoded frame PTS $FRAME_PTS"
+  return 0
 }
 
 require_tools() {
@@ -322,8 +442,8 @@ write_manifest() {
       "$(json_string "$FFMPEG_VERSION")" "$(json_string "$FFPROBE_VERSION")" "$(json_value "${STREAM[codec_name]:-}")"
     printf '  "target": {%s},\n' "$(expected_json)"
     printf '  "observed": {"stream": {%s}, "frame": {%s}},\n' \
-      "$(observed_fields_json STREAM codec_name width height pix_fmt color_primaries color_transfer color_space color_range)" \
-      "$(observed_fields_json FRAME color_primaries color_transfer color_space color_range)"
+      "$(observed_fields_json STREAM codec_name width height pix_fmt time_base color_primaries color_transfer color_space color_range)" \
+      "$(observed_fields_json FRAME requested_time_seconds pts pts_time time_base color_primaries color_transfer color_space color_range)"
     printf '  "patches": [%s],\n' "$(samples_json)"
     printf '  "numericSummary": {"samples": %s, "tolerance": %s},\n' "${#SAMPLES[@]}" "$TOLERANCE"
     printf '  "measurement": "independent FFmpeg decode of one frame to coded YCbCr samples; no display measurement",\n'
@@ -348,18 +468,19 @@ main() {
   collect_tool_versions
   echo "independent decoder: $FFMPEG_VERSION"
   echo "metadata probe: $FFPROBE_VERSION"
-  local stream_text frame_text
+  local stream_text
   stream_text="$(ffprobe -v error -select_streams v:0 \
-    -show_entries stream=codec_name,width,height,pix_fmt,color_primaries,color_transfer,color_space,color_range \
+    -show_entries stream=codec_name,width,height,pix_fmt,time_base,color_primaries,color_transfer,color_space,color_range \
     -of default=noprint_wrappers=1 "$FILE")" || die "ffprobe could not read $FILE"
-  frame_text="$(ffprobe -v error -select_streams v:0 -read_intervals "${TIME}%+#1" -show_frames \
-    -show_entries frame=color_primaries,color_transfer,color_space,color_range \
-    -of default=noprint_wrappers=1 "$FILE")" || die "ffprobe could not read the frame at ${TIME}s"
   parse_into STREAM "$stream_text"
-  parse_into FRAME "$frame_text"
+  FRAME[requested_time_seconds]="$TIME"
   check_expectations
-  check_frame_agreement
-  check_samples
+  if select_frame; then
+    if probe_selected_frame; then
+      check_frame_agreement
+      check_samples
+    fi
+  fi
   write_manifest
   if ((FAILURES > 0)); then
     echo "result: FAIL ($FAILURES checks)"
