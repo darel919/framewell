@@ -29,7 +29,7 @@ import app.framewell.render.scopes.ScopeSignal
 import app.framewell.ui.controls.ChoiceChips
 
 @Composable
-fun ScopesSection(
+internal fun ScopesSection(
     project: Project,
     clipId: String,
     playheadUs: Long,

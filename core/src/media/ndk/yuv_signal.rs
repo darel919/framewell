@@ -304,14 +304,12 @@ mod tests {
         repeated_codes(codes.iter().map(|code| {
             let signal = reference::decode_signal(*code, 10, SignalRange::Limited)
                 .expect("valid limited-range code");
-            let nits = reference::pq_eotf(signal);
-            let mapped = if nits <= 1000.0 {
-                nits
-            } else {
-                10_000.0 - 9_000.0 * (-(nits - 1000.0) / 9_000.0).exp()
-            };
-            reference::quantize_signal(reference::pq_oetf(mapped), 10, SignalRange::Full)
-                .expect("valid full-range code")
+            reference::quantize_signal(
+                reference::pq_oetf(reference::pq_eotf(signal)),
+                10,
+                SignalRange::Full,
+            )
+            .expect("valid full-range code")
         }))
     }
 

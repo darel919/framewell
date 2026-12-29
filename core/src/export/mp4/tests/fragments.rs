@@ -129,6 +129,27 @@ fn write_fragmented_case(
     media: &[u8],
     make_fragment: impl Fn(u64, u64) -> Vec<u8>,
 ) -> std::io::Result<()> {
+    write_fragmented_case_with_prefix(path, JUNK, tracks, defaults, media, make_fragment)
+}
+
+fn write_inspectable_fragmented_case(
+    path: &Path,
+    tracks: &[Vec<u8>],
+    defaults: &[Vec<u8>],
+    media: &[u8],
+    make_fragment: impl Fn(u64, u64) -> Vec<u8>,
+) -> std::io::Result<()> {
+    write_fragmented_case_with_prefix(path, 0, tracks, defaults, media, make_fragment)
+}
+
+fn write_fragmented_case_with_prefix(
+    path: &Path,
+    prefix: usize,
+    tracks: &[Vec<u8>],
+    defaults: &[Vec<u8>],
+    media: &[u8],
+    make_fragment: impl Fn(u64, u64) -> Vec<u8>,
+) -> std::io::Result<()> {
     let ftyp = boxed(b"ftyp", &cat(&[b"isom", &[0u8; 4], b"isom"]));
     let movie_extends = boxed(b"mvex", &defaults.concat());
     let moov = boxed(b"moov", &[tracks.concat(), movie_extends].concat());
@@ -142,7 +163,7 @@ fn write_fragmented_case(
         ));
     }
     let mdat = boxed(b"mdat", media);
-    let mut bytes = vec![0xEE; JUNK];
+    let mut bytes = vec![0xEE; prefix];
     bytes.extend([ftyp, moov, moof, mdat].concat());
     std::fs::write(path, bytes)
 }
@@ -313,7 +334,7 @@ fn fragmented_final_inspection_checks_description_boundaries_and_the_last_sample
     .concat();
     let first_sizes = [first_sample.len() as u32; 5];
     let final_size = [final_sample.len() as u32];
-    write_fragmented_case(
+    write_inspectable_fragmented_case(
         &fixture.0,
         &[track],
         &[trex_with_description(2, 1, first_sample.len() as u32)],
@@ -375,7 +396,7 @@ fn fragmented_final_inspection_rejects_a_malformed_last_sample() {
         valid_sample.len() as u32,
         malformed_sample.len() as u32,
     ];
-    write_fragmented_case(
+    write_inspectable_fragmented_case(
         &fixture.0,
         &[track],
         &[trex_with_description(2, 1, valid_sample.len() as u32)],
@@ -414,7 +435,7 @@ fn contradictory_evidence_in_the_last_sample_holds_final_verification() {
         .into_iter()
         .chain([final_sample.len() as u32])
         .collect::<Vec<_>>();
-    write_fragmented_case(
+    write_inspectable_fragmented_case(
         &fixture.0,
         &[track],
         &[trex_with_description(2, 1, first_sample.len() as u32)],
