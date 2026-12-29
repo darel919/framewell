@@ -8,7 +8,7 @@ pub(crate) mod content;
 pub(crate) mod delivery;
 pub(crate) mod digest;
 mod frame_evidence;
-mod geometry;
+pub(crate) mod geometry;
 mod identity;
 pub mod image_plan;
 pub mod image_png;

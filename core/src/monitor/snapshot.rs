@@ -173,8 +173,8 @@ fn program_output_size(
 mod tests {
     use super::*;
 
-    fn picture(width: u32, height: u32) -> super::Picture {
-        super::Picture {
+    fn picture(width: u32, height: u32) -> crate::monitor::Picture {
+        crate::monitor::Picture {
             width,
             height,
             pixel_width: 1,

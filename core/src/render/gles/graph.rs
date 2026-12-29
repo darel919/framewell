@@ -107,6 +107,7 @@ pub struct FramePlan<'a> {
 }
 
 impl FramePlan<'_> {
+    #[cfg(target_os = "android")]
     pub fn surface_decode_need(&self) -> Option<&SourceNeed> {
         let [layer] = self.layers.as_slice() else {
             return None;

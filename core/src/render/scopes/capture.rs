@@ -19,6 +19,7 @@ use crate::compositor::Frame;
 #[cfg(target_os = "android")]
 use crate::model::Renderer as SelectedRenderer;
 use crate::model::{Project, Us};
+#[cfg(any(target_os = "android", test))]
 use crate::render::software::plan::SourceNeed;
 use crate::render::sources::{Origin, Sources};
 

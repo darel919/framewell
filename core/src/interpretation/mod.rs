@@ -10,6 +10,7 @@ pub use input::{
     AlphaConvention, EffectiveInput, InputConfidence, effective_input, recognized_master,
     signal_for,
 };
+#[cfg(any(target_os = "android", test))]
 pub(crate) use levels::normalize_ycbcr_codes;
 pub use levels::{SampleEncoding, normalize_samples};
 pub use requests::call;
