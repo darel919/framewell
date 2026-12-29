@@ -13,6 +13,9 @@ import app.framewell.render.scopes.ScopeAnalyzer
 import app.framewell.render.scopes.Scopes
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -22,7 +25,7 @@ import kotlinx.serialization.json.put
 internal class ScopeAnalysis(private val context: Context) {
     private val files = PreviewFiles(context)
     private val sources = NativeCore.openSources()
-    private val sourceLock = Any()
+    private val sourceLock = Mutex()
 
     suspend fun outcomeFor(request: ScopeRequest): ScopeOutcome = try {
         BackgroundWork.checkpoint(context)
@@ -46,16 +49,16 @@ internal class ScopeAnalysis(private val context: Context) {
         false
     }
 
-    fun close() {
-        Thread {
-            synchronized(sourceLock) {
+    suspend fun close() {
+        withContext(Dispatchers.IO + NonCancellable) {
+            sourceLock.withLock {
                 NativeCore.closeSources(sources)
                 files.close()
             }
-        }.start()
+        }
     }
 
-    private fun measure(request: ScopeRequest): ScopeOutcome {
+    private suspend fun measure(request: ScopeRequest): ScopeOutcome {
         val projectJson = CoreJson.format.encodeToJsonElement(Project.serializer(), request.project)
         val route = routeFor(request, projectJson, responseIdentity = null)
         if (!route.analyzable) return ScopeOutcome.Unavailable(route)
@@ -86,24 +89,25 @@ internal class ScopeAnalysis(private val context: Context) {
             },
         )
 
-    private fun scopesFor(request: ScopeRequest, projectJson: String): Scopes? = synchronized(sourceLock) {
-        val settings = request.renderSettings
-        ScopeAnalyzer.analyzeTap(
-            projectJson,
-            request.timeUs,
-            request.tap.wire,
-            request.clipId,
-            settings?.heightLimit ?: if (settings == null) 540 else -1,
-            settings?.useProxies ?: false,
-            settings?.effects ?: true,
-            settings?.nativePreview ?: false,
-            settings?.zeroCopy ?: false,
-            CoreJson.format.encodeToString(Renderer.serializer(), settings?.renderer ?: Renderer.auto),
-            request.proxyRevision,
-            sources,
-            files,
-        )
-    }
+    private suspend fun scopesFor(request: ScopeRequest, projectJson: String): Scopes? =
+        sourceLock.withLock {
+            val settings = request.renderSettings
+            ScopeAnalyzer.analyzeTap(
+                projectJson,
+                request.timeUs,
+                request.tap.wire,
+                request.clipId,
+                settings?.heightLimit ?: if (settings == null) 540 else -1,
+                settings?.useProxies ?: false,
+                settings?.effects ?: true,
+                settings?.nativePreview ?: false,
+                settings?.zeroCopy ?: false,
+                CoreJson.format.encodeToString(Renderer.serializer(), settings?.renderer ?: Renderer.auto),
+                request.proxyRevision,
+                sources,
+                files,
+            )
+        }
 
     private fun planJson(request: ScopeRequest) = buildJsonObject {
         val settings = request.renderSettings

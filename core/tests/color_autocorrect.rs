@@ -117,11 +117,17 @@ fn assert_near(expected: f32, actual: f32) {
 #[test]
 fn hdr_sources_are_refused_for_auto_colour_until_qualified() {
     let hdr = ColourSignal {
+        primaries: Some(9),
         transfer: Some(16),
+        matrix: Some(9),
+        full_range: Some(false),
         ..ColourSignal::default()
     };
     let sdr = ColourSignal {
+        primaries: Some(1),
         transfer: Some(1),
+        matrix: Some(1),
+        full_range: Some(false),
         ..ColourSignal::default()
     };
     assert_eq!(
@@ -132,4 +138,20 @@ fn hdr_sources_are_refused_for_auto_colour_until_qualified() {
         serde_json::to_value(analysis_support(Some(sdr))).expect("serializes"),
         json!({"status": "supported"}),
     );
+}
+
+#[test]
+fn unresolved_and_unrecognized_signals_are_not_auto_colour_inputs() {
+    let unknown = ColourSignal {
+        primaries: Some(1),
+        transfer: Some(2),
+        matrix: Some(1),
+        full_range: Some(false),
+    };
+    for signal in [None, Some(unknown)] {
+        assert_eq!(
+            serde_json::to_value(analysis_support(signal)).expect("serializes"),
+            json!({"status": "unsupported", "reason": "inputNotQualified"}),
+        );
+    }
 }

@@ -113,9 +113,17 @@ fn consistent(segment: &Segment, report: &FileReport, reference: &FileReport) ->
         let expected = audio_text(reference);
         found.push(segment.mismatch("audio", expected, audio_text(report)));
     }
-    let rates = reference.frame_rate.zip(report.frame_rate);
-    if let Some((expected, observed)) = rates.filter(|(expected, observed)| expected != observed) {
-        found.push(segment.mismatch("frameRate", rate_text(expected), rate_text(observed)));
+    match (reference.frame_rate, report.frame_rate) {
+        (Some(expected), Some(observed)) if expected != observed => {
+            found.push(segment.mismatch("frameRate", rate_text(expected), rate_text(observed)));
+        }
+        (Some(expected), None) => {
+            found.push(segment.mismatch("frameRate", rate_text(expected), "unavailable"));
+        }
+        (None, Some(observed)) => {
+            found.push(segment.mismatch("frameRate", "unavailable", rate_text(observed)));
+        }
+        _ => {}
     }
     if let (Some(video), Some(expected)) = (report.video(), reference.video()) {
         found.extend(codec_mismatches(segment, video, expected));

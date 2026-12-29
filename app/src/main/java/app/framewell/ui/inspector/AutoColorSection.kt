@@ -86,8 +86,13 @@ fun AutoColorSection(clip: Clip, media: Media?, editor: EditorViewModel) {
     InspectorSection(R.string.auto_colour_title) {
         Text(stringResource(R.string.auto_colour_note), style = MaterialTheme.typography.bodySmall)
         basis?.let { Text(basisText(it.master), style = MaterialTheme.typography.bodySmall) }
-        if (media != null && support.hdrNotQualified) {
-            Text(stringResource(R.string.auto_colour_hdr_blocked), style = MaterialTheme.typography.bodySmall)
+        if (media != null && !support.analysable) {
+            val reason = when {
+                support.hdrNotQualified -> R.string.auto_colour_hdr_blocked
+                support.reason == "inputNotQualified" -> R.string.auto_colour_input_blocked
+                else -> null
+            }
+            reason?.let { Text(stringResource(it), style = MaterialTheme.typography.bodySmall) }
         }
         ValueSlider(stringResource(R.string.auto_colour_strength), strength, 0f..1f) { strength = it }
         OutlinedButton(

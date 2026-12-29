@@ -15,13 +15,25 @@ pub enum AnalysisSupport {
 #[serde(rename_all = "camelCase")]
 pub enum UnsupportedReason {
     HdrNotQualified,
+    InputNotQualified,
 }
 
 pub fn analysis_support(signal: Option<ColourSignal>) -> AnalysisSupport {
-    match signal.and_then(|signal| signal.transfer) {
-        Some(PQ_TRANSFER | HLG_TRANSFER) => AnalysisSupport::Unsupported {
-            reason: UnsupportedReason::HdrNotQualified,
+    match signal {
+        Some(signal) if matches!(signal.transfer, Some(PQ_TRANSFER | HLG_TRANSFER)) => {
+            AnalysisSupport::Unsupported {
+                reason: UnsupportedReason::HdrNotQualified,
+            }
+        }
+        Some(signal)
+            if signal.primaries == Some(1)
+                && signal.transfer == Some(1)
+                && matches!(signal.matrix, None | Some(0 | 1)) =>
+        {
+            AnalysisSupport::Supported
+        }
+        _ => AnalysisSupport::Unsupported {
+            reason: UnsupportedReason::InputNotQualified,
         },
-        _ => AnalysisSupport::Supported,
     }
 }

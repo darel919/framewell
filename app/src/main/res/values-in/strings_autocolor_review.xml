@@ -6,4 +6,5 @@
     <string name="auto_colour_proposal_values">Lift %1$s · Gamma %2$s · Gain %3$s</string>
     <string name="auto_colour_apply_proposal">Terapkan</string>
     <string name="auto_colour_discard_proposal">Buang</string>
+    <string name="auto_colour_input_blocked">Warna otomatis memerlukan masukan SDR Rec.709 yang sudah ditetapkan. Periksa interpretasi warna klip.</string>
 </resources>

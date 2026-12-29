@@ -7,6 +7,7 @@ import app.framewell.media.SourceMonitor
 import app.framewell.media.proxy.ProxyLayout
 import app.framewell.media.proxy.ProxyVerdict
 import app.framewell.media.proxy.ProxyVerifier
+import app.framewell.media.proxy.proxyFileRevision
 import app.framewell.media.source.EdgeHasher
 import app.framewell.media.source.mediaFingerprint
 import app.framewell.media.source.readSourceInfo
@@ -72,7 +73,7 @@ class SourceOverlay(context: Context) {
     internal suspend fun proxyRevision(proxies: Map<String, String>): String = withContext(Dispatchers.IO) {
         proxies.entries.sortedBy { it.key }.joinToString(";") { (mediaId, path) ->
             val file = File(path)
-            "$mediaId|$path|${file.length()}|${file.lastModified()}"
+            "$mediaId|$path|${proxyFileRevision(file)}"
         }
     }
 

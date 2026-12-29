@@ -10,8 +10,8 @@ pub fn resolve(profile: SourceProfile, tags: Option<ColourTags>) -> SourceProfil
 fn from_tags(tags: ColourTags) -> SourceProfile {
     match (tags.standard, tags.transfer) {
         (ColourStandard::Bt709, ColourTransfer::Sdr) => SourceProfile::Rec709,
-        (_, ColourTransfer::Hlg) => SourceProfile::Hlg,
-        (_, ColourTransfer::Pq) => SourceProfile::Pq,
+        (ColourStandard::Bt2020, ColourTransfer::Hlg) => SourceProfile::Hlg,
+        (ColourStandard::Bt2020, ColourTransfer::Pq) => SourceProfile::Pq,
         _ => SourceProfile::Unknown,
     }
 }

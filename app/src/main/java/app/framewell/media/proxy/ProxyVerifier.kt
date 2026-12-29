@@ -129,7 +129,13 @@ internal class ProxyVerifier(private val layout: ProxyLayout) {
             return null
         }
         val manifest = readManifest(mediaId)
-        val key = listOf(file.path, file.length(), file.lastModified(), fingerprint, source, manifest).joinToString("|")
+        val revision = try {
+            CoreJson.string(askCore("media", "proxyFileRevision") { put("path", file.path) })
+        } catch (_: CoreException) {
+            verdicts.remove(mediaId)
+            return null
+        }
+        val key = listOf(file.path, revision, fingerprint, source, manifest).joinToString("|")
         verdicts[mediaId]?.takeIf { it.key == key }?.let { return it.verdict }
         val verdict = judgeFile(mediaId, file, manifest, fingerprint, source)
         verdicts[mediaId] = CachedVerdict(key, verdict)

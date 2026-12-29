@@ -623,6 +623,24 @@ fn a_segment_with_another_rotation_is_reported_for_rebuild() {
 }
 
 #[test]
+fn segment_parity_rejects_missing_or_different_frame_rate_evidence() {
+    let mut unmeasured = sdr_probe();
+    unmeasured["frameRate"] = Value::Null;
+    let mut different = sdr_probe();
+    different["frameRate"] = json!({ "num": 24, "den": 1 });
+    let issues = mismatches(vec![
+        segment(0, "native", sdr_probe()),
+        segment(1, "media3", unmeasured),
+        segment(2, "native", different),
+    ]);
+    let fields: Vec<(usize, &str)> = issues
+        .iter()
+        .map(|issue| (issue.index, issue.field))
+        .collect();
+    assert_eq!(fields, [(1, "frameRate"), (2, "frameRate")]);
+}
+
+#[test]
 fn a_segment_that_does_not_start_within_one_frame_of_its_join_is_reported() {
     let mut late = sdr_probe();
     late["video"]["firstUs"] = json!(400_000);

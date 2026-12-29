@@ -106,13 +106,85 @@ pub fn clip_colour(media: &Media, clip: &Clip) -> Option<ColourTags> {
         Some(9) => ColourStandard::Bt2020,
         Some(_) => ColourStandard::Other,
         None if matches!(transfer, ColourTransfer::Pq | ColourTransfer::Hlg) => {
-            ColourStandard::Bt2020
+            ColourStandard::Other
         }
         None => media
             .colour
             .map_or(ColourStandard::Bt709, |tags| tags.standard),
     };
     Some(ColourTags { standard, transfer })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::clip_colour;
+    use crate::model::{
+        Clip, ColourObservation, ColourSignal, ColourStandard, ColourTags, ColourTransfer, Media,
+        SourceColorEvidence,
+    };
+
+    #[test]
+    fn conflicting_hdr_primaries_do_not_inherit_bt2020_from_the_transfer() {
+        let container = ColourSignal {
+            primaries: Some(9),
+            transfer: Some(16),
+            matrix: Some(9),
+            full_range: Some(false),
+        };
+        let conflicting_codec = ColourSignal {
+            primaries: Some(1),
+            ..container
+        };
+        let media = Media {
+            colour: Some(ColourTags {
+                standard: ColourStandard::Bt2020,
+                transfer: ColourTransfer::Pq,
+            }),
+            colour_evidence: Some(Box::new(SourceColorEvidence {
+                container: vec![observation(container)],
+                codec: vec![observation(conflicting_codec)],
+                ..SourceColorEvidence::default()
+            })),
+            ..Media::default()
+        };
+
+        let colour = clip_colour(&media, &Clip::default()).expect("transfer remains known");
+
+        assert_eq!(colour.standard, ColourStandard::Other);
+        assert_eq!(colour.transfer, ColourTransfer::Pq);
+    }
+
+    #[test]
+    fn missing_hdr_primaries_do_not_inherit_bt2020_from_the_transfer() {
+        let media = Media {
+            colour: Some(ColourTags {
+                standard: ColourStandard::Bt2020,
+                transfer: ColourTransfer::Pq,
+            }),
+            colour_evidence: Some(Box::new(SourceColorEvidence {
+                codec: vec![observation(ColourSignal {
+                    transfer: Some(16),
+                    matrix: Some(9),
+                    full_range: Some(false),
+                    ..ColourSignal::default()
+                })],
+                ..SourceColorEvidence::default()
+            })),
+            ..Media::default()
+        };
+
+        let colour = clip_colour(&media, &Clip::default()).expect("transfer remains known");
+
+        assert_eq!(colour.standard, ColourStandard::Other);
+        assert_eq!(colour.transfer, ColourTransfer::Pq);
+    }
+
+    fn observation(signal: ColourSignal) -> ColourObservation {
+        ColourObservation {
+            signal,
+            ..ColourObservation::default()
+        }
+    }
 }
 
 pub fn decoder_signal(media: &Media, clip: &Clip) -> ColourSignal {

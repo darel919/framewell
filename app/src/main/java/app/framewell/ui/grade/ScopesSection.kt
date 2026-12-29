@@ -1,5 +1,6 @@
 package app.framewell.ui.grade
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -105,9 +106,23 @@ private fun ScopeBody(
     }
     when (val outcome = snapshot.outcome) {
         ScopeOutcome.Pending -> Text(stringResource(R.string.grade_scope_updating_pending), style = MaterialTheme.typography.bodySmall)
-        ScopeOutcome.Failed -> Text(stringResource(R.string.grade_scope_failed), style = MaterialTheme.typography.bodySmall)
-        is ScopeOutcome.Unavailable -> UnavailableBody(outcome.route, request.tap, onShowSource)
+        ScopeOutcome.Failed -> ScopeFailure(request.tap, R.string.grade_scope_failed, onShowSource)
+        is ScopeOutcome.Unavailable -> ScopeFailure(
+            request.tap,
+            reasonRes(outcome.route.reason),
+            onShowSource,
+        )
         is ScopeOutcome.Ready -> ReadyBody(outcome, view, onViewSelect)
+    }
+}
+
+@Composable
+private fun ScopeFailure(tap: ScopeTap, @StringRes reason: Int, onShowSource: () -> Unit) {
+    Text(stringResource(reason), style = MaterialTheme.typography.bodySmall)
+    if (tap != ScopeTap.Source) {
+        TextButton(onClick = onShowSource, modifier = Modifier.heightIn(min = 48.dp)) {
+            Text(stringResource(R.string.grade_scope_show_source))
+        }
     }
 }
 
@@ -142,14 +157,4 @@ private fun ReadyBody(ready: ScopeOutcome.Ready, view: WaveformView, onViewSelec
         )
     }
     ScopeGraphs(scopes, ready.images, ready.route, view)
-}
-
-@Composable
-private fun UnavailableBody(route: ScopeRoute, tap: ScopeTap, onShowSource: () -> Unit) {
-    Text(stringResource(reasonRes(route.reason)), style = MaterialTheme.typography.bodySmall)
-    if (tap != ScopeTap.Source) {
-        TextButton(onClick = onShowSource, modifier = Modifier.heightIn(min = 48.dp)) {
-            Text(stringResource(R.string.grade_scope_show_source))
-        }
-    }
 }

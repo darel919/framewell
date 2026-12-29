@@ -49,6 +49,7 @@ internal fun ExternalProgramMonitor(
             controller.resume(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
         }
         lifecycle.addObserver(observer)
+        controller.resume(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
         onDispose {
             lifecycle.removeObserver(observer)
             controller.close()

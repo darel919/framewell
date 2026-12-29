@@ -42,6 +42,18 @@ fn hdr_transfer_tags_resolve_auto_to_hlg_or_pq() {
 }
 
 #[test]
+fn hdr_transfer_with_non_bt2020_primaries_stays_unknown() {
+    for standard in [ColourStandard::Bt709, ColourStandard::Other] {
+        for transfer in [ColourTransfer::Hlg, ColourTransfer::Pq] {
+            assert_eq!(
+                resolve(SourceProfile::Auto, tags(standard, transfer)),
+                SourceProfile::Unknown
+            );
+        }
+    }
+}
+
+#[test]
 fn auto_without_a_matching_tag_is_unknown() {
     assert_eq!(resolve(SourceProfile::Auto, None), SourceProfile::Unknown);
     let untagged = tags(ColourStandard::Other, ColourTransfer::Other);
