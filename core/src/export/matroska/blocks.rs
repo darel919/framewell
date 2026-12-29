@@ -15,6 +15,15 @@ const MAX_HEADER_BYTES: u64 = 12;
 const MAX_BLOCK_BYTES: u64 = 32 * 1024 * 1024;
 const MAX_PROBE_FRAMES: usize = 4;
 
+struct Scan {
+    track_number: u64,
+    codec: Codec,
+    length: Option<usize>,
+    observations: Observations,
+    frames: usize,
+    element_budget: usize,
+}
+
 pub fn probe(
     window: &mut Window,
     segment: Range<u64>,
@@ -22,13 +31,18 @@ pub fn probe(
     codec: Codec,
     length: Option<usize>,
 ) -> Option<Observations> {
-    let mut observations = Observations::default();
-    let mut frames = 0;
-    let mut element_budget = MAX_CLUSTER_ELEMENTS;
+    let mut scan = Scan {
+        track_number,
+        codec,
+        length,
+        observations: Observations::default(),
+        frames: 0,
+        element_budget: MAX_CLUSTER_ELEMENTS,
+    };
     let mut at = segment.start;
     for _ in 0..MAX_TOP_LEVEL_ELEMENTS {
-        if at >= segment.end || frames == MAX_PROBE_FRAMES {
-            return Some(observations);
+        if at >= segment.end || scan.frames == MAX_PROBE_FRAMES {
+            return Some(scan.observations);
         }
         let element = read_header(window, at, segment.end)?;
         let body = at.checked_add(header_len(element))?;
@@ -39,39 +53,17 @@ pub fn probe(
                     return None;
                 }
                 if element.id == CLUSTER {
-                    scan_cluster(
-                        window,
-                        body,
-                        end,
-                        false,
-                        track_number,
-                        codec,
-                        length,
-                        &mut observations,
-                        &mut frames,
-                        &mut element_budget,
-                    )?;
+                    scan_cluster(window, body, end, false, &mut scan)?;
                 }
                 at = end;
             }
             None if element.id == CLUSTER => {
-                at = scan_cluster(
-                    window,
-                    body,
-                    segment.end,
-                    true,
-                    track_number,
-                    codec,
-                    length,
-                    &mut observations,
-                    &mut frames,
-                    &mut element_budget,
-                )?;
+                at = scan_cluster(window, body, segment.end, true, &mut scan)?;
             }
-            None => return Some(observations),
+            None => return Some(scan.observations),
         }
     }
-    Some(observations)
+    Some(scan.observations)
 }
 
 fn scan_cluster(
@@ -79,18 +71,13 @@ fn scan_cluster(
     mut at: u64,
     end: u64,
     unknown_size: bool,
-    track_number: u64,
-    codec: Codec,
-    length: Option<usize>,
-    observations: &mut Observations,
-    frames: &mut usize,
-    element_budget: &mut usize,
+    scan: &mut Scan,
 ) -> Option<u64> {
     for _ in 0..MAX_CLUSTER_ELEMENTS {
-        if at >= end || *frames == MAX_PROBE_FRAMES || *element_budget == 0 {
+        if at >= end || scan.frames == MAX_PROBE_FRAMES || scan.element_budget == 0 {
             return Some(end);
         }
-        *element_budget -= 1;
+        scan.element_budget -= 1;
         let element = read_header(window, at, end)?;
         if unknown_size && segment_level(element.id) {
             return Some(at);
@@ -105,22 +92,13 @@ fn scan_cluster(
             SIMPLE_BLOCK => inspect_block(
                 window,
                 body..next,
-                track_number,
-                codec,
-                length,
-                observations,
-                frames,
+                scan.track_number,
+                scan.codec,
+                scan.length,
+                &mut scan.observations,
+                &mut scan.frames,
             )?,
-            BLOCK_GROUP => inspect_group(
-                window,
-                body..next,
-                track_number,
-                codec,
-                length,
-                observations,
-                frames,
-                element_budget,
-            )?,
+            BLOCK_GROUP => inspect_group(window, body..next, scan)?,
             _ => {}
         }
         at = next;
@@ -128,26 +106,17 @@ fn scan_cluster(
     Some(end)
 }
 
-fn inspect_group(
-    window: &mut Window,
-    group: Range<u64>,
-    track_number: u64,
-    codec: Codec,
-    length: Option<usize>,
-    observations: &mut Observations,
-    frames: &mut usize,
-    element_budget: &mut usize,
-) -> Option<()> {
+fn inspect_group(window: &mut Window, group: Range<u64>, scan: &mut Scan) -> Option<()> {
     let mut at = group.start;
     let mut found = false;
     for _ in 0..MAX_BLOCK_GROUP_ELEMENTS {
         if at >= group.end {
             return Some(());
         }
-        if *element_budget == 0 {
+        if scan.element_budget == 0 {
             return None;
         }
-        *element_budget -= 1;
+        scan.element_budget -= 1;
         let element = read_header(window, at, group.end)?;
         let body = at.checked_add(header_len(element))?;
         let size = element.size?;
@@ -163,11 +132,11 @@ fn inspect_group(
             inspect_block(
                 window,
                 body..end,
-                track_number,
-                codec,
-                length,
-                observations,
-                frames,
+                scan.track_number,
+                scan.codec,
+                scan.length,
+                &mut scan.observations,
+                &mut scan.frames,
             )?;
         }
         at = end;

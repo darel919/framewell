@@ -269,7 +269,7 @@ fn xiph_and_ebml_laced_matroska_blocks_contribute_in_band_headers() {
         ebml_laced_block(1, &sample, &sample),
     ];
     for (name, block) in [("xiph-laced", &blocks[0]), ("ebml-laced", &blocks[1])] {
-        let file = matroska_with_tracks(&[track.clone()], std::slice::from_ref(block));
+        let file = matroska_with_tracks(std::slice::from_ref(&track), std::slice::from_ref(block));
         let fixture = write(name, &file);
         let description =
             probe(&fixture.0, 0, None, Some(1), "video/avc").expect("laced Matroska AVC track");

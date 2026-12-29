@@ -19,7 +19,6 @@ const UNSPECIFIED: u16 = 2;
 const MAX_TOP_LEVEL_ELEMENTS: usize = 4_096;
 const MAX_TRACKS_BYTES: u64 = 1024 * 1024;
 const MAX_HEADER_BYTES: u64 = 12;
-const CLUSTER: u32 = 0x1F43_B675;
 
 pub fn probe(
     path: &Path,
