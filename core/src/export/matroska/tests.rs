@@ -113,7 +113,7 @@ fn xiph_laced_block(number: u8, first: &[u8], second: &[u8]) -> Vec<u8> {
 
 fn ebml_laced_block(number: u8, first: &[u8], second: &[u8]) -> Vec<u8> {
     assert!(first.len() < 127);
-    let body = [number | 0x80, 0, 0, 0x06, 1, 0x80 | first.len() as u8, 0xBF]
+    let body = [number | 0x80, 0, 0, 0x06, 1, 0x80 | first.len() as u8]
         .into_iter()
         .chain(first.iter().copied())
         .chain(second.iter().copied())
